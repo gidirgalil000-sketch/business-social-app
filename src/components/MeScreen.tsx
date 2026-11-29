@@ -47,8 +47,10 @@ interface MeScreenProps {
   monthlyChatPackActive: boolean;
   vipCarouselOpenExternal: boolean;
   walletModalOpenExternal: boolean;
+  editInfoOpenExternal?: boolean;
   onCloseVipCarouselExternal: () => void;
   onCloseWalletModalExternal: () => void;
+  onCloseEditInfoExternal?: () => void;
   onUpdateProfile: (updated: UserProfile) => void;
   onBuyOrEquipFrame: (frame: FrameId, cost: number, label: string) => void;
   onPurchaseVip: (tier: Exclude<VipTierId, 'none'>) => void;
@@ -81,8 +83,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   monthlyChatPackActive,
   vipCarouselOpenExternal,
   walletModalOpenExternal,
+  editInfoOpenExternal = false,
   onCloseVipCarouselExternal,
   onCloseWalletModalExternal,
+  onCloseEditInfoExternal,
   onUpdateProfile,
   onBuyOrEquipFrame,
   onPurchaseVip,
@@ -113,6 +117,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
   const isVipOpen = vipModalOpen || vipCarouselOpenExternal;
   const isStoreOpen = subScreen === 'store' || walletModalOpenExternal;
+  const isEditOpen = subScreen === 'edit' || editInfoOpenExternal;
 
   const profileCompletion = useMemo(() => {
     let score = 40;
@@ -151,13 +156,14 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   }
 
   // SUB-SCREEN 2: EDIT INFO ("تعديل المعلومات")
-  if (subScreen === 'edit') {
+  if (isEditOpen) {
     return (
       <EditInfoScreen
         user={currentUser}
         onSaveAndClose={(updated) => {
           onUpdateProfile(updated);
           setSubScreen(null);
+          onCloseEditInfoExternal?.();
         }}
         onToast={onToast}
       />
@@ -398,13 +404,21 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
       {/* Centered Avatar & User Info */}
       <div className="px-5 -mt-12 flex flex-col items-center text-center">
-        <AvatarWithFrame
-          src={currentUser.avatar}
-          name={currentUser.name}
-          frame={currentUser.frame}
-          size="xl"
-          online
-        />
+        <button
+          type="button"
+          onClick={() => onSelectUserById(currentUser.id)}
+          className="rounded-full focus:outline-none hover:scale-105 transition-transform"
+          aria-label="عرض ملفي الشخصي"
+          title="عرض البروفايل والصور"
+        >
+          <AvatarWithFrame
+            src={currentUser.avatar}
+            name={currentUser.name}
+            frame={currentUser.frame}
+            size="xl"
+            online
+          />
+        </button>
         <div className="mt-3 flex items-center gap-1.5 flex-wrap justify-center">
           <h2 className="text-xl font-extrabold text-neutral-900 dark:text-white">
             {currentUser.name}
@@ -428,6 +442,13 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-300 max-w-[320px] leading-relaxed">
           {currentUser.bio}
         </p>
+        <button
+          type="button"
+          onClick={() => onSelectUserById(currentUser.id)}
+          className="mt-2.5 px-3.5 py-1.5 rounded-full bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-[11px] font-extrabold hover:bg-pink-100 dark:hover:bg-pink-950/50 transition-colors"
+        >
+          معاينة البروفايل والصور
+        </button>
       </div>
 
       {/* 5-Icon Quick Action Bar */}

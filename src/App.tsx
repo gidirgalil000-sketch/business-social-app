@@ -37,8 +37,8 @@ import { SuperstarSeatUser, SuperstarStageState } from './components/SuperstarSc
 import {
   PermissionKind,
   PermissionModal,
-  UserProfileModal,
 } from './components/SharedModals';
+import { UserProfileScreen } from './components/UserProfileScreen';
 import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
@@ -84,6 +84,10 @@ export default function App() {
     useState<PendingFirebaseAuthUser | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('nearby');
+  const [navAnimState, setNavAnimState] = useState<{ tab: MainTab; seq: number }>({
+    tab: 'nearby',
+    seq: 0,
+  });
   const [darkMode, setDarkMode] = useState(false);
 
   // Live points balance (starts at 0P for new accounts!)
@@ -164,6 +168,7 @@ export default function App() {
   const [giftModalUser, setGiftModalUser] = useState<UserProfile | null>(null);
   const [vipCarouselExternal, setVipCarouselExternal] = useState(false);
   const [walletModalExternal, setWalletModalExternal] = useState(false);
+  const [editInfoExternal, setEditInfoExternal] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -1225,8 +1230,10 @@ export default function App() {
               monthlyChatPackActive={monthlyChatPackActive}
               vipCarouselOpenExternal={vipCarouselExternal}
               walletModalOpenExternal={walletModalExternal}
+              editInfoOpenExternal={editInfoExternal}
               onCloseVipCarouselExternal={() => setVipCarouselExternal(false)}
               onCloseWalletModalExternal={() => setWalletModalExternal(false)}
+              onCloseEditInfoExternal={() => setEditInfoExternal(false)}
               onUpdateProfile={(updated) => {
                 setCurrentUser(updated);
                 if (authMode === 'firebase') {
@@ -1378,25 +1385,71 @@ export default function App() {
             <div className="grid grid-cols-5 h-[62px]">
               {navItems.map((item) => {
                 const isActive = activeTab === item.id;
+                const isJustTapped = navAnimState.tab === item.id && navAnimState.seq > 0;
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setActiveTab(item.id)}
-                    className={`relative flex flex-col items-center justify-center gap-1 transition-colors ${
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setNavAnimState((prev) => ({ tab: item.id, seq: prev.seq + 1 }));
+                    }}
+                    className={`group relative flex flex-col items-center justify-center gap-1 select-none transition-colors duration-300 ease-out active:scale-90 ${
                       isActive
                         ? 'text-[#FF6B8B]'
-                        : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-600'
+                        : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300'
                     }`}
                   >
-                    <div className="relative">
-                      {item.icon}
+                    {/* Smooth active top indicator line */}
+                    <span
+                      className={`absolute top-0 h-[2.5px] rounded-full bg-[#FF6B8B] transition-all duration-300 ease-out ${
+                        isActive ? 'w-7 opacity-100 scale-x-100' : 'w-0 opacity-0 scale-x-0'
+                      }`}
+                    />
+
+                    <div className="relative flex items-center justify-center w-9 h-7">
+                      {/* Soft progressive background glow for active tab */}
+                      <span
+                        className={`absolute inset-0 rounded-xl bg-[#FF6B8B]/12 dark:bg-[#FF6B8B]/18 transition-all duration-300 ease-out ${
+                          isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-75'
+                        }`}
+                      />
+
+                      {/* Tap ripple halo burst */}
+                      {isJustTapped && (
+                        <span
+                          key={`halo-${item.id}-${navAnimState.seq}`}
+                          className="absolute inset-0 rounded-xl bg-[#FF6B8B]/25 pointer-events-none animate-nav-halo"
+                        />
+                      )}
+
+                      {/* Icon with spring pop on tap + smooth scale/elevation */}
+                      <span
+                        key={isJustTapped ? `icon-${item.id}-${navAnimState.seq}` : `icon-${item.id}`}
+                        className={`relative z-10 flex items-center justify-center transition-all duration-300 ease-out group-active:scale-90 ${
+                          isJustTapped
+                            ? 'animate-nav-pop'
+                            : isActive
+                            ? 'scale-105 -translate-y-0.5'
+                            : 'scale-100 translate-y-0'
+                        }`}
+                      >
+                        {item.icon}
+                      </span>
+
                       {typeof item.badge === 'number' && item.badge > 0 && (
-                        <span className="absolute -top-1.5 -left-3 min-w-[19px] h-[17px] px-1 rounded-full bg-[#FF4D4F] text-white text-[10px] font-extrabold flex items-center justify-center border border-white dark:border-[#1E1E1E] tabular-nums">
+                        <span className="absolute -top-1 -left-2 z-20 min-w-[19px] h-[17px] px-1 rounded-full bg-[#FF4D4F] text-white text-[10px] font-extrabold flex items-center justify-center border border-white dark:border-[#1E1E1E] tabular-nums transition-transform duration-300 ease-out">
                           {item.badge}
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] font-bold whitespace-nowrap">{item.label}</span>
+
+                    <span
+                      className={`text-[11px] whitespace-nowrap transition-all duration-300 ease-out ${
+                        isActive ? 'font-extrabold tracking-tight' : 'font-semibold'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
                   </button>
                 );
               })}
@@ -1420,9 +1473,11 @@ export default function App() {
           />
         )}
 
-        {/* User Profile Detail Modal */}
-        <UserProfileModal
+        {/* Full-Screen User Personal Profile (Details + Photos) */}
+        <UserProfileScreen
+          key={selectedProfileUser?.id || 'no-profile'}
           user={selectedProfileUser}
+          isOwnProfile={selectedProfileUser?.id === effectiveCurrentUser.id}
           isFriend={selectedProfileUser ? friendIds.includes(selectedProfileUser.id) : false}
           isLiked={selectedProfileUser ? likedIds.includes(selectedProfileUser.id) : false}
           isBlocked={selectedProfileUser ? blockedIds.includes(selectedProfileUser.id) : false}
@@ -1453,6 +1508,10 @@ export default function App() {
           }}
           onReport={(u, reason) => {
             handleReportSubmission(u, reason);
+          }}
+          onEditOwnProfile={() => {
+            setActiveTab('me');
+            setEditInfoExternal(true);
           }}
         />
 

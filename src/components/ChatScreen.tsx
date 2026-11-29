@@ -737,12 +737,29 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         {subTab === 'messages' ? (
           <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
             {visibleThreads.map((thread) => (
-              <button
+              <div
                 key={thread.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => onSetActiveThreadId(thread.id)}
-                className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSetActiveThreadId(thread.id);
+                  }
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer"
               >
-                <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectUser(thread.user);
+                  }}
+                  className="relative shrink-0 rounded-full focus:outline-none hover:scale-105 transition-transform"
+                  aria-label={`عرض الملف الشخصي لـ ${thread.user.name}`}
+                  title="عرض البروفايل"
+                >
                   <AvatarWithFrame
                     src={thread.user.avatar}
                     name={thread.user.name}
@@ -756,7 +773,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       {thread.unreadCount}
                     </span>
                   )}
-                </div>
+                </button>
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
@@ -803,7 +820,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     )}
                   </div>
                 </div>
-              </button>
+              </div>
             ))}
           </div>
         ) : (

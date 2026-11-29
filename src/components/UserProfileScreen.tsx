@@ -1,0 +1,787 @@
+import React, { useState, useMemo } from 'react';
+import { UserProfile } from '../types/app';
+import { AvatarWithFrame } from './AvatarWithFrame';
+import { CountryFlag } from './CountryFlag';
+import { AgeGenderBadge, VipBadge } from './SharedModals';
+import { GiftIllustration } from './GiftArt';
+import {
+  ArrowRight,
+  BadgeCheck,
+  Ban,
+  Briefcase,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Flag,
+  Gift,
+  GraduationCap,
+  Heart,
+  Image as ImageIcon,
+  Instagram,
+  MapPin,
+  MessageCircle,
+  Pencil,
+  Ruler,
+  Share2,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
+
+interface UserProfileScreenProps {
+  user: UserProfile | null;
+  isOwnProfile?: boolean;
+  isFriend: boolean;
+  isLiked: boolean;
+  isBlocked: boolean;
+  onClose: () => void;
+  onStartChat: (user: UserProfile) => void;
+  onOpenGift: (user: UserProfile) => void;
+  onToggleFriend: (userId: string) => void;
+  onToggleLike: (userId: string) => void;
+  onToggleBlock: (userId: string) => void;
+  onReport: (user: UserProfile, reason: string) => void;
+  onEditOwnProfile?: () => void;
+}
+
+function isRenderableImageUrl(src: string): boolean {
+  return src.startsWith('/') || src.startsWith('http') || src.startsWith('data:');
+}
+
+export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
+  user,
+  isOwnProfile = false,
+  isFriend,
+  isLiked,
+  isBlocked,
+  onClose,
+  onStartChat,
+  onOpenGift,
+  onToggleFriend,
+  onToggleLike,
+  onToggleBlock,
+  onReport,
+  onEditOwnProfile,
+}) => {
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [showReportBox, setShowReportBox] = useState(false);
+  const [reportReason, setReportReason] = useState('محتوى غير لائق أو إزعاج');
+  const [copiedId, setCopiedId] = useState(false);
+
+  const galleryPhotos = useMemo(() => {
+    if (!user) return [];
+    const raw = [...(user.photos || []), user.avatar].filter(
+      (src) => typeof src === 'string' && src.trim().length > 0 && isRenderableImageUrl(src)
+    );
+    return Array.from(new Set(raw));
+  }, [user]);
+
+  if (!user) return null;
+
+  const safeHeroIndex =
+    galleryPhotos.length > 0 ? Math.min(heroIndex, galleryPhotos.length - 1) : 0;
+  const currentHeroPhoto = galleryPhotos[safeHeroIndex] || null;
+  const showOnline = user.privacySettings?.showOnline ?? true;
+  const showDistance = user.privacySettings?.showDistance ?? true;
+  const showAge = user.privacySettings?.showAge ?? true;
+
+  const detailItems: { label: string; value: string }[] = [
+    user.jobTitle ? { label: 'المهنة', value: user.jobTitle } : null,
+    user.companyName ? { label: 'جهة العمل', value: user.companyName } : null,
+    user.education ? { label: 'التعليم', value: user.education } : null,
+    user.school ? { label: 'الجامعة / المدرسة', value: user.school } : null,
+    user.interestedIn ? { label: 'مهتم بـ', value: user.interestedIn } : null,
+    user.personalityType ? { label: 'نمط الشخصية', value: user.personalityType } : null,
+    user.styleType ? { label: 'الأسلوب', value: user.styleType } : null,
+    user.appearance ? { label: 'المظهر', value: user.appearance } : null,
+    user.bodyType ? { label: 'البنية', value: user.bodyType } : null,
+    user.hairColor ? { label: 'لون الشعر', value: user.hairColor } : null,
+    user.eyeColor ? { label: 'لون العينين', value: user.eyeColor } : null,
+    user.bloodType ? { label: 'فصيلة الدم', value: user.bloodType } : null,
+    user.childrenStatus ? { label: 'الأطفال', value: user.childrenStatus } : null,
+    user.smoking ? { label: 'التدخين', value: user.smoking } : null,
+    user.drinking ? { label: 'المشروبات', value: user.drinking } : null,
+    user.diet ? { label: 'النظام الغذائي', value: user.diet } : null,
+  ].filter((item): item is { label: string; value: string } => Boolean(item && item.value.trim()));
+
+  const handleCopyId = () => {
+    navigator.clipboard?.writeText(user.numericId).catch(() => {});
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 1800);
+  };
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-[75] bg-black/50 backdrop-blur-xs flex justify-center"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[430px] h-[100dvh] bg-[#FAFAFA] dark:bg-[#121212] flex flex-col shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Scrollable Profile Content */}
+        <div className="flex-1 overflow-y-auto no-scrollbar pb-28">
+          {/* Hero Cover Photo Slider */}
+          <div className="relative w-full h-[300px] bg-gradient-to-br from-[#FF6B8B] via-[#FF85A1] to-rose-400 overflow-hidden select-none">
+            {currentHeroPhoto ? (
+              <img
+                src={currentHeroPhoto}
+                alt={user.name}
+                referrerPolicy="no-referrer"
+                onClick={() => setLightboxIndex(safeHeroIndex)}
+                className="w-full h-full object-cover cursor-zoom-in transition-all duration-300"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center text-white/90">
+                <Sparkles className="w-10 h-10 mb-2 opacity-80" />
+                <span className="text-sm font-bold">{user.name}</span>
+              </div>
+            )}
+
+            {/* Top & Bottom Scrims */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/55 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/65 via-black/20 to-transparent" />
+
+            {/* Top Bar Controls */}
+            <div className="absolute inset-x-0 top-0 pt-safe px-4 py-3 flex items-center justify-between z-20">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/55 transition-colors"
+                aria-label="رجوع"
+              >
+                <ArrowRight className="w-5 h-5" />
+              </button>
+
+              <div className="flex items-center gap-2">
+                {galleryPhotos.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxIndex(safeHeroIndex)}
+                    className="px-2.5 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[11px] font-bold flex items-center gap-1 tabular-nums"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>
+                      {safeHeroIndex + 1} / {galleryPhotos.length}
+                    </span>
+                  </button>
+                )}
+
+                {isOwnProfile && onEditOwnProfile ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEditOwnProfile();
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-white/90 text-[#FF6B8B] text-xs font-extrabold flex items-center gap-1 shadow"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>تعديل</span>
+                  </button>
+                ) : (
+                  !user.isOfficialSupport && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowReportBox((v) => !v)}
+                        className="w-9 h-9 rounded-full bg-black/35 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/55 transition-colors"
+                        aria-label="إبلاغ"
+                      >
+                        <Flag className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleBlock(user.id)}
+                        className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${
+                          isBlocked
+                            ? 'bg-red-600 text-white'
+                            : 'bg-black/35 text-white hover:bg-black/55'
+                        }`}
+                        aria-label={isBlocked ? 'إلغاء الحظر' : 'حظر المستخدم'}
+                      >
+                        <Ban className="w-4 h-4" />
+                      </button>
+                    </>
+                  )
+                )}
+              </div>
+            </div>
+
+            {/* Hero Slider Arrows & Dots */}
+            {galleryPhotos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHeroIndex((prev) => (prev - 1 + galleryPhotos.length) % galleryPhotos.length)
+                  }
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/35 backdrop-blur-xs text-white flex items-center justify-center hover:bg-black/55"
+                  aria-label="الصورة السابقة"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHeroIndex((prev) => (prev + 1) % galleryPhotos.length)}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/35 backdrop-blur-xs text-white flex items-center justify-center hover:bg-black/55"
+                  aria-label="الصورة التالية"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <div className="absolute bottom-14 inset-x-0 flex items-center justify-center gap-1.5 z-10">
+                  {galleryPhotos.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setHeroIndex(idx)}
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        idx === safeHeroIndex ? 'w-6 bg-white' : 'w-1.5 bg-white/50'
+                      }`}
+                      aria-label={`صورة ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Main Profile Header Card */}
+          <div className="relative -mt-10 mx-3.5 bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-md border border-neutral-100 dark:border-neutral-800">
+            <div className="flex items-start gap-3.5">
+              <button
+                type="button"
+                onClick={() => galleryPhotos.length > 0 && setLightboxIndex(0)}
+                className="-mt-12 shrink-0 rounded-full focus:outline-none"
+                aria-label="تكبير الصورة الشخصية"
+              >
+                <AvatarWithFrame
+                  src={user.avatar}
+                  name={user.name}
+                  frame={user.frame}
+                  size="xl"
+                  online={showOnline ? user.online : false}
+                  isOfficialSupport={user.isOfficialSupport}
+                />
+              </button>
+
+              <div className="flex-1 min-w-0 pt-0.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h2 className="text-lg font-extrabold text-neutral-900 dark:text-white truncate">
+                    {user.name}
+                  </h2>
+                  <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
+                  {showAge && <AgeGenderBadge gender={user.gender} age={user.age} />}
+                  <VipBadge tier={user.vipTier} />
+                  {user.photoVerified && (
+                    <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" aria-label="صورة موثقة" />
+                  )}
+                  {user.isOfficialSupport && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">
+                      رسمي
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-1.5 flex items-center gap-2 flex-wrap text-[11px] text-neutral-500 dark:text-neutral-400">
+                  <button
+                    type="button"
+                    onClick={handleCopyId}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 font-bold text-neutral-700 dark:text-neutral-200 tabular-nums"
+                  >
+                    <span>ID: {user.numericId}</span>
+                    {copiedId ? (
+                      <Check className="w-3 h-3 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3 h-3 text-neutral-400" />
+                    )}
+                  </button>
+
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="w-3 h-3 text-[#FF6B8B]" />
+                    <span>
+                      {user.city ? `${user.city}، ` : ''}
+                      {user.countryNameAr}
+                    </span>
+                  </span>
+
+                  {showDistance && !user.isOfficialSupport && (
+                    <span className="tabular-nums">• {user.distanceLabel}</span>
+                  )}
+                </div>
+
+                <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                  {showOnline && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                        user.online
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-neutral-400'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          user.online ? 'bg-emerald-500' : 'bg-neutral-400'
+                        }`}
+                      />
+                      <span>{user.online ? 'متصل الآن' : user.lastActiveLabel}</span>
+                    </span>
+                  )}
+                  {user.statusText && user.statusText !== 'على الإنترنت' && (
+                    <span className="px-2 py-0.5 rounded-full bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-[10px] font-bold">
+                      {user.statusText}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Bio */}
+            {user.bio && (
+              <div className="mt-4 pt-3.5 border-t border-neutral-100 dark:border-neutral-800">
+                <div className="text-[11px] font-bold text-neutral-400 mb-1">نبذة عني</div>
+                <p className="text-sm text-neutral-800 dark:text-neutral-100 leading-relaxed whitespace-pre-line">
+                  {user.bio}
+                </p>
+              </div>
+            )}
+
+            {/* Report Box */}
+            {showReportBox && (
+              <div className="mt-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900">
+                <p className="text-xs font-bold text-rose-700 dark:text-rose-300 mb-2">
+                  الإبلاغ عن {user.name}
+                </p>
+                <select
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value)}
+                  className="w-full text-xs p-2 rounded-xl bg-white dark:bg-[#121212] border border-rose-200 dark:border-rose-800 text-neutral-800 dark:text-neutral-100 mb-2"
+                >
+                  <option value="محتوى غير لائق أو إزعاج">محتوى غير لائق أو إزعاج</option>
+                  <option value="حساب مزيف أو انتحال شخصية">حساب مزيف أو انتحال شخصية</option>
+                  <option value="مخالفة معايير سلامة الأطفال (CSAE)">
+                    مخالفة معايير سلامة الأطفال (CSAE)
+                  </option>
+                  <option value="احتيال أو رسائل عشوائية">احتيال أو رسائل عشوائية</option>
+                </select>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onReport(user, reportReason);
+                      setShowReportBox(false);
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold"
+                  >
+                    إرسال البلاغ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowReportBox(false)}
+                    className="px-4 py-2 rounded-xl bg-neutral-200 dark:bg-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="px-3.5 mt-3.5 space-y-3.5">
+            {/* Core Highlights */}
+            <div className="grid grid-cols-3 gap-2 bg-white dark:bg-[#1E1E1E] p-3.5 rounded-2xl border border-neutral-100 dark:border-neutral-800 text-center shadow-2xs">
+              <div>
+                <div className="text-[11px] text-neutral-400">البرج</div>
+                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 flex items-center justify-center gap-1">
+                  <Sparkles className="w-3 h-3 text-[#FF6B8B]" />
+                  <span>{user.zodiac}</span>
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-neutral-400">الطول</div>
+                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 tabular-nums flex items-center justify-center gap-1">
+                  <Ruler className="w-3 h-3 text-[#FF6B8B]" />
+                  <span>{user.heightRange || `${user.heightCm} سم`}</span>
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-neutral-400">الحالة</div>
+                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate">
+                  {user.relationship}
+                </div>
+              </div>
+            </div>
+
+            {/* Photos Gallery Section */}
+            <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
+                  <ImageIcon className="w-4 h-4 text-[#FF6B8B]" />
+                  <span>ألبوم الصور</span>
+                </h3>
+                <span className="text-[11px] font-bold text-neutral-400 tabular-nums">
+                  {galleryPhotos.length} {galleryPhotos.length === 1 ? 'صورة' : 'صور'}
+                </span>
+              </div>
+
+              {galleryPhotos.length > 0 ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {galleryPhotos.map((photo, idx) => (
+                    <button
+                      key={`${photo}-${idx}`}
+                      type="button"
+                      onClick={() => setLightboxIndex(idx)}
+                      className="relative aspect-square rounded-2xl overflow-hidden bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700 group"
+                    >
+                      <img
+                        src={photo}
+                        alt={`${user.name} ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      {idx === 0 && (
+                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/55 text-white text-[9px] font-bold">
+                          رئيسية
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-5 text-center text-xs text-neutral-400 bg-neutral-50 dark:bg-[#151515] rounded-xl">
+                  لا توجد صور إضافية في الألبوم حالياً
+                </div>
+              )}
+            </div>
+
+            {/* Work / Education Highlight */}
+            {(user.jobTitle || user.companyName || user.education || user.school) && (
+              <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs space-y-2.5">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white">
+                  العمل والدراسة
+                </h3>
+                {(user.jobTitle || user.companyName) && (
+                  <div className="flex items-center gap-2.5 text-xs text-neutral-700 dark:text-neutral-200">
+                    <Briefcase className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                    <span>
+                      {[user.jobTitle, user.companyName].filter(Boolean).join(' • ')}
+                    </span>
+                  </div>
+                )}
+                {(user.education || user.school) && (
+                  <div className="flex items-center gap-2.5 text-xs text-neutral-700 dark:text-neutral-200">
+                    <GraduationCap className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                    <span>
+                      {[user.education, user.school].filter(Boolean).join(' • ')}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Personal Details Grid */}
+            {detailItems.length > 0 && (
+              <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-3">
+                  البيانات والتفاصيل الشخصية
+                </h3>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {detailItems.map((item) => (
+                    <div
+                      key={item.label}
+                      className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#141414]"
+                    >
+                      <div className="text-[10px] text-neutral-400">{item.label}</div>
+                      <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate">
+                        {item.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Personality Traits */}
+            {user.personalityTraits && user.personalityTraits.length > 0 && (
+              <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2">
+                  سمات الشخصية
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {user.personalityTraits.map((trait) => (
+                    <span
+                      key={trait}
+                      className="px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-xs font-bold"
+                    >
+                      {trait}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Interests */}
+            {user.interests.length > 0 && (
+              <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2">
+                  الاهتمامات والهوايات
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {user.interests.map((interest) => (
+                    <span
+                      key={interest}
+                      className="px-2.5 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-semibold"
+                    >
+                      {interest}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Social Links */}
+            {user.socialLinks.length > 0 && (
+              <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2.5">
+                  حسابات التواصل
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {user.socialLinks.map((s) => (
+                    <span
+                      key={`${s.platform}-${s.handle}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-50 dark:bg-[#141414] border border-neutral-200/60 dark:border-neutral-700 text-xs font-bold text-neutral-700 dark:text-neutral-200"
+                    >
+                      {s.platform === 'instagram' ? (
+                        <Instagram className="w-3.5 h-3.5 text-pink-500" />
+                      ) : (
+                        <Share2 className="w-3.5 h-3.5 text-amber-500" />
+                      )}
+                      <span dir="ltr">{s.handle}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Verification & Trust Badges */}
+            {(user.photoVerified || user.emailVerified || user.schoolVerified) && (
+              <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2.5 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-sky-500" />
+                  <span>التوثيقات</span>
+                </h3>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  {user.photoVerified && (
+                    <span className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-950/30 text-sky-600 dark:text-sky-300 font-bold">
+                      صورة موثقة ✓
+                    </span>
+                  )}
+                  {user.emailVerified && (
+                    <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-300 font-bold">
+                      بريد موثق ✓
+                    </span>
+                  )}
+                  {user.schoolVerified && (
+                    <span className="px-2.5 py-1 rounded-xl bg-purple-50 dark:bg-purple-950/30 text-purple-600 dark:text-purple-300 font-bold">
+                      تعليم موثق ✓
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Received Gifts */}
+            {user.receivedGifts && user.receivedGifts.length > 0 && (
+              <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-3 flex items-center gap-1.5">
+                  <Gift className="w-4 h-4 text-amber-500" />
+                  <span>الهدايا المستلمة</span>
+                </h3>
+                <div className="grid grid-cols-3 gap-2">
+                  {user.receivedGifts.slice(0, 6).map((g) => (
+                    <div
+                      key={g.id}
+                      className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#141414] flex flex-col items-center text-center"
+                    >
+                      <GiftIllustration giftId={g.giftId} className="w-10 h-10" />
+                      <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1 truncate max-w-full">
+                        {g.nameAr}
+                      </span>
+                      <span className="text-[10px] font-bold text-[#FF6B8B] tabular-nums">
+                        ×{g.count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Sticky Bottom Action Bar */}
+        <div className="bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border-t border-neutral-200 dark:border-neutral-800 px-4 py-3 pb-safe shrink-0">
+          {isOwnProfile ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEditOwnProfile?.();
+              }}
+              className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+            >
+              <Pencil className="w-4 h-4" />
+              <span>تعديل بياناتي وصوري</span>
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <div className="grid grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onStartChat(user);
+                  }}
+                  className="col-span-2 py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>دردشة الآن</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenGift(user);
+                  }}
+                  className="py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 font-bold text-xs flex flex-col items-center justify-center gap-0.5"
+                >
+                  <Gift className="w-4 h-4" />
+                  <span>هدية</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleLike(user.id)}
+                  className={`py-2.5 rounded-2xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                    isLiked
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200'
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${isLiked ? 'fill-white' : ''}`} />
+                  <span>{isLiked ? 'أعجبك' : 'إعجاب'}</span>
+                </button>
+              </div>
+
+              {!user.isOfficialSupport && (
+                <button
+                  type="button"
+                  onClick={() => onToggleFriend(user.id)}
+                  className={`w-full py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                    isFriend
+                      ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                      : 'border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200'
+                  }`}
+                >
+                  {isFriend ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+                  <span>{isFriend ? 'في قائمة الأصدقاء' : 'إضافة إلى الأصدقاء'}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Fullscreen Photo Lightbox */}
+      {lightboxIndex !== null && galleryPhotos[lightboxIndex] && (
+        <div
+          className="fixed inset-0 z-[95] bg-black/95 flex flex-col justify-between p-4"
+          onClick={(e) => {
+            e.stopPropagation();
+            setLightboxIndex(null);
+          }}
+        >
+          <div className="flex items-center justify-between text-white pt-safe">
+            <span className="text-xs font-bold tabular-nums">
+              {lightboxIndex + 1} / {galleryPhotos.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(null)}
+              className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center"
+              aria-label="إغلاق عرض الصورة"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div
+            className="flex-1 flex items-center justify-center relative my-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={galleryPhotos[lightboxIndex]}
+              alt={user.name}
+              referrerPolicy="no-referrer"
+              className="max-w-full max-h-[75dvh] rounded-2xl object-contain"
+            />
+            {galleryPhotos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIndex(
+                      (lightboxIndex - 1 + galleryPhotos.length) % galleryPhotos.length
+                    )
+                  }
+                  className="absolute right-2 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
+                  aria-label="السابقة"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIndex((lightboxIndex + 1) % galleryPhotos.length)
+                  }
+                  className="absolute left-2 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
+                  aria-label="التالية"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {galleryPhotos.length > 1 && (
+            <div
+              className="flex items-center justify-center gap-2 pb-safe overflow-x-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {galleryPhotos.map((src, idx) => (
+                <button
+                  key={`${src}-thumb-${idx}`}
+                  type="button"
+                  onClick={() => setLightboxIndex(idx)}
+                  className={`w-12 h-12 rounded-xl overflow-hidden border-2 shrink-0 transition-all ${
+                    idx === lightboxIndex ? 'border-[#FF6B8B] scale-105' : 'border-transparent opacity-60'
+                  }`}
+                >
+                  <img
+                    src={src}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
