@@ -1,0 +1,264 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public social networking profile for adult users (18+) displayed in Nearby, Chat, Superstar, and Leaderboard.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "numericId": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[0-9]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatar": { "type": "string", "maxLength": 500 },
+        "frame": { "type": "string", "enum": ["none", "gold-crown", "pink-rose", "royal-diamond", "emerald-glow", "flame-vip"] },
+        "gender": { "type": "string", "enum": ["male", "female"] },
+        "age": { "type": "number" },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 4 },
+        "countryFlag": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "countryNameAr": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "vipTier": { "type": "string", "enum": ["none", "vip", "svip", "ultimate"] },
+        "pointsBalance": { "type": "number" },
+        "photoVerified": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "isDiscoverable": { "type": "boolean" },
+        "isBanned": { "type": "boolean" },
+        "zodiac": { "type": "string", "maxLength": 30 },
+        "heightCm": { "type": "number" },
+        "relationship": { "type": "string", "maxLength": 50 },
+        "interests": { "type": "array" },
+        "photos": { "type": "array" },
+        "lastActiveLabel": { "type": "string", "maxLength": 40 },
+        "interestedIn": { "type": "string", "maxLength": 30 },
+        "statusText": { "type": "string", "maxLength": 80 },
+        "school": { "type": "string", "maxLength": 100 },
+        "schoolVerified": { "type": "boolean" },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "heightRange": { "type": "string", "maxLength": 30 },
+        "annualIncome": { "type": "string", "maxLength": 40 },
+        "jobTitle": { "type": "string", "maxLength": 80 },
+        "companyName": { "type": "string", "maxLength": 80 },
+        "bodyType": { "type": "string", "maxLength": 50 },
+        "appearance": { "type": "string", "maxLength": 50 },
+        "hairColor": { "type": "string", "maxLength": 40 },
+        "eyeColor": { "type": "string", "maxLength": 40 },
+        "bloodType": { "type": "string", "maxLength": 10 },
+        "childrenStatus": { "type": "string", "maxLength": 50 },
+        "smoking": { "type": "string", "maxLength": 40 },
+        "drinking": { "type": "string", "maxLength": 40 },
+        "diet": { "type": "string", "maxLength": 50 },
+        "education": { "type": "string", "maxLength": 50 },
+        "personalityType": { "type": "string", "maxLength": 20 },
+        "personalityTraits": { "type": "array" },
+        "styleType": { "type": "string", "maxLength": 50 },
+        "privacySettings": { "type": "object" },
+        "linkedAccounts": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "numericId",
+        "name",
+        "avatar",
+        "frame",
+        "gender",
+        "age",
+        "countryCode",
+        "countryFlag",
+        "countryNameAr",
+        "city",
+        "bio",
+        "vipTier",
+        "pointsBalance",
+        "photoVerified",
+        "online",
+        "isDiscoverable",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Isolated private PII and account metadata restricted strictly to the owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "ownedFrames": { "type": "array" },
+        "claimedTaskIds": { "type": "array" },
+        "monthlyChatPackActive": { "type": "boolean" },
+        "blockedIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Private 1-on-1 real-time chat conversation between two authenticated users.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "lastMessagePreview": { "type": "string", "maxLength": 300 },
+        "lastMessageType": { "type": "string", "enum": ["text", "voice", "gift", "image", "ai-song", "system"] },
+        "lastSenderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isTyping": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "lastMessagePreview", "lastMessageType", "lastSenderId", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a private 1-on-1 chat thread.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["text", "voice", "image", "gift", "ai-song", "system"] },
+        "text": { "type": "string", "maxLength": 1000 },
+        "voiceDurationSec": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "giftId": { "type": "string", "maxLength": 64 },
+        "giftName": { "type": "string", "maxLength": 100 },
+        "giftCost": { "type": "number" },
+        "songTitle": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "type", "createdAt"]
+    },
+    "NearbyGroup": {
+      "title": "NearbyGroup",
+      "description": "Public regional chat group visible in Nearby and Contacts.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatar": { "type": "string", "maxLength": 500 },
+        "regionHeader": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "distanceKm": { "type": "number" },
+        "memberCount": { "type": "number" },
+        "maxMembers": { "type": "number" },
+        "description": { "type": "string", "maxLength": 400 },
+        "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "avatar", "regionHeader", "distanceKm", "memberCount", "maxMembers", "description", "creatorId", "isPublic", "createdAt", "updatedAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Membership record inside a group's members subcollection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "joinedAt"]
+    },
+    "UserLike": {
+      "title": "UserLike",
+      "description": "Like or match interaction between two users.",
+      "type": "object",
+      "properties": {
+        "fromUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["like", "match"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUserId", "toUserId", "type", "createdAt"]
+    },
+    "GiftTransaction": {
+      "title": "GiftTransaction",
+      "description": "Real-time virtual gift transfer record used for leaderboard and atomic gift transactions.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "senderAvatar": { "type": "string", "maxLength": 500 },
+        "senderFrame": { "type": "string", "maxLength": 40 },
+        "senderCountryCode": { "type": "string", "maxLength": 4 },
+        "senderCountryFlag": { "type": "string", "maxLength": 16 },
+        "senderVipTier": { "type": "string", "maxLength": 20 },
+        "receiverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "giftId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "giftName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "cost": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "receiverId", "receiverName", "giftId", "giftName", "cost", "isPublic", "createdAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Abuse or safety report submitted by a user and reviewed by the administrator.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "reportedUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedUserName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["new", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "reportedUserId", "reportedUserName", "reason", "status", "createdAt"]
+    },
+    "SupportAnnouncement": {
+      "title": "SupportAnnouncement",
+      "description": "Official Support broadcast message delivered to all users.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 100 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["message", "senderName", "isActive", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public user profiles for Nearby, Chat, Superstar, and Leaderboard."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateAccount" },
+      "description": "Private PII and personal account settings accessible only by the owner."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "1-on-1 chat metadata shared exclusively between its two participants."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages inside a 1-on-1 chat thread."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/NearbyGroup" },
+      "description": "Public regional chat groups."
+    },
+    "/groups/{groupId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/GroupMember" },
+      "description": "Subcollection of group members."
+    },
+    "/likes/{likeId}": {
+      "schema": { "$ref": "#/entities/UserLike" },
+      "description": "User likes and match interactions."
+    },
+    "/gifts/{giftTxId}": {
+      "schema": { "$ref": "#/entities/GiftTransaction" },
+      "description": "Virtual gift transfer records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "User-submitted safety reports readable and manageable exclusively by admin."
+    },
+    "/supportAnnouncements/{announcementId}": {
+      "schema": { "$ref": "#/entities/SupportAnnouncement" },
+      "description": "Official Support broadcast messages readable by all authenticated users and writable only by admin."
+    }
+  }
+}

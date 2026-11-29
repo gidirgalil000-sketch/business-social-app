@@ -1,0 +1,750 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { CountryItem, Gender, UserProfile } from '../types/app';
+import { COUNTRIES, AVATARS } from '../data/mockData';
+import { LegalDocKind, LegalDocModal } from './SharedModals';
+import { CountryFlag } from './CountryFlag';
+import {
+  createUserProfileInFirestore,
+  fetchUserProfile,
+  getFirebaseAuthErrorMessage,
+  signInWithEmail,
+  signInWithGooglePopup,
+  signOutFirebase,
+  signUpWithEmail,
+} from '../services/firebaseService';
+import { auth } from '../firebase';
+import {
+  Mail,
+  Lock,
+  Search,
+  ChevronDown,
+  Check,
+  Sparkles,
+  Calendar,
+  AlertCircle,
+  ArrowRight,
+  UserCheck,
+  Loader2,
+} from 'lucide-react';
+
+export interface PendingFirebaseAuthUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string;
+  provider: 'email' | 'google';
+}
+
+interface OnboardingFlowProps {
+  pendingFirebaseUser?: PendingFirebaseAuthUser | null;
+  onComplete: (
+    user: UserProfile,
+    isNewAccount: boolean,
+    options?: { isDemo?: boolean; firebaseUid?: string; initialPointsBalance?: number }
+  ) => void;
+}
+
+function calculateAge(dobStr: string): number {
+  if (!dobStr) return 0;
+  const dob = new Date(dobStr);
+  if (isNaN(dob.getTime())) return 0;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age;
+}
+
+function calculateZodiac(dobStr: string): string {
+  const date = new Date(dobStr);
+  if (isNaN(date.getTime())) return 'الميزان';
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  if ((month === 3 && day >= 21) || (month === 4 && day <= 19)) return 'الحمل';
+  if ((month === 4 && day >= 20) || (month === 5 && day <= 20)) return 'الثور';
+  if ((month === 5 && day >= 21) || (month === 6 && day <= 20)) return 'الجوزاء';
+  if ((month === 6 && day >= 21) || (month === 7 && day <= 22)) return 'السرطان';
+  if ((month === 7 && day >= 23) || (month === 8 && day <= 22)) return 'الأسد';
+  if ((month === 8 && day >= 23) || (month === 9 && day <= 22)) return 'العذراء';
+  if ((month === 9 && day >= 23) || (month === 10 && day <= 22)) return 'الميزان';
+  if ((month === 10 && day >= 23) || (month === 11 && day <= 21)) return 'العقرب';
+  if ((month === 11 && day >= 22) || (month === 12 && day <= 21)) return 'القوس';
+  if ((month === 12 && day >= 22) || (month === 1 && day <= 19)) return 'الجدي';
+  if ((month === 1 && day >= 20) || (month === 2 && day <= 18)) return 'الدلو';
+  return 'الحوت';
+}
+
+export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
+  pendingFirebaseUser,
+  onComplete,
+}) => {
+  const [step, setStep] = useState<'auth' | 'gate'>(pendingFirebaseUser ? 'gate' : 'auth');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState(pendingFirebaseUser?.email || '');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState(pendingFirebaseUser?.displayName || '');
+  const [authedUser, setAuthedUser] = useState<PendingFirebaseAuthUser | null>(
+    pendingFirebaseUser || null
+  );
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Step 2: Mandatory Country, 18+ DOB & Legal
+  const [selectedCountry, setSelectedCountry] = useState<CountryItem>(COUNTRIES[0]);
+  const [countrySearch, setCountrySearch] = useState('');
+  const [showCountryPicker, setShowCountryPicker] = useState(false);
+  const [dob, setDob] = useState('1999-05-15');
+  const [gender, setGender] = useState<Gender>('male');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKind | null>(null);
+
+  useEffect(() => {
+    if (pendingFirebaseUser) {
+      setAuthedUser(pendingFirebaseUser);
+      setEmail(pendingFirebaseUser.email);
+      setDisplayName((prev) => prev || pendingFirebaseUser.displayName);
+      setStep('gate');
+    }
+  }, [pendingFirebaseUser]);
+
+  const filteredCountries = useMemo(() => {
+    const q = countrySearch.trim().toLowerCase();
+    if (!q) return COUNTRIES;
+    return COUNTRIES.filter(
+      (c) =>
+        c.nameAr.includes(q) ||
+        c.nameEn.toLowerCase().includes(q) ||
+        c.code.toLowerCase().includes(q)
+    );
+  }, [countrySearch]);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    if (!email.trim() || !password.trim()) {
+      setErrorMsg('يرجى إدخال البريد الإلكتروني وكلمة المرور');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMsg('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const normalizedEmail = email.trim().toLowerCase();
+      // If user backed out of Step 2 with same email, reuse signed-in user
+      let fbUser =
+        auth.currentUser && auth.currentUser.email?.toLowerCase() === normalizedEmail
+          ? auth.currentUser
+          : null;
+
+      if (!fbUser) {
+        if (auth.currentUser) {
+          await signOutFirebase().catch(() => {});
+        }
+        fbUser =
+          authMode === 'login'
+            ? await signInWithEmail(email, password)
+            : await signUpWithEmail(email, password);
+      }
+
+      const existingProfile = await fetchUserProfile(fbUser.uid);
+      if (existingProfile) {
+        onComplete(existingProfile.user, false, {
+          firebaseUid: fbUser.uid,
+          initialPointsBalance: existingProfile.pointsBalance,
+        });
+        return;
+      }
+
+      setAuthedUser({
+        uid: fbUser.uid,
+        email: fbUser.email || email.trim(),
+        displayName: displayName.trim() || fbUser.displayName || '',
+        photoURL: fbUser.photoURL || undefined,
+        provider: 'email',
+      });
+      setStep('gate');
+    } catch (err) {
+      setErrorMsg(getFirebaseAuthErrorMessage(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setErrorMsg('');
+    setIsLoading(true);
+    try {
+      const fbUser = await signInWithGooglePopup();
+      const existingProfile = await fetchUserProfile(fbUser.uid);
+      if (existingProfile) {
+        onComplete(existingProfile.user, false, {
+          firebaseUid: fbUser.uid,
+          initialPointsBalance: existingProfile.pointsBalance,
+        });
+        return;
+      }
+
+      const googleName = fbUser.displayName || '';
+      const googleEmail = fbUser.email || '';
+      setDisplayName((prev) => prev || googleName);
+      setEmail(googleEmail);
+      setAuthedUser({
+        uid: fbUser.uid,
+        email: googleEmail,
+        displayName: googleName,
+        photoURL: fbUser.photoURL || undefined,
+        provider: 'google',
+      });
+      setStep('gate');
+    } catch (err) {
+      setErrorMsg(getFirebaseAuthErrorMessage(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleQuickDemo = async () => {
+    if (auth.currentUser) {
+      await signOutFirebase().catch(() => {});
+    }
+    const demoUser: UserProfile = {
+      id: 'me-demo',
+      numericId: '954201',
+      name: 'أحمد العتيبي',
+      avatar: AVATARS.tariq,
+      frame: 'pink-rose',
+      gender: 'male',
+      age: 27,
+      countryCode: 'SA',
+      countryFlag: '🇸🇦',
+      countryNameAr: 'السعودية',
+      city: 'الرياض',
+      distanceKm: 0,
+      distanceLabel: '0km',
+      online: true,
+      lastActiveMinutes: 0,
+      lastActiveLabel: 'على الإنترنت',
+      bio: 'مرحباً بالجميع في بزنس! هنا للتواصل المهني وتكوين صداقات جديدة ✨',
+      vipTier: 'none',
+      photoVerified: true,
+      emailVerified: true,
+      socialLinks: [{ platform: 'instagram', handle: '@ahmed_biz' }],
+      zodiac: 'الأسد',
+      heightCm: 178,
+      relationship: 'صداقة وتعارف',
+      interests: ['التقنية', 'القهوة', 'السفر'],
+    };
+    onComplete(demoUser, true, { isDemo: true, initialPointsBalance: 0 });
+  };
+
+  const handleCompleteGate = async () => {
+    setErrorMsg('');
+    const age = calculateAge(dob);
+    if (!dob || age < 18) {
+      setErrorMsg('عذراً، تطبيق بزنس (Business) مخصص لمن هم بعمر 18 عاماً فأكثر فقط.');
+      return;
+    }
+    if (!acceptedTerms) {
+      setErrorMsg('يجب الموافقة على شروط الاستخدام وسياسة الخصوصية ومعايير سلامة الأطفال.');
+      return;
+    }
+    if (!authedUser) {
+      setErrorMsg('يرجى تسجيل الدخول أو إنشاء حساب أولاً.');
+      setStep('auth');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const fallbackName =
+        displayName.trim() ||
+        authedUser.displayName.trim() ||
+        (authedUser.email ? authedUser.email.split('@')[0] : 'مستخدم بزنس');
+
+      const defaultAvatar =
+        authedUser.photoURL && authedUser.photoURL.length <= 500
+          ? authedUser.photoURL
+          : gender === 'female'
+          ? AVATARS.leila
+          : AVATARS.kareem;
+
+      const numericId = String(Math.floor(10000000 + Math.random() * 89999999));
+
+      const newUser: UserProfile = {
+        id: authedUser.uid,
+        numericId,
+        name: fallbackName,
+        avatar: defaultAvatar,
+        frame: 'none',
+        gender,
+        age,
+        countryCode: selectedCountry.code,
+        countryFlag: selectedCountry.flag,
+        countryNameAr: selectedCountry.nameAr,
+        city: selectedCountry.cities[0] || selectedCountry.nameAr,
+        distanceKm: 0,
+        distanceLabel: '0km',
+        online: true,
+        lastActiveMinutes: 0,
+        lastActiveLabel: 'على الإنترنت',
+        bio: 'مرحباً! أنا عضو جديد في تطبيق بزنس (Business).',
+        vipTier: 'none',
+        photoVerified: Boolean(authedUser.photoURL),
+        emailVerified: true,
+        socialLinks: [],
+        zodiac: calculateZodiac(dob),
+        heightCm: gender === 'male' ? 176 : 165,
+        relationship: 'صداقة وتعارف',
+        interests: ['الدردشة', 'التعارف', 'الموسيقى'],
+        photos: [defaultAvatar],
+        birthDate: dob,
+        linkedAccounts: {
+          email: authedUser.provider === 'email',
+          google: authedUser.provider === 'google',
+          facebook: false,
+          x: false,
+          tiktok: false,
+        },
+      };
+
+      const savedUser = await createUserProfileInFirestore(
+        authedUser.uid,
+        authedUser.email,
+        newUser
+      );
+      onComplete(savedUser, true, {
+        firebaseUid: authedUser.uid,
+        initialPointsBalance: 0,
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? 'تعذّر حفظ بيانات الحساب في قاعدة البيانات، يرجى المحاولة مرة أخرى.'
+          : 'حدث خطأ غير متوقع.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-dvh w-full bg-gradient-to-b from-[#FF6B8B] via-[#FF8DA6] to-white dark:to-[#121212] flex flex-col justify-between pt-safe pb-safe overflow-y-auto">
+      {/* Top Brand Header */}
+      <div className="px-6 pt-10 pb-6 text-center text-white">
+        <div className="w-20 h-20 mx-auto rounded-3xl bg-white shadow-lg flex items-center justify-center mb-3">
+          <svg viewBox="0 0 64 64" className="w-12 h-12" fill="none">
+            <path
+              d="M14 20C14 14.477 18.477 10 24 10H40C45.523 10 50 14.477 50 20V34C50 39.523 45.523 44 40 44H29L18 53V44C15.791 42.343 14 38.4 14 34V20Z"
+              fill="#FF6B8B"
+            />
+            <circle cx="25" cy="27" r="3" fill="#FFFFFF" />
+            <circle cx="32" cy="27" r="3" fill="#FFFFFF" />
+            <circle cx="39" cy="27" r="3" fill="#FFFFFF" />
+          </svg>
+        </div>
+        <h1 className="text-3xl font-extrabold tracking-tight">بزنس</h1>
+        <p className="text-xs font-semibold text-white/90 tracking-widest mt-0.5">BUSINESS</p>
+        <p className="text-sm text-white/95 mt-2">تواصل مع أشخاص جدد قريبين منك بأمان</p>
+      </div>
+
+      {/* Auth / Gate Card */}
+      <div className="flex-1 bg-white dark:bg-[#1E1E1E] rounded-t-[32px] px-6 pt-6 pb-8 shadow-2xl">
+        {step === 'auth' ? (
+          <div>
+            {/* Login / Register Toggle */}
+            <div className="flex p-1 bg-neutral-100 dark:bg-[#121212] rounded-2xl mb-5">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                  setAuthMode('login');
+                  setErrorMsg('');
+                }}
+                className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all ${
+                  authMode === 'login'
+                    ? 'bg-[#FF6B8B] text-white shadow-sm'
+                    : 'text-neutral-500 dark:text-neutral-400'
+                }`}
+              >
+                تسجيل الدخول
+              </button>
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                  setAuthMode('register');
+                  setErrorMsg('');
+                }}
+                className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all ${
+                  authMode === 'register'
+                    ? 'bg-[#FF6B8B] text-white shadow-sm'
+                    : 'text-neutral-500 dark:text-neutral-400'
+                }`}
+              >
+                حساب جديد
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+              {authMode === 'register' && (
+                <div>
+                  <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                    الاسم المستعار
+                  </label>
+                  <input
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="اكتب اسمك الظاهر للآخرين"
+                    disabled={isLoading}
+                    className="w-full px-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                  البريد الإلكتروني
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    disabled={isLoading}
+                    className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                  كلمة المرور
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    disabled={isLoading}
+                    className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                  />
+                </div>
+              </div>
+
+              {errorMsg && (
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-semibold">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-bold text-sm shadow-md shadow-[#FF6B8B]/25 transition-colors flex items-center justify-center gap-2"
+              >
+                {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>
+                  {authMode === 'login' ? 'تسجيل الدخول بالبريد' : 'إنشاء حساب ومتابعة'}
+                </span>
+              </button>
+            </form>
+
+            <div className="my-4 flex items-center gap-3">
+              <div className="flex-1 h-px bg-neutral-200 dark:bg-neutral-800" />
+              <span className="text-xs text-neutral-400">أو</span>
+              <div className="flex-1 h-px bg-neutral-200 dark:bg-neutral-800" />
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleGoogleSignIn}
+                className="w-full py-3 rounded-2xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white font-bold text-sm flex items-center justify-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-60 transition-colors"
+              >
+                <svg viewBox="0 0 24 24" className="w-5 h-5">
+                  <path
+                    fill="#EA4335"
+                    d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.3 14.8c-.2-.8-.4-1.6-.4-2.5s.2-1.7.4-2.5L1.6 7C.6 9 0 11.2 0 12.3s.6 3.3 1.6 5.3l3.7-2.8z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23.5c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8c1.9 3.9 5.8 6.8 10.4 6.8z"
+                  />
+                </svg>
+                <span>تسجيل الدخول عبر Google</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleQuickDemo}
+                className="w-full py-3 rounded-2xl bg-[#FF6B8B]/10 text-[#FF6B8B] font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#FF6B8B]/15 disabled:opacity-60 transition-colors"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>دخول تجريبي سريع</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Step 2: Mandatory Country, 18+ Age Gate & Terms */
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 mb-1">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                  setStep('auth');
+                  setErrorMsg('');
+                }}
+                className="w-9 h-9 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-700 dark:text-neutral-200"
+                aria-label="رجوع"
+              >
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <div>
+                <h2 className="text-lg font-extrabold text-neutral-900 dark:text-white">
+                  إكمال بيانات التسجيل (+18)
+                </h2>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  متطلب إلزامي للأمان وتحديد الدولة
+                </p>
+              </div>
+            </div>
+
+            {/* Display Name if not already set (e.g., Google or Login without profile) */}
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                الاسم الظاهر في التطبيق
+              </label>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="اكتب اسمك"
+                disabled={isLoading}
+                className="w-full px-4 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+              />
+            </div>
+
+            {/* Country & Flag Picker */}
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                الدولة والعلم <span className="text-[#FF4D4F]">*</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowCountryPicker(true)}
+                className="w-full px-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 flex items-center justify-between text-sm text-neutral-900 dark:text-white"
+              >
+                <span className="flex items-center gap-2.5 font-semibold">
+                  <CountryFlag code={selectedCountry.code} flag={selectedCountry.flag} size="md" />
+                  <span>{selectedCountry.nameAr}</span>
+                </span>
+                <ChevronDown className="w-4 h-4 text-neutral-400" />
+              </button>
+            </div>
+
+            {/* Gender Selector */}
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                الجنس
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setGender('male')}
+                  className={`py-2.5 rounded-2xl border text-sm font-bold flex items-center justify-center gap-2 transition-all ${
+                    gender === 'male'
+                      ? 'border-[#4A90E2] bg-[#4A90E2]/10 text-[#4A90E2]'
+                      : 'border-neutral-200 dark:border-neutral-700 text-neutral-500'
+                  }`}
+                >
+                  <span>ذكر ♂</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGender('female')}
+                  className={`py-2.5 rounded-2xl border text-sm font-bold flex items-center justify-center gap-2 transition-all ${
+                    gender === 'female'
+                      ? 'border-[#FF5C8A] bg-[#FF5C8A]/10 text-[#FF5C8A]'
+                      : 'border-neutral-200 dark:border-neutral-700 text-neutral-500'
+                  }`}
+                >
+                  <span>أنثى ♀</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Date of Birth 18+ Gate */}
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                تاريخ الميلاد (يجب أن يكون العمر 18 سنة فما فوق) <span className="text-[#FF4D4F]">*</span>
+              </label>
+              <div className="relative">
+                <Calendar className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="date"
+                  value={dob}
+                  onChange={(e) => {
+                    setDob(e.target.value);
+                    setErrorMsg('');
+                  }}
+                  max={new Date().toISOString().split('T')[0]}
+                  className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] tabular-nums"
+                />
+              </div>
+              {dob && (
+                <p
+                  className={`text-xs mt-1 font-semibold tabular-nums ${
+                    calculateAge(dob) >= 18 ? 'text-emerald-600' : 'text-[#FF4D4F]'
+                  }`}
+                >
+                  العمر المحسوب: {calculateAge(dob)} سنة{' '}
+                  {calculateAge(dob) < 18 ? '(غير مسموح لمن هم دون 18 عاماً)' : '✓'}
+                </p>
+              )}
+            </div>
+
+            {/* Mandatory Terms, Privacy & CSAE Checkbox */}
+            <div className="p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-800">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setAcceptedTerms((v) => !v)}
+                  className={`w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                    acceptedTerms
+                      ? 'bg-[#FF6B8B] border-[#FF6B8B] text-white'
+                      : 'border-neutral-300 dark:border-neutral-600 bg-white dark:bg-[#1E1E1E]'
+                  }`}
+                >
+                  {acceptedTerms && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                </button>
+                <span className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                  أؤكد أن عمري 18 عاماً أو أكثر وأوافق على{' '}
+                  <button
+                    type="button"
+                    onClick={() => setActiveLegalDoc('eula')}
+                    className="text-[#FF6B8B] font-bold underline"
+                  >
+                    شروط الاستخدام (EULA)
+                  </button>
+                  ،{' '}
+                  <button
+                    type="button"
+                    onClick={() => setActiveLegalDoc('privacy')}
+                    className="text-[#FF6B8B] font-bold underline"
+                  >
+                    سياسة الخصوصية
+                  </button>
+                  ، و{' '}
+                  <button
+                    type="button"
+                    onClick={() => setActiveLegalDoc('csae')}
+                    className="text-[#FF6B8B] font-bold underline"
+                  >
+                    معايير سلامة الأطفال (CSAE)
+                  </button>{' '}
+                  لتطبيق بزنس (Business).
+                </span>
+              </label>
+            </div>
+
+            {errorMsg && (
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-semibold">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={handleCompleteGate}
+              className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#FF6B8B]/25 transition-colors"
+            >
+              {isLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <UserCheck className="w-4 h-4" />
+              )}
+              <span>دخول إلى تطبيق بزنس</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Country Picker Modal */}
+      {showCountryPicker && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setShowCountryPicker(false)}
+        >
+          <div
+            className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl p-5 max-h-[80dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-neutral-900 dark:text-white mb-3">
+              اختر الدولة والعلم
+            </h3>
+            <div className="relative mb-3">
+              <Search className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={countrySearch}
+                onChange={(e) => setCountrySearch(e.target.value)}
+                placeholder="ابحث عن الدولة..."
+                className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-neutral-100 dark:bg-[#121212] text-sm text-neutral-900 dark:text-white focus:outline-none"
+              />
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800">
+              {filteredCountries.map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCountry(c);
+                    setShowCountryPicker(false);
+                    setCountrySearch('');
+                  }}
+                  className="w-full py-3 px-2 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-800/60 transition-colors"
+                >
+                  <span className="flex items-center gap-3">
+                    <CountryFlag code={c.code} flag={c.flag} size="lg" />
+                    <span className="text-sm font-bold text-neutral-900 dark:text-white">
+                      {c.nameAr}
+                    </span>
+                  </span>
+                  {selectedCountry.code === c.code && (
+                    <Check className="w-4 h-4 text-[#FF6B8B]" />
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <LegalDocModal doc={activeLegalDoc} onClose={() => setActiveLegalDoc(null)} />
+    </div>
+  );
+};

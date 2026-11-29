@@ -1,0 +1,588 @@
+import React, { useState, useMemo } from 'react';
+import {
+  FrameId,
+  SupportAnnouncement,
+  UserProfile,
+  UserReport,
+  VipTierId,
+} from '../types/app';
+import { AvatarWithFrame } from './AvatarWithFrame';
+import { CountryFlag } from './CountryFlag';
+import { VipBadge } from './SharedModals';
+import {
+  ArrowRight,
+  Search,
+  Users,
+  Coins,
+  Crown,
+  AlertTriangle,
+  BadgeCheck,
+  Ban,
+  CheckCircle2,
+  Send,
+  Shield,
+  Plus,
+  Minus,
+  XCircle,
+} from 'lucide-react';
+
+interface AdminDashboardScreenProps {
+  users: UserProfile[];
+  reports: UserReport[];
+  announcements: SupportAnnouncement[];
+  isDemoMode: boolean;
+  onBack: () => void;
+  onAdjustUserPoints: (user: UserProfile, delta: number) => void;
+  onSetUserVip: (user: UserProfile, tier: VipTierId) => void;
+  onToggleUserVerified: (user: UserProfile) => void;
+  onToggleUserBan: (user: UserProfile) => void;
+  onBanFromReport: (report: UserReport) => void;
+  onDismissReport: (report: UserReport) => void;
+  onSendSupportBroadcast: (message: string, title?: string) => void;
+}
+
+type AdminTab = 'users' | 'reports' | 'broadcast';
+
+export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
+  users,
+  reports,
+  announcements,
+  isDemoMode,
+  onBack,
+  onAdjustUserPoints,
+  onSetUserVip,
+  onToggleUserVerified,
+  onToggleUserBan,
+  onBanFromReport,
+  onDismissReport,
+  onSendSupportBroadcast,
+}) => {
+  const [activeTab, setActiveTab] = useState<AdminTab>('users');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [pointsInputs, setPointsInputs] = useState<Record<string, string>>({});
+  const [broadcastTitle, setBroadcastTitle] = useState('');
+  const [broadcastMsg, setBroadcastMsg] = useState('');
+
+  const stats = useMemo(() => {
+    const totalUsers = users.length;
+    const totalPoints = users.reduce((sum, u) => sum + (u.pointsBalance || 0), 0);
+    const vipCount = users.filter((u) => u.vipTier !== 'none').length;
+    const newReports = reports.filter((r) => r.status === 'new').length;
+    return { totalUsers, totalPoints, vipCount, newReports };
+  }, [users, reports]);
+
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.numericId.toLowerCase().includes(q) ||
+        u.id.toLowerCase().includes(q)
+    );
+  }, [users, searchQuery]);
+
+  const getPointsAmount = (uid: string) => {
+    const raw = pointsInputs[uid] ?? '100';
+    const parsed = parseInt(raw, 10);
+    return isNaN(parsed) || parsed <= 0 ? 0 : parsed;
+  };
+
+  const handleBroadcastSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!broadcastMsg.trim()) return;
+    onSendSupportBroadcast(broadcastMsg.trim(), broadcastTitle.trim() || undefined);
+    setBroadcastTitle('');
+    setBroadcastMsg('');
+  };
+
+  const vipOptions: { id: VipTierId; label: string; frame: FrameId }[] = [
+    { id: 'none', label: 'عادي', frame: 'none' },
+    { id: 'vip', label: 'VIP', frame: 'pink-rose' },
+    { id: 'svip', label: 'SVIP', frame: 'flame-vip' },
+    { id: 'ultimate', label: 'Ultimate', frame: 'gold-crown' },
+  ];
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-50 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
+    >
+      {/* Top Pink Header (#FF6B8B) */}
+      <header className="bg-[#FF6B8B] text-white pt-safe px-4 py-3 flex items-center justify-between shrink-0 shadow-sm">
+        <button
+          type="button"
+          onClick={onBack}
+          className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
+          aria-label="رجوع"
+        >
+          <ArrowRight className="w-5 h-5" />
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          <Shield className="w-4 h-4" />
+          <h1 className="text-base font-extrabold">لوحة تحكم المدير</h1>
+        </div>
+
+        <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
+          {isDemoMode ? 'وضع اختبار' : 'إدارة'}
+        </span>
+      </header>
+
+      {/* Scrollable Body */}
+      <div className="flex-1 overflow-y-auto pb-8">
+        {/* 1. General Statistics (4 KPI Cards) */}
+        <div className="p-4 grid grid-cols-2 gap-2.5">
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+            <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400">
+              <span className="text-[11px] font-bold">إجمالي المستخدمين</span>
+              <Users className="w-4 h-4 text-[#FF6B8B]" />
+            </div>
+            <div className="mt-1.5 text-xl font-black text-neutral-900 dark:text-white tabular-nums">
+              {stats.totalUsers.toLocaleString('en-US')}
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+            <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400">
+              <span className="text-[11px] font-bold">إجمالي النقاط الموزعة</span>
+              <Coins className="w-4 h-4 text-emerald-500" />
+            </div>
+            <div className="mt-1.5 text-xl font-black text-neutral-900 dark:text-white tabular-nums">
+              {stats.totalPoints.toLocaleString('en-US')}P
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+            <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400">
+              <span className="text-[11px] font-bold">مشتركو VIP</span>
+              <Crown className="w-4 h-4 text-amber-500" />
+            </div>
+            <div className="mt-1.5 text-xl font-black text-neutral-900 dark:text-white tabular-nums">
+              {stats.vipCount.toLocaleString('en-US')}
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+            <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400">
+              <span className="text-[11px] font-bold">البلاغات الجديدة</span>
+              <AlertTriangle className="w-4 h-4 text-[#FF4D4F]" />
+            </div>
+            <div className="mt-1.5 text-xl font-black text-[#FF4D4F] tabular-nums">
+              {stats.newReports.toLocaleString('en-US')}
+            </div>
+          </div>
+        </div>
+
+        {/* Section Tabs */}
+        <div className="px-4 mb-3">
+          <div className="grid grid-cols-3 p-1 bg-neutral-200/70 dark:bg-[#1E1E1E] rounded-2xl gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('users')}
+              className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
+                activeTab === 'users'
+                  ? 'bg-[#FF6B8B] text-white shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-400'
+              }`}
+            >
+              المستخدمون ({users.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('reports')}
+              className={`py-2 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1 ${
+                activeTab === 'reports'
+                  ? 'bg-[#FF6B8B] text-white shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-400'
+              }`}
+            >
+              <span>البلاغات</span>
+              {stats.newReports > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+                    activeTab === 'reports'
+                      ? 'bg-white text-[#FF6B8B]'
+                      : 'bg-[#FF4D4F] text-white'
+                  }`}
+                >
+                  {stats.newReports}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('broadcast')}
+              className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
+                activeTab === 'broadcast'
+                  ? 'bg-[#FF6B8B] text-white shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-400'
+              }`}
+            >
+              رسالة Support
+            </button>
+          </div>
+        </div>
+
+        {/* 2. Users Management & Instant Search */}
+        {activeTab === 'users' && (
+          <div className="px-4 space-y-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ابحث بالاسم أو رقم الـ ID..."
+                className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+              />
+            </div>
+
+            {filteredUsers.length === 0 ? (
+              <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-8 text-center text-xs text-neutral-500">
+                لا يوجد مستخدمون مطابقون لنتيجة البحث.
+              </div>
+            ) : (
+              filteredUsers.map((u) => {
+                const amount = getPointsAmount(u.id);
+                const balance = u.pointsBalance ?? 0;
+                return (
+                  <div
+                    key={u.id}
+                    className={`bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border space-y-3 ${
+                      u.isBanned
+                        ? 'border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/15'
+                        : 'border-neutral-100 dark:border-neutral-800'
+                    }`}
+                  >
+                    {/* User Identity Row */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AvatarWithFrame
+                          src={u.avatar}
+                          name={u.name}
+                          frame={u.frame}
+                          size="sm"
+                          online={u.online && !u.isBanned}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-sm font-extrabold text-neutral-900 dark:text-white truncate max-w-[130px]">
+                              {u.name}
+                            </span>
+                            <CountryFlag
+                              code={u.countryCode}
+                              flag={u.countryFlag}
+                              size="xs"
+                            />
+                            {u.photoVerified && (
+                              <BadgeCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                            )}
+                            <VipBadge tier={u.vipTier} compact />
+                            {u.isBanned && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#FF4D4F] text-white text-[10px] font-bold">
+                                محظور
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-neutral-500 dark:text-neutral-400 flex items-center gap-2 mt-0.5 tabular-nums">
+                            <span dir="ltr">ID: {u.numericId}</span>
+                            <span>·</span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                              {balance.toLocaleString('en-US')}P
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Points Add / Deduct Control */}
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={1000000}
+                        value={pointsInputs[u.id] ?? '100'}
+                        onChange={(e) =>
+                          setPointsInputs((prev) => ({
+                            ...prev,
+                            [u.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="النقاط"
+                        className="w-24 px-2.5 py-1.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-900 dark:text-white tabular-nums focus:outline-none focus:border-[#FF6B8B]"
+                      />
+                      <button
+                        type="button"
+                        disabled={amount <= 0}
+                        onClick={() => onAdjustUserPoints(u, amount)}
+                        className="flex-1 py-1.5 px-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>شحن</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={amount <= 0 || balance <= 0}
+                        onClick={() => onAdjustUserPoints(u, -amount)}
+                        className="flex-1 py-1.5 px-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                        <span>خصم</span>
+                      </button>
+                    </div>
+
+                    {/* VIP Tier Selector */}
+                    <div className="grid grid-cols-4 gap-1">
+                      {vipOptions.map((opt) => {
+                        const active = u.vipTier === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onSetUserVip(u, opt.id)}
+                            className={`py-1.5 rounded-xl text-[10px] font-extrabold border transition-colors ${
+                              active
+                                ? 'bg-[#FF6B8B] border-[#FF6B8B] text-white'
+                                : 'bg-neutral-50 dark:bg-[#121212] border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Verify & Ban Actions */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleUserVerified(u)}
+                        className={`py-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 border transition-colors ${
+                          u.photoVerified
+                            ? 'bg-sky-50 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800 text-sky-600 dark:text-sky-400'
+                            : 'bg-neutral-50 dark:bg-[#121212] border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300'
+                        }`}
+                      >
+                        <BadgeCheck className="w-3.5 h-3.5" />
+                        <span>{u.photoVerified ? 'إزالة التوثيق' : 'منح شارة التوثيق'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onToggleUserBan(u)}
+                        className={`py-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors ${
+                          u.isBanned
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-rose-50 dark:bg-rose-950/40 hover:bg-[#FF4D4F] hover:text-white text-[#FF4D4F] border border-rose-200 dark:border-rose-800'
+                        }`}
+                      >
+                        {u.isBanned ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>فك الحظر</span>
+                          </>
+                        ) : (
+                          <>
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>حظر نهائي</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* 3. Reports & Complaints */}
+        {activeTab === 'reports' && (
+          <div className="px-4 space-y-3">
+            {reports.length === 0 ? (
+              <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-8 text-center text-xs text-neutral-500">
+                لا توجد بلاغات مسجلة حالياً.
+              </div>
+            ) : (
+              reports.map((rep) => (
+                <div
+                  key={rep.id}
+                  className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 border border-neutral-100 dark:border-neutral-800 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                        rep.status === 'new'
+                          ? 'bg-rose-100 text-[#FF4D4F] dark:bg-rose-950/50'
+                          : rep.status === 'resolved'
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400'
+                          : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
+                      }`}
+                    >
+                      {rep.status === 'new'
+                        ? 'بلاغ جديد'
+                        : rep.status === 'resolved'
+                        ? 'تم الحظر والمعالجة'
+                        : 'مغلق'}
+                    </span>
+                    <span className="text-[11px] text-neutral-400 tabular-nums">
+                      {rep.timestamp}
+                    </span>
+                  </div>
+
+                  <div className="text-xs space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-neutral-500">المُبلِّغ:</span>
+                      <span className="font-bold text-neutral-900 dark:text-white">
+                        {rep.reporterName}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-neutral-500">المُبلَّغ عنه:</span>
+                      <span className="font-extrabold text-[#FF4D4F]">
+                        {rep.reportedUserName}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                      <span className="font-bold text-neutral-900 dark:text-white">السبب: </span>
+                      {rep.reason}
+                    </div>
+                  </div>
+
+                  {rep.status === 'new' && (
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onBanFromReport(rep)}
+                        className="flex-1 py-2 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        <span>حظر المخالف فوراً</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDismissReport(rep)}
+                        className="px-3.5 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold flex items-center justify-center gap-1"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>تجاهل</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* 4. Broadcast Official "Support" Message */}
+        {activeTab === 'broadcast' && (
+          <div className="px-4 space-y-4">
+            <form
+              onSubmit={handleBroadcastSubmit}
+              className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 border border-neutral-100 dark:border-neutral-800 space-y-3"
+            >
+              {/* Official Support Sender Preview */}
+              <div className="flex items-center gap-3 pb-3 border-b border-neutral-100 dark:border-neutral-800">
+                <AvatarWithFrame
+                  src="support-svg"
+                  name="Support"
+                  frame="royal-diamond"
+                  size="sm"
+                  online
+                  isOfficialSupport
+                />
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                      Support
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">
+                      رسمي
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-neutral-500">
+                    ستصل هذه الرسالة فوراً إلى صندوق رسائل جميع المستخدمين
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                  عنوان الإشعار (اختياري)
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={broadcastTitle}
+                  onChange={(e) => setBroadcastTitle(e.target.value)}
+                  placeholder="مثال: تحديث مهم أو رسالة ترحيب"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                  نص الرسالة الجماعية <span className="text-[#FF4D4F]">*</span>
+                </label>
+                <textarea
+                  rows={4}
+                  maxLength={950}
+                  value={broadcastMsg}
+                  onChange={(e) => setBroadcastMsg(e.target.value)}
+                  placeholder="اكتب رسالة ترحيبية أو تنبيهاً عاماً يصل لجميع المستخدمين..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] resize-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={!broadcastMsg.trim()}
+                className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-md shadow-[#FF6B8B]/20 transition-colors"
+              >
+                <Send className="w-4 h-4" />
+                <span>إرسال الرسالة الجماعية للجميع</span>
+              </button>
+            </form>
+
+            {/* Previous Official Support Broadcasts */}
+            {announcements.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-extrabold text-neutral-500 px-1">
+                  الرسائل الجماعية السابقة ({announcements.length})
+                </h3>
+                {[...announcements].reverse().map((ann) => (
+                  <div
+                    key={ann.id}
+                    className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800 space-y-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-extrabold text-neutral-900 dark:text-white">
+                          Support
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[9px] font-bold">
+                          رسمي
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-neutral-400 tabular-nums">
+                        {ann.timestamp}
+                      </span>
+                    </div>
+                    {ann.title && (
+                      <div className="text-xs font-bold text-[#FF6B8B]">{ann.title}</div>
+                    )}
+                    <p className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                      {ann.message}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

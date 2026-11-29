@@ -1,0 +1,318 @@
+import React, { useState } from 'react';
+import { NearbyGroup, UserProfile } from '../types/app';
+import { OFFICIAL_SUPPORT_USER } from '../data/mockData';
+import { AvatarWithFrame } from './AvatarWithFrame';
+import { AgeGenderBadge, VipBadge } from './SharedModals';
+import { CountryFlag } from './CountryFlag';
+import {
+  MoreVertical,
+  UserPlus,
+  Ban,
+  Search,
+  MessageCircle,
+  Users,
+  X,
+} from 'lucide-react';
+
+interface ContactsScreenProps {
+  friends: UserProfile[];
+  groups: NearbyGroup[];
+  blockedUsers: UserProfile[];
+  onSelectUser: (user: UserProfile) => void;
+  onStartChat: (user: UserProfile) => void;
+  onJoinGroup: (group: NearbyGroup) => void;
+  onInviteFriends: () => void;
+  onUnblockUser: (userId: string) => void;
+}
+
+export const ContactsScreen: React.FC<ContactsScreenProps> = ({
+  friends,
+  groups,
+  blockedUsers,
+  onSelectUser,
+  onStartChat,
+  onJoinGroup,
+  onInviteFriends,
+  onUnblockUser,
+}) => {
+  const [subTab, setSubTab] = useState<'friends' | 'groups'>('friends');
+  const [showMenu, setShowMenu] = useState(false);
+  const [showBlockedModal, setShowBlockedModal] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchBar, setShowSearchBar] = useState(false);
+
+  const filteredFriends = friends.filter((f) =>
+    f.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  );
+
+  const joinedGroups = groups.filter((g) => g.joined);
+
+  return (
+    <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
+      {/* Pink Header (#FF6B8B) */}
+      <header className="bg-[#FF6B8B] text-white pt-safe sticky top-0 z-30 shadow-sm">
+        <div className="h-[54px] px-3 flex items-center justify-between relative">
+          {/* 2 Tabs (Right to Left) */}
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setSubTab('friends')}
+              className={`h-10 px-4 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
+                subTab === 'friends'
+                  ? 'bg-white text-[#FF6B8B] shadow-xs'
+                  : 'text-white/90 hover:bg-white/15'
+              }`}
+            >
+              الأصدقاء ({friends.length})
+            </button>
+            <button
+              onClick={() => setSubTab('groups')}
+              className={`h-10 px-4 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
+                subTab === 'groups'
+                  ? 'bg-white text-[#FF6B8B] shadow-xs'
+                  : 'text-white/90 hover:bg-white/15'
+              }`}
+            >
+              المجموعات ({joinedGroups.length})
+            </button>
+          </div>
+
+          {/* 3-dots menu on the left */}
+          <button
+            onClick={() => setShowMenu((v) => !v)}
+            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
+            aria-label="خيارات الاتصالات"
+          >
+            <MoreVertical className="w-5 h-5" />
+          </button>
+
+          {showMenu && (
+            <div className="absolute left-3 top-14 w-52 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-40 text-neutral-800 dark:text-neutral-100">
+              <button
+                onClick={() => {
+                  setShowMenu(false);
+                  onInviteFriends();
+                }}
+                className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+              >
+                <UserPlus className="w-4 h-4 text-[#FF6B8B]" />
+                <span>دعوة أصدقاء (+50P)</span>
+              </button>
+              <button
+                onClick={() => {
+                  setShowMenu(false);
+                  setShowSearchBar((v) => !v);
+                }}
+                className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+              >
+                <Search className="w-4 h-4 text-neutral-500" />
+                <span>بحث في الأصدقاء</span>
+              </button>
+              <button
+                onClick={() => {
+                  setShowMenu(false);
+                  setShowBlockedModal(true);
+                }}
+                className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+              >
+                <Ban className="w-4 h-4 text-rose-500" />
+                <span>المستخدمون المحظورون ({blockedUsers.length})</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {showSearchBar && (
+        <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 flex items-center gap-2">
+          <Search className="w-4 h-4 text-neutral-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="ابحث بالاسم..."
+            className="flex-1 text-xs py-1 bg-transparent text-neutral-900 dark:text-white focus:outline-none"
+          />
+          <button
+            onClick={() => {
+              setSearchQuery('');
+              setShowSearchBar(false);
+            }}
+          >
+            <X className="w-4 h-4 text-neutral-400" />
+          </button>
+        </div>
+      )}
+
+      <div className="flex-1 overflow-y-auto pb-20">
+        {subTab === 'friends' ? (
+          <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
+            {/* Pinned Official Support Account */}
+            <button
+              onClick={() => onStartChat(OFFICIAL_SUPPORT_USER)}
+              className="w-full px-4 py-3.5 bg-emerald-50/40 dark:bg-emerald-950/15 flex items-start gap-3 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/25 transition-colors text-right"
+            >
+              <AvatarWithFrame
+                src={OFFICIAL_SUPPORT_USER.avatar}
+                name="Support"
+                frame="royal-diamond"
+                size="md"
+                isOfficialSupport
+                online
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-sm text-neutral-900 dark:text-white">
+                      Support
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold">
+                      رسمي
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
+                    مثبت
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                  مرحباً بك في تطبيق بزنس (Business)! لا تتردد في إبلاغنا عن أي مشكلة
+                </p>
+              </div>
+            </button>
+
+            {/* Friends List */}
+            {filteredFriends.length === 0 ? (
+              <div className="py-14 text-center px-6">
+                <p className="text-sm font-bold text-neutral-500 dark:text-neutral-400">
+                  لا يوجد أصدقاء مطابقون للبحث
+                </p>
+              </div>
+            ) : (
+              filteredFriends.map((friend) => (
+                <div
+                  key={friend.id}
+                  className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors"
+                >
+                  <button
+                    onClick={() => onSelectUser(friend)}
+                    className="flex items-center gap-3 flex-1 min-w-0 text-right"
+                  >
+                    <AvatarWithFrame
+                      src={friend.avatar}
+                      name={friend.name}
+                      frame={friend.frame}
+                      size="md"
+                      online={friend.online}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
+                          {friend.name}
+                        </span>
+                        <CountryFlag code={friend.countryCode} flag={friend.countryFlag} size="sm" />
+                        <AgeGenderBadge gender={friend.gender} age={friend.age} />
+                        <VipBadge tier={friend.vipTier} compact />
+                      </div>
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                        {friend.bio}
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => onStartChat(friend)}
+                    className="w-10 h-10 rounded-full bg-[#FF6B8B]/10 text-[#FF6B8B] flex items-center justify-center shrink-0 hover:bg-[#FF6B8B] hover:text-white transition-colors"
+                    aria-label={`دردشة مع ${friend.name}`}
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
+            {joinedGroups.length === 0 ? (
+              <div className="py-14 text-center px-6">
+                <p className="text-sm font-bold text-neutral-500 dark:text-neutral-400">
+                  لم تنضم إلى أي مجموعة بعد. تصفح المجموعات من تبويب قريب!
+                </p>
+              </div>
+            ) : (
+              joinedGroups.map((grp) => (
+                <button
+                  key={grp.id}
+                  onClick={() => onJoinGroup(grp)}
+                  className="w-full px-4 py-3.5 flex items-center gap-3 text-right hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
+                >
+                  <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-neutral-900 dark:text-white truncate">
+                        {grp.name}
+                      </span>
+                      <span className="text-[11px] font-bold text-[#FF6B8B] flex items-center gap-1 tabular-nums">
+                        <Users className="w-3.5 h-3.5" />
+                        {grp.memberCount}/{grp.maxMembers}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                      {grp.regionHeader}
+                    </p>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Blocked Users Modal */}
+      {showBlockedModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowBlockedModal(false)}
+        >
+          <div
+            className="w-full max-w-[370px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+              <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                قائمة المحظورين
+              </h3>
+              <button
+                onClick={() => setShowBlockedModal(false)}
+                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="py-3 space-y-2 max-h-[60dvh] overflow-y-auto">
+              {blockedUsers.length === 0 ? (
+                <p className="text-xs text-center text-neutral-500 py-6">
+                  لا يوجد مستخدمون محظورون حالياً
+                </p>
+              ) : (
+                blockedUsers.map((u) => (
+                  <div key={u.id} className="flex items-center justify-between py-2">
+                    <div className="flex items-center gap-2.5">
+                      <AvatarWithFrame src={u.avatar} name={u.name} size="xs" />
+                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
+                        {u.name}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => onUnblockUser(u.id)}
+                      className="px-3 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FF6B8B]"
+                    >
+                      إلغاء الحظر
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

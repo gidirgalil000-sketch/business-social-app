@@ -1,0 +1,242 @@
+export type VipTierId = 'none' | 'vip' | 'svip' | 'ultimate';
+
+export type Gender = 'male' | 'female';
+
+export type MainTab = 'nearby' | 'chat' | 'discover' | 'contacts' | 'me';
+
+export type FrameId = 'none' | 'gold-crown' | 'pink-rose' | 'royal-diamond' | 'emerald-glow' | 'flame-vip';
+
+export interface CountryItem {
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  flag: string;
+  dialCode: string;
+  cities: string[];
+}
+
+export interface SocialLink {
+  platform: 'instagram' | 'snapchat' | 'tiktok' | 'x';
+  handle: string;
+}
+
+export interface UserProfile {
+  id: string;
+  numericId: string;
+  name: string;
+  avatar: string;
+  frame: FrameId;
+  gender: Gender;
+  age: number;
+  countryCode: string;
+  countryFlag: string;
+  countryNameAr: string;
+  city: string;
+  distanceKm: number;
+  distanceLabel: string;
+  online: boolean;
+  lastActiveMinutes: number;
+  lastActiveLabel: string;
+  bio: string;
+  vipTier: VipTierId;
+  photoVerified: boolean;
+  emailVerified?: boolean;
+  socialLinks: SocialLink[];
+  zodiac: string;
+  heightCm: number;
+  relationship: string;
+  interests: string[];
+  isOfficialSupport?: boolean;
+  isBanned?: boolean;
+  pointsBalance?: number;
+  rankScore?: number;
+  // Extended Edit Info fields
+  photos?: string[];
+  interestedIn?: 'ذكر' | 'أنثى' | 'لا أفضلية';
+  privacySettings?: {
+    showOnline: boolean;
+    showDistance: boolean;
+    showAge: boolean;
+  };
+  statusText?: string;
+  voiceIntroSec?: number | null;
+  school?: string;
+  schoolVerified?: boolean;
+  birthDate?: string;
+  heightRange?: string;
+  annualIncome?: string;
+  jobTitle?: string;
+  companyName?: string;
+  bodyType?: string;
+  appearance?: string;
+  hairColor?: string;
+  eyeColor?: string;
+  bloodType?: string;
+  childrenStatus?: string;
+  smoking?: string;
+  drinking?: string;
+  diet?: string;
+  education?: string;
+  personalityType?: string;
+  personalityTraits?: string[];
+  styleType?: string;
+  linkedAccounts?: {
+    email?: boolean;
+    google?: boolean;
+    facebook?: boolean;
+    x?: boolean;
+    tiktok?: boolean;
+  };
+  receivedGifts?: { id: string; giftId: string; nameAr: string; fromName: string; count: number }[];
+  myClips?: { id: string; title: string; duration: string; views: number }[];
+}
+
+export interface NearbyGroup {
+  id: string;
+  name: string;
+  avatar: string;
+  regionHeader: string;
+  distanceKm: number;
+  memberCount: number;
+  maxMembers: number;
+  description: string;
+  joined?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  type: 'text' | 'voice' | 'image' | 'gift' | 'ai-song' | 'system';
+  text?: string;
+  voiceDurationSec?: number;
+  imageUrl?: string;
+  giftId?: string;
+  giftName?: string;
+  giftCost?: number;
+  songTitle?: string;
+  timestamp: string;
+}
+
+export interface ChatThread {
+  id: string;
+  userId: string;
+  user: UserProfile;
+  unreadCount: number;
+  lastMessagePreview: string;
+  lastMessageType: 'text' | 'voice' | 'gift' | 'image';
+  lastTimestamp: string;
+  isPinned?: boolean;
+  isPartnerTyping?: boolean;
+  messages: ChatMessage[];
+}
+
+export interface VirtualGift {
+  id: string;
+  nameAr: string;
+  cost: number;
+  category: 'gift' | 'ai-song' | 'frame';
+  accentColor: string;
+  frameId?: FrameId;
+  songDuration?: string;
+  songMood?: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  avatar: string;
+  frame: FrameId;
+  countryCode: string;
+  countryFlag: string;
+  vipTier: VipTierId;
+  totalPoints: number;
+}
+
+export interface SearchFilters {
+  gender: 'all' | Gender;
+  maxDistanceKm: number | null;
+  lastActiveHours: number | null;
+  photoVerifiedOnly: boolean;
+  countryCode: string;
+  zodiac: string;
+  minHeight: number | null;
+  relationship: string;
+}
+
+export interface DriftBottle {
+  id: string;
+  authorName: string;
+  authorFlag: string;
+  authorAvatar: string;
+  authorId: string;
+  message: string;
+  timestamp: string;
+  city: string;
+}
+
+export interface ProfileVisitor {
+  id: string;
+  user: UserProfile;
+  visitedAt: string;
+}
+
+export interface ChatRoomSeat {
+  seatIndex: number;
+  userName: string | null;
+  avatar: string | null;
+  isMuted: boolean;
+  isSpeaking: boolean;
+}
+
+export interface PermissionState {
+  location: 'prompt' | 'granted' | 'denied';
+  cameraMic: 'prompt' | 'granted' | 'denied';
+  contacts: 'prompt' | 'granted' | 'denied';
+}
+
+export interface GooglePlayBillingProduct {
+  sku: string;
+  tierId: Exclude<VipTierId, 'none'>;
+  title: string;
+  subtitle: string;
+  priceDisplay: string;
+  periodLabel: string;
+}
+
+export interface VoiceChatRoom {
+  id: string;
+  name: string;
+  avatar: string;
+  hostName: string;
+  regionTitle: string;
+  countryCode: string;
+  countryFlag: string;
+  activeCount: number;
+  topicTag: string;
+  isHot?: boolean;
+  seats: ChatRoomSeat[];
+  initialMessages: { id: string; sender: string; text: string }[];
+}
+
+export interface UserReport {
+  id: string;
+  reporterId: string;
+  reporterName: string;
+  reportedUserId: string;
+  reportedUserName: string;
+  reason: string;
+  status: 'new' | 'resolved' | 'dismissed';
+  timestamp: string;
+  createdAtMs: number;
+}
+
+export interface SupportAnnouncement {
+  id: string;
+  title?: string;
+  message: string;
+  senderName: string;
+  timestamp: string;
+  createdAtMs: number;
+}
+

@@ -1,0 +1,1359 @@
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  deleteUser,
+  User as FirebaseUser,
+} from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
+  orderBy,
+  limit,
+  writeBatch,
+  runTransaction,
+  serverTimestamp,
+  Timestamp,
+  Unsubscribe,
+} from 'firebase/firestore';
+import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import {
+  ChatMessage,
+  FrameId,
+  Gender,
+  LeaderboardEntry,
+  NearbyGroup,
+  SupportAnnouncement,
+  UserProfile,
+  UserReport,
+  VipTierId,
+  VirtualGift,
+} from '../types/app';
+import { AVATARS } from '../data/mockData';
+
+export const ADMIN_EMAIL = 'gidirgalil000@gmail.com';
+
+export function isFirebaseAdminEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === ADMIN_EMAIL);
+}
+
+export interface PrivateAccountData {
+  uid: string;
+  email?: string;
+  ownedFrames: FrameId[];
+  claimedTaskIds: string[];
+  monthlyChatPackActive: boolean;
+  blockedIds: string[];
+}
+
+export function getFirebaseAuthErrorMessage(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: string }).code)
+      : '';
+
+  switch (code) {
+    case 'auth/invalid-email':
+      return 'صيغة البريد الإلكتروني غير صحيحة.';
+    case 'auth/user-disabled':
+      return 'تم تعطيل هذا الحساب مؤقتاً.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+    case 'auth/email-already-in-use':
+      return 'هذا البريد الإلكتروني مسجل بالفعل. جرّب تسجيل الدخول.';
+    case 'auth/weak-password':
+      return 'كلمة المرور ضعيفة، يجب أن تتكون من 6 أحرف على الأقل.';
+    case 'auth/operation-not-allowed':
+      return 'تسجيل الدخول بالبريد الإلكتروني غير مفعّل في إعدادات Firebase Authentication.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'تم إغلاق نافذة تسجيل الدخول عبر Google قبل إتمام العملية.';
+    case 'auth/popup-blocked':
+      return 'المتصفح منع نافذة Google المنبثقة. يرجى السماح بالنوافذ المنبثقة.';
+    case 'auth/network-request-failed':
+      return 'تعذّر الاتصال بالشبكة. تحقق من اتصالك بالإنترنت.';
+    case 'auth/too-many-requests':
+      return 'محاولات متكررة كثيرة. يرجى الانتظار قليلاً ثم إعادة المحاولة.';
+    case 'auth/requires-recent-login':
+      return 'لأسباب أمنية، يرجى إعادة تسجيل الدخول ثم حذف الحساب.';
+    default:
+      return err instanceof Error ? err.message : 'حدث خطأ أثناء المصادقة، حاول مرة أخرى.';
+  }
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<FirebaseUser> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function signUpWithEmail(email: string, password: string): Promise<FirebaseUser> {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function signInWithGooglePopup(): Promise<FirebaseUser> {
+  const cred = await signInWithPopup(auth, googleProvider);
+  return cred.user;
+}
+
+export async function signOutFirebase(): Promise<void> {
+  await signOut(auth);
+}
+
+export function getChatDocId(uidA: string, uidB: string): string {
+  return [uidA, uidB].sort().join('_');
+}
+
+function clampString(val: unknown, maxLen: number, fallback = ''): string {
+  const str = typeof val === 'string' ? val : fallback;
+  return str.slice(0, maxLen);
+}
+
+function sanitizeStringArray(val: unknown, maxItems: number): string[] {
+  if (!Array.isArray(val)) return [];
+  return val
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((s) => s.slice(0, 500))
+    .slice(0, maxItems);
+}
+
+const ALLOWED_FRAMES: FrameId[] = [
+  'none',
+  'gold-crown',
+  'pink-rose',
+  'royal-diamond',
+  'emerald-glow',
+  'flame-vip',
+];
+
+const ALLOWED_VIPS: VipTierId[] = ['none', 'vip', 'svip', 'ultimate'];
+
+function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: number) {
+  const safeNumericId = (user.numericId || '').replace(/\D/g, '').slice(0, 16);
+  const numericId =
+    safeNumericId.length >= 4
+      ? safeNumericId
+      : String(Math.floor(10000000 + Math.random() * 89999999));
+
+  const frame: FrameId = ALLOWED_FRAMES.includes(user.frame) ? user.frame : 'none';
+  const vipTier: VipTierId = ALLOWED_VIPS.includes(user.vipTier) ? user.vipTier : 'none';
+  const gender: Gender = user.gender === 'female' ? 'female' : 'male';
+  const age = Math.min(120, Math.max(18, Number(user.age) || 18));
+  const safePoints = Math.min(10000000, Math.max(0, Math.round(pointsBalance)));
+
+  const payload: Record<string, unknown> = {
+    uid,
+    numericId,
+    name: clampString(user.name, 60, 'عضو بزنس') || 'عضو بزنس',
+    avatar: clampString(user.avatar, 500, AVATARS.kareem),
+    frame,
+    gender,
+    age,
+    countryCode: clampString(user.countryCode, 4, 'SA') || 'SA',
+    countryFlag: clampString(user.countryFlag, 16, '🇸🇦') || '🇸🇦',
+    countryNameAr: clampString(user.countryNameAr, 80, 'السعودية') || 'السعودية',
+    city: clampString(user.city, 80, ''),
+    bio: clampString(user.bio, 400, ''),
+    vipTier,
+    pointsBalance: safePoints,
+    photoVerified: Boolean(user.photoVerified),
+    online: user.online !== false,
+    isDiscoverable: true,
+    zodiac: clampString(user.zodiac, 30, 'الميزان'),
+    heightCm: Math.min(250, Math.max(0, Number(user.heightCm) || 170)),
+    relationship: clampString(user.relationship, 50, 'صداقة وتعارف'),
+    interests: sanitizeStringArray(user.interests, 10),
+    photos: sanitizeStringArray(
+      user.photos && user.photos.length > 0 ? user.photos : [user.avatar],
+      9
+    ),
+    lastActiveLabel: clampString(user.lastActiveLabel, 40, 'على الإنترنت'),
+    interestedIn: clampString(user.interestedIn, 30, 'لا أفضلية'),
+    statusText: clampString(user.statusText, 80, 'على الإنترنت'),
+    school: clampString(user.school, 100, ''),
+    schoolVerified: Boolean(user.schoolVerified),
+    birthDate: clampString(user.birthDate, 20, ''),
+    heightRange: clampString(user.heightRange, 30, ''),
+    annualIncome: clampString(user.annualIncome, 40, ''),
+    jobTitle: clampString(user.jobTitle, 80, ''),
+    companyName: clampString(user.companyName, 80, ''),
+    bodyType: clampString(user.bodyType, 50, ''),
+    appearance: clampString(user.appearance, 50, ''),
+    hairColor: clampString(user.hairColor, 40, ''),
+    eyeColor: clampString(user.eyeColor, 40, ''),
+    bloodType: clampString(user.bloodType, 10, ''),
+    childrenStatus: clampString(user.childrenStatus, 50, ''),
+    smoking: clampString(user.smoking, 40, ''),
+    drinking: clampString(user.drinking, 40, ''),
+    diet: clampString(user.diet, 50, ''),
+    education: clampString(user.education, 50, ''),
+    personalityType: clampString(user.personalityType, 20, ''),
+    personalityTraits: sanitizeStringArray(user.personalityTraits, 10),
+    styleType: clampString(user.styleType, 50, ''),
+    privacySettings: {
+      showOnline: user.privacySettings?.showOnline ?? true,
+      showDistance: user.privacySettings?.showDistance ?? true,
+      showAge: user.privacySettings?.showAge ?? true,
+    },
+    linkedAccounts: {
+      email: Boolean(user.linkedAccounts?.email),
+      google: Boolean(user.linkedAccounts?.google),
+      facebook: Boolean(user.linkedAccounts?.facebook),
+      x: Boolean(user.linkedAccounts?.x),
+      tiktok: Boolean(user.linkedAccounts?.tiktok),
+    },
+  };
+
+  return payload;
+}
+
+export function mapFirestoreDocToUserProfile(
+  uid: string,
+  data: Record<string, unknown>,
+  isCurrentUser = false
+): { user: UserProfile; pointsBalance: number } {
+  const photos = Array.isArray(data.photos)
+    ? data.photos.filter((x): x is string => typeof x === 'string')
+    : [];
+  const avatar =
+    typeof data.avatar === 'string' && data.avatar.length > 0
+      ? data.avatar
+      : photos[0] || AVATARS.kareem;
+  const online = typeof data.online === 'boolean' ? data.online : true;
+  const pointsBalance =
+    typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
+      ? data.pointsBalance
+      : 0;
+
+  // Deterministic friendly distance for real users in Nearby view (0km for self)
+  let hash = 0;
+  for (let i = 0; i < uid.length; i++) {
+    hash = (hash * 31 + uid.charCodeAt(i)) % 45;
+  }
+  const distanceKm = isCurrentUser ? 0 : Math.max(1, hash);
+
+  const user: UserProfile = {
+    id: uid,
+    numericId: typeof data.numericId === 'string' ? data.numericId : '100000',
+    name: typeof data.name === 'string' ? data.name : 'عضو بزنس',
+    avatar,
+    frame: ALLOWED_FRAMES.includes(data.frame as FrameId) ? (data.frame as FrameId) : 'none',
+    gender: data.gender === 'female' ? 'female' : 'male',
+    age: typeof data.age === 'number' ? data.age : 20,
+    countryCode: typeof data.countryCode === 'string' ? data.countryCode : 'SA',
+    countryFlag: typeof data.countryFlag === 'string' ? data.countryFlag : '🇸🇦',
+    countryNameAr: typeof data.countryNameAr === 'string' ? data.countryNameAr : 'السعودية',
+    city: typeof data.city === 'string' ? data.city : '',
+    distanceKm,
+    distanceLabel: isCurrentUser ? '0km' : `${distanceKm}km`,
+    online,
+    lastActiveMinutes: online ? 0 : 15,
+    lastActiveLabel:
+      typeof data.lastActiveLabel === 'string' && data.lastActiveLabel
+        ? data.lastActiveLabel
+        : online
+        ? 'على الإنترنت'
+        : 'نشط مؤخراً',
+    bio: typeof data.bio === 'string' ? data.bio : '',
+    vipTier: ALLOWED_VIPS.includes(data.vipTier as VipTierId)
+      ? (data.vipTier as VipTierId)
+      : 'none',
+    photoVerified: Boolean(data.photoVerified),
+    emailVerified: Boolean((data.linkedAccounts as { email?: boolean } | undefined)?.email),
+    socialLinks: [],
+    zodiac: typeof data.zodiac === 'string' ? data.zodiac : 'الميزان',
+    heightCm: typeof data.heightCm === 'number' ? data.heightCm : 170,
+    relationship: typeof data.relationship === 'string' ? data.relationship : 'صداقة وتعارف',
+    interests: Array.isArray(data.interests)
+      ? data.interests.filter((x): x is string => typeof x === 'string')
+      : [],
+    photos: photos.length > 0 ? photos : [avatar],
+    interestedIn:
+      data.interestedIn === 'ذكر' || data.interestedIn === 'أنثى'
+        ? data.interestedIn
+        : 'لا أفضلية',
+    privacySettings:
+      typeof data.privacySettings === 'object' && data.privacySettings !== null
+        ? {
+            showOnline: Boolean((data.privacySettings as { showOnline?: boolean }).showOnline ?? true),
+            showDistance: Boolean((data.privacySettings as { showDistance?: boolean }).showDistance ?? true),
+            showAge: Boolean((data.privacySettings as { showAge?: boolean }).showAge ?? true),
+          }
+        : { showOnline: true, showDistance: true, showAge: true },
+    statusText: typeof data.statusText === 'string' ? data.statusText : 'على الإنترنت',
+    school: typeof data.school === 'string' ? data.school : '',
+    schoolVerified: Boolean(data.schoolVerified),
+    birthDate: typeof data.birthDate === 'string' ? data.birthDate : undefined,
+    heightRange: typeof data.heightRange === 'string' ? data.heightRange : undefined,
+    annualIncome: typeof data.annualIncome === 'string' ? data.annualIncome : undefined,
+    jobTitle: typeof data.jobTitle === 'string' ? data.jobTitle : undefined,
+    companyName: typeof data.companyName === 'string' ? data.companyName : undefined,
+    bodyType: typeof data.bodyType === 'string' ? data.bodyType : undefined,
+    appearance: typeof data.appearance === 'string' ? data.appearance : undefined,
+    hairColor: typeof data.hairColor === 'string' ? data.hairColor : undefined,
+    eyeColor: typeof data.eyeColor === 'string' ? data.eyeColor : undefined,
+    bloodType: typeof data.bloodType === 'string' ? data.bloodType : undefined,
+    childrenStatus: typeof data.childrenStatus === 'string' ? data.childrenStatus : undefined,
+    smoking: typeof data.smoking === 'string' ? data.smoking : undefined,
+    drinking: typeof data.drinking === 'string' ? data.drinking : undefined,
+    diet: typeof data.diet === 'string' ? data.diet : undefined,
+    education: typeof data.education === 'string' ? data.education : undefined,
+    personalityType: typeof data.personalityType === 'string' ? data.personalityType : undefined,
+    personalityTraits: Array.isArray(data.personalityTraits)
+      ? data.personalityTraits.filter((x): x is string => typeof x === 'string')
+      : undefined,
+    styleType: typeof data.styleType === 'string' ? data.styleType : undefined,
+    linkedAccounts:
+      typeof data.linkedAccounts === 'object' && data.linkedAccounts !== null
+        ? (data.linkedAccounts as UserProfile['linkedAccounts'])
+        : undefined,
+    isBanned: Boolean(data.isBanned),
+    pointsBalance,
+    rankScore: 100 + Math.round(pointsBalance / 10),
+  };
+
+  return { user, pointsBalance };
+}
+
+export async function fetchUserProfile(
+  uid: string
+): Promise<{ user: UserProfile; pointsBalance: number } | null> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return null;
+    return mapFirestoreDocToUserProfile(uid, snap.data() as Record<string, unknown>, true);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function createUserProfileInFirestore(
+  uid: string,
+  email: string,
+  user: UserProfile
+): Promise<UserProfile> {
+  const userPath = `users/${uid}`;
+  const privatePath = `users/${uid}/private/account`;
+  const userPayload = sanitizeUserPayload(uid, user, 0);
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', uid), {
+    ...userPayload,
+    pointsBalance: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'users', uid, 'private', 'account'), {
+    uid,
+    email: clampString(email, 200),
+    ownedFrames: ['none'],
+    claimedTaskIds: [],
+    monthlyChatPackActive: false,
+    blockedIds: [],
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return { ...user, id: uid };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `${userPath} & ${privatePath}`);
+  }
+}
+
+export async function updateUserProfileInFirestore(
+  uid: string,
+  user: UserProfile,
+  pointsBalance: number
+): Promise<void> {
+  const path = `users/${uid}`;
+  const payload = sanitizeUserPayload(uid, user, pointsBalance);
+  // Strip immutable fields from update payload
+  delete payload.uid;
+  delete payload.numericId;
+
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUserOwnFieldsInFirestore(
+  uid: string,
+  patch: Partial<{
+    pointsBalance: number;
+    vipTier: VipTierId;
+    frame: FrameId;
+    online: boolean;
+  }>
+): Promise<void> {
+  const path = `users/${uid}`;
+  const cleanPatch: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof patch.pointsBalance === 'number') {
+    cleanPatch.pointsBalance = Math.min(10000000, Math.max(0, Math.round(patch.pointsBalance)));
+  }
+  if (patch.vipTier && ALLOWED_VIPS.includes(patch.vipTier)) {
+    cleanPatch.vipTier = patch.vipTier;
+  }
+  if (patch.frame && ALLOWED_FRAMES.includes(patch.frame)) {
+    cleanPatch.frame = patch.frame;
+  }
+  if (typeof patch.online === 'boolean') {
+    cleanPatch.online = patch.online;
+  }
+
+  try {
+    await updateDoc(doc(db, 'users', uid), cleanPatch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUserPrivateInFirestore(
+  uid: string,
+  patch: Partial<Omit<PrivateAccountData, 'uid'>>
+): Promise<void> {
+  const path = `users/${uid}/private/account`;
+  const cleanPatch: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof patch.email === 'string') cleanPatch.email = clampString(patch.email, 200);
+  if (Array.isArray(patch.ownedFrames)) {
+    cleanPatch.ownedFrames = sanitizeStringArray(patch.ownedFrames, 20);
+  }
+  if (Array.isArray(patch.claimedTaskIds)) {
+    cleanPatch.claimedTaskIds = sanitizeStringArray(patch.claimedTaskIds, 50);
+  }
+  if (typeof patch.monthlyChatPackActive === 'boolean') {
+    cleanPatch.monthlyChatPackActive = patch.monthlyChatPackActive;
+  }
+  if (Array.isArray(patch.blockedIds)) {
+    cleanPatch.blockedIds = sanitizeStringArray(patch.blockedIds, 200);
+  }
+
+  try {
+    const ref = doc(db, 'users', uid, 'private', 'account');
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        uid,
+        ownedFrames: ['none'],
+        claimedTaskIds: [],
+        monthlyChatPackActive: false,
+        blockedIds: [],
+        ...cleanPatch,
+      });
+    } else {
+      await updateDoc(ref, cleanPatch);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeToCurrentUser(
+  uid: string,
+  onUpdate: (data: { user: UserProfile; pointsBalance: number }) => void
+): Unsubscribe {
+  const path = `users/${uid}`;
+  return onSnapshot(
+    doc(db, 'users', uid),
+    (snap) => {
+      if (!snap.exists()) return;
+      onUpdate(mapFirestoreDocToUserProfile(uid, snap.data() as Record<string, unknown>, true));
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path)
+  );
+}
+
+export function subscribeToUserPrivate(
+  uid: string,
+  onUpdate: (data: PrivateAccountData) => void
+): Unsubscribe {
+  const path = `users/${uid}/private/account`;
+  return onSnapshot(
+    doc(db, 'users', uid, 'private', 'account'),
+    (snap) => {
+      if (!snap.exists()) return;
+      const d = snap.data() as Record<string, unknown>;
+      onUpdate({
+        uid,
+        email: typeof d.email === 'string' ? d.email : undefined,
+        ownedFrames: Array.isArray(d.ownedFrames)
+          ? (d.ownedFrames.filter((f): f is FrameId =>
+              ALLOWED_FRAMES.includes(f as FrameId)
+            ) as FrameId[])
+          : ['none'],
+        claimedTaskIds: Array.isArray(d.claimedTaskIds)
+          ? d.claimedTaskIds.filter((x): x is string => typeof x === 'string')
+          : [],
+        monthlyChatPackActive: Boolean(d.monthlyChatPackActive),
+        blockedIds: Array.isArray(d.blockedIds)
+          ? d.blockedIds.filter((x): x is string => typeof x === 'string')
+          : [],
+      });
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path)
+  );
+}
+
+export function subscribeToDiscoverableUsers(
+  currentUid: string,
+  onUsers: (users: UserProfile[]) => void
+): Unsubscribe {
+  const path = 'users';
+  const q = query(collection(db, 'users'), where('isDiscoverable', '==', true), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: UserProfile[] = [];
+      snap.forEach((docSnap) => {
+        if (docSnap.id === currentUid) return;
+        const { user } = mapFirestoreDocToUserProfile(
+          docSnap.id,
+          docSnap.data() as Record<string, unknown>,
+          false
+        );
+        list.push(user);
+      });
+      onUsers(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+function formatFirestoreTimestamp(ts: unknown): string {
+  if (ts instanceof Timestamp) {
+    const d = ts.toDate();
+    return d.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+  }
+  return 'الآن';
+}
+
+export function subscribeToUserChats(
+  currentUid: string,
+  onThreads: (
+    threads: {
+      chatId: string;
+      partnerUid: string;
+      lastMessagePreview: string;
+      lastMessageType: 'text' | 'voice' | 'gift' | 'image';
+      lastSenderId: string;
+      isPartnerTyping: boolean;
+      lastTimestamp: string;
+      updatedAtMs: number;
+    }[]
+  ) => void
+): Unsubscribe {
+  const path = 'chats';
+  const q = query(
+    collection(db, 'chats'),
+    where('participantIds', 'array-contains', currentUid),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const participantIds = Array.isArray(data.participantIds)
+            ? data.participantIds.filter((x): x is string => typeof x === 'string')
+            : [];
+          const partnerUid = participantIds.find((id) => id !== currentUid) || '';
+          const rawType = String(data.lastMessageType || 'text');
+          const lastMessageType: 'text' | 'voice' | 'gift' | 'image' =
+            rawType === 'voice'
+              ? 'voice'
+              : rawType === 'gift' || rawType === 'ai-song'
+              ? 'gift'
+              : rawType === 'image'
+              ? 'image'
+              : 'text';
+          const updatedAtMs =
+            data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : Date.now();
+          const typingField = data.isTyping;
+          const isPartnerTyping =
+            typeof typingField === 'boolean'
+              ? typingField
+              : typeof typingField === 'object' && typingField !== null
+              ? Boolean((typingField as Record<string, unknown>)[partnerUid])
+              : false;
+          return {
+            chatId: d.id,
+            partnerUid,
+            lastMessagePreview: String(data.lastMessagePreview || ''),
+            lastMessageType,
+            lastSenderId: String(data.lastSenderId || ''),
+            isPartnerTyping,
+            lastTimestamp: formatFirestoreTimestamp(data.updatedAt),
+            updatedAtMs,
+          };
+        })
+        .filter((x) => Boolean(x.partnerUid))
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+      onThreads(items);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export function subscribeToChatDocumentTyping(
+  chatId: string,
+  partnerUid: string,
+  onTyping: (isTyping: boolean) => void
+): Unsubscribe {
+  const path = `chats/${chatId}`;
+  return onSnapshot(
+    doc(db, 'chats', chatId),
+    (snap) => {
+      if (!snap.exists()) {
+        onTyping(false);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const typingField = data.isTyping;
+      if (typeof typingField === 'boolean') {
+        onTyping(typingField);
+        return;
+      }
+      if (typeof typingField === 'object' && typingField !== null) {
+        onTyping(Boolean((typingField as Record<string, unknown>)[partnerUid]));
+        return;
+      }
+      onTyping(false);
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path)
+  );
+}
+
+export async function setChatTypingStatusFirestore(
+  chatId: string,
+  uid: string,
+  isTyping: boolean
+): Promise<void> {
+  const path = `chats/${chatId}`;
+  try {
+    await updateDoc(doc(db, 'chats', chatId), {
+      [`isTyping.${uid}`]: isTyping,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeToChatMessages(
+  chatId: string,
+  onMessages: (messages: ChatMessage[]) => void
+): Unsubscribe {
+  const path = `chats/${chatId}/messages`;
+  const q = query(
+    collection(db, 'chats', chatId, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const msgs: ChatMessage[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          senderId: String(data.senderId || ''),
+          type: (data.type as ChatMessage['type']) || 'text',
+          text: typeof data.text === 'string' ? data.text : undefined,
+          voiceDurationSec:
+            typeof data.voiceDurationSec === 'number' ? data.voiceDurationSec : undefined,
+          imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+          giftId: typeof data.giftId === 'string' ? data.giftId : undefined,
+          giftName: typeof data.giftName === 'string' ? data.giftName : undefined,
+          giftCost: typeof data.giftCost === 'number' ? data.giftCost : undefined,
+          songTitle: typeof data.songTitle === 'string' ? data.songTitle : undefined,
+          timestamp: formatFirestoreTimestamp(data.createdAt),
+        };
+      });
+      onMessages(msgs);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function ensureFirestoreChatThread(
+  senderUid: string,
+  partnerUid: string
+): Promise<string> {
+  const chatId = getChatDocId(senderUid, partnerUid);
+  const chatRef = doc(db, 'chats', chatId);
+  try {
+    const snap = await getDoc(chatRef);
+    if (!snap.exists()) {
+      await setDoc(chatRef, {
+        participantIds: [senderUid, partnerUid],
+        lastMessagePreview: 'بدأت محادثة جديدة',
+        lastMessageType: 'text',
+        lastSenderId: senderUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return chatId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}`);
+  }
+}
+
+export async function sendChatMessageFirestore(
+  senderUid: string,
+  partnerUid: string,
+  payload: {
+    type: 'text' | 'voice' | 'image';
+    text?: string;
+    voiceDurationSec?: number;
+    imageUrl?: string;
+  }
+): Promise<void> {
+  const chatId = getChatDocId(senderUid, partnerUid);
+  const chatRef = doc(db, 'chats', chatId);
+  const msgRef = doc(collection(db, 'chats', chatId, 'messages'));
+
+  const preview =
+    payload.type === 'voice'
+      ? 'رسالة صوتية'
+      : payload.type === 'image'
+      ? '📷 صورة'
+      : clampString(payload.text, 300, '');
+
+  const msgData: Record<string, unknown> = {
+    senderId: senderUid,
+    type: payload.type,
+    createdAt: serverTimestamp(),
+  };
+  if (payload.type === 'text' && payload.text) {
+    msgData.text = clampString(payload.text, 1000);
+  }
+  if (payload.type === 'voice' && typeof payload.voiceDurationSec === 'number') {
+    msgData.voiceDurationSec = Math.min(600, Math.max(0, Math.round(payload.voiceDurationSec)));
+  }
+  if (payload.type === 'image' && payload.imageUrl) {
+    msgData.imageUrl = clampString(payload.imageUrl, 500);
+  }
+
+  try {
+    const chatSnap = await getDoc(chatRef);
+    const batch = writeBatch(db);
+    if (!chatSnap.exists()) {
+      batch.set(chatRef, {
+        participantIds: [senderUid, partnerUid],
+        lastMessagePreview: preview,
+        lastMessageType: payload.type,
+        lastSenderId: senderUid,
+        isTyping: { [senderUid]: false },
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(chatRef, {
+        lastMessagePreview: preview,
+        lastMessageType: payload.type,
+        lastSenderId: senderUid,
+        [`isTyping.${senderUid}`]: false,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.set(msgRef, msgData);
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}/messages`);
+  }
+}
+
+export function subscribeToPublicGroups(
+  currentUid: string,
+  onGroups: (groups: NearbyGroup[]) => void
+): Unsubscribe {
+  const path = 'groups';
+  const q = query(collection(db, 'groups'), where('isPublic', '==', true), limit(50));
+  return onSnapshot(
+    q,
+    async (snap) => {
+      const list = await Promise.all(
+        snap.docs.map(async (d) => {
+          const data = d.data() as Record<string, unknown>;
+          let joined = String(data.creatorId || '') === currentUid;
+          if (!joined) {
+            try {
+              const memberSnap = await getDoc(doc(db, 'groups', d.id, 'members', currentUid));
+              joined = memberSnap.exists();
+            } catch {
+              joined = false;
+            }
+          }
+          return {
+            id: d.id,
+            name: String(data.name || ''),
+            avatar: String(data.avatar || AVATARS.kareem),
+            regionHeader: String(data.regionHeader || ''),
+            distanceKm: typeof data.distanceKm === 'number' ? data.distanceKm : 1,
+            memberCount: typeof data.memberCount === 'number' ? data.memberCount : 1,
+            maxMembers: typeof data.maxMembers === 'number' ? data.maxMembers : 50,
+            description: String(data.description || ''),
+            joined,
+          } satisfies NearbyGroup;
+        })
+      );
+      onGroups(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function createGroupInFirestore(
+  creator: UserProfile,
+  name: string,
+  regionHeader: string,
+  description: string
+): Promise<void> {
+  const groupRef = doc(collection(db, 'groups'));
+  const memberRef = doc(db, 'groups', groupRef.id, 'members', creator.id);
+  const batch = writeBatch(db);
+  batch.set(groupRef, {
+    name: clampString(name, 80, 'مجموعة جديدة'),
+    avatar: clampString(creator.avatar, 500, AVATARS.kareem),
+    regionHeader: clampString(regionHeader, 100, creator.countryNameAr),
+    distanceKm: 1,
+    memberCount: 1,
+    maxMembers: 50,
+    description: clampString(description, 400, ''),
+    creatorId: creator.id,
+    isPublic: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(memberRef, {
+    userId: creator.id,
+    joinedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `groups/${groupRef.id}`);
+  }
+}
+
+export async function joinGroupInFirestore(groupId: string, uid: string): Promise<boolean> {
+  const groupRef = doc(db, 'groups', groupId);
+  const memberRef = doc(db, 'groups', groupId, 'members', uid);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const [groupSnap, memberSnap] = await Promise.all([tx.get(groupRef), tx.get(memberRef)]);
+      if (!groupSnap.exists()) return false;
+      if (memberSnap.exists()) return false;
+      const data = groupSnap.data() as Record<string, unknown>;
+      const count = typeof data.memberCount === 'number' ? data.memberCount : 1;
+      const max = typeof data.maxMembers === 'number' ? data.maxMembers : 50;
+      if (count >= max) return false;
+
+      tx.set(memberRef, {
+        userId: uid,
+        joinedAt: serverTimestamp(),
+      });
+      tx.update(groupRef, {
+        memberCount: count + 1,
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `groups/${groupId}`);
+  }
+}
+
+export function subscribeToUserLikes(
+  uid: string,
+  onLikedIds: (likedIds: string[]) => void
+): Unsubscribe {
+  const path = 'likes';
+  const q = query(collection(db, 'likes'), where('fromUserId', '==', uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const ids = snap.docs
+        .map((d) => String((d.data() as { toUserId?: string }).toUserId || ''))
+        .filter(Boolean);
+      onLikedIds(ids);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function setLikeInFirestore(
+  fromUid: string,
+  toUid: string,
+  shouldLike: boolean,
+  type: 'like' | 'match' = 'like'
+): Promise<void> {
+  if (fromUid === toUid) return;
+  const likeId = `${fromUid}_${toUid}`;
+  const ref = doc(db, 'likes', likeId);
+  try {
+    if (shouldLike) {
+      await setDoc(ref, {
+        fromUserId: fromUid,
+        toUserId: toUid,
+        type,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await deleteDoc(ref);
+    }
+  } catch (error) {
+    handleFirestoreError(error, shouldLike ? OperationType.CREATE : OperationType.DELETE, `likes/${likeId}`);
+  }
+}
+
+export function subscribeToGiftTransactions(
+  onGifts: (
+    gifts: {
+      id: string;
+      senderId: string;
+      senderName: string;
+      senderAvatar: string;
+      senderFrame: FrameId;
+      senderCountryCode: string;
+      senderCountryFlag: string;
+      senderVipTier: VipTierId;
+      receiverId: string;
+      receiverName: string;
+      giftId: string;
+      giftName: string;
+      cost: number;
+    }[]
+  ) => void
+): Unsubscribe {
+  const path = 'gifts';
+  const q = query(collection(db, 'gifts'), where('isPublic', '==', true), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          senderId: String(data.senderId || ''),
+          senderName: String(data.senderName || 'عضو'),
+          senderAvatar: String(data.senderAvatar || AVATARS.kareem),
+          senderFrame: ALLOWED_FRAMES.includes(data.senderFrame as FrameId)
+            ? (data.senderFrame as FrameId)
+            : 'none',
+          senderCountryCode: String(data.senderCountryCode || 'SA'),
+          senderCountryFlag: String(data.senderCountryFlag || '🇸🇦'),
+          senderVipTier: ALLOWED_VIPS.includes(data.senderVipTier as VipTierId)
+            ? (data.senderVipTier as VipTierId)
+            : 'none',
+          receiverId: String(data.receiverId || ''),
+          receiverName: String(data.receiverName || ''),
+          giftId: String(data.giftId || ''),
+          giftName: String(data.giftName || ''),
+          cost: typeof data.cost === 'number' ? data.cost : 0,
+        };
+      });
+      onGifts(items);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function sendGiftInFirestore(
+  sender: UserProfile,
+  receiver: UserProfile,
+  isReceiverFirestoreUser: boolean,
+  gift: VirtualGift,
+  currentOwnedFrames: FrameId[]
+): Promise<boolean> {
+  const senderRef = doc(db, 'users', sender.id);
+  const receiverRef =
+    isReceiverFirestoreUser && receiver.id !== sender.id ? doc(db, 'users', receiver.id) : null;
+  const giftTxRef = doc(collection(db, 'gifts'));
+  const chatId =
+    isReceiverFirestoreUser && receiver.id !== sender.id
+      ? getChatDocId(sender.id, receiver.id)
+      : null;
+  const chatRef = chatId ? doc(db, 'chats', chatId) : null;
+  const msgRef = chatId ? doc(collection(db, 'chats', chatId, 'messages')) : null;
+  const privateRef =
+    gift.category === 'frame' && gift.frameId
+      ? doc(db, 'users', sender.id, 'private', 'account')
+      : null;
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const senderSnap = await tx.get(senderRef);
+      if (!senderSnap.exists()) return false;
+      const senderBalance = Number(senderSnap.data().pointsBalance || 0);
+      if (senderBalance < gift.cost) return false;
+
+      const receiverSnap = receiverRef ? await tx.get(receiverRef) : null;
+      const chatSnap = chatRef ? await tx.get(chatRef) : null;
+      const privateSnap = privateRef ? await tx.get(privateRef) : null;
+
+      // 1. Deduct sender points
+      tx.update(senderRef, {
+        pointsBalance: senderBalance - gift.cost,
+        updatedAt: serverTimestamp(),
+      });
+
+      // 2. Credit real receiver's pointsBalance atomically
+      if (receiverRef && receiverSnap?.exists()) {
+        const recBalance = Number(receiverSnap.data().pointsBalance || 0);
+        tx.update(receiverRef, {
+          pointsBalance: Math.min(10000000, recBalance + gift.cost),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      // 3. Record gift transaction
+      tx.set(giftTxRef, {
+        senderId: sender.id,
+        senderName: clampString(sender.name, 60, 'عضو'),
+        senderAvatar: clampString(sender.avatar, 500, AVATARS.kareem),
+        senderFrame: ALLOWED_FRAMES.includes(sender.frame) ? sender.frame : 'none',
+        senderCountryCode: clampString(sender.countryCode, 4, 'SA'),
+        senderCountryFlag: clampString(sender.countryFlag, 16, '🇸🇦'),
+        senderVipTier: ALLOWED_VIPS.includes(sender.vipTier) ? sender.vipTier : 'none',
+        receiverId: receiver.id,
+        receiverName: clampString(receiver.name, 60, 'عضو'),
+        giftId: clampString(gift.id, 64),
+        giftName: clampString(gift.nameAr, 80),
+        cost: Math.min(100000, Math.max(1, gift.cost)),
+        isPublic: true,
+        createdAt: serverTimestamp(),
+      });
+
+      // 4. Write chat message if both are real Firebase users
+      if (chatRef && msgRef && chatId) {
+        const msgType = gift.category === 'ai-song' ? 'ai-song' : 'gift';
+        const preview = clampString(`🎁 أرسل ${gift.nameAr}`, 300);
+        if (!chatSnap?.exists()) {
+          tx.set(chatRef, {
+            participantIds: [sender.id, receiver.id],
+            lastMessagePreview: preview,
+            lastMessageType: msgType,
+            lastSenderId: sender.id,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(chatRef, {
+            lastMessagePreview: preview,
+            lastMessageType: msgType,
+            lastSenderId: sender.id,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        const msgPayload: Record<string, unknown> = {
+          senderId: sender.id,
+          type: msgType,
+          giftId: clampString(gift.id, 64),
+          giftName: clampString(gift.nameAr, 100),
+          giftCost: Math.min(100000, Math.max(0, gift.cost)),
+          createdAt: serverTimestamp(),
+        };
+        if (gift.category === 'ai-song') {
+          msgPayload.songTitle = clampString(gift.nameAr, 120);
+        }
+        tx.set(msgRef, msgPayload);
+      }
+
+      // 5. Unlock frame in private account if applicable
+      if (privateRef && gift.frameId) {
+        const nextFrames = currentOwnedFrames.includes(gift.frameId)
+          ? currentOwnedFrames
+          : [...currentOwnedFrames, gift.frameId];
+        if (!privateSnap?.exists()) {
+          tx.set(privateRef, {
+            uid: sender.id,
+            ownedFrames: sanitizeStringArray(nextFrames, 20),
+            claimedTaskIds: [],
+            monthlyChatPackActive: false,
+            blockedIds: [],
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(privateRef, {
+            ownedFrames: sanitizeStringArray(nextFrames, 20),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      return true;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'gifts');
+  }
+}
+
+export async function deleteFirebaseAccountCompletely(uid: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'private', 'account')).catch(() => {});
+    await deleteDoc(doc(db, 'users', uid));
+    if (auth.currentUser && auth.currentUser.uid === uid) {
+      await deleteUser(auth.currentUser);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
+  }
+}
+
+export function buildLeaderboardWithGifts(
+  baseLeaderboard: LeaderboardEntry[],
+  giftTxs: {
+    senderId: string;
+    senderName: string;
+    senderAvatar: string;
+    senderFrame: FrameId;
+    senderCountryCode: string;
+    senderCountryFlag: string;
+    senderVipTier: VipTierId;
+    cost: number;
+  }[]
+): LeaderboardEntry[] {
+  const map = new Map<string, LeaderboardEntry>();
+  for (const entry of baseLeaderboard) {
+    map.set(entry.userId, { ...entry });
+  }
+  for (const tx of giftTxs) {
+    const existing = map.get(tx.senderId);
+    if (existing) {
+      existing.totalPoints += tx.cost;
+    } else {
+      map.set(tx.senderId, {
+        rank: map.size + 1,
+        userId: tx.senderId,
+        name: tx.senderName,
+        avatar: tx.senderAvatar,
+        frame: tx.senderFrame,
+        countryCode: tx.senderCountryCode,
+        countryFlag: tx.senderCountryFlag,
+        vipTier: tx.senderVipTier,
+        totalPoints: tx.cost,
+      });
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => b.totalPoints - a.totalPoints)
+    .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+}
+
+export function mergeUsersLists(
+  realUsers: UserProfile[],
+  mockUsers: UserProfile[]
+): UserProfile[] {
+  const seen = new Set(realUsers.map((u) => u.id));
+  return [...realUsers, ...mockUsers.filter((m) => !seen.has(m.id))];
+}
+
+// ---------------- ADMIN, REPORTS & SUPPORT ANNOUNCEMENTS ----------------
+
+export function subscribeToAllUsersForAdmin(
+  onUsers: (users: UserProfile[]) => void
+): Unsubscribe {
+  const path = 'users';
+  const q = query(collection(db, 'users'), limit(300));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: UserProfile[] = [];
+      snap.forEach((docSnap) => {
+        const { user } = mapFirestoreDocToUserProfile(
+          docSnap.id,
+          docSnap.data() as Record<string, unknown>,
+          false
+        );
+        list.push(user);
+      });
+      onUsers(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function adminUpdateUserInFirestore(
+  targetUid: string,
+  patch: Partial<{
+    pointsBalance: number;
+    vipTier: VipTierId;
+    frame: FrameId;
+    photoVerified: boolean;
+    isBanned: boolean;
+  }>
+): Promise<void> {
+  const path = `users/${targetUid}`;
+  const cleanPatch: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof patch.pointsBalance === 'number') {
+    cleanPatch.pointsBalance = Math.min(10000000, Math.max(0, Math.round(patch.pointsBalance)));
+  }
+  if (patch.vipTier && ALLOWED_VIPS.includes(patch.vipTier)) {
+    cleanPatch.vipTier = patch.vipTier;
+  }
+  if (patch.frame && ALLOWED_FRAMES.includes(patch.frame)) {
+    cleanPatch.frame = patch.frame;
+  }
+  if (typeof patch.photoVerified === 'boolean') {
+    cleanPatch.photoVerified = patch.photoVerified;
+  }
+  if (typeof patch.isBanned === 'boolean') {
+    cleanPatch.isBanned = patch.isBanned;
+  }
+
+  try {
+    await updateDoc(doc(db, 'users', targetUid), cleanPatch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function submitReportInFirestore(
+  reporter: UserProfile,
+  reported: UserProfile,
+  reason: string
+): Promise<void> {
+  const reportRef = doc(collection(db, 'reports'));
+  try {
+    await setDoc(reportRef, {
+      reporterId: clampString(reporter.id, 128),
+      reporterName: clampString(reporter.name, 60, 'عضو'),
+      reportedUserId: clampString(reported.id, 128),
+      reportedUserName: clampString(reported.name, 60, 'عضو'),
+      reason: clampString(reason, 300, 'مخالفة شروط الاستخدام'),
+      status: 'new',
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `reports/${reportRef.id}`);
+  }
+}
+
+export function subscribeToReportsForAdmin(
+  onReports: (reports: UserReport[]) => void
+): Unsubscribe {
+  const path = 'reports';
+  const q = query(collection(db, 'reports'), limit(150));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: UserReport[] = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const createdAtMs =
+            data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+          const status: UserReport['status'] =
+            data.status === 'resolved' || data.status === 'dismissed'
+              ? data.status
+              : 'new';
+          return {
+            id: d.id,
+            reporterId: String(data.reporterId || ''),
+            reporterName: String(data.reporterName || 'عضو'),
+            reportedUserId: String(data.reportedUserId || ''),
+            reportedUserName: String(data.reportedUserName || 'عضو'),
+            reason: String(data.reason || ''),
+            status,
+            timestamp: formatFirestoreTimestamp(data.createdAt),
+            createdAtMs,
+          };
+        })
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onReports(items);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function adminUpdateReportStatusInFirestore(
+  reportId: string,
+  status: 'resolved' | 'dismissed'
+): Promise<void> {
+  const path = `reports/${reportId}`;
+  try {
+    await updateDoc(doc(db, 'reports', reportId), { status });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeToSupportAnnouncements(
+  onAnnouncements: (items: SupportAnnouncement[]) => void
+): Unsubscribe {
+  const path = 'supportAnnouncements';
+  const q = query(
+    collection(db, 'supportAnnouncements'),
+    where('isActive', '==', true),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: SupportAnnouncement[] = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const createdAtMs =
+            data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+          return {
+            id: d.id,
+            title: typeof data.title === 'string' ? data.title : undefined,
+            message: String(data.message || ''),
+            senderName: String(data.senderName || 'Support'),
+            timestamp: formatFirestoreTimestamp(data.createdAt),
+            createdAtMs,
+          };
+        })
+        .sort((a, b) => a.createdAtMs - b.createdAtMs);
+      onAnnouncements(items);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function adminPublishSupportAnnouncement(
+  adminUid: string,
+  message: string,
+  title?: string
+): Promise<void> {
+  const ref = doc(collection(db, 'supportAnnouncements'));
+  const payload: Record<string, unknown> = {
+    message: clampString(message, 1000, ''),
+    senderName: 'Support',
+    isActive: true,
+    createdBy: clampString(adminUid, 128),
+    createdAt: serverTimestamp(),
+  };
+  if (title && title.trim()) {
+    payload.title = clampString(title.trim(), 100);
+  }
+  try {
+    await setDoc(ref, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `supportAnnouncements/${ref.id}`);
+  }
+}

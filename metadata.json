@@ -1,0 +1,6 @@
+{
+  "name": "بزنس - Business",
+  "description": "تطبيق بزنس للتواصل الاجتماعي والدردشة والمكالمات الصوتية والمرئية.",
+  "requestFramePermissions": ["camera", "microphone", "geolocation"],
+  "majorCapabilities": []
+}
