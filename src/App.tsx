@@ -9,6 +9,8 @@ import {
   DriftBottle,
   FrameId,
   MainTab,
+  MessageReplyTo,
+  MessageStatus,
   NearbyGroup,
   PermissionState,
   SupportAnnouncement,
@@ -16,6 +18,7 @@ import {
   UserReport,
   VipTierId,
   VirtualGift,
+  VoiceChatRoom,
 } from './types/app';
 import { buildCallRoomId } from './config/callsConfig';
 import {
@@ -44,8 +47,12 @@ import {
   adminUpdateUserInFirestore,
   bookSuperstarSeatInFirestore,
   buildLeaderboardWithGifts,
+  clearChatHistoryFirestore,
   createCallInviteInFirestore,
   createGroupInFirestore,
+  createVoiceRoomInFirestore,
+  deleteChatMessageFirestore,
+  deleteChatThreadFirestore,
   deleteFirebaseAccountCompletely,
   emptySuperstarStage,
   ensureFirestoreChatThread,
@@ -53,8 +60,11 @@ import {
   getChatDocId,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
+  markChatMessagesDeliveredFirestore,
+  markChatMessagesReadFirestore,
   sendChatMessageFirestore,
   sendGiftInFirestore,
+  sendVoiceRoomMessageFirestore,
   setChatTypingStatusFirestore,
   setLikeInFirestore,
   setUserPresenceInFirestore,
@@ -74,12 +84,34 @@ import {
   subscribeToUserChats,
   subscribeToUserLikes,
   subscribeToUserPrivate,
+  subscribeToVoiceRooms,
+  toggleMessageReactionFirestore,
+  toggleVoiceRoomSeatInFirestore,
   updateCallStatusInFirestore,
   updateUserOwnFieldsInFirestore,
   updateUserPrivateInFirestore,
   updateUserProfileInFirestore,
 } from './services/firebaseService';
-import { MapPin, MessageCircle, Globe, Users, IdCard, Loader2, Ban, LogOut } from 'lucide-react';
+import {
+  getBrowserNotificationPermission,
+  getSoundSettings,
+  playMessageNotificationChime,
+  requestBrowserNotificationPermission,
+  setSoundSettings,
+  showBrowserNotification,
+  unlockAudioContext,
+} from './utils/soundAndNotifications';
+import {
+  MapPin,
+  MessageCircle,
+  Globe,
+  Users,
+  IdCard,
+  Loader2,
+  Ban,
+  LogOut,
+  X,
+} from 'lucide-react';
 
 export default function App() {
   const [authMode, setAuthMode] = useState<'loading' | 'firebase' | 'demo' | null>('loading');
@@ -117,6 +149,7 @@ export default function App() {
   // Real-time Firestore state
   const [realUsers, setRealUsers] = useState<UserProfile[]>([]);
   const [realGroups, setRealGroups] = useState<NearbyGroup[]>([]);
+  const [realVoiceRooms, setRealVoiceRooms] = useState<VoiceChatRoom[]>([]);
   const [realChatSummaries, setRealChatSummaries] = useState<
     {
       chatId: string;
@@ -124,6 +157,7 @@ export default function App() {
       lastMessagePreview: string;
       lastMessageType: 'text' | 'voice' | 'gift' | 'image';
       lastSenderId: string;
+      lastMessageStatus: MessageStatus;
       isPartnerTyping: boolean;
       lastTimestamp: string;
       updatedAtMs: number;
@@ -133,6 +167,8 @@ export default function App() {
   currentUserRef.current = currentUser;
   const realChatSummariesRef = useRef(realChatSummaries);
   realChatSummariesRef.current = realChatSummaries;
+  const realUsersRef = useRef(realUsers);
+  realUsersRef.current = realUsers;
   const [activeRealMessages, setActiveRealMessages] = useState<ChatMessage[]>([]);
   const [seenChatTimestamps, setSeenChatTimestamps] = useState<Record<string, number>>({});
   const [realLikedIds, setRealLikedIds] = useState<string[]>([]);
@@ -156,8 +192,13 @@ export default function App() {
 
   // Local / Demo social data state (no mock users/conversations seeded)
   const [localGroups, setLocalGroups] = useState<NearbyGroup[]>([]);
+  const [demoVoiceRooms, setDemoVoiceRooms] = useState<VoiceChatRoom[]>([]);
   const [localThreads, setLocalThreads] = useState<ChatThread[]>([INITIAL_CHAT_THREADS[0]]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const activeThreadIdRef = useRef(activeThreadId);
+  activeThreadIdRef.current = activeThreadId;
 
   const [forYouDeck, setForYouDeck] = useState<UserProfile[]>([]);
   const [deckHistory, setDeckHistory] = useState<UserProfile[]>([]);
@@ -168,8 +209,26 @@ export default function App() {
   const [friendIds, setFriendIds] = useState<string[]>([]);
   const [localLikedIds, setLocalLikedIds] = useState<string[]>([]);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  const blockedIdsRef = useRef(blockedIds);
+  blockedIdsRef.current = blockedIds;
 
   const [bottles, setBottles] = useState<DriftBottle[]>([]);
+
+  // Sound & Notifications Preferences + In-app notification banner
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getSoundSettings());
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+  const [browserNotifPermission, setBrowserNotifPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getBrowserNotificationPermission());
+  const [inAppNotifBanner, setInAppNotifBanner] = useState<{
+    chatId: string;
+    user: UserProfile;
+    preview: string;
+  } | null>(null);
+  const notifBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevChatTimestampsRef = useRef<Record<string, number>>({});
+  const lastNotifiedCallIdRef = useRef<string | null>(null);
 
   // Global overlays
   const [selectedProfileUser, setSelectedProfileUser] = useState<UserProfile | null>(null);
@@ -211,6 +270,24 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
+
+  // Unlock Web Audio API on first user gesture & keep browser notification permission synced
+  useEffect(() => {
+    const handleUnlock = () => {
+      unlockAudioContext();
+    };
+    const syncPermission = () => {
+      setBrowserNotifPermission(getBrowserNotificationPermission());
+    };
+    window.addEventListener('pointerdown', handleUnlock, { once: true, passive: true });
+    window.addEventListener('keydown', handleUnlock, { once: true, passive: true });
+    window.addEventListener('focus', syncPermission);
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+      window.removeEventListener('focus', syncPermission);
+    };
+  }, []);
 
   // Listen to Firebase Auth state changes to auto-restore signed-in sessions & update presence
   useEffect(() => {
@@ -257,10 +334,24 @@ export default function App() {
   );
   const canAccessAdmin = isRealAdmin || authMode === 'demo';
 
+  const showInAppBanner = useCallback(
+    (payload: { chatId: string; user: UserProfile; preview: string }) => {
+      if (notifBannerTimerRef.current) {
+        clearTimeout(notifBannerTimerRef.current);
+      }
+      setInAppNotifBanner(payload);
+      notifBannerTimerRef.current = setTimeout(() => {
+        setInAppNotifBanner(null);
+      }, 4500);
+    },
+    []
+  );
+
   useEffect(() => {
     if (!firebaseUid) {
       setRealUsers([]);
       setRealGroups([]);
+      setRealVoiceRooms([]);
       setRealChatSummaries([]);
       setRealLikedIds([]);
       setGiftTxs([]);
@@ -268,8 +359,13 @@ export default function App() {
       setSuperstarStage(emptySuperstarStage());
       setIncomingCall(null);
       setActiveCall(null);
+      prevChatTimestampsRef.current = {};
       return;
     }
+
+    let initialChatLoad = true;
+    let initialAnnLoad = true;
+    let knownAnnIds = new Set<string>();
 
     const unsubs = [
       subscribeToCurrentUser(firebaseUid, ({ user, pointsBalance: pts }) => {
@@ -287,22 +383,134 @@ export default function App() {
         setBlockedIds(priv.blockedIds);
       }),
       subscribeToDiscoverableUsers(firebaseUid, setRealUsers),
-      subscribeToUserChats(firebaseUid, setRealChatSummaries),
+      subscribeToUserChats(firebaseUid, (items) => {
+        // Auto-mark newly received 'sent' messages as 'delivered' while app is active
+        items.forEach((c) => {
+          if (c.lastSenderId && c.lastSenderId !== firebaseUid && c.lastMessageStatus === 'sent') {
+            void markChatMessagesDeliveredFirestore(c.chatId, firebaseUid);
+          }
+        });
+
+        if (initialChatLoad) {
+          const initialMap: Record<string, number> = {};
+          items.forEach((c) => {
+            initialMap[c.chatId] = c.updatedAtMs;
+          });
+          prevChatTimestampsRef.current = initialMap;
+          initialChatLoad = false;
+          setRealChatSummaries(items);
+          return;
+        }
+
+        const prevMap = prevChatTimestampsRef.current;
+        const nextMap: Record<string, number> = {};
+        items.forEach((c) => {
+          nextMap[c.chatId] = c.updatedAtMs;
+          const prevTs = prevMap[c.chatId] || 0;
+          const isNewIncoming =
+            Boolean(c.lastSenderId) &&
+            c.lastSenderId !== firebaseUid &&
+            !blockedIdsRef.current.includes(c.partnerUid) &&
+            c.updatedAtMs > prevTs;
+
+          if (isNewIncoming) {
+            const partnerProfile =
+              realUsersRef.current.find((u) => u.id === c.partnerUid) || {
+                ...OFFICIAL_SUPPORT_USER,
+                id: c.partnerUid,
+                numericId: c.partnerUid.slice(0, 6),
+                name: 'رسالة جديدة',
+                isOfficialSupport: false,
+                bio: '',
+                online: true,
+                isOnline: true,
+              };
+            const isCurrentlyInThisChat =
+              activeTabRef.current === 'chat' && activeThreadIdRef.current === c.chatId;
+
+            if (soundEnabledRef.current) {
+              playMessageNotificationChime();
+            }
+            if (!isCurrentlyInThisChat || document.hidden) {
+              if (!isCurrentlyInThisChat) {
+                showInAppBanner({
+                  chatId: c.chatId,
+                  user: partnerProfile,
+                  preview: c.lastMessagePreview || 'رسالة جديدة',
+                });
+              }
+              if (document.hidden) {
+                showBrowserNotification({
+                  title: partnerProfile.name,
+                  body: c.lastMessagePreview || 'أرسل لك رسالة جديدة',
+                  icon: partnerProfile.avatar,
+                  tag: `chat-${c.chatId}`,
+                  onClick: () => {
+                    setSeenChatTimestamps((prev) => ({ ...prev, [c.chatId]: Date.now() }));
+                    setActiveThreadId(c.chatId);
+                    setActiveTab('chat');
+                  },
+                });
+              }
+            }
+          }
+        });
+        prevChatTimestampsRef.current = nextMap;
+        setRealChatSummaries(items);
+      }),
       subscribeToPublicGroups(firebaseUid, setRealGroups),
+      subscribeToVoiceRooms(setRealVoiceRooms),
       subscribeToUserLikes(firebaseUid, setRealLikedIds),
       subscribeToGiftTransactions(setGiftTxs),
-      subscribeToSupportAnnouncements(setRealSupportAnnouncements),
+      subscribeToSupportAnnouncements((anns) => {
+        if (initialAnnLoad) {
+          knownAnnIds = new Set(anns.map((a) => a.id));
+          initialAnnLoad = false;
+          setRealSupportAnnouncements(anns);
+          return;
+        }
+        const newest = anns[anns.length - 1];
+        if (newest && !knownAnnIds.has(newest.id)) {
+          knownAnnIds.add(newest.id);
+          if (soundEnabledRef.current) {
+            playMessageNotificationChime();
+          }
+          if (!(activeTabRef.current === 'chat' && activeThreadIdRef.current === 'c-support')) {
+            showInAppBanner({
+              chatId: 'c-support',
+              user: OFFICIAL_SUPPORT_USER,
+              preview: newest.title || newest.message,
+            });
+          }
+        }
+        setRealSupportAnnouncements(anns);
+      }),
       subscribeToSuperstarSeats(setSuperstarStage),
       subscribeToIncomingCalls(firebaseUid, (call) => {
         if (call && activeCallRef.current?.callId === call.id) return;
         setIncomingCall(call);
+        if (
+          call &&
+          call.status === 'ringing' &&
+          call.id !== lastNotifiedCallIdRef.current
+        ) {
+          lastNotifiedCallIdRef.current = call.id;
+          if (document.hidden) {
+            showBrowserNotification({
+              title: 'مكالمة واردة في بزنس',
+              body: `${call.callerName} يتصل بك (${call.type === 'video' ? 'فيديو' : 'صوت'})`,
+              icon: call.callerAvatar,
+              tag: `call-${call.id}`,
+            });
+          }
+        }
       }),
     ];
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [firebaseUid]);
+  }, [firebaseUid, showInAppBanner]);
 
   // Listen to active call status transitions (ringing -> accepted / rejected / ended)
   useEffect(() => {
@@ -398,6 +606,28 @@ export default function App() {
     const unsub = subscribeToChatMessages(activeThreadId, setActiveRealMessages);
     return () => unsub();
   }, [isActiveRealChat, activeThreadId]);
+
+  // Automatically mark incoming messages as 'read' when the chat thread is visible & open
+  useEffect(() => {
+    if (!isActiveRealChat || !activeThreadId || !firebaseUid) return;
+    const syncRead = () => {
+      if (document.visibilityState !== 'visible') return;
+      const summary = realChatSummariesRef.current.find((c) => c.chatId === activeThreadId);
+      const hasUnreadSummary =
+        Boolean(summary) &&
+        summary!.lastSenderId !== firebaseUid &&
+        summary!.lastMessageStatus !== 'read';
+      const hasUnreadMsg = activeRealMessages.some(
+        (m) => m.senderId !== firebaseUid && m.status !== 'read'
+      );
+      if (hasUnreadSummary || hasUnreadMsg) {
+        void markChatMessagesReadFirestore(activeThreadId, firebaseUid);
+      }
+    };
+    syncRead();
+    document.addEventListener('visibilitychange', syncRead);
+    return () => document.removeEventListener('visibilitychange', syncRead);
+  }, [isActiveRealChat, activeThreadId, firebaseUid, activeRealMessages]);
 
   // Keep ForYou deck synced strictly with real Firestore users (including live online status)
   useEffect(() => {
@@ -504,6 +734,8 @@ export default function App() {
         unreadCount: isUnread ? 1 : 0,
         lastMessagePreview: c.lastMessagePreview || 'بدأت محادثة جديدة',
         lastMessageType: c.lastMessageType,
+        lastSenderId: c.lastSenderId,
+        lastMessageStatus: c.lastMessageStatus,
         lastTimestamp: c.lastTimestamp,
         isPartnerTyping: c.isPartnerTyping,
         messages: c.chatId === activeThreadId ? activeRealMessages : [],
@@ -705,6 +937,7 @@ export default function App() {
       voiceDurationSec?: number;
       voiceUrl?: string;
       imageUrl?: string;
+      replyTo?: MessageReplyTo;
     }
   ) => {
     if (!currentUser) return;
@@ -715,7 +948,12 @@ export default function App() {
       (realUserIds.has(targetThread.userId) ||
         realChatSummaries.some((c) => c.chatId === threadId))
     ) {
-      void sendChatMessageFirestore(currentUser.id, targetThread.userId, payload);
+      const partner = realUsers.find((u) => u.id === targetThread.userId);
+      const initialStatus: MessageStatus = partner?.isOnline ? 'delivered' : 'sent';
+      void sendChatMessageFirestore(currentUser.id, targetThread.userId, {
+        ...payload,
+        initialStatus,
+      });
       return;
     }
 
@@ -728,6 +966,8 @@ export default function App() {
       voiceDurationSec: payload.voiceDurationSec,
       voiceUrl: payload.voiceUrl,
       imageUrl: payload.imageUrl,
+      replyTo: payload.replyTo,
+      status: 'read',
       timestamp: nowLabel,
     };
 
@@ -750,6 +990,8 @@ export default function App() {
                   : payload.type === 'image'
                   ? 'image'
                   : 'text',
+              lastSenderId: currentUser.id,
+              lastMessageStatus: 'read',
               lastTimestamp: nowLabel,
               messages: [...t.messages, newMsg],
             }
@@ -776,6 +1018,8 @@ export default function App() {
                   isPartnerTyping: false,
                   lastMessagePreview: replyText,
                   lastMessageType: 'text',
+                  lastSenderId: targetThread.userId,
+                  lastMessageStatus: 'read',
                   lastTimestamp: 'الآن',
                   messages: [
                     ...t.messages,
@@ -784,6 +1028,7 @@ export default function App() {
                       senderId: targetThread.userId,
                       type: 'text',
                       text: replyText,
+                      status: 'read',
                       timestamp: 'الآن',
                     },
                   ],
@@ -792,6 +1037,239 @@ export default function App() {
           )
         );
       }, 1250);
+    }
+  };
+
+  const handleToggleReaction = (threadId: string, messageId: string, emoji: string) => {
+    if (!currentUser) return;
+    if (authMode === 'firebase' && realChatSummaries.some((c) => c.chatId === threadId)) {
+      void toggleMessageReactionFirestore(threadId, messageId, currentUser.id, emoji);
+      return;
+    }
+
+    setLocalThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              messages: t.messages.map((m) => {
+                if (m.id !== messageId) return m;
+                const curr = m.reactions || {};
+                const list = curr[emoji] || [];
+                const nextReactions = { ...curr };
+                if (list.includes(currentUser.id)) {
+                  const filtered = list.filter((id) => id !== currentUser.id);
+                  if (filtered.length > 0) nextReactions[emoji] = filtered;
+                  else delete nextReactions[emoji];
+                } else {
+                  nextReactions[emoji] = [...list, currentUser.id];
+                }
+                return { ...m, reactions: nextReactions };
+              }),
+            }
+          : t
+      )
+    );
+  };
+
+  const handleDeleteMessage = (threadId: string, messageId: string) => {
+    if (authMode === 'firebase' && realChatSummaries.some((c) => c.chatId === threadId)) {
+      void deleteChatMessageFirestore(threadId, messageId);
+      showToast('تم حذف الرسالة');
+      return;
+    }
+    setLocalThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? { ...t, messages: t.messages.filter((m) => m.id !== messageId) }
+          : t
+      )
+    );
+    showToast('تم حذف الرسالة');
+  };
+
+  const handleClearChatHistory = (threadId: string) => {
+    if (!currentUser) return;
+    if (authMode === 'firebase' && realChatSummaries.some((c) => c.chatId === threadId)) {
+      void clearChatHistoryFirestore(threadId, currentUser.id);
+      showToast('تم مسح سجل المحادثة');
+      return;
+    }
+    setLocalThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              messages: [],
+              unreadCount: 0,
+              lastMessagePreview: 'تم مسح سجل المحادثة',
+              lastMessageType: 'text',
+              lastTimestamp: 'الآن',
+            }
+          : t
+      )
+    );
+    showToast('تم مسح سجل المحادثة');
+  };
+
+  const handleDeleteChat = (threadId: string) => {
+    if (threadId === 'c-support') {
+      showToast('لا يمكن حذف محادثة الدعم الرسمي');
+      return;
+    }
+    if (activeThreadId === threadId) {
+      setActiveThreadId(null);
+    }
+    if (authMode === 'firebase' && realChatSummaries.some((c) => c.chatId === threadId)) {
+      void deleteChatThreadFirestore(threadId);
+      showToast('تم حذف المحادثة بالكامل');
+      return;
+    }
+    setLocalThreads((prev) => prev.filter((t) => t.id !== threadId));
+    showToast('تم حذف المحادثة بالكامل');
+  };
+
+  const handleCreateVoiceRoom = async (
+    name: string,
+    topicTag: string
+  ): Promise<VoiceChatRoom | null> => {
+    if (!effectiveCurrentUser) return null;
+    if (authMode === 'firebase') {
+      try {
+        const created = await createVoiceRoomInFirestore(effectiveCurrentUser, { name, topicTag });
+        showToast(`تم إنشاء غرفة "${created.name}" بنجاح 🎙️`);
+        return created;
+      } catch {
+        showToast('تعذر إنشاء الغرفة الصوتية');
+        return null;
+      }
+    }
+
+    const demoRoom: VoiceChatRoom = {
+      id: `vr-${Date.now()}`,
+      hostId: effectiveCurrentUser.id,
+      name,
+      avatar: effectiveCurrentUser.avatar,
+      hostName: effectiveCurrentUser.name,
+      regionTitle: effectiveCurrentUser.city
+        ? `${effectiveCurrentUser.city}، ${effectiveCurrentUser.countryNameAr}`
+        : effectiveCurrentUser.countryNameAr,
+      countryCode: effectiveCurrentUser.countryCode,
+      countryFlag: effectiveCurrentUser.countryFlag,
+      activeCount: 1,
+      topicTag,
+      isHot: true,
+      seats: Array.from({ length: 6 }, (_, idx) =>
+        idx === 0
+          ? {
+              seatIndex: 0,
+              userName: effectiveCurrentUser.name,
+              avatar: effectiveCurrentUser.avatar,
+              isMuted: false,
+              isSpeaking: true,
+            }
+          : {
+              seatIndex: idx,
+              userName: null,
+              avatar: null,
+              isMuted: false,
+              isSpeaking: false,
+            }
+      ),
+      initialMessages: [
+        {
+          id: `vrm-${Date.now()}`,
+          sender: effectiveCurrentUser.name,
+          text: `مرحباً بكم في غرفة "${name}" 🎙️`,
+        },
+      ],
+    };
+    setDemoVoiceRooms((prev) => [demoRoom, ...prev]);
+    showToast(`تم إنشاء غرفة "${name}" بنجاح 🎙️`);
+    return demoRoom;
+  };
+
+  const handleToggleVoiceSeat = (roomId: string, seatIndex: number) => {
+    if (!effectiveCurrentUser) return;
+    if (authMode === 'firebase') {
+      void toggleVoiceRoomSeatInFirestore(roomId, seatIndex, effectiveCurrentUser);
+      return;
+    }
+    setDemoVoiceRooms((prev) =>
+      prev.map((room) => {
+        if (room.id !== roomId) return room;
+        const nextSeats = room.seats.map((s) => {
+          if (s.seatIndex !== seatIndex) return s;
+          if (!s.userName) {
+            return {
+              ...s,
+              userName: effectiveCurrentUser.name,
+              avatar: effectiveCurrentUser.avatar,
+              isMuted: false,
+              isSpeaking: true,
+            };
+          }
+          if (s.userName === effectiveCurrentUser.name) {
+            return {
+              ...s,
+              userName: null,
+              avatar: null,
+              isMuted: false,
+              isSpeaking: false,
+            };
+          }
+          return s;
+        });
+        return {
+          ...room,
+          seats: nextSeats,
+          activeCount: Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length),
+        };
+      })
+    );
+  };
+
+  const handleSendVoiceRoomMessage = (roomId: string, text: string) => {
+    if (!effectiveCurrentUser || !text.trim()) return;
+    if (authMode === 'firebase') {
+      void sendVoiceRoomMessageFirestore(roomId, effectiveCurrentUser, text);
+      return;
+    }
+    setDemoVoiceRooms((prev) =>
+      prev.map((r) =>
+        r.id === roomId
+          ? {
+              ...r,
+              initialMessages: [
+                ...r.initialMessages,
+                { id: `vrm-${Date.now()}`, sender: effectiveCurrentUser.name, text },
+              ],
+            }
+          : r
+      )
+    );
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setSoundSettings(next);
+    if (next) {
+      unlockAudioContext();
+      playMessageNotificationChime();
+    }
+    showToast(next ? 'تم تفعيل أصوات الإشعارات والرنين' : 'تم كتم أصوات الإشعارات والرنين');
+  };
+
+  const handleRequestBrowserNotif = async () => {
+    const perm = await requestBrowserNotificationPermission();
+    setBrowserNotifPermission(perm);
+    if (perm === 'granted') {
+      showToast('تم تفعيل إشعارات المتصفح في الخلفية بنجاح');
+    } else if (perm === 'denied') {
+      showToast('تم حظر الإشعارات من إعدادات المتصفح');
+    } else if (perm === 'unsupported') {
+      showToast('متصفحك لا يدعم إشعارات الويب');
     }
   };
 
@@ -1304,6 +1782,11 @@ export default function App() {
               onOpenLeaderboard={() => setLeaderboardOpen(true)}
               isActiveRealChat={isActiveRealChat}
               onTypingChange={handleTypingChange}
+              onToggleReaction={handleToggleReaction}
+              onDeleteMessage={handleDeleteMessage}
+              onClearChatHistory={handleClearChatHistory}
+              onDeleteChat={handleDeleteChat}
+              onToast={showToast}
             />
           )}
 
@@ -1311,8 +1794,13 @@ export default function App() {
             <DiscoverScreen
               currentUser={effectiveCurrentUser}
               users={users.filter((u) => !blockedIds.includes(u.id))}
+              voiceRooms={authMode === 'firebase' ? realVoiceRooms : demoVoiceRooms}
               bottles={bottles}
               visitors={[]}
+              isFirebaseMode={authMode === 'firebase'}
+              onCreateVoiceRoom={handleCreateVoiceRoom}
+              onToggleVoiceSeat={handleToggleVoiceSeat}
+              onSendVoiceRoomMessage={handleSendVoiceRoomMessage}
               onThrowBottle={(msg) => {
                 const nb: DriftBottle = {
                   id: `b-${Date.now()}`,
@@ -1513,6 +2001,12 @@ export default function App() {
               canAccessAdmin={canAccessAdmin}
               isDemoMode={authMode === 'demo'}
               onOpenAdminDashboard={() => setAdminOpen(true)}
+              soundEnabled={soundEnabled}
+              onToggleSound={handleToggleSound}
+              browserNotifPermission={browserNotifPermission}
+              onRequestBrowserNotif={() => {
+                void handleRequestBrowserNotif();
+              }}
             />
           )}
         </main>
@@ -1817,6 +2311,7 @@ export default function App() {
         {/* Incoming Real-Time Call Ringing Popup */}
         <IncomingCallModal
           call={incomingCall}
+          soundEnabled={soundEnabled}
           onAccept={handleAcceptIncomingCall}
           onReject={handleRejectIncomingCall}
         />
@@ -1840,6 +2335,55 @@ export default function App() {
           onAllow={handlePermissionAllow}
           onSkip={handlePermissionSkip}
         />
+
+        {/* Clickable In-App Top Message Notification Banner */}
+        {inAppNotifBanner && (
+          <div
+            dir="rtl"
+            className="fixed top-3 left-1/2 -translate-x-1/2 z-[92] w-[92%] max-w-[395px] animate-in fade-in slide-in-from-top-3 duration-200"
+          >
+            <div className="flex items-center gap-2.5 bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border border-pink-100 dark:border-neutral-800 rounded-2xl shadow-2xl p-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetChatId = inAppNotifBanner.chatId;
+                  setInAppNotifBanner(null);
+                  setSeenChatTimestamps((prev) => ({ ...prev, [targetChatId]: Date.now() }));
+                  setActiveThreadId(targetChatId);
+                  setActiveTab('chat');
+                }}
+                className="flex-1 min-w-0 flex items-center gap-2.5 text-right"
+              >
+                <img
+                  src={inAppNotifBanner.user.avatar}
+                  alt={inAppNotifBanner.user.name}
+                  className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#FF6B8B]/40"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
+                      {inAppNotifBanner.user.name}
+                    </span>
+                    <span className="text-[10px] font-bold text-[#FF6B8B] shrink-0">
+                      رسالة جديدة
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-300 truncate mt-0.5">
+                    {inAppNotifBanner.preview}
+                  </p>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInAppNotifBanner(null)}
+                aria-label="إغلاق الإشعار"
+                className="w-7 h-7 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center justify-center text-neutral-400 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Toast Feedback Banner */}
         {toastMsg && (

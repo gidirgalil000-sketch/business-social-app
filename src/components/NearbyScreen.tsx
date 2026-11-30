@@ -10,6 +10,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
+import { formatSmartLastSeen } from '../services/firebaseService';
 import {
   User,
   Heart,
@@ -320,10 +321,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                             : 'text-neutral-400 dark:text-neutral-500'
                         }`}
                       >
-                        {user.isOnline === true
-                          ? 'متصل الآن'
-                          : user.lastSeenLabel || 'غير متصل'}{' '}
-                        • {user.distanceLabel}
+                        {formatSmartLastSeen(user.isOnline, user.lastSeenMs)} • {user.distanceLabel}
                       </span>
                     </div>
 

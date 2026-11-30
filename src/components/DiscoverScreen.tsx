@@ -6,11 +6,11 @@ import {
   UserProfile,
   VoiceChatRoom,
 } from '../types/app';
-import { INITIAL_VOICE_CHAT_ROOMS } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { ActiveVoiceRoomsList } from './ActiveVoiceRoomsList';
 import { RealTimeCallModal } from './RealTimeCallModal';
+import { subscribeToVoiceRoomMessages } from '../services/firebaseService';
 import {
   Mic,
   MicOff,
@@ -33,8 +33,13 @@ import { buildCallRoomId } from '../config/callsConfig';
 interface DiscoverScreenProps {
   currentUser: UserProfile;
   users: UserProfile[];
+  voiceRooms: VoiceChatRoom[];
   bottles: DriftBottle[];
   visitors: ProfileVisitor[];
+  isFirebaseMode?: boolean;
+  onCreateVoiceRoom: (name: string, topicTag: string) => Promise<VoiceChatRoom | null>;
+  onToggleVoiceSeat: (roomId: string, seatIndex: number) => void;
+  onSendVoiceRoomMessage: (roomId: string, text: string) => void;
   onThrowBottle: (message: string) => void;
   onSelectUser: (user: UserProfile) => void;
   onStartChat: (user: UserProfile) => void;
@@ -46,16 +51,30 @@ type ActiveModal =
   | null
   | 'voice-mate'
   | 'chat-room'
+  | 'create-room'
   | 'random-video'
   | 'random-voice'
   | 'bottle'
   | 'visitors';
 
+const ROOM_TOPICS = [
+  'دردشة عامة',
+  'أعمال وتقنية',
+  'موسيقى وسهر',
+  'ثقافة وكتب',
+  'تحديات وألعاب',
+];
+
 export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   currentUser,
   users,
+  voiceRooms,
   bottles,
   visitors,
+  isFirebaseMode = false,
+  onCreateVoiceRoom,
+  onToggleVoiceSeat,
+  onSendVoiceRoomMessage,
   onThrowBottle,
   onSelectUser,
   onStartChat,
@@ -69,14 +88,16 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   const [bottleText, setBottleText] = useState('');
   const [caughtBottle, setCaughtBottle] = useState<DriftBottle | null>(bottles[0] || null);
 
-  // Active Voice Chat Rooms State
-  const [voiceRooms] = useState<VoiceChatRoom[]>(INITIAL_VOICE_CHAT_ROOMS);
-  const [activeRoom, setActiveRoom] = useState<VoiceChatRoom>(INITIAL_VOICE_CHAT_ROOMS[0]);
-  const [seats, setSeats] = useState<ChatRoomSeat[]>(INITIAL_VOICE_CHAT_ROOMS[0].seats);
-  const [roomMessages, setRoomMessages] = useState<{ id: string; sender: string; text: string }[]>(
-    INITIAL_VOICE_CHAT_ROOMS[0].initialMessages
-  );
+  // Active Voice Chat Rooms State (real Firestore or newly created)
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [localRoomSnapshot, setLocalRoomSnapshot] = useState<VoiceChatRoom | null>(null);
+  const [roomMessages, setRoomMessages] = useState<{ id: string; sender: string; text: string }[]>([]);
   const [roomInput, setRoomInput] = useState('');
+
+  // Create Voice Room Modal State
+  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomTopic, setNewRoomTopic] = useState(ROOM_TOPICS[0]);
+  const [creatingRoom, setCreatingRoom] = useState(false);
 
   // Random Video/Voice Match State
   const [matchingState, setMatchingState] = useState<'idle' | 'searching' | 'connected'>('idle');
@@ -87,6 +108,15 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   // Voice Mate preview & direct audio call state
   const [playingVoiceMateId, setPlayingVoiceMateId] = useState<string | null>(null);
   const [voiceMateCallUser, setVoiceMateCallUser] = useState<UserProfile | null>(null);
+
+  const activeRoom =
+    (activeRoomId ? voiceRooms.find((r) => r.id === activeRoomId) : null) || localRoomSnapshot;
+
+  useEffect(() => {
+    if (activeModal !== 'chat-room' || !activeRoomId || !isFirebaseMode) return;
+    const unsub = subscribeToVoiceRoomMessages(activeRoomId, setRoomMessages);
+    return () => unsub();
+  }, [activeModal, activeRoomId, isFirebaseMode]);
 
   useEffect(() => {
     if (matchingState !== 'searching') return;
@@ -104,22 +134,30 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   }, [matchingState, users]);
 
   const handleJoinVoiceRoom = (room: VoiceChatRoom) => {
-    setActiveRoom(room);
-    setSeats(room.seats);
-    setRoomMessages([
-      ...room.initialMessages,
-      {
-        id: `join-${Date.now()}`,
-        sender: 'النظام',
-        text: `انضم ${currentUser.name} إلى الغرفة الآن 👋`,
-      },
-    ]);
+    setActiveRoomId(room.id);
+    setLocalRoomSnapshot(room);
+    if (!isFirebaseMode) {
+      setRoomMessages([
+        ...room.initialMessages,
+        {
+          id: `join-${Date.now()}`,
+          sender: 'النظام',
+          text: `انضم ${currentUser.name} إلى الغرفة الآن 👋`,
+        },
+      ]);
+    }
     setActiveModal('chat-room');
   };
 
   const openModal = (modal: ActiveModal) => {
     if (modal === 'chat-room') {
-      handleJoinVoiceRoom(voiceRooms[0]);
+      if (voiceRooms.length > 0) {
+        handleJoinVoiceRoom(voiceRooms[0]);
+      } else {
+        setNewRoomName('');
+        setNewRoomTopic(ROOM_TOPICS[0]);
+        setActiveModal('create-room');
+      }
       return;
     }
     if (modal === 'random-video' || modal === 'random-voice') {
@@ -133,34 +171,66 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     setActiveModal(modal);
   };
 
+  const handleCreateRoomSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRoomName.trim() || creatingRoom) return;
+    setCreatingRoom(true);
+    try {
+      const created = await onCreateVoiceRoom(newRoomName.trim(), newRoomTopic);
+      setNewRoomName('');
+      if (created) {
+        handleJoinVoiceRoom(created);
+      } else {
+        setActiveModal(null);
+      }
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
+
   const handleToggleSeat = (seatIdx: number) => {
-    setSeats((prev) =>
-      prev.map((s) => {
-        if (s.seatIndex !== seatIdx) return s;
-        if (!s.userName) {
-          return {
-            ...s,
-            userName: currentUser.name,
-            avatar: currentUser.avatar,
-            isMuted: false,
-            isSpeaking: true,
-          };
-        }
-        if (s.userName === currentUser.name) {
-          return { ...s, userName: null, avatar: null, isSpeaking: false };
-        }
-        return s;
-      })
+    if (!activeRoom) return;
+    if (isFirebaseMode) {
+      onToggleVoiceSeat(activeRoom.id, seatIdx);
+      return;
+    }
+    setLocalRoomSnapshot((prev) =>
+      prev
+        ? {
+            ...prev,
+            seats: prev.seats.map((s) => {
+              if (s.seatIndex !== seatIdx) return s;
+              if (!s.userName) {
+                return {
+                  ...s,
+                  userName: currentUser.name,
+                  avatar: currentUser.avatar,
+                  isMuted: false,
+                  isSpeaking: true,
+                };
+              }
+              if (s.userName === currentUser.name) {
+                return { ...s, userName: null, avatar: null, isSpeaking: false };
+              }
+              return s;
+            }),
+          }
+        : prev
     );
   };
 
   const handleSendRoomMsg = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!roomInput.trim()) return;
-    setRoomMessages((prev) => [
-      ...prev,
-      { id: `rm-${Date.now()}`, sender: currentUser.name, text: roomInput.trim() },
-    ]);
+    if (!roomInput.trim() || !activeRoom) return;
+    const text = roomInput.trim();
+    if (isFirebaseMode) {
+      onSendVoiceRoomMessage(activeRoom.id, text);
+    } else {
+      setRoomMessages((prev) => [
+        ...prev,
+        { id: `rm-${Date.now()}`, sender: currentUser.name, text },
+      ]);
+    }
     setRoomInput('');
   };
 
@@ -267,7 +337,15 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         </div>
 
         {/* Active Voice Chat Rooms List Component */}
-        <ActiveVoiceRoomsList rooms={voiceRooms} onJoinRoom={handleJoinVoiceRoom} />
+        <ActiveVoiceRoomsList
+          rooms={voiceRooms}
+          onJoinRoom={handleJoinVoiceRoom}
+          onCreateRoom={() => {
+            setNewRoomName('');
+            setNewRoomTopic(ROOM_TOPICS[0]);
+            setActiveModal('create-room');
+          }}
+        />
       </div>
 
       {/* 1. Voice Mate Modal */}
@@ -378,8 +456,82 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         </div>
       )}
 
+      {/* Create Voice Room Modal */}
+      {activeModal === 'create-room' && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setActiveModal(null)}
+        >
+          <div
+            className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+              <h3 className="text-base font-extrabold text-neutral-900 dark:text-white flex items-center gap-2">
+                <Mic className="w-5 h-5 text-[#FF6B8B]" />
+                <span>إنشاء غرفة صوتية جديدة</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateRoomSubmit} className="space-y-3.5 mt-4">
+              <div>
+                <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1.5">
+                  اسم الغرفة الصوتية
+                </label>
+                <input
+                  type="text"
+                  value={newRoomName}
+                  onChange={(e) => setNewRoomName(e.target.value)}
+                  placeholder="مثال: سهرة الأصدقاء أو نقاش المشاريع"
+                  maxLength={70}
+                  required
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1.5">
+                  تصنيف الغرفة
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {ROOM_TOPICS.map((topic) => (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => setNewRoomTopic(topic)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        newRoomTopic === topic
+                          ? 'bg-[#FF6B8B] text-white border-[#FF6B8B]'
+                          : 'bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
+                      }`}
+                    >
+                      {topic}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!newRoomName.trim() || creatingRoom}
+                className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-colors"
+              >
+                {creatingRoom ? 'جارٍ فتح الغرفة...' : 'بدء الغرفة الآن'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* 2. Chat Room Modal */}
-      {activeModal === 'chat-room' && (
+      {activeModal === 'chat-room' && activeRoom && (
         <div className="fixed inset-0 z-50 bg-neutral-900 text-white flex flex-col max-w-[430px] mx-auto">
           <div className="pt-safe px-4 py-3 bg-[#4A5568] flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -391,7 +543,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   <Users className="w-3 h-3 text-emerald-300" />
-                  <span>{activeRoom.activeCount + 1} متواجد</span>
+                  <span>{activeRoom.activeCount} متواجد</span>
                 </span>
               </div>
             </div>
@@ -405,7 +557,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           </div>
 
           <div className="p-4 grid grid-cols-3 gap-4 bg-neutral-800/70">
-            {seats.map((seat) => (
+            {activeRoom.seats.map((seat) => (
               <button
                 key={seat.seatIndex}
                 onClick={() => handleToggleSeat(seat.seatIndex)}

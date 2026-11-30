@@ -31,15 +31,19 @@ import {
   CallSession,
   CallStatus,
   ChatMessage,
+  ChatRoomSeat,
   FrameId,
   Gender,
   LeaderboardEntry,
+  MessageReplyTo,
+  MessageStatus,
   NearbyGroup,
   SupportAnnouncement,
   UserProfile,
   UserReport,
   VipTierId,
   VirtualGift,
+  VoiceChatRoom,
 } from '../types/app';
 import { SuperstarSeatUser, SuperstarStageState } from '../components/SuperstarScreen';
 import { AVATARS } from '../data/mockData';
@@ -237,7 +241,14 @@ export function mapFirestoreDocToUserProfile(
       ? data.avatar
       : photos[0] || AVATARS.kareem;
   const isOnline = data.isOnline === true;
-  const lastSeenLabel = formatLastSeenLabel(isOnline, data.lastSeen);
+  const lastSeenMs =
+    data.lastSeen instanceof Timestamp ? data.lastSeen.toMillis() : null;
+  const lastSeenLabel = formatSmartLastSeen(isOnline, lastSeenMs);
+  const lastActiveMinutes = isOnline
+    ? 0
+    : lastSeenMs
+    ? Math.max(1, Math.floor(Math.max(0, Date.now() - lastSeenMs) / 60000))
+    : 15;
   const pointsBalance =
     typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
       ? data.pointsBalance
@@ -266,9 +277,10 @@ export function mapFirestoreDocToUserProfile(
     distanceLabel: isCurrentUser ? '0km' : `${distanceKm}km`,
     online: isOnline,
     isOnline,
-    lastActiveMinutes: isOnline ? 0 : 15,
+    lastActiveMinutes,
+    lastSeenMs,
     lastSeenLabel,
-    lastActiveLabel: isOnline ? 'متصل الآن' : lastSeenLabel,
+    lastActiveLabel: lastSeenLabel,
     bio: typeof data.bio === 'string' ? data.bio : '',
     vipTier: ALLOWED_VIPS.includes(data.vipTier as VipTierId)
       ? (data.vipTier as VipTierId)
@@ -428,7 +440,7 @@ export async function updateUserOwnFieldsInFirestore(
     cleanPatch.online = patch.online;
     cleanPatch.isOnline = patch.online;
     cleanPatch.lastSeen = serverTimestamp();
-    cleanPatch.lastActiveLabel = patch.online ? 'متصل الآن' : 'غير متصل';
+    cleanPatch.lastActiveLabel = patch.online ? 'على الإنترنت الآن' : 'قبل دقيقة';
   }
 
   try {
@@ -448,7 +460,7 @@ export async function setUserPresenceInFirestore(
       isOnline,
       online: isOnline,
       lastSeen: serverTimestamp(),
-      lastActiveLabel: isOnline ? 'متصل الآن' : 'غير متصل',
+      lastActiveLabel: isOnline ? 'على الإنترنت الآن' : 'قبل دقيقة',
       updatedAt: serverTimestamp(),
     });
   } catch {
@@ -569,18 +581,33 @@ export function subscribeToDiscoverableUsers(
   );
 }
 
-function formatLastSeenLabel(isOnline: boolean, lastSeen: unknown): string {
-  if (isOnline) return 'متصل الآن';
-  if (lastSeen instanceof Timestamp) {
-    const diffMs = Math.max(0, Date.now() - lastSeen.toMillis());
+export function formatSmartLastSeen(
+  isOnline?: boolean,
+  lastSeenMs?: number | null
+): string {
+  if (isOnline === true) return 'على الإنترنت الآن';
+  if (typeof lastSeenMs === 'number' && !isNaN(lastSeenMs)) {
+    const diffMs = Math.max(0, Date.now() - lastSeenMs);
     const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return 'غير متصل · الآن';
-    if (diffMin < 60) return `غير متصل · منذ ${diffMin} د`;
+    if (diffMin < 60) {
+      if (diffMin <= 1) return 'قبل دقيقة';
+      if (diffMin === 2) return 'قبل دقيقتين';
+      if (diffMin <= 10) return `قبل ${diffMin} دقائق`;
+      return `قبل ${diffMin} دقيقة`;
+    }
     const diffHrs = Math.floor(diffMin / 60);
-    if (diffHrs < 24) return `غير متصل · منذ ${diffHrs} س`;
-    return `غير متصل · ${lastSeen.toDate().toLocaleDateString('ar-SA')}`;
+    if (diffHrs <= 23) {
+      if (diffHrs === 1) return 'قبل ساعة';
+      if (diffHrs === 2) return 'قبل ساعتين';
+      if (diffHrs <= 10) return `قبل ${diffHrs} ساعات`;
+      return `قبل ${diffHrs} ساعة`;
+    }
+    if (diffHrs <= 48) {
+      return 'منذ الأمس';
+    }
+    return 'منذ فترة طويلة';
   }
-  return 'غير متصل';
+  return 'منذ فترة طويلة';
 }
 
 function formatFirestoreTimestamp(ts: unknown): string {
@@ -589,6 +616,42 @@ function formatFirestoreTimestamp(ts: unknown): string {
     return d.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
   }
   return 'الآن';
+}
+
+function parseMessageStatus(val: unknown): MessageStatus {
+  if (val === 'delivered' || val === 'read') return val;
+  return 'sent';
+}
+
+function parseReactions(raw: unknown): Record<string, string[]> | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [emoji, uids] of Object.entries(raw as Record<string, unknown>)) {
+    if (Array.isArray(uids)) {
+      const clean = uids.filter((x): x is string => typeof x === 'string' && x.length > 0);
+      if (clean.length > 0) {
+        out[emoji] = clean;
+      }
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function parseReplyTo(raw: unknown): MessageReplyTo | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r.messageId === 'string' ? r.messageId : typeof r.id === 'string' ? r.id : '';
+  const senderId = typeof r.senderId === 'string' ? r.senderId : '';
+  const senderName = typeof r.senderName === 'string' ? r.senderName : 'عضو';
+  if (!id || !senderId) return undefined;
+  const type = (r.type as ChatMessage['type']) || 'text';
+  const text =
+    typeof r.previewText === 'string'
+      ? r.previewText
+      : typeof r.text === 'string'
+      ? r.text
+      : undefined;
+  return { id, senderId, senderName, type, text };
 }
 
 export function subscribeToUserChats(
@@ -600,6 +663,7 @@ export function subscribeToUserChats(
       lastMessagePreview: string;
       lastMessageType: 'text' | 'voice' | 'gift' | 'image';
       lastSenderId: string;
+      lastMessageStatus: MessageStatus;
       isPartnerTyping: boolean;
       lastTimestamp: string;
       updatedAtMs: number;
@@ -646,6 +710,7 @@ export function subscribeToUserChats(
             lastMessagePreview: String(data.lastMessagePreview || ''),
             lastMessageType,
             lastSenderId: String(data.lastSenderId || ''),
+            lastMessageStatus: parseMessageStatus(data.lastMessageStatus),
             isPartnerTyping,
             lastTimestamp: formatFirestoreTimestamp(data.updatedAt),
             updatedAtMs,
@@ -732,6 +797,9 @@ export function subscribeToChatMessages(
           giftCost: typeof data.giftCost === 'number' ? data.giftCost : undefined,
           songTitle: typeof data.songTitle === 'string' ? data.songTitle : undefined,
           timestamp: formatFirestoreTimestamp(data.createdAt),
+          status: parseMessageStatus(data.status),
+          reactions: parseReactions(data.reactions),
+          replyTo: parseReplyTo(data.replyTo),
         };
       });
       onMessages(msgs);
@@ -754,6 +822,7 @@ export async function ensureFirestoreChatThread(
         lastMessagePreview: 'بدأت محادثة جديدة',
         lastMessageType: 'text',
         lastSenderId: senderUid,
+        lastMessageStatus: 'sent',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -828,11 +897,14 @@ export async function sendChatMessageFirestore(
     voiceDurationSec?: number;
     voiceUrl?: string;
     imageUrl?: string;
+    replyTo?: MessageReplyTo;
+    initialStatus?: MessageStatus;
   }
 ): Promise<void> {
   const chatId = getChatDocId(senderUid, partnerUid);
   const chatRef = doc(db, 'chats', chatId);
   const msgRef = doc(collection(db, 'chats', chatId, 'messages'));
+  const msgStatus: MessageStatus = payload.initialStatus === 'delivered' ? 'delivered' : 'sent';
 
   const preview =
     payload.type === 'voice'
@@ -844,6 +916,7 @@ export async function sendChatMessageFirestore(
   const msgData: Record<string, unknown> = {
     senderId: senderUid,
     type: payload.type,
+    status: msgStatus,
     createdAt: serverTimestamp(),
   };
   if (payload.type === 'text' && payload.text) {
@@ -860,6 +933,21 @@ export async function sendChatMessageFirestore(
   if (payload.type === 'image' && payload.imageUrl) {
     msgData.imageUrl = clampString(payload.imageUrl, 500);
   }
+  if (payload.replyTo && payload.replyTo.id && payload.replyTo.senderId) {
+    const replyPreview =
+      payload.replyTo.type === 'voice'
+        ? '🎤 رسالة صوتية'
+        : payload.replyTo.type === 'image'
+        ? '📷 صورة'
+        : clampString(payload.replyTo.text, 200, '');
+    msgData.replyTo = {
+      messageId: clampString(payload.replyTo.id, 128),
+      senderId: clampString(payload.replyTo.senderId, 128),
+      senderName: clampString(payload.replyTo.senderName, 60, 'عضو') || 'عضو',
+      type: payload.replyTo.type,
+      previewText: replyPreview,
+    };
+  }
 
   try {
     const chatSnap = await getDoc(chatRef);
@@ -870,6 +958,7 @@ export async function sendChatMessageFirestore(
         lastMessagePreview: preview,
         lastMessageType: payload.type,
         lastSenderId: senderUid,
+        lastMessageStatus: msgStatus,
         isTyping: { [senderUid]: false },
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -879,6 +968,7 @@ export async function sendChatMessageFirestore(
         lastMessagePreview: preview,
         lastMessageType: payload.type,
         lastSenderId: senderUid,
+        lastMessageStatus: msgStatus,
         [`isTyping.${senderUid}`]: false,
         updatedAt: serverTimestamp(),
       });
@@ -887,6 +977,162 @@ export async function sendChatMessageFirestore(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}/messages`);
+  }
+}
+
+export async function toggleMessageReactionFirestore(
+  chatId: string,
+  messageId: string,
+  uid: string,
+  emoji: string
+): Promise<void> {
+  const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(msgRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Record<string, unknown>;
+      const existingReactions = parseReactions(data.reactions) || {};
+      const currentList = existingReactions[emoji] || [];
+      const hasReacted = currentList.includes(uid);
+      const nextReactions: Record<string, string[]> = { ...existingReactions };
+
+      if (hasReacted) {
+        const filtered = currentList.filter((id) => id !== uid);
+        if (filtered.length > 0) {
+          nextReactions[emoji] = filtered;
+        } else {
+          delete nextReactions[emoji];
+        }
+      } else {
+        if (!nextReactions[emoji] && Object.keys(nextReactions).length >= 10) {
+          return;
+        }
+        nextReactions[emoji] = [...currentList, uid];
+      }
+
+      tx.update(msgRef, { reactions: nextReactions });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}/messages/${messageId}`);
+  }
+}
+
+export async function deleteChatMessageFirestore(
+  chatId: string,
+  messageId: string
+): Promise<void> {
+  const path = `chats/${chatId}/messages/${messageId}`;
+  try {
+    await deleteDoc(doc(db, 'chats', chatId, 'messages', messageId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function markChatMessagesDeliveredFirestore(
+  chatId: string,
+  currentUid: string
+): Promise<void> {
+  try {
+    const chatRef = doc(db, 'chats', chatId);
+    const chatSnap = await getDoc(chatRef);
+    if (!chatSnap.exists()) return;
+    const chatData = chatSnap.data() as Record<string, unknown>;
+    if (
+      String(chatData.lastSenderId || '') !== currentUid &&
+      (!chatData.lastMessageStatus || chatData.lastMessageStatus === 'sent')
+    ) {
+      await updateDoc(chatRef, { lastMessageStatus: 'delivered' }).catch(() => {});
+    }
+
+    const msgsSnap = await getDocs(
+      query(collection(db, 'chats', chatId, 'messages'), limit(80))
+    );
+    const batch = writeBatch(db);
+    let count = 0;
+    msgsSnap.docs.forEach((d) => {
+      const m = d.data() as Record<string, unknown>;
+      if (String(m.senderId || '') !== currentUid && (!m.status || m.status === 'sent')) {
+        batch.update(d.ref, { status: 'delivered' });
+        count++;
+      }
+    });
+    if (count > 0) {
+      await batch.commit();
+    }
+  } catch {
+    // Non-fatal status sync failure
+  }
+}
+
+export async function markChatMessagesReadFirestore(
+  chatId: string,
+  currentUid: string
+): Promise<void> {
+  try {
+    const chatRef = doc(db, 'chats', chatId);
+    const chatSnap = await getDoc(chatRef);
+    if (!chatSnap.exists()) return;
+    const chatData = chatSnap.data() as Record<string, unknown>;
+    if (String(chatData.lastSenderId || '') !== currentUid && chatData.lastMessageStatus !== 'read') {
+      await updateDoc(chatRef, { lastMessageStatus: 'read' }).catch(() => {});
+    }
+
+    const msgsSnap = await getDocs(
+      query(collection(db, 'chats', chatId, 'messages'), limit(120))
+    );
+    const batch = writeBatch(db);
+    let count = 0;
+    msgsSnap.docs.forEach((d) => {
+      const m = d.data() as Record<string, unknown>;
+      if (String(m.senderId || '') !== currentUid && m.status !== 'read') {
+        batch.update(d.ref, { status: 'read' });
+        count++;
+      }
+    });
+    if (count > 0) {
+      await batch.commit();
+    }
+  } catch {
+    // Non-fatal status sync failure
+  }
+}
+
+export async function clearChatHistoryFirestore(
+  chatId: string,
+  currentUid: string
+): Promise<void> {
+  try {
+    const msgsRef = collection(db, 'chats', chatId, 'messages');
+    const snap = await getDocs(query(msgsRef, limit(400)));
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    batch.update(doc(db, 'chats', chatId), {
+      lastMessagePreview: 'تم مسح سجل المحادثة',
+      lastMessageType: 'text',
+      lastSenderId: currentUid,
+      lastMessageStatus: 'read',
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}`);
+  }
+}
+
+export async function deleteChatThreadFirestore(chatId: string): Promise<void> {
+  try {
+    const msgsRef = collection(db, 'chats', chatId, 'messages');
+    const snap = await getDocs(query(msgsRef, limit(400)));
+    if (!snap.empty) {
+      const batch = writeBatch(db);
+      snap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+    await deleteDoc(doc(db, 'chats', chatId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `chats/${chatId}`);
   }
 }
 
@@ -1690,5 +1936,230 @@ export function subscribeToCallDocument(
     (error) => handleFirestoreError(error, OperationType.GET, path)
   );
 }
+
+// ---------------- REAL-TIME VOICE CHAT ROOMS (DISCOVER) ----------------
+
+function buildDefaultVoiceSeats(host?: UserProfile): ChatRoomSeat[] {
+  return Array.from({ length: 6 }, (_, idx) => {
+    if (idx === 0 && host) {
+      return {
+        seatIndex: 0,
+        userName: host.name,
+        avatar: host.avatar,
+        isMuted: false,
+        isSpeaking: true,
+      };
+    }
+    return {
+      seatIndex: idx,
+      userName: null,
+      avatar: null,
+      isMuted: false,
+      isSpeaking: false,
+    };
+  });
+}
+
+function normalizeSeatsList(raw: unknown): ChatRoomSeat[] {
+  const base = buildDefaultVoiceSeats();
+  if (!Array.isArray(raw)) return base;
+  return base.map((fallback, idx) => {
+    const item = raw[idx] as Record<string, unknown> | undefined;
+    if (!item || typeof item !== 'object') return fallback;
+    return {
+      seatIndex: idx,
+      userName: typeof item.userName === 'string' && item.userName ? item.userName : null,
+      avatar: typeof item.avatar === 'string' && item.avatar ? item.avatar : null,
+      isMuted: Boolean(item.isMuted),
+      isSpeaking: Boolean(item.isSpeaking),
+    };
+  });
+}
+
+export function subscribeToVoiceRooms(
+  onRooms: (rooms: VoiceChatRoom[]) => void
+): Unsubscribe {
+  const path = 'voiceRooms';
+  const q = query(collection(db, 'voiceRooms'), where('isPublic', '==', true), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rooms: VoiceChatRoom[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          hostId: typeof data.hostId === 'string' ? data.hostId : undefined,
+          name: String(data.name || 'غرفة صوتية'),
+          avatar: String(data.avatar || AVATARS.kareem),
+          hostName: String(data.hostName || 'مضيف'),
+          regionTitle: String(data.regionTitle || ''),
+          countryCode: String(data.countryCode || 'SA'),
+          countryFlag: String(data.countryFlag || '🇸🇦'),
+          activeCount: typeof data.activeCount === 'number' ? data.activeCount : 1,
+          topicTag: String(data.topicTag || 'دردشة عامة'),
+          isHot: Boolean(data.isHot),
+          seats: normalizeSeatsList(data.seats),
+          initialMessages: [],
+        };
+      });
+      onRooms(rooms);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function createVoiceRoomInFirestore(
+  host: UserProfile,
+  input: { name: string; topicTag: string; regionTitle?: string }
+): Promise<VoiceChatRoom> {
+  const roomRef = doc(collection(db, 'voiceRooms'));
+  const msgRef = doc(collection(db, 'voiceRooms', roomRef.id, 'messages'));
+  const seats = buildDefaultVoiceSeats(host);
+  const regionTitle =
+    clampString(
+      input.regionTitle || (host.city ? `${host.city}، ${host.countryNameAr}` : host.countryNameAr),
+      100,
+      host.countryNameAr
+    ) || 'العالم العربي';
+  const roomName = clampString(input.name, 80, `غرفة ${host.name}`);
+  const topicTag = clampString(input.topicTag, 40, 'دردشة عامة');
+
+  const batch = writeBatch(db);
+  batch.set(roomRef, {
+    name: roomName,
+    avatar: clampString(host.avatar, 500, AVATARS.kareem),
+    hostId: clampString(host.id, 128),
+    hostName: clampString(host.name, 60, 'عضو'),
+    regionTitle,
+    countryCode: clampString(host.countryCode, 4, 'SA'),
+    countryFlag: clampString(host.countryFlag, 16, '🇸🇦'),
+    topicTag,
+    activeCount: 1,
+    isHot: true,
+    isPublic: true,
+    seats,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(msgRef, {
+    senderId: clampString(host.id, 128),
+    sender: clampString(host.name, 60, 'عضو'),
+    text: `مرحباً بكم في غرفة "${roomName}" 🎙️`,
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return {
+      id: roomRef.id,
+      hostId: host.id,
+      name: roomName,
+      avatar: host.avatar,
+      hostName: host.name,
+      regionTitle,
+      countryCode: host.countryCode,
+      countryFlag: host.countryFlag,
+      activeCount: 1,
+      topicTag,
+      isHot: true,
+      seats,
+      initialMessages: [],
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `voiceRooms/${roomRef.id}`);
+  }
+}
+
+export async function toggleVoiceRoomSeatInFirestore(
+  roomId: string,
+  seatIndex: number,
+  user: UserProfile
+): Promise<void> {
+  const roomRef = doc(db, 'voiceRooms', roomId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Record<string, unknown>;
+      const seats = normalizeSeatsList(data.seats);
+      const nextSeats = seats.map((s) => {
+        if (s.seatIndex !== seatIndex) return s;
+        if (!s.userName) {
+          return {
+            ...s,
+            userName: clampString(user.name, 60, 'عضو'),
+            avatar: clampString(user.avatar, 500, AVATARS.kareem),
+            isMuted: false,
+            isSpeaking: true,
+          };
+        }
+        if (s.userName === user.name) {
+          return {
+            ...s,
+            userName: null,
+            avatar: null,
+            isMuted: false,
+            isSpeaking: false,
+          };
+        }
+        return s;
+      });
+      const occupiedCount = Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length);
+      tx.update(roomRef, {
+        seats: nextSeats,
+        activeCount: Math.min(500, occupiedCount),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
+  }
+}
+
+export function subscribeToVoiceRoomMessages(
+  roomId: string,
+  onMessages: (messages: { id: string; sender: string; text: string }[]) => void
+): Unsubscribe {
+  const path = `voiceRooms/${roomId}/messages`;
+  const q = query(
+    collection(db, 'voiceRooms', roomId, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const msgs = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          sender: String(data.sender || 'عضو'),
+          text: String(data.text || ''),
+        };
+      });
+      onMessages(msgs);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function sendVoiceRoomMessageFirestore(
+  roomId: string,
+  sender: UserProfile,
+  text: string
+): Promise<void> {
+  const msgRef = doc(collection(db, 'voiceRooms', roomId, 'messages'));
+  try {
+    await setDoc(msgRef, {
+      senderId: clampString(sender.id, 128),
+      sender: clampString(sender.name, 60, 'عضو'),
+      text: clampString(text, 500, ''),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `voiceRooms/${roomId}/messages/${msgRef.id}`);
+  }
+}
+
 
 

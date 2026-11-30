@@ -4,6 +4,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
+import { formatSmartLastSeen } from '../services/firebaseService';
 import {
   ArrowRight,
   BadgeCheck,
@@ -334,8 +335,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       />
                       <span>
                         {user.isOfficialSupport || user.isOnline === true
-                          ? 'متصل الآن'
-                          : user.lastSeenLabel || 'غير متصل'}
+                          ? 'على الإنترنت الآن'
+                          : formatSmartLastSeen(user.isOnline, user.lastSeenMs)}
                       </span>
                     </span>
                   )}

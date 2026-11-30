@@ -39,6 +39,7 @@ export interface UserProfile {
   lastActiveMinutes: number;
   lastActiveLabel: string;
   lastSeenLabel?: string;
+  lastSeenMs?: number | null;
   bio: string;
   vipTier: VipTierId;
   photoVerified: boolean;
@@ -105,6 +106,16 @@ export interface NearbyGroup {
   joined?: boolean;
 }
 
+export type MessageStatus = 'sent' | 'delivered' | 'read';
+
+export interface MessageReplyTo {
+  id: string;
+  senderId: string;
+  senderName: string;
+  type: ChatMessage['type'];
+  text?: string;
+}
+
 export interface ChatMessage {
   id: string;
   senderId: string;
@@ -118,6 +129,9 @@ export interface ChatMessage {
   giftCost?: number;
   songTitle?: string;
   timestamp: string;
+  status?: MessageStatus;
+  reactions?: Record<string, string[]>;
+  replyTo?: MessageReplyTo;
 }
 
 export interface ChatThread {
@@ -127,6 +141,8 @@ export interface ChatThread {
   unreadCount: number;
   lastMessagePreview: string;
   lastMessageType: 'text' | 'voice' | 'gift' | 'image';
+  lastSenderId?: string;
+  lastMessageStatus?: MessageStatus;
   lastTimestamp: string;
   isPinned?: boolean;
   isPartnerTyping?: boolean;
@@ -209,6 +225,7 @@ export interface GooglePlayBillingProduct {
 
 export interface VoiceChatRoom {
   id: string;
+  hostId?: string;
   name: string;
   avatar: string;
   hostName: string;

@@ -6,12 +6,14 @@ import { Phone, PhoneOff, Video } from 'lucide-react';
 
 interface IncomingCallModalProps {
   call: CallSession | null;
+  soundEnabled?: boolean;
   onAccept: (call: CallSession) => void;
   onReject: (call: CallSession) => void;
 }
 
 export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
   call,
+  soundEnabled = true,
   onAccept,
   onReject,
 }) => {
@@ -19,7 +21,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
   const ringIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    if (!call || call.status !== 'ringing') {
+    if (!call || call.status !== 'ringing' || !soundEnabled) {
       if (ringIntervalRef.current) {
         clearInterval(ringIntervalRef.current);
         ringIntervalRef.current = null;
@@ -91,7 +93,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
         audioCtxRef.current = null;
       }
     };
-  }, [call?.id, call?.status]);
+  }, [call?.id, call?.status, soundEnabled]);
 
   if (!call || call.status !== 'ringing') return null;
 

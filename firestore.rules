@@ -147,7 +147,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'participantIds', 'lastMessagePreview', 'lastMessageType',
-        'lastSenderId', 'isTyping', 'createdAt', 'updatedAt'
+        'lastSenderId', 'lastMessageStatus', 'isTyping', 'createdAt', 'updatedAt'
       ]) &&
       data.participantIds is list &&
       data.participantIds.size() == 2 &&
@@ -157,6 +157,7 @@ service cloud.firestore {
       isValidString(data.lastMessagePreview, 0, 300) &&
       data.lastMessageType in ['text', 'voice', 'gift', 'image', 'ai-song', 'system'] &&
       isValidId(data.lastSenderId) &&
+      (!('lastMessageStatus' in data) || data.lastMessageStatus in ['sent', 'delivered', 'read']) &&
       (!('isTyping' in data) || (data.isTyping is map && data.isTyping.keys().hasOnly(data.participantIds))) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -174,11 +175,22 @@ service cloud.firestore {
         );
     }
 
+    function isValidReplyTo(reply) {
+      return reply is map &&
+        reply.keys().hasAll(['messageId', 'senderId', 'senderName', 'type', 'previewText']) &&
+        reply.keys().hasOnly(['messageId', 'senderId', 'senderName', 'type', 'previewText']) &&
+        isValidId(reply.messageId) &&
+        isValidId(reply.senderId) &&
+        isValidString(reply.senderName, 1, 60) &&
+        reply.type in ['text', 'voice', 'image', 'gift', 'ai-song', 'system'] &&
+        isValidString(reply.previewText, 0, 200);
+    }
+
     function isValidChatMessage(data) {
       return data.keys().hasAll(['senderId', 'type', 'createdAt']) &&
       data.keys().hasOnly([
         'senderId', 'type', 'text', 'voiceDurationSec', 'voiceUrl', 'imageUrl',
-        'giftId', 'giftName', 'giftCost', 'songTitle', 'createdAt'
+        'giftId', 'giftName', 'giftCost', 'songTitle', 'status', 'reactions', 'replyTo', 'createdAt'
       ]) &&
       isValidId(data.senderId) &&
       data.type in ['text', 'voice', 'image', 'gift', 'ai-song', 'system'] &&
@@ -190,7 +202,10 @@ service cloud.firestore {
       isValidOptString(data, 'giftId', 64) &&
       isValidOptString(data, 'giftName', 100) &&
       (!('giftCost' in data) || (data.giftCost is number && data.giftCost >= 0 && data.giftCost <= 100000)) &&
-      isValidOptString(data, 'songTitle', 120);
+      isValidOptString(data, 'songTitle', 120) &&
+      (!('status' in data) || data.status in ['sent', 'delivered', 'read']) &&
+      (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 10)) &&
+      (!('replyTo' in data) || isValidReplyTo(data.replyTo));
     }
 
     function isValidGroup(data) {
@@ -340,6 +355,42 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidVoiceRoom(data) {
+      return data.keys().hasAll([
+        'name', 'avatar', 'hostId', 'hostName', 'regionTitle',
+        'countryCode', 'countryFlag', 'topicTag', 'activeCount',
+        'isPublic', 'seats', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'name', 'avatar', 'hostId', 'hostName', 'regionTitle',
+        'countryCode', 'countryFlag', 'topicTag', 'activeCount',
+        'isHot', 'isPublic', 'seats', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.name, 1, 80) &&
+      isValidString(data.avatar, 0, 500) &&
+      isValidId(data.hostId) &&
+      isValidString(data.hostName, 1, 60) &&
+      isValidString(data.regionTitle, 1, 100) &&
+      isValidString(data.countryCode, 2, 4) &&
+      isValidString(data.countryFlag, 1, 16) &&
+      isValidString(data.topicTag, 0, 40) &&
+      data.activeCount is number && data.activeCount >= 0 && data.activeCount <= 500 &&
+      isValidOptBool(data, 'isHot') &&
+      data.isPublic is bool &&
+      data.seats is list && data.seats.size() == 6 && data.seats[0] is map &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceRoomMessage(data) {
+      return data.keys().hasAll(['senderId', 'sender', 'text', 'createdAt']) &&
+      data.keys().hasOnly(['senderId', 'sender', 'text', 'createdAt']) &&
+      isValidId(data.senderId) &&
+      isValidString(data.sender, 1, 60) &&
+      isValidString(data.text, 1, 500) &&
+      data.createdAt is timestamp;
+    }
+
     // 1. Public User Profiles (No PII; PII lives in /users/{userId}/private/*)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
@@ -436,7 +487,7 @@ service cloud.firestore {
             incoming().lastSenderId == request.auth.uid &&
             incoming().updatedAt == request.time &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'lastMessagePreview', 'lastMessageType', 'lastSenderId', 'isTyping', 'updatedAt'
+              'lastMessagePreview', 'lastMessageType', 'lastSenderId', 'lastMessageStatus', 'isTyping', 'updatedAt'
             ]) &&
             (!('isTyping' in incoming().diff(existing()).affectedKeys()) || canUpdateOwnTypingKey(incoming(), existing()))
           ) ||
@@ -445,8 +496,19 @@ service cloud.firestore {
             incoming().updatedAt == existing().updatedAt &&
             incoming().diff(existing()).affectedKeys().hasOnly(['isTyping']) &&
             canUpdateOwnTypingKey(incoming(), existing())
+          ) ||
+          (
+            incoming().lastSenderId == existing().lastSenderId &&
+            incoming().lastMessagePreview == existing().lastMessagePreview &&
+            incoming().lastMessageType == existing().lastMessageType &&
+            incoming().updatedAt == existing().updatedAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageStatus']) &&
+            incoming().lastMessageStatus in ['delivered', 'read']
           )
         );
+      allow delete: if isSignedIn() &&
+        isValidId(chatId) &&
+        request.auth.uid in existing().participantIds;
 
       match /messages/{messageId} {
         allow get: if isSignedIn() &&
@@ -463,6 +525,26 @@ service cloud.firestore {
           request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.participantIds &&
           incoming().senderId == request.auth.uid &&
           incoming().createdAt == request.time;
+        allow update: if isSignedIn() &&
+          isValidId(chatId) &&
+          isValidId(messageId) &&
+          isValidChatMessage(incoming()) &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds &&
+          incoming().senderId == existing().senderId &&
+          incoming().type == existing().type &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) ||
+            (
+              request.auth.uid != existing().senderId &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+              incoming().status in ['delivered', 'read']
+            )
+          );
+        allow delete: if isSignedIn() &&
+          isValidId(chatId) &&
+          isValidId(messageId) &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
       }
     }
 
@@ -612,6 +694,45 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(callId);
+    }
+
+    // 10. Real-Time User-Created Voice Chat Rooms (Discover)
+    match /voiceRooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isSignedIn() &&
+        isValidId(roomId) &&
+        isValidVoiceRoom(incoming()) &&
+        incoming().hostId == request.auth.uid &&
+        incoming().isPublic == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(roomId) &&
+        isValidVoiceRoom(incoming()) &&
+        incoming().hostId == existing().hostId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seats', 'activeCount', 'updatedAt']);
+      allow delete: if (isAdmin() || (isSignedIn() && existing().hostId == request.auth.uid)) &&
+        isValidId(roomId);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+          isValidId(roomId) &&
+          isValidId(messageId) &&
+          exists(/databases/$(database)/documents/voiceRooms/$(roomId));
+        allow list: if isSignedIn() &&
+          isValidId(roomId) &&
+          exists(/databases/$(database)/documents/voiceRooms/$(roomId));
+        allow create: if isSignedIn() &&
+          isValidId(roomId) &&
+          isValidId(messageId) &&
+          isValidVoiceRoomMessage(incoming()) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/voiceRooms/$(roomId));
+      }
     }
   }
 }

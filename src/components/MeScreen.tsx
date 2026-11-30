@@ -34,7 +34,11 @@ import {
   Gem,
   SlidersHorizontal,
   Shield,
+  Volume2,
+  VolumeX,
+  BellRing,
 } from 'lucide-react';
+import { formatSmartLastSeen } from '../services/firebaseService';
 
 interface MeScreenProps {
   currentUser: UserProfile;
@@ -68,6 +72,10 @@ interface MeScreenProps {
   canAccessAdmin?: boolean;
   isDemoMode?: boolean;
   onOpenAdminDashboard?: () => void;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
+  browserNotifPermission?: NotificationPermission | 'unsupported';
+  onRequestBrowserNotif?: () => void;
 }
 
 type MeSubScreen = null | 'superstar' | 'edit' | 'settings' | 'store';
@@ -104,6 +112,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   canAccessAdmin = false,
   isDemoMode = false,
   onOpenAdminDashboard,
+  soundEnabled = true,
+  onToggleSound,
+  browserNotifPermission = 'default',
+  onRequestBrowserNotif,
 }) => {
   const [subScreen, setSubScreen] = useState<MeSubScreen>(null);
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('store');
@@ -212,6 +224,78 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             >
               <span className="w-5 h-5 rounded-full bg-white shadow" />
             </button>
+          </div>
+
+          {/* Notification & Ringtone Sound Toggle */}
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                {soundEnabled ? (
+                  <Volume2 className="w-5 h-5 text-[#FF6B8B]" />
+                ) : (
+                  <VolumeX className="w-5 h-5 text-neutral-400" />
+                )}
+                <div>
+                  <div className="text-sm font-bold text-neutral-900 dark:text-white">
+                    أصوات الإشعارات والرنين
+                  </div>
+                  <div className="text-xs text-neutral-500">
+                    {soundEnabled
+                      ? 'تنبيهات الرسائل ونغمة المكالمات مفعّلة'
+                      : 'جميع أصوات التنبيه والرنين صامتة'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleSound}
+                className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center ${
+                  soundEnabled ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
+                }`}
+                aria-label="تبديل أصوات الإشعارات والرنين"
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow" />
+              </button>
+            </div>
+
+            {browserNotifPermission !== 'unsupported' && (
+              <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BellRing className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                      إشعارات المتصفح بالخلفية
+                    </div>
+                    <div className="text-[11px] text-neutral-500 truncate">
+                      {browserNotifPermission === 'granted'
+                        ? 'مسموح بعرض تنبيهات الرسائل والمكالمات'
+                        : browserNotifPermission === 'denied'
+                        ? 'محظورة من إعدادات المتصفح'
+                        : 'اضغط لتفعيل إشعارات الخلفية'}
+                    </div>
+                  </div>
+                </div>
+                {browserNotifPermission === 'default' && onRequestBrowserNotif ? (
+                  <button
+                    type="button"
+                    onClick={onRequestBrowserNotif}
+                    className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-[11px] font-bold shrink-0"
+                  >
+                    تفعيل
+                  </button>
+                ) : (
+                  <span
+                    className={`text-[11px] font-extrabold shrink-0 ${
+                      browserNotifPermission === 'granted'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-neutral-400'
+                    }`}
+                  >
+                    {browserNotifPermission === 'granted' ? 'مفعّل' : 'مغلق'}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Permissions Status */}
@@ -441,7 +525,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 currentUser.isOnline === true ? 'bg-emerald-500' : 'bg-neutral-400'
               }`}
             />
-            {currentUser.isOnline === true ? 'متصل الآن' : 'غير متصل'}
+            {formatSmartLastSeen(currentUser.isOnline, currentUser.lastSeenMs)}
           </span>
           {currentUser.photoVerified && (
             <>

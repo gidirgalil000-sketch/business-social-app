@@ -104,6 +104,7 @@
         "lastMessagePreview": { "type": "string", "maxLength": 300 },
         "lastMessageType": { "type": "string", "enum": ["text", "voice", "gift", "image", "ai-song", "system"] },
         "lastSenderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastMessageStatus": { "type": "string", "enum": ["sent", "delivered", "read"] },
         "isTyping": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -125,6 +126,9 @@
         "giftName": { "type": "string", "maxLength": 100 },
         "giftCost": { "type": "number" },
         "songTitle": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "reactions": { "type": "object" },
+        "replyTo": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "type", "createdAt"]
@@ -261,6 +265,40 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["callerId", "receiverId", "roomID", "type", "status", "createdAt", "updatedAt"]
+    },
+    "VoiceChatRoom": {
+      "title": "VoiceChatRoom",
+      "description": "Public voice chat room created by real users in the Discover screen.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatar": { "type": "string", "maxLength": 500 },
+        "hostId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "regionTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 4 },
+        "countryFlag": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "topicTag": { "type": "string", "maxLength": 40 },
+        "activeCount": { "type": "number" },
+        "isHot": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "seats": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "avatar", "hostId", "hostName", "regionTitle", "countryCode", "countryFlag", "topicTag", "activeCount", "isPublic", "seats", "createdAt", "updatedAt"]
+    },
+    "VoiceRoomMessage": {
+      "title": "VoiceRoomMessage",
+      "description": "Public text message posted inside a voice chat room.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "sender", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -311,6 +349,14 @@
     "/calls/{callId}": {
       "schema": { "$ref": "#/entities/CallSession" },
       "description": "Real-time audio/video call signaling documents shared strictly between caller and receiver."
+    },
+    "/voiceRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/VoiceChatRoom" },
+      "description": "User-created active voice chat rooms displayed in the Discover section."
+    },
+    "/voiceRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/VoiceRoomMessage" },
+      "description": "Real-time messages inside a public voice chat room."
     }
   }
 }

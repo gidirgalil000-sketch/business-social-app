@@ -3,6 +3,8 @@ import {
   ChatMessage,
   ChatThread,
   FrameId,
+  MessageReplyTo,
+  MessageStatus,
   UserProfile,
   VirtualGift,
 } from '../types/app';
@@ -13,6 +15,7 @@ import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { RealTimeCallModal } from './RealTimeCallModal';
 import {
+  formatSmartLastSeen,
   subscribeToChatDocumentTyping,
   uploadVoiceMessageAudio,
 } from '../services/firebaseService';
@@ -40,9 +43,44 @@ import {
   Flag,
   Ban,
   Check,
+  CheckCheck,
   Trophy,
   Loader2,
+  Reply,
+  Copy,
+  MoreHorizontal,
+  Eraser,
 } from 'lucide-react';
+
+const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
+
+const MessageStatusTicks: React.FC<{ status?: MessageStatus; onDark?: boolean }> = ({
+  status = 'sent',
+  onDark = false,
+}) => {
+  if (status === 'read') {
+    return (
+      <CheckCheck
+        className={`w-3.5 h-3.5 shrink-0 ${onDark ? 'text-sky-200' : 'text-sky-500'}`}
+        aria-label="تمت القراءة"
+      />
+    );
+  }
+  if (status === 'delivered') {
+    return (
+      <CheckCheck
+        className={`w-3.5 h-3.5 shrink-0 ${onDark ? 'text-white/75' : 'text-neutral-400'}`}
+        aria-label="تم التسليم"
+      />
+    );
+  }
+  return (
+    <Check
+      className={`w-3.5 h-3.5 shrink-0 ${onDark ? 'text-white/75' : 'text-neutral-400'}`}
+      aria-label="تم الإرسال"
+    />
+  );
+};
 
 function pickSupportedAudioMimeType(): string | undefined {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
@@ -97,8 +135,14 @@ interface ChatScreenProps {
       voiceDurationSec?: number;
       voiceUrl?: string;
       imageUrl?: string;
+      replyTo?: MessageReplyTo;
     }
   ) => void;
+  onToggleReaction?: (threadId: string, messageId: string, emoji: string) => void;
+  onDeleteMessage?: (threadId: string, messageId: string) => void;
+  onClearChatHistory?: (threadId: string) => void;
+  onDeleteChat?: (threadId: string) => void;
+  onToast?: (msg: string) => void;
   onSendGift: (targetUser: UserProfile, gift: VirtualGift) => boolean;
   onCloseGiftModalExternal: () => void;
   onOpenWalletTopUp: () => void;
@@ -127,6 +171,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   giftModalOpenForUser,
   onSetActiveThreadId,
   onSendMessage,
+  onToggleReaction,
+  onDeleteMessage,
+  onClearChatHistory,
+  onDeleteChat,
+  onToast,
   onSendGift,
   onCloseGiftModalExternal,
   onOpenWalletTopUp,
@@ -159,6 +208,23 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [voiceElapsedSec, setVoiceElapsedSec] = useState(0);
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [showImagePicker, setShowImagePicker] = useState(false);
+
+  // Message quick actions, quoted reply & clear/delete confirmation states
+  const [actionMenuMsgId, setActionMenuMsgId] = useState<string | null>(null);
+  const [replyTarget, setReplyTarget] = useState<MessageReplyTo | null>(null);
+  const replyTargetRef = useRef<MessageReplyTo | null>(null);
+  replyTargetRef.current = replyTarget;
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    mode: 'clear' | 'delete';
+    threadId: string;
+    partnerName: string;
+  } | null>(null);
+
+  const msgNodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const threadLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressThreadClickRef = useRef<boolean>(false);
 
   // Fallback local call modal if external signaling handler isn't supplied
   const [callState, setCallState] = useState<{
@@ -249,6 +315,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setVoiceProgress(0);
       setVoiceElapsedSec(0);
       setVoiceError(null);
+      setActionMenuMsgId(null);
+      setReplyTarget(null);
+      setShowChatMenu(false);
     };
   }, [activeThreadId, onTypingChange]);
 
@@ -320,8 +389,49 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       lastTypingSentRef.current = { threadId: activeThread.id, active: false };
       onTypingChange?.(activeThread.id, false);
     }
-    onSendMessage(activeThread.id, { type: 'text', text: msgInput.trim() });
+    onSendMessage(activeThread.id, {
+      type: 'text',
+      text: msgInput.trim(),
+      replyTo: replyTarget || undefined,
+    });
     setMsgInput('');
+    setReplyTarget(null);
+  };
+
+  const getMessageSnippet = (m: ChatMessage): string => {
+    if (m.type === 'voice') return '🎤 رسالة صوتية';
+    if (m.type === 'image') return '📷 صورة';
+    if (m.type === 'gift') return `🎁 ${m.giftName || 'هدية'}`;
+    if (m.type === 'ai-song') return `🎵 ${m.songTitle || 'أغنية AI'}`;
+    return m.text || '';
+  };
+
+  const buildReplyPayload = (m: ChatMessage, partnerName: string): MessageReplyTo => ({
+    id: m.id,
+    senderId: m.senderId,
+    senderName: m.senderId === currentUser.id ? currentUser.name : partnerName,
+    type: m.type,
+    text: getMessageSnippet(m).slice(0, 180),
+  });
+
+  const handleCopyMessageText = (m: ChatMessage) => {
+    const content = getMessageSnippet(m);
+    if (!content) return;
+    navigator.clipboard?.writeText(content).catch(() => {});
+    onToast?.('تم نسخ نص الرسالة');
+  };
+
+  const scrollToOriginalMessage = (targetId: string) => {
+    const node = msgNodeRefs.current[targetId];
+    if (!node) {
+      onToast?.('الرسالة الأصلية غير موجودة');
+      return;
+    }
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMsgId(targetId);
+    setTimeout(() => {
+      setHighlightedMsgId((prev) => (prev === targetId ? null : prev));
+    }, 1600);
   };
 
   const startRealVoiceRecording = async () => {
@@ -408,7 +518,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             type: 'voice',
             voiceDurationSec: elapsedSec,
             voiceUrl,
+            replyTo: replyTargetRef.current || undefined,
           });
+          setReplyTarget(null);
         } catch {
           setVoiceError('تعذر حفظ الرسالة الصوتية، حاول تسجيل مقطع أقصر');
         } finally {
@@ -577,8 +689,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       {partnerIsTyping
                         ? 'جاري الكتابة...'
                         : partner.isOfficialSupport || partner.isOnline === true
-                        ? 'متصل الآن'
-                        : partner.lastSeenLabel || 'غير متصل'}
+                        ? 'على الإنترنت الآن'
+                        : formatSmartLastSeen(partner.isOnline, partner.lastSeenMs)}
                     </span>
                   </div>
                 </div>
@@ -625,7 +737,38 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             </div>
 
             {showChatMenu && (
-              <div className="absolute left-3 top-14 w-44 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100">
+              <div className="absolute left-3 top-14 w-52 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100">
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    setConfirmDialog({
+                      mode: 'clear',
+                      threadId: activeThread.id,
+                      partnerName: partner.name,
+                    });
+                  }}
+                  className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                >
+                  <Eraser className="w-4 h-4 text-neutral-500" />
+                  <span>مسح سجل المحادثة</span>
+                </button>
+                {!partner.isOfficialSupport && (
+                  <button
+                    onClick={() => {
+                      setShowChatMenu(false);
+                      setConfirmDialog({
+                        mode: 'delete',
+                        threadId: activeThread.id,
+                        partnerName: partner.name,
+                      });
+                    }}
+                    className="w-full px-4 py-2.5 text-xs font-bold text-[#FF4D4F] flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>حذف المحادثة بالكامل</span>
+                  </button>
+                )}
+                <div className="my-1 border-t border-neutral-100 dark:border-neutral-800" />
                 <button
                   onClick={() => {
                     setShowChatMenu(false);
@@ -655,119 +798,324 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         </header>
 
         {/* Messages Feed */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+        <div
+          className="flex-1 overflow-y-auto px-4 py-4 space-y-3"
+          onClick={() => {
+            if (actionMenuMsgId) setActionMenuMsgId(null);
+            if (showChatMenu) setShowChatMenu(false);
+          }}
+        >
           {activeThread.messages.map((m) => {
             const isMine = m.senderId === currentUser.id;
+            const isMenuOpen = actionMenuMsgId === m.id;
+            const isHighlighted = highlightedMsgId === m.id;
+            const reactionEntries = m.reactions
+              ? Object.entries(m.reactions).filter(([, uids]) => uids.length > 0)
+              : [];
+
+            const clearMsgLongPress = () => {
+              if (longPressTimerRef.current) {
+                clearTimeout(longPressTimerRef.current);
+                longPressTimerRef.current = null;
+              }
+            };
+
+            const startMsgLongPress = () => {
+              clearMsgLongPress();
+              longPressTimerRef.current = setTimeout(() => {
+                setActionMenuMsgId(m.id);
+              }, 420);
+            };
+
             return (
               <div
                 key={m.id}
-                className={`flex flex-col ${isMine ? 'items-start' : 'items-end'}`}
+                ref={(el) => {
+                  msgNodeRefs.current[m.id] = el;
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setActionMenuMsgId(m.id);
+                }}
+                onPointerDown={startMsgLongPress}
+                onPointerUp={clearMsgLongPress}
+                onPointerCancel={clearMsgLongPress}
+                onPointerMove={clearMsgLongPress}
+                className={`relative flex flex-col transition-colors duration-500 rounded-2xl ${
+                  isMine ? 'items-start' : 'items-end'
+                } ${isHighlighted ? 'bg-[#FF6B8B]/15 p-1.5 -mx-1.5' : ''}`}
               >
-                {m.type === 'gift' ? (
-                  <div className="p-3 rounded-2xl bg-gradient-to-l from-[#FF6B8B]/15 to-amber-500/15 border border-[#FF6B8B]/30 flex items-center gap-3 max-w-[82%]">
-                    <GiftIllustration giftId={m.giftId || 'gift-heart'} className="w-11 h-11 shrink-0" />
-                    <div>
-                      <div className="text-xs font-extrabold text-[#FF6B8B]">
-                        {isMine ? 'أرسلت هدية!' : 'أرسل لك هدية!'}
-                      </div>
-                      <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
-                        {m.giftName} ({m.giftCost} P)
-                      </div>
-                    </div>
-                  </div>
-                ) : m.type === 'ai-song' ? (
-                  <div className="p-3 rounded-2xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 flex items-center gap-3 max-w-[82%]">
-                    <div className="w-10 h-10 rounded-xl bg-purple-500 text-white flex items-center justify-center shrink-0">
-                      <Music className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-extrabold text-purple-600 dark:text-purple-300">
-                        أغنية AI مهداة
-                      </div>
-                      <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
-                        {m.songTitle}
-                      </div>
-                    </div>
-                  </div>
-                ) : m.type === 'voice' ? (
-                  (() => {
-                    const isPlayingThis = playingMsgId === m.id;
-                    const waveBars = [35, 70, 48, 95, 62, 88, 42, 76, 58, 90, 50, 68];
-                    const totalSecs = m.voiceDurationSec || 1;
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePlayVoice(m)}
-                        className={`px-3.5 py-2.5 rounded-2xl flex items-center gap-3 min-w-[195px] shadow-xs transition-all ${
-                          isMine
-                            ? 'bg-[#FF6B8B] text-white rounded-br-xs'
-                            : 'bg-white dark:bg-[#1E1E1E] text-neutral-800 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
-                        }`}
-                      >
-                        <span
-                          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                            isMine ? 'bg-white/25' : 'bg-[#FF6B8B]/15 text-[#FF6B8B]'
-                          }`}
-                        >
-                          {isPlayingThis ? (
-                            <Pause className="w-3.5 h-3.5" />
-                          ) : (
-                            <Play className="w-3.5 h-3.5" />
-                          )}
-                        </span>
-                        <div className="flex-1 flex items-center gap-0.5 h-5">
-                          {waveBars.map((h, i) => {
-                            const threshold = (i + 1) / waveBars.length;
-                            const isActiveBar =
-                              isPlayingThis && threshold <= Math.max(0.08, voiceProgress);
-                            const isPulseHead =
-                              isPlayingThis &&
-                              Math.abs(i / waveBars.length - voiceProgress) < 0.14;
-                            const barHeight = isPulseHead ? Math.min(100, h + 18) : h;
-                            return (
-                              <span
-                                key={i}
-                                style={{ height: `${barHeight}%` }}
-                                className={`w-1 rounded-full transition-all duration-150 ${
-                                  isMine
-                                    ? isActiveBar
-                                      ? 'bg-white'
-                                      : 'bg-white/45'
-                                    : isActiveBar
-                                    ? 'bg-[#FF6B8B]'
-                                    : 'bg-[#FF6B8B]/30'
-                                }`}
-                              />
-                            );
-                          })}
-                        </div>
-                        <span className="text-[11px] font-bold tabular-nums shrink-0">
-                          {formatTimer(isPlayingThis ? voiceElapsedSec : totalSecs)}
-                        </span>
-                      </button>
-                    );
-                  })()
-                ) : m.type === 'image' && m.imageUrl ? (
-                  <div className="rounded-2xl overflow-hidden max-w-[210px] border border-neutral-200 dark:border-neutral-700 shadow-xs">
-                    <img
-                      src={m.imageUrl}
-                      alt="مرفق صورة"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-44 object-cover"
-                    />
-                  </div>
-                ) : (
+                {/* Quick Action Bar Popup (Emojis + Reply + Copy + Delete) */}
+                {isMenuOpen && (
                   <div
-                    className={`px-3.5 py-2.5 rounded-2xl text-sm max-w-[80%] leading-relaxed shadow-xs ${
-                      isMine
-                        ? 'bg-[#FF6B8B] text-white rounded-br-xs'
-                        : 'bg-white dark:bg-[#1E1E1E] text-neutral-800 dark:text-neutral-100 border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
+                    onClick={(e) => e.stopPropagation()}
+                    className={`mb-1.5 z-40 bg-white dark:bg-[#242424] border border-neutral-200 dark:border-neutral-700 rounded-2xl shadow-xl p-2 max-w-[92%] animate-in fade-in zoom-in-95 duration-150 ${
+                      isMine ? 'self-start' : 'self-end'
                     }`}
                   >
-                    {m.text}
+                    <div className="flex items-center gap-1 pb-2 border-b border-neutral-100 dark:border-neutral-700">
+                      {QUICK_REACTIONS.map((emoji) => {
+                        const already = Boolean(m.reactions?.[emoji]?.includes(currentUser.id));
+                        return (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => {
+                              onToggleReaction?.(activeThread.id, m.id, emoji);
+                              setActionMenuMsgId(null);
+                            }}
+                            className={`w-8 h-8 rounded-xl text-base flex items-center justify-center transition-transform hover:scale-110 active:scale-95 ${
+                              already
+                                ? 'bg-[#FF6B8B]/20 ring-1 ring-[#FF6B8B]'
+                                : 'hover:bg-neutral-100 dark:hover:bg-neutral-700'
+                            }`}
+                          >
+                            {emoji}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-1 pt-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyTarget(buildReplyPayload(m, partner.name));
+                          setActionMenuMsgId(null);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1"
+                      >
+                        <Reply className="w-3.5 h-3.5 text-[#FF6B8B]" />
+                        <span>رد</span>
+                      </button>
+                      {getMessageSnippet(m) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleCopyMessageText(m);
+                            setActionMenuMsgId(null);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1"
+                        >
+                          <Copy className="w-3.5 h-3.5 text-sky-500" />
+                          <span>نسخ النص</span>
+                        </button>
+                      )}
+                      {isMine && onDeleteMessage && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteMessage(activeThread.id, m.id);
+                            setActionMenuMsgId(null);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-[11px] font-bold text-[#FF4D4F] flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>حذف الرسالة</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
-                <span className="text-[10px] text-neutral-400 mt-1 px-1">{m.timestamp}</span>
+
+                <div
+                  className={`group flex items-end gap-1.5 max-w-[88%] ${
+                    isMine ? 'flex-row' : 'flex-row-reverse'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    {m.type === 'gift' ? (
+                      <div className="p-3 rounded-2xl bg-gradient-to-l from-[#FF6B8B]/15 to-amber-500/15 border border-[#FF6B8B]/30 flex items-center gap-3">
+                        <GiftIllustration giftId={m.giftId || 'gift-heart'} className="w-11 h-11 shrink-0" />
+                        <div>
+                          <div className="text-xs font-extrabold text-[#FF6B8B]">
+                            {isMine ? 'أرسلت هدية!' : 'أرسل لك هدية!'}
+                          </div>
+                          <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
+                            {m.giftName} ({m.giftCost} P)
+                          </div>
+                        </div>
+                      </div>
+                    ) : m.type === 'ai-song' ? (
+                      <div className="p-3 rounded-2xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-purple-500 text-white flex items-center justify-center shrink-0">
+                          <Music className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-extrabold text-purple-600 dark:text-purple-300">
+                            أغنية AI مهداة
+                          </div>
+                          <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
+                            {m.songTitle}
+                          </div>
+                        </div>
+                      </div>
+                    ) : m.type === 'voice' ? (
+                      (() => {
+                        const isPlayingThis = playingMsgId === m.id;
+                        const waveBars = [35, 70, 48, 95, 62, 88, 42, 76, 58, 90, 50, 68];
+                        const totalSecs = m.voiceDurationSec || 1;
+                        return (
+                          <div
+                            className={`rounded-2xl shadow-xs overflow-hidden ${
+                              isMine
+                                ? 'bg-[#FF6B8B] text-white rounded-br-xs'
+                                : 'bg-white dark:bg-[#1E1E1E] text-neutral-800 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
+                            }`}
+                          >
+                            {m.replyTo && (
+                              <button
+                                type="button"
+                                onClick={() => scrollToOriginalMessage(m.replyTo!.id)}
+                                className={`w-full px-3 pt-2 pb-1 text-right border-r-2 text-[11px] block ${
+                                  isMine
+                                    ? 'bg-black/15 border-white/80 text-white/95'
+                                    : 'bg-neutral-100 dark:bg-neutral-800 border-[#FF6B8B] text-neutral-700 dark:text-neutral-200'
+                                }`}
+                              >
+                                <div className="font-extrabold truncate">{m.replyTo.senderName}</div>
+                                <div className="truncate opacity-85">{m.replyTo.text}</div>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePlayVoice(m)}
+                              className="px-3.5 py-2.5 flex items-center gap-3 min-w-[195px] w-full transition-all"
+                            >
+                              <span
+                                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                  isMine ? 'bg-white/25' : 'bg-[#FF6B8B]/15 text-[#FF6B8B]'
+                                }`}
+                              >
+                                {isPlayingThis ? (
+                                  <Pause className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Play className="w-3.5 h-3.5" />
+                                )}
+                              </span>
+                              <div className="flex-1 flex items-center gap-0.5 h-5">
+                                {waveBars.map((h, i) => {
+                                  const threshold = (i + 1) / waveBars.length;
+                                  const isActiveBar =
+                                    isPlayingThis && threshold <= Math.max(0.08, voiceProgress);
+                                  const isPulseHead =
+                                    isPlayingThis &&
+                                    Math.abs(i / waveBars.length - voiceProgress) < 0.14;
+                                  const barHeight = isPulseHead ? Math.min(100, h + 18) : h;
+                                  return (
+                                    <span
+                                      key={i}
+                                      style={{ height: `${barHeight}%` }}
+                                      className={`w-1 rounded-full transition-all duration-150 ${
+                                        isMine
+                                          ? isActiveBar
+                                            ? 'bg-white'
+                                            : 'bg-white/45'
+                                          : isActiveBar
+                                          ? 'bg-[#FF6B8B]'
+                                          : 'bg-[#FF6B8B]/30'
+                                      }`}
+                                    />
+                                  );
+                                })}
+                              </div>
+                              <span className="text-[11px] font-bold tabular-nums shrink-0">
+                                {formatTimer(isPlayingThis ? voiceElapsedSec : totalSecs)}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })()
+                    ) : m.type === 'image' && m.imageUrl ? (
+                      <div className="rounded-2xl overflow-hidden max-w-[210px] border border-neutral-200 dark:border-neutral-700 shadow-xs bg-white dark:bg-[#1E1E1E]">
+                        {m.replyTo && (
+                          <button
+                            type="button"
+                            onClick={() => scrollToOriginalMessage(m.replyTo!.id)}
+                            className="w-full px-2.5 py-1.5 text-right border-r-2 border-[#FF6B8B] bg-neutral-50 dark:bg-neutral-800 text-[11px] text-neutral-700 dark:text-neutral-200 block"
+                          >
+                            <div className="font-extrabold truncate">{m.replyTo.senderName}</div>
+                            <div className="truncate opacity-80">{m.replyTo.text}</div>
+                          </button>
+                        )}
+                        <img
+                          src={m.imageUrl}
+                          alt="مرفق صورة"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-44 object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className={`px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed shadow-xs ${
+                          isMine
+                            ? 'bg-[#FF6B8B] text-white rounded-br-xs'
+                            : 'bg-white dark:bg-[#1E1E1E] text-neutral-800 dark:text-neutral-100 border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
+                        }`}
+                      >
+                        {m.replyTo && (
+                          <button
+                            type="button"
+                            onClick={() => scrollToOriginalMessage(m.replyTo!.id)}
+                            className={`w-full mb-1.5 px-2.5 py-1.5 rounded-xl text-right border-r-2 text-[11px] block ${
+                              isMine
+                                ? 'bg-black/15 border-white/85 text-white/95'
+                                : 'bg-neutral-100 dark:bg-neutral-800 border-[#FF6B8B] text-neutral-700 dark:text-neutral-200'
+                            }`}
+                          >
+                            <div className="font-extrabold truncate">{m.replyTo.senderName}</div>
+                            <div className="truncate opacity-85">{m.replyTo.text}</div>
+                          </button>
+                        )}
+                        <span className="whitespace-pre-wrap break-words">{m.text}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Subtle Quick Options Trigger Icon next to bubble */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActionMenuMsgId((curr) => (curr === m.id ? null : m.id));
+                    }}
+                    className="w-6 h-6 rounded-full text-neutral-400 hover:text-[#FF6B8B] hover:bg-neutral-200/60 dark:hover:bg-neutral-800 flex items-center justify-center shrink-0 opacity-75 group-hover:opacity-100 transition-opacity"
+                    aria-label="خيارات الرسالة"
+                  >
+                    <MoreHorizontal className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Reaction Badges */}
+                {reactionEntries.length > 0 && (
+                  <div className="mt-1 flex items-center gap-1 flex-wrap px-1">
+                    {reactionEntries.map(([emoji, uids]) => {
+                      const reactedByMe = uids.includes(currentUser.id);
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleReaction?.(activeThread.id, m.id, emoji);
+                          }}
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 border shadow-2xs transition-transform active:scale-95 ${
+                            reactedByMe
+                              ? 'bg-[#FF6B8B]/15 border-[#FF6B8B] text-[#FF6B8B]'
+                              : 'bg-white dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200'
+                          }`}
+                        >
+                          <span>{emoji}</span>
+                          {uids.length > 1 && <span className="tabular-nums">{uids.length}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1 mt-1 px-1">
+                  <span className="text-[10px] text-neutral-400">{m.timestamp}</span>
+                  {isMine && <MessageStatusTicks status={m.status} />}
+                </div>
               </div>
             );
           })}
@@ -818,8 +1166,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               {[AVATARS.leila, AVATARS.tariq, AVATARS.noor, AVATARS.reem].map((img, i) => (
                 <button
                   key={i}
-                  onClick={() => {
-                    onSendMessage(activeThread.id, { type: 'image', imageUrl: img });
+                    onClick={() => {
+                    onSendMessage(activeThread.id, {
+                      type: 'image',
+                      imageUrl: img,
+                      replyTo: replyTarget || undefined,
+                    });
+                    setReplyTarget(null);
                     setShowImagePicker(false);
                   }}
                   className="aspect-square rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700"
@@ -867,6 +1220,28 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <span>{voiceError}</span>
             <button type="button" onClick={() => setVoiceError(null)}>
               <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Quoted Reply Bar above Input */}
+        {replyTarget && (
+          <div className="px-4 py-2 bg-neutral-50 dark:bg-[#191919] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 border-r-3 border-[#FF6B8B] pr-2.5">
+              <div className="text-[11px] font-extrabold text-[#FF6B8B] truncate">
+                الرد على {replyTarget.senderName}
+              </div>
+              <div className="text-xs text-neutral-600 dark:text-neutral-300 truncate">
+                {replyTarget.text}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReplyTarget(null)}
+              className="w-7 h-7 rounded-full bg-neutral-200/70 dark:bg-neutral-800 flex items-center justify-center shrink-0"
+              aria-label="إلغاء الرد"
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
@@ -982,6 +1357,54 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             framePreviewRing={framePreviewRing}
           />
         )}
+
+        {/* Clear History / Delete Entire Chat Confirmation Dialog */}
+        {confirmDialog && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setConfirmDialog(null)}
+          >
+            <div
+              className="w-full max-w-[340px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 text-center shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                {confirmDialog.mode === 'clear'
+                  ? 'مسح سجل المحادثة'
+                  : 'حذف المحادثة بالكامل'}
+              </h3>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-2 leading-relaxed">
+                {confirmDialog.mode === 'clear'
+                  ? `هل تريد مسح جميع الرسائل في محادثتك مع ${confirmDialog.partnerName} مع إبقاء المحادثة في القائمة؟`
+                  : `سيتم حذف المحادثة مع ${confirmDialog.partnerName} وجميع رسائلها نهائياً. هل أنت متأكد؟`}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = confirmDialog;
+                    setConfirmDialog(null);
+                    if (target.mode === 'clear') {
+                      onClearChatHistory?.(target.threadId);
+                    } else {
+                      onDeleteChat?.(target.threadId);
+                    }
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold"
+                >
+                  {confirmDialog.mode === 'clear' ? 'مسح السجل' : 'حذف نهائي'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDialog(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1073,19 +1496,66 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       <div className="flex-1 overflow-y-auto pb-20">
         {subTab === 'messages' ? (
           <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
-            {visibleThreads.map((thread) => (
+            {visibleThreads.map((thread) => {
+              const clearThreadLongPress = () => {
+                if (threadLongPressTimerRef.current) {
+                  clearTimeout(threadLongPressTimerRef.current);
+                  threadLongPressTimerRef.current = null;
+                }
+              };
+
+              const startThreadLongPress = () => {
+                clearThreadLongPress();
+                suppressThreadClickRef.current = false;
+                threadLongPressTimerRef.current = setTimeout(() => {
+                  suppressThreadClickRef.current = true;
+                  if (thread.user.isOfficialSupport) {
+                    onToast?.('لا يمكن حذف محادثة الدعم الرسمي');
+                    return;
+                  }
+                  setConfirmDialog({
+                    mode: 'delete',
+                    threadId: thread.id,
+                    partnerName: thread.user.name,
+                  });
+                }, 480);
+              };
+
+              return (
               <div
                 key={thread.id}
                 role="button"
                 tabIndex={0}
-                onClick={() => onSetActiveThreadId(thread.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  if (thread.user.isOfficialSupport) {
+                    onToast?.('لا يمكن حذف محادثة الدعم الرسمي');
+                    return;
+                  }
+                  setConfirmDialog({
+                    mode: 'delete',
+                    threadId: thread.id,
+                    partnerName: thread.user.name,
+                  });
+                }}
+                onPointerDown={startThreadLongPress}
+                onPointerUp={clearThreadLongPress}
+                onPointerCancel={clearThreadLongPress}
+                onPointerMove={clearThreadLongPress}
+                onClick={() => {
+                  if (suppressThreadClickRef.current) {
+                    suppressThreadClickRef.current = false;
+                    return;
+                  }
+                  onSetActiveThreadId(thread.id);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     onSetActiveThreadId(thread.id);
                   }
                 }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer"
+                className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer select-none"
               >
                 <button
                   type="button"
@@ -1138,21 +1608,28 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 mt-1">
-                    <p
-                      className={`text-xs truncate ${
-                        thread.isPartnerTyping
-                          ? 'font-bold text-[#FF6B8B]'
-                          : thread.unreadCount > 0
-                          ? 'font-bold text-neutral-800 dark:text-neutral-200'
-                          : 'text-neutral-500 dark:text-neutral-400'
-                      }`}
-                    >
-                      {thread.isPartnerTyping
-                        ? 'جاري الكتابة...'
-                        : thread.lastMessageType === 'voice'
-                        ? '🎤 رسالة صوتية'
-                        : thread.lastMessagePreview}
-                    </p>
+                    <div className="flex items-center gap-1 min-w-0">
+                      {!thread.isPartnerTyping &&
+                        thread.lastSenderId === currentUser.id &&
+                        thread.lastMessageStatus && (
+                          <MessageStatusTicks status={thread.lastMessageStatus} />
+                        )}
+                      <p
+                        className={`text-xs truncate ${
+                          thread.isPartnerTyping
+                            ? 'font-bold text-[#FF6B8B]'
+                            : thread.unreadCount > 0
+                            ? 'font-bold text-neutral-800 dark:text-neutral-200'
+                            : 'text-neutral-500 dark:text-neutral-400'
+                        }`}
+                      >
+                        {thread.isPartnerTyping
+                          ? 'جاري الكتابة...'
+                          : thread.lastMessageType === 'voice'
+                          ? '🎤 رسالة صوتية'
+                          : thread.lastMessagePreview}
+                      </p>
+                    </div>
                     {!thread.user.isOfficialSupport && (
                       <span
                         className={`text-[10px] shrink-0 font-semibold ${
@@ -1161,13 +1638,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             : 'text-neutral-400'
                         }`}
                       >
-                        {thread.user.isOnline === true ? 'متصل' : 'غير متصل'}
+                        {formatSmartLastSeen(thread.user.isOnline, thread.user.lastSeenMs)}
                       </span>
                     )}
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           /* "لك" (For You) Swipe/Match Cards */
@@ -1339,6 +1817,46 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           }}
           framePreviewRing={framePreviewRing}
         />
+      )}
+
+      {/* Long-Press Delete Chat Thread Confirmation Modal from Main List */}
+      {confirmDialog && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setConfirmDialog(null)}
+        >
+          <div
+            className="w-full max-w-[340px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+              حذف المحادثة بالكامل
+            </h3>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-2 leading-relaxed">
+              سيتم حذف المحادثة مع {confirmDialog.partnerName} وجميع رسائلها نهائياً. هل أنت متأكد؟
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmDialog;
+                  setConfirmDialog(null);
+                  onDeleteChat?.(target.threadId);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold"
+              >
+                حذف نهائي
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="flex-1 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
