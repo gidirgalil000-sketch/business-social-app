@@ -10,6 +10,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -37,6 +38,7 @@ import {
   VipTierId,
   VirtualGift,
 } from '../types/app';
+import { SuperstarSeatUser, SuperstarStageState } from '../components/SuperstarScreen';
 import { AVATARS } from '../data/mockData';
 
 export const ADMIN_EMAIL = 'gidirgalil000@gmail.com';
@@ -167,7 +169,8 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
     vipTier,
     pointsBalance: safePoints,
     photoVerified: Boolean(user.photoVerified),
-    online: user.online !== false,
+    online: user.isOnline ?? user.online ?? true,
+    isOnline: user.isOnline ?? user.online ?? true,
     isDiscoverable: true,
     zodiac: clampString(user.zodiac, 30, 'الميزان'),
     heightCm: Math.min(250, Math.max(0, Number(user.heightCm) || 170)),
@@ -229,7 +232,8 @@ export function mapFirestoreDocToUserProfile(
     typeof data.avatar === 'string' && data.avatar.length > 0
       ? data.avatar
       : photos[0] || AVATARS.kareem;
-  const online = typeof data.online === 'boolean' ? data.online : true;
+  const isOnline = data.isOnline === true;
+  const lastSeenLabel = formatLastSeenLabel(isOnline, data.lastSeen);
   const pointsBalance =
     typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
       ? data.pointsBalance
@@ -256,14 +260,11 @@ export function mapFirestoreDocToUserProfile(
     city: typeof data.city === 'string' ? data.city : '',
     distanceKm,
     distanceLabel: isCurrentUser ? '0km' : `${distanceKm}km`,
-    online,
-    lastActiveMinutes: online ? 0 : 15,
-    lastActiveLabel:
-      typeof data.lastActiveLabel === 'string' && data.lastActiveLabel
-        ? data.lastActiveLabel
-        : online
-        ? 'على الإنترنت'
-        : 'نشط مؤخراً',
+    online: isOnline,
+    isOnline,
+    lastActiveMinutes: isOnline ? 0 : 15,
+    lastSeenLabel,
+    lastActiveLabel: isOnline ? 'متصل الآن' : lastSeenLabel,
     bio: typeof data.bio === 'string' ? data.bio : '',
     vipTier: ALLOWED_VIPS.includes(data.vipTier as VipTierId)
       ? (data.vipTier as VipTierId)
@@ -350,6 +351,10 @@ export async function createUserProfileInFirestore(
   const batch = writeBatch(db);
   batch.set(doc(db, 'users', uid), {
     ...userPayload,
+    online: true,
+    isOnline: true,
+    lastActiveLabel: 'متصل الآن',
+    lastSeen: serverTimestamp(),
     pointsBalance: 0,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -417,12 +422,33 @@ export async function updateUserOwnFieldsInFirestore(
   }
   if (typeof patch.online === 'boolean') {
     cleanPatch.online = patch.online;
+    cleanPatch.isOnline = patch.online;
+    cleanPatch.lastSeen = serverTimestamp();
+    cleanPatch.lastActiveLabel = patch.online ? 'متصل الآن' : 'غير متصل';
   }
 
   try {
     await updateDoc(doc(db, 'users', uid), cleanPatch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setUserPresenceInFirestore(
+  uid: string,
+  isOnline: boolean
+): Promise<void> {
+  if (!uid) return;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      isOnline,
+      online: isOnline,
+      lastSeen: serverTimestamp(),
+      lastActiveLabel: isOnline ? 'متصل الآن' : 'غير متصل',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Presence writes during page unload or auth transitions should never throw uncaught rejections
   }
 }
 
@@ -537,6 +563,20 @@ export function subscribeToDiscoverableUsers(
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
+}
+
+function formatLastSeenLabel(isOnline: boolean, lastSeen: unknown): string {
+  if (isOnline) return 'متصل الآن';
+  if (lastSeen instanceof Timestamp) {
+    const diffMs = Math.max(0, Date.now() - lastSeen.toMillis());
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 1) return 'غير متصل · الآن';
+    if (diffMin < 60) return `غير متصل · منذ ${diffMin} د`;
+    const diffHrs = Math.floor(diffMin / 60);
+    if (diffHrs < 24) return `غير متصل · منذ ${diffHrs} س`;
+    return `غير متصل · ${lastSeen.toDate().toLocaleDateString('ar-SA')}`;
+  }
+  return 'غير متصل';
 }
 
 function formatFirestoreTimestamp(ts: unknown): string {
@@ -1357,3 +1397,100 @@ export async function adminPublishSupportAnnouncement(
     handleFirestoreError(error, OperationType.CREATE, `supportAnnouncements/${ref.id}`);
   }
 }
+
+// ---------------- SUPERSTAR STAGE SEATS (FIRESTORE) ----------------
+
+export function emptySuperstarStage(): SuperstarStageState {
+  return {
+    tier1: null,
+    tier2: [null, null],
+    tier3: Array.from({ length: 15 }, () => null),
+  };
+}
+
+export function subscribeToSuperstarSeats(
+  onStage: (stage: SuperstarStageState) => void
+): Unsubscribe {
+  const path = 'superstarSeats';
+  const q = query(collection(db, 'superstarSeats'), where('tier', 'in', [1, 2, 3]), limit(25));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const stage = emptySuperstarStage();
+      snap.docs.forEach((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const tier = Number(data.tier);
+        const slotIndex = Number(data.slotIndex);
+        const userId = typeof data.userId === 'string' ? data.userId : '';
+        if (!userId) return;
+        const seatUser: SuperstarSeatUser = {
+          userId,
+          name: typeof data.name === 'string' ? data.name : 'عضو',
+          avatar: typeof data.avatar === 'string' ? data.avatar : AVATARS.kareem,
+          countryCode: typeof data.countryCode === 'string' ? data.countryCode : 'SA',
+          countryFlag: typeof data.countryFlag === 'string' ? data.countryFlag : '🇸🇦',
+          vipTier: ALLOWED_VIPS.includes(data.vipTier as VipTierId)
+            ? (data.vipTier as VipTierId)
+            : 'none',
+          frame: ALLOWED_FRAMES.includes(data.frame as FrameId)
+            ? (data.frame as FrameId)
+            : 'none',
+        };
+        if (tier === 1) {
+          stage.tier1 = seatUser;
+        } else if (tier === 2 && slotIndex >= 0 && slotIndex < 2) {
+          stage.tier2[slotIndex] = seatUser;
+        } else if (tier === 3 && slotIndex >= 0 && slotIndex < 15) {
+          stage.tier3[slotIndex] = seatUser;
+        }
+      });
+      onStage(stage);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function bookSuperstarSeatInFirestore(
+  user: UserProfile,
+  tier: 1 | 2 | 3,
+  slotIndex: number,
+  cost: number,
+  nextBalance: number
+): Promise<void> {
+  const seatId = `tier${tier}_${slotIndex}`;
+  const path = `superstarSeats/${seatId}`;
+  try {
+    const existingSnap = await getDocs(
+      query(collection(db, 'superstarSeats'), where('tier', 'in', [1, 2, 3]), limit(25))
+    );
+    const batch = writeBatch(db);
+    existingSnap.docs.forEach((docSnap) => {
+      const d = docSnap.data() as { userId?: string };
+      if (d.userId === user.id && docSnap.id !== seatId) {
+        batch.delete(docSnap.ref);
+      }
+    });
+    batch.update(doc(db, 'users', user.id), {
+      pointsBalance: Math.max(0, Math.round(nextBalance)),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'superstarSeats', seatId), {
+      seatId,
+      tier,
+      slotIndex,
+      userId: user.id,
+      name: clampString(user.name, 60, 'عضو'),
+      avatar: clampString(user.avatar, 500, AVATARS.kareem),
+      countryCode: clampString(user.countryCode, 4, 'SA'),
+      countryFlag: clampString(user.countryFlag, 16, '🇸🇦'),
+      vipTier: ALLOWED_VIPS.includes(user.vipTier) ? user.vipTier : 'none',
+      frame: tier === 1 ? 'gold-crown' : ALLOWED_FRAMES.includes(user.frame) ? user.frame : 'none',
+      cost: Math.min(10000, Math.max(1, Math.round(cost))),
+      bookedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+

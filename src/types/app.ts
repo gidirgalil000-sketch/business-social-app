@@ -35,8 +35,10 @@ export interface UserProfile {
   distanceKm: number;
   distanceLabel: string;
   online: boolean;
+  isOnline?: boolean;
   lastActiveMinutes: number;
   lastActiveLabel: string;
+  lastSeenLabel?: string;
   bio: string;
   vipTier: VipTierId;
   photoVerified: boolean;

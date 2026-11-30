@@ -61,11 +61,11 @@ service cloud.firestore {
       data.keys().hasOnly([
         'uid', 'numericId', 'name', 'avatar', 'frame', 'gender', 'age',
         'countryCode', 'countryFlag', 'countryNameAr', 'city', 'bio',
-        'vipTier', 'pointsBalance', 'photoVerified', 'online', 'isDiscoverable',
-        'isBanned', 'zodiac', 'heightCm', 'relationship', 'interests', 'photos',
-        'lastActiveLabel', 'interestedIn', 'statusText', 'school', 'schoolVerified',
-        'birthDate', 'heightRange', 'annualIncome', 'jobTitle', 'companyName',
-        'bodyType', 'appearance', 'hairColor', 'eyeColor', 'bloodType',
+        'vipTier', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+        'isDiscoverable', 'isBanned', 'zodiac', 'heightCm', 'relationship', 'interests',
+        'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
+        'schoolVerified', 'birthDate', 'heightRange', 'annualIncome', 'jobTitle',
+        'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor', 'bloodType',
         'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
         'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
         'linkedAccounts', 'createdAt', 'updatedAt'
@@ -87,6 +87,8 @@ service cloud.firestore {
       data.pointsBalance is number && data.pointsBalance >= 0 && data.pointsBalance <= 10000000 &&
       data.photoVerified is bool &&
       data.online is bool &&
+      isValidOptBool(data, 'isOnline') &&
+      (!('lastSeen' in data) || data.lastSeen is timestamp) &&
       data.isDiscoverable is bool &&
       isValidOptBool(data, 'isBanned') &&
       data.createdAt is timestamp &&
@@ -289,6 +291,29 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
+    function isValidSuperstarSeat(data) {
+      return data.keys().hasAll([
+        'seatId', 'tier', 'slotIndex', 'userId', 'name', 'avatar',
+        'countryCode', 'countryFlag', 'vipTier', 'frame', 'cost', 'bookedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'seatId', 'tier', 'slotIndex', 'userId', 'name', 'avatar',
+        'countryCode', 'countryFlag', 'vipTier', 'frame', 'cost', 'bookedAt'
+      ]) &&
+      isValidId(data.seatId) &&
+      data.tier in [1, 2, 3] &&
+      data.slotIndex is number && data.slotIndex >= 0 && data.slotIndex <= 14 &&
+      isValidId(data.userId) &&
+      isValidString(data.name, 1, 60) &&
+      isValidString(data.avatar, 0, 500) &&
+      isValidString(data.countryCode, 2, 4) &&
+      isValidString(data.countryFlag, 1, 16) &&
+      data.vipTier in ['none', 'vip', 'svip', 'ultimate'] &&
+      data.frame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip'] &&
+      data.cost is number && data.cost >= 1 && data.cost <= 10000 &&
+      data.bookedAt is timestamp;
+    }
+
     // 1. Public User Profiles (No PII; PII lives in /users/{userId}/private/*)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
@@ -314,9 +339,9 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
               'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
-              'pointsBalance', 'photoVerified', 'online', 'isDiscoverable',
-              'zodiac', 'heightCm', 'relationship', 'interests', 'photos',
-              'lastActiveLabel', 'interestedIn', 'statusText', 'school',
+              'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+              'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
+              'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
               'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
               'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
               'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
@@ -515,6 +540,20 @@ service cloud.firestore {
         incoming().isActive == true &&
         incoming().createdAt == request.time;
       allow update, delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // 8. Superstar 3-Tier Stage Seats
+    match /superstarSeats/{seatId} {
+      allow get: if isSignedIn() && isValidId(seatId);
+      allow list: if isSignedIn() && resource.data.tier in [1, 2, 3];
+      allow create, update: if isSignedIn() &&
+        isValidId(seatId) &&
+        isValidSuperstarSeat(incoming()) &&
+        incoming().seatId == seatId &&
+        incoming().userId == request.auth.uid &&
+        incoming().bookedAt == request.time;
+      allow delete: if (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)) &&
+        isValidId(seatId);
     }
   }
 }

@@ -87,57 +87,68 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
       </header>
 
       <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 pb-20">
-        {leaderboardList.map((entry) => (
-          <button
-            key={`${entry.userId}-${entry.rank}`}
-            onClick={() => onSelectUserById(entry.userId)}
-            className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 text-right"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 flex items-center justify-center shrink-0">
-                {entry.rank <= 3 ? (
-                  <div className="flex flex-col items-center">
-                    <RankCrown rank={entry.rank as 1 | 2 | 3} className="w-6 h-6" />
-                    <span className="text-[11px] font-black text-neutral-700 dark:text-neutral-200 tabular-nums -mt-1">
+        {leaderboardList.length === 0 ? (
+          <div className="py-20 px-6 text-center space-y-2">
+            <p className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
+              لا توجد هدايا مرسلة في لوحة الترتيب بعد
+            </p>
+            <p className="text-xs text-neutral-400">
+              أرسل أول هدية لصديقك لتتصدر قائمة نجوم الهدايا!
+            </p>
+          </div>
+        ) : (
+          leaderboardList.map((entry) => (
+            <button
+              key={`${entry.userId}-${entry.rank}`}
+              onClick={() => onSelectUserById(entry.userId)}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 text-right"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 flex items-center justify-center shrink-0">
+                  {entry.rank <= 3 ? (
+                    <div className="flex flex-col items-center">
+                      <RankCrown rank={entry.rank as 1 | 2 | 3} className="w-6 h-6" />
+                      <span className="text-[11px] font-black text-neutral-700 dark:text-neutral-200 tabular-nums -mt-1">
+                        {entry.rank}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-sm font-extrabold text-neutral-400 tabular-nums">
                       {entry.rank}
                     </span>
+                  )}
+                </div>
+
+                <AvatarWithFrame
+                  src={entry.avatar}
+                  name={entry.name}
+                  frame={entry.frame}
+                  size="sm"
+                />
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`text-sm font-bold truncate max-w-[125px] ${
+                        entry.vipTier === 'ultimate'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-[#FF6B8B]'
+                      }`}
+                    >
+                      {entry.name}
+                    </span>
+                    <CountryFlag code={entry.countryCode} flag={entry.countryFlag} size="sm" />
+                    <VipBadge tier={entry.vipTier} compact />
                   </div>
-                ) : (
-                  <span className="text-sm font-extrabold text-neutral-400 tabular-nums">
-                    {entry.rank}
-                  </span>
-                )}
-              </div>
-
-              <AvatarWithFrame
-                src={entry.avatar}
-                name={entry.name}
-                frame={entry.frame}
-                size="sm"
-              />
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span
-                    className={`text-sm font-bold truncate max-w-[125px] ${
-                      entry.vipTier === 'ultimate'
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-[#FF6B8B]'
-                    }`}
-                  >
-                    {entry.name}
-                  </span>
-                  <CountryFlag code={entry.countryCode} flag={entry.countryFlag} size="sm" />
-                  <VipBadge tier={entry.vipTier} compact />
                 </div>
               </div>
-            </div>
 
-            <div className="text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
-              {entry.totalPoints.toLocaleString('en-US')}P
-            </div>
-          </button>
-        ))}
+              <div className="text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
+                {entry.totalPoints.toLocaleString('en-US')}P
+              </div>
+            </button>
+          ))
+        )}
       </div>
 
       {/* Bottom Switcher Bar: Global vs Local Country */}

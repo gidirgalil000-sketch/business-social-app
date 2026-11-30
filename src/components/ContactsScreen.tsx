@@ -201,7 +201,8 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                       name={friend.name}
                       frame={friend.frame}
                       size="md"
-                      online={friend.online}
+                      online={friend.isOnline === true}
+                      showOfflineDot
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">

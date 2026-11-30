@@ -416,7 +416,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             name={currentUser.name}
             frame={currentUser.frame}
             size="xl"
-            online
+            online={currentUser.isOnline === true}
+            showOfflineDot
           />
         </button>
         <div className="mt-3 flex items-center gap-1.5 flex-wrap justify-center">
@@ -427,12 +428,29 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           <AgeGenderBadge gender={currentUser.gender} age={currentUser.age} />
           <VipBadge tier={currentUser.vipTier} />
         </div>
-        <div className="mt-1 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+        <div className="mt-1 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400 flex-wrap justify-center">
+          <span
+            className={`inline-flex items-center gap-1 font-bold ${
+              currentUser.isOnline === true
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-neutral-400'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                currentUser.isOnline === true ? 'bg-emerald-500' : 'bg-neutral-400'
+              }`}
+            />
+            {currentUser.isOnline === true ? 'متصل الآن' : 'غير متصل'}
+          </span>
           {currentUser.photoVerified && (
-            <span className="inline-flex items-center gap-1 text-sky-500 font-bold">
-              <BadgeCheck className="w-3.5 h-3.5" />
-              صورة موثقة
-            </span>
+            <>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1 text-sky-500 font-bold">
+                <BadgeCheck className="w-3.5 h-3.5" />
+                صورة موثقة
+              </span>
+            </>
           )}
           <span>·</span>
           <span>

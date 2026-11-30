@@ -6,7 +6,6 @@ import {
   ChatThread,
   DriftBottle,
   FrameId,
-  LeaderboardEntry,
   MainTab,
   NearbyGroup,
   PermissionState,
@@ -17,12 +16,7 @@ import {
   VirtualGift,
 } from './types/app';
 import {
-  USERS_DATABASE,
-  INITIAL_NEARBY_GROUPS,
   INITIAL_CHAT_THREADS,
-  INITIAL_LEADERBOARD_GLOBAL,
-  INITIAL_DRIFT_BOTTLES,
-  INITIAL_VISITORS,
   OFFICIAL_SUPPORT_USER,
 } from './data/mockData';
 import { OnboardingFlow, PendingFirebaseAuthUser } from './components/OnboardingFlow';
@@ -43,19 +37,21 @@ import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
+  bookSuperstarSeatInFirestore,
   buildLeaderboardWithGifts,
   createGroupInFirestore,
   deleteFirebaseAccountCompletely,
+  emptySuperstarStage,
   ensureFirestoreChatThread,
   fetchUserProfile,
   getChatDocId,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
-  mergeUsersLists,
   sendChatMessageFirestore,
   sendGiftInFirestore,
   setChatTypingStatusFirestore,
   setLikeInFirestore,
+  setUserPresenceInFirestore,
   signOutFirebase,
   submitReportInFirestore,
   subscribeToAllUsersForAdmin,
@@ -65,6 +61,7 @@ import {
   subscribeToGiftTransactions,
   subscribeToPublicGroups,
   subscribeToReportsForAdmin,
+  subscribeToSuperstarSeats,
   subscribeToSupportAnnouncements,
   subscribeToUserChats,
   subscribeToUserLikes,
@@ -148,20 +145,22 @@ export default function App() {
     }[]
   >([]);
 
-  // Local / Demo social data state
-  const [localGroups, setLocalGroups] = useState<NearbyGroup[]>(INITIAL_NEARBY_GROUPS);
-  const [localThreads, setLocalThreads] = useState<ChatThread[]>(INITIAL_CHAT_THREADS);
+  // Local / Demo social data state (no mock users/conversations seeded)
+  const [localGroups, setLocalGroups] = useState<NearbyGroup[]>([]);
+  const [localThreads, setLocalThreads] = useState<ChatThread[]>([INITIAL_CHAT_THREADS[0]]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
 
-  const [forYouDeck, setForYouDeck] = useState<UserProfile[]>(USERS_DATABASE);
+  const [forYouDeck, setForYouDeck] = useState<UserProfile[]>([]);
   const [deckHistory, setDeckHistory] = useState<UserProfile[]>([]);
-  const [matches, setMatches] = useState<UserProfile[]>([USERS_DATABASE[0]]);
+  const deckHistoryRef = useRef(deckHistory);
+  deckHistoryRef.current = deckHistory;
+  const [matches, setMatches] = useState<UserProfile[]>([]);
 
-  const [friendIds, setFriendIds] = useState<string[]>(['u1', 'u2', 'u3']);
-  const [localLikedIds, setLocalLikedIds] = useState<string[]>(['u1']);
+  const [friendIds, setFriendIds] = useState<string[]>([]);
+  const [localLikedIds, setLocalLikedIds] = useState<string[]>([]);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
 
-  const [bottles, setBottles] = useState<DriftBottle[]>(INITIAL_DRIFT_BOTTLES);
+  const [bottles, setBottles] = useState<DriftBottle[]>([]);
 
   // Global overlays
   const [selectedProfileUser, setSelectedProfileUser] = useState<UserProfile | null>(null);
@@ -177,73 +176,25 @@ export default function App() {
   const [adminRealUsers, setAdminRealUsers] = useState<UserProfile[]>([]);
   const [realReports, setRealReports] = useState<UserReport[]>([]);
   const [realSupportAnnouncements, setRealSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
-  const [demoUsersState, setDemoUsersState] = useState<UserProfile[]>(() =>
-    USERS_DATABASE.map((u, idx) => ({ ...u, pointsBalance: (6 - idx) * 250 }))
-  );
-  const [demoReports, setDemoReports] = useState<UserReport[]>([
-    {
-      id: 'rep-demo-1',
-      reporterId: 'u1',
-      reporterName: 'ليلى الشامي',
-      reportedUserId: 'u4',
-      reportedUserName: 'كريم المصري',
-      reason: 'إرسال رسائل متكررة غير مرغوبة',
-      status: 'new',
-      timestamp: 'منذ 15 د',
-      createdAtMs: Date.now() - 900000,
-    },
-    {
-      id: 'rep-demo-2',
-      reporterId: 'u3',
-      reporterName: 'نور الهدى',
-      reportedUserId: 'u6',
-      reportedUserName: 'زيد الخالدي',
-      reason: 'انتحال شخصية أو صورة غير حقيقية',
-      status: 'new',
-      timestamp: 'منذ ساعة',
-      createdAtMs: Date.now() - 3600000,
-    },
-  ]);
+  const [demoUsersState, setDemoUsersState] = useState<UserProfile[]>([]);
+  const [demoReports, setDemoReports] = useState<UserReport[]>([]);
   const [demoSupportAnnouncements, setDemoSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
 
-  // Superstar 3-tier stage seats
-  const [superstarStage, setSuperstarStage] = useState<SuperstarStageState>(() => {
-    const toSeat = (e: LeaderboardEntry): SuperstarSeatUser => ({
-      userId: e.userId,
-      name: e.name,
-      avatar: e.avatar,
-      countryCode: e.countryCode,
-      countryFlag: e.countryFlag,
-      vipTier: e.vipTier,
-      frame: e.frame,
-    });
-    const sorted = [...INITIAL_LEADERBOARD_GLOBAL].sort(
-      (a, b) => b.totalPoints - a.totalPoints
-    );
-    const tier3Seats: (SuperstarSeatUser | null)[] = Array.from({ length: 15 }, (_, idx) => {
-      if (idx < 12 && sorted[idx + 3]) {
-        return toSeat(sorted[idx + 3]);
-      }
-      return null;
-    });
-    return {
-      tier1: sorted[0] ? toSeat(sorted[0]) : null,
-      tier2: [
-        sorted[1] ? toSeat(sorted[1]) : null,
-        sorted[2] ? toSeat(sorted[2]) : null,
-      ],
-      tier3: tier3Seats,
-    };
-  });
+  // Superstar 3-tier stage seats (loaded live from Firestore)
+  const [superstarStage, setSuperstarStage] = useState<SuperstarStageState>(() =>
+    emptySuperstarStage()
+  );
+  const activePresenceUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
-  // Listen to Firebase Auth state changes to auto-restore signed-in sessions
+  // Listen to Firebase Auth state changes to auto-restore signed-in sessions & update presence
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
+        activePresenceUidRef.current = null;
         setPendingFirebaseUser(null);
         setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
         return;
@@ -253,6 +204,8 @@ export default function App() {
       try {
         const existing = await fetchUserProfile(fbUser.uid);
         if (existing) {
+          activePresenceUidRef.current = fbUser.uid;
+          void setUserPresenceInFirestore(fbUser.uid, true);
           setPendingFirebaseUser(null);
           setCurrentUser(existing.user);
           setPointsBalance(existing.pointsBalance);
@@ -290,6 +243,7 @@ export default function App() {
       setRealLikedIds([]);
       setGiftTxs([]);
       setRealSupportAnnouncements([]);
+      setSuperstarStage(emptySuperstarStage());
       return;
     }
 
@@ -314,10 +268,44 @@ export default function App() {
       subscribeToUserLikes(firebaseUid, setRealLikedIds),
       subscribeToGiftTransactions(setGiftTxs),
       subscribeToSupportAnnouncements(setRealSupportAnnouncements),
+      subscribeToSuperstarSeats(setSuperstarStage),
     ];
 
     return () => {
       unsubs.forEach((u) => u());
+    };
+  }, [firebaseUid]);
+
+  // Real-time Online / Offline Presence Lifecycle (App open, visibilitychange, beforeunload, pagehide)
+  useEffect(() => {
+    if (!firebaseUid) {
+      activePresenceUidRef.current = null;
+      return;
+    }
+
+    activePresenceUidRef.current = firebaseUid;
+    void setUserPresenceInFirestore(firebaseUid, true);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void setUserPresenceInFirestore(firebaseUid, false);
+      } else if (document.visibilityState === 'visible') {
+        void setUserPresenceInFirestore(firebaseUid, true);
+      }
+    };
+
+    const handlePageLeave = () => {
+      void setUserPresenceInFirestore(firebaseUid, false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('beforeunload', handlePageLeave);
+    window.addEventListener('pagehide', handlePageLeave);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('beforeunload', handlePageLeave);
+      window.removeEventListener('pagehide', handlePageLeave);
     };
   }, [firebaseUid]);
 
@@ -355,18 +343,22 @@ export default function App() {
     return () => unsub();
   }, [isActiveRealChat, activeThreadId]);
 
-  // Keep ForYou deck populated with new real users
+  // Keep ForYou deck synced strictly with real Firestore users (including live online status)
   useEffect(() => {
-    if (realUsers.length === 0) return;
+    const activeReal = realUsers.filter((u) => !u.isBanned);
+    const activeMap = new Map(activeReal.map((u) => [u.id, u]));
+    const historyIds = new Set(deckHistoryRef.current.map((u) => u.id));
     setForYouDeck((prev) => {
-      const existingIds = new Set([
-        ...prev.map((u) => u.id),
-        ...deckHistory.map((u) => u.id),
-      ]);
-      const freshReal = realUsers.filter((u) => !existingIds.has(u.id));
-      return freshReal.length > 0 ? [...freshReal, ...prev] : prev;
+      const updatedExisting = prev
+        .map((u) => activeMap.get(u.id))
+        .filter((u): u is UserProfile => Boolean(u));
+      const existingIds = new Set(updatedExisting.map((u) => u.id));
+      const freshReal = activeReal.filter(
+        (u) => !existingIds.has(u.id) && !historyIds.has(u.id)
+      );
+      return [...freshReal, ...updatedExisting];
     });
-  }, [realUsers, deckHistory]);
+  }, [realUsers]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -375,25 +367,21 @@ export default function App() {
     }, 2600);
   };
 
-  // Merge real Firestore users + default mock users (excluding banned users from public lists)
-  const users = useMemo(() => {
-    const activeRealUsers = realUsers.filter((u) => !u.isBanned);
-    const activeMockUsers =
-      authMode === 'demo'
-        ? demoUsersState.filter((u) => !u.isBanned)
-        : USERS_DATABASE;
-    return mergeUsersLists(activeRealUsers, activeMockUsers);
-  }, [authMode, realUsers, demoUsersState]);
+  // 100% Real Firestore registered users only (excluding banned users from public lists)
+  const users = useMemo(
+    () => realUsers.filter((u) => !u.isBanned),
+    [realUsers]
+  );
 
   const realUserIds = useMemo(() => new Set(realUsers.map((u) => u.id)), [realUsers]);
 
-  // Merge real Firestore groups + default groups
-  const groups = useMemo(() => {
-    const seen = new Set(realGroups.map((g) => g.id));
-    return [...realGroups, ...localGroups.filter((g) => !seen.has(g.id))];
-  }, [realGroups, localGroups]);
+  // 100% Real Firestore groups
+  const groups = useMemo(
+    () => (authMode === 'firebase' ? realGroups : localGroups),
+    [authMode, realGroups, localGroups]
+  );
 
-  // Merge real Firestore chat threads + Support official broadcast announcements + local threads
+  // Merge Official Support thread + Support broadcast announcements + Real Firestore chat threads ONLY
   const threads = useMemo(() => {
     const supportBase =
       localThreads.find((t) => t.id === 'c-support') || INITIAL_CHAT_THREADS[0];
@@ -430,10 +418,8 @@ export default function App() {
       messages: [...supportBase.messages, ...annMessages],
     };
 
-    const otherLocalThreads = localThreads.filter((t) => t.id !== 'c-support');
-
     if (!currentUser || authMode !== 'firebase') {
-      return [supportThread, ...otherLocalThreads];
+      return [supportThread];
     }
 
     const userMap = new Map(users.map((u) => [u.id, u]));
@@ -445,6 +431,10 @@ export default function App() {
         name: 'عضو بزنس',
         isOfficialSupport: false,
         bio: '',
+        online: false,
+        isOnline: false,
+        lastSeenLabel: 'غير متصل',
+        lastActiveLabel: 'غير متصل',
       };
       const isUnread =
         c.lastSenderId !== currentUser.id &&
@@ -464,12 +454,7 @@ export default function App() {
       };
     });
 
-    const realThreadPartners = new Set(firestoreThreads.map((t) => t.userId));
-    return [
-      supportThread,
-      ...firestoreThreads,
-      ...otherLocalThreads.filter((t) => !realThreadPartners.has(t.userId)),
-    ];
+    return [supportThread, ...firestoreThreads];
   }, [
     authMode,
     currentUser,
@@ -489,7 +474,7 @@ export default function App() {
   );
 
   const leaderboardGlobal = useMemo(
-    () => buildLeaderboardWithGifts(INITIAL_LEADERBOARD_GLOBAL, giftTxs),
+    () => buildLeaderboardWithGifts([], giftTxs),
     [giftTxs]
   );
 
@@ -547,6 +532,11 @@ export default function App() {
         : pointsBalance
     );
     setAuthMode(options?.isDemo ? 'demo' : 'firebase');
+    if (!options?.isDemo) {
+      const uid = options?.firebaseUid || user.id;
+      activePresenceUidRef.current = uid;
+      void setUserPresenceInFirestore(uid, true);
+    }
     setActiveTab('nearby');
     if (permissions.location === 'prompt') {
       setTimeout(() => setPendingPermissionModal('location'), 450);
@@ -893,9 +883,7 @@ export default function App() {
     const nextBalance = pointsBalance - cost;
     setPointsBalance(nextBalance);
     if (authMode === 'firebase') {
-      void updateUserOwnFieldsInFirestore(currentUser.id, {
-        pointsBalance: nextBalance,
-      });
+      void bookSuperstarSeatInFirestore(currentUser, tier, slotIndex, cost, nextBalance);
     }
 
     const mySeat: SuperstarSeatUser = {
@@ -1032,10 +1020,12 @@ export default function App() {
           </p>
           <button
             type="button"
-            onClick={() => {
-              if (authMode === 'firebase') {
-                void signOutFirebase();
+            onClick={async () => {
+              if (authMode === 'firebase' && currentUser) {
+                await setUserPresenceInFirestore(currentUser.id, false);
+                await signOutFirebase();
               }
+              activePresenceUidRef.current = null;
               setAuthMode(null);
               setCurrentUser(null);
               setAdminOpen(false);
@@ -1059,6 +1049,13 @@ export default function App() {
         ];
 
   const allKnownUsers = [effectiveCurrentUser, OFFICIAL_SUPPORT_USER, ...users];
+  const resolvedSelectedProfileUser = selectedProfileUser
+    ? selectedProfileUser.id === effectiveCurrentUser.id
+      ? effectiveCurrentUser
+      : realUsers.find((u) => u.id === selectedProfileUser.id) ||
+        adminRealUsers.find((u) => u.id === selectedProfileUser.id) ||
+        selectedProfileUser
+    : null;
   const friendUsers = users.filter(
     (u) =>
       (friendIds.includes(u.id) || realUserIds.has(u.id)) &&
@@ -1175,7 +1172,7 @@ export default function App() {
               currentUser={effectiveCurrentUser}
               users={users.filter((u) => !blockedIds.includes(u.id))}
               bottles={bottles}
-              visitors={INITIAL_VISITORS}
+              visitors={[]}
               onThrowBottle={(msg) => {
                 const nb: DriftBottle = {
                   id: `b-${Date.now()}`,
@@ -1347,10 +1344,12 @@ export default function App() {
                 if (found) setSelectedProfileUser(found);
                 else showToast('ملف هذا العضو خاص');
               }}
-              onLogout={() => {
-                if (authMode === 'firebase') {
-                  void signOutFirebase();
+              onLogout={async () => {
+                if (authMode === 'firebase' && effectiveCurrentUser) {
+                  await setUserPresenceInFirestore(effectiveCurrentUser.id, false);
+                  await signOutFirebase();
                 }
+                activePresenceUidRef.current = null;
                 setAdminOpen(false);
                 setAuthMode(null);
                 setCurrentUser(null);
@@ -1362,6 +1361,7 @@ export default function App() {
                     showToast('يرجى إعادة تسجيل الدخول أولاً قبل حذف الحساب');
                   });
                 }
+                activePresenceUidRef.current = null;
                 setAdminOpen(false);
                 setAuthMode(null);
                 setCurrentUser(null);
@@ -1475,12 +1475,24 @@ export default function App() {
 
         {/* Full-Screen User Personal Profile (Details + Photos) */}
         <UserProfileScreen
-          key={selectedProfileUser?.id || 'no-profile'}
-          user={selectedProfileUser}
-          isOwnProfile={selectedProfileUser?.id === effectiveCurrentUser.id}
-          isFriend={selectedProfileUser ? friendIds.includes(selectedProfileUser.id) : false}
-          isLiked={selectedProfileUser ? likedIds.includes(selectedProfileUser.id) : false}
-          isBlocked={selectedProfileUser ? blockedIds.includes(selectedProfileUser.id) : false}
+          key={resolvedSelectedProfileUser?.id || 'no-profile'}
+          user={resolvedSelectedProfileUser}
+          isOwnProfile={resolvedSelectedProfileUser?.id === effectiveCurrentUser.id}
+          isFriend={
+            resolvedSelectedProfileUser
+              ? friendIds.includes(resolvedSelectedProfileUser.id)
+              : false
+          }
+          isLiked={
+            resolvedSelectedProfileUser
+              ? likedIds.includes(resolvedSelectedProfileUser.id)
+              : false
+          }
+          isBlocked={
+            resolvedSelectedProfileUser
+              ? blockedIds.includes(resolvedSelectedProfileUser.id)
+              : false
+          }
           onClose={() => setSelectedProfileUser(null)}
           onStartChat={handleOpenChatWithUser}
           onOpenGift={(u) => {

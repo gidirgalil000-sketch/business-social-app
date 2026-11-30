@@ -77,7 +77,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   // Random Video/Voice Match State
   const [matchingState, setMatchingState] = useState<'idle' | 'searching' | 'connected'>('idle');
   const [matchedUser, setMatchedUser] = useState<UserProfile | null>(null);
-  const [randomHistory, setRandomHistory] = useState<UserProfile[]>([users[0], users[3]]);
+  const [randomHistory, setRandomHistory] = useState<UserProfile[]>([]);
   const [showRandomHistory, setShowRandomHistory] = useState(false);
 
   // Voice Mate preview & direct audio call state
@@ -86,6 +86,10 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
   useEffect(() => {
     if (matchingState !== 'searching') return;
+    if (users.length === 0) {
+      setMatchingState('idle');
+      return;
+    }
     const t = setTimeout(() => {
       const candidate = users[Math.floor(Math.random() * users.length)];
       setMatchedUser(candidate);
@@ -287,9 +291,14 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 mt-2">
-              {users.slice(0, 6).map((u) => {
-                const isPlaying = playingVoiceMateId === u.id;
-                return (
+              {users.length === 0 ? (
+                <div className="py-12 text-center text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                  لا يوجد أعضاء مسجلون متاحون حالياً
+                </div>
+              ) : (
+                users.slice(0, 6).map((u) => {
+                  const isPlaying = playingVoiceMateId === u.id;
+                  return (
                   <div key={u.id} className="py-3 flex items-center justify-between gap-3">
                     <button
                       onClick={() => {
@@ -298,7 +307,14 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                       }}
                       className="flex items-center gap-3 text-right min-w-0"
                     >
-                      <AvatarWithFrame src={u.avatar} name={u.name} frame={u.frame} size="sm" online={u.online} />
+                      <AvatarWithFrame
+                        src={u.avatar}
+                        name={u.name}
+                        frame={u.frame}
+                        size="sm"
+                        online={u.isOnline === true}
+                        showOfflineDot
+                      />
                       <div className="min-w-0">
                         <div className="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-1.5 truncate">
                           <span className="truncate">{u.name}</span>
@@ -346,7 +362,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                     </div>
                   </div>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
         </div>
@@ -466,32 +483,38 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           {showRandomHistory ? (
             <div className="flex-1 overflow-y-auto p-4 space-y-2">
               <h4 className="text-xs font-bold text-neutral-400 mb-2">المكالمات العشوائية الأخيرة</h4>
-              {randomHistory.map((u) => (
-                <div
-                  key={u.id}
-                  className="p-3 rounded-2xl bg-neutral-900 flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-3">
-                    <AvatarWithFrame src={u.avatar} name={u.name} size="sm" />
-                    <div>
-                      <div className="text-sm font-bold flex items-center gap-1.5">
-                        <span>{u.name}</span>
-                        <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
-                      </div>
-                      <div className="text-[11px] text-neutral-400">{u.city}</div>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setActiveModal(null);
-                      onStartChat(u);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-xs font-bold"
-                  >
-                    مراسلة
-                  </button>
+              {randomHistory.length === 0 ? (
+                <div className="py-12 text-center text-xs text-neutral-400">
+                  لا توجد مكالمات عشوائية سابقة بعد
                 </div>
-              ))}
+              ) : (
+                randomHistory.map((u) => (
+                  <div
+                    key={u.id}
+                    className="p-3 rounded-2xl bg-neutral-900 flex items-center justify-between"
+                  >
+                    <div className="flex items-center gap-3">
+                      <AvatarWithFrame src={u.avatar} name={u.name} size="sm" />
+                      <div>
+                        <div className="text-sm font-bold flex items-center gap-1.5">
+                          <span>{u.name}</span>
+                          <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
+                        </div>
+                        <div className="text-[11px] text-neutral-400">{u.city}</div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setActiveModal(null);
+                        onStartChat(u);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-xs font-bold"
+                    >
+                      مراسلة
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
@@ -590,7 +613,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
             {bottleTab === 'catch' ? (
               <div className="space-y-4">
-                {caughtBottle && (
+                {caughtBottle ? (
                   <div className="p-4 rounded-2xl bg-teal-50 dark:bg-teal-950/30 border border-teal-100 dark:border-teal-900">
                     <div className="flex items-center gap-2.5 mb-2">
                       <AvatarWithFrame
@@ -612,14 +635,20 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                       {caughtBottle.message}
                     </p>
                   </div>
+                ) : (
+                  <div className="p-6 rounded-2xl bg-neutral-50 dark:bg-[#121212] text-center text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                    لا توجد زجاجات أمنيات في البحر حالياً، كن أول من يرسل زجاجة!
+                  </div>
                 )}
                 <div className="flex gap-2">
                   <button
+                    disabled={bottles.length === 0}
                     onClick={() => {
+                      if (bottles.length === 0) return;
                       const next = bottles[Math.floor(Math.random() * bottles.length)];
                       setCaughtBottle(next);
                     }}
-                    className="flex-1 py-2.5 rounded-2xl bg-teal-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2.5 rounded-2xl bg-teal-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5"
                   >
                     <Sparkles className="w-4 h-4" />
                     <span>التقاط زجاجة أخرى</span>
@@ -691,13 +720,18 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 mt-2">
-              {visitors.map((v) => (
-                <button
-                  key={v.id}
-                  onClick={() => {
-                    setActiveModal(null);
-                    onSelectUser(v.user);
-                  }}
+              {visitors.length === 0 ? (
+                <div className="py-12 text-center text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                  لا توجد زيارات مسجلة لملفك حتى الآن
+                </div>
+              ) : (
+                visitors.map((v) => (
+                  <button
+                    key={v.id}
+                    onClick={() => {
+                      setActiveModal(null);
+                      onSelectUser(v.user);
+                    }}
                   className="w-full py-3 flex items-center justify-between text-right"
                 >
                   <div className="flex items-center gap-3">
@@ -706,7 +740,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                       name={v.user.name}
                       frame={v.user.frame}
                       size="sm"
-                      online={v.user.online}
+                      online={v.user.isOnline === true}
+                      showOfflineDot
                     />
                     <div>
                       <div className="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
@@ -720,7 +755,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                   </div>
                   <span className="text-xs font-bold text-[#FF6B8B]">عرض</span>
                 </button>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>

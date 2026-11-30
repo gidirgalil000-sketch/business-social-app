@@ -8,6 +8,7 @@ interface AvatarWithFrameProps {
   frame?: FrameId;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   online?: boolean;
+  showOfflineDot?: boolean;
   isOfficialSupport?: boolean;
   className?: string;
 }
@@ -40,6 +41,7 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   frame = 'none',
   size = 'md',
   online = false,
+  showOfflineDot = false,
   isOfficialSupport = false,
   className = '',
 }) => {
@@ -106,12 +108,17 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
         </div>
       </div>
 
-      {online && (
+      {online === true ? (
         <span
           className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#1E1E1E]"
           title="متصل الآن"
         />
-      )}
+      ) : showOfflineDot ? (
+        <span
+          className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-neutral-400 border-2 border-white dark:border-[#1E1E1E]"
+          title="غير متصل"
+        />
+      ) : null}
     </div>
   );
 };

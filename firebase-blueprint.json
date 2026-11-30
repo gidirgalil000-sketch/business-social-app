@@ -21,6 +21,8 @@
         "pointsBalance": { "type": "number" },
         "photoVerified": { "type": "boolean" },
         "online": { "type": "boolean" },
+        "isOnline": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
         "isDiscoverable": { "type": "boolean" },
         "isBanned": { "type": "boolean" },
         "zodiac": { "type": "string", "maxLength": 30 },
@@ -217,6 +219,26 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["message", "senderName", "isActive", "createdBy", "createdAt"]
+    },
+    "SuperstarSeat": {
+      "title": "SuperstarSeat",
+      "description": "Booked seat on the 3-tier Superstar stage backed by real Firestore users.",
+      "type": "object",
+      "properties": {
+        "seatId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tier": { "type": "number" },
+        "slotIndex": { "type": "number" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatar": { "type": "string", "maxLength": 500 },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 4 },
+        "countryFlag": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "vipTier": { "type": "string", "enum": ["none", "vip", "svip", "ultimate"] },
+        "frame": { "type": "string", "enum": ["none", "gold-crown", "pink-rose", "royal-diamond", "emerald-glow", "flame-vip"] },
+        "cost": { "type": "number" },
+        "bookedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seatId", "tier", "slotIndex", "userId", "name", "avatar", "countryCode", "countryFlag", "vipTier", "frame", "cost", "bookedAt"]
     }
   },
   "firestore": {
@@ -259,6 +281,10 @@
     "/supportAnnouncements/{announcementId}": {
       "schema": { "$ref": "#/entities/SupportAnnouncement" },
       "description": "Official Support broadcast messages readable by all authenticated users and writable only by admin."
+    },
+    "/superstarSeats/{seatId}": {
+      "schema": { "$ref": "#/entities/SuperstarSeat" },
+      "description": "Booked Superstar 3-tier stage seats readable by signed-in users."
     }
   }
 }

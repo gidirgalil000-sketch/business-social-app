@@ -270,14 +270,18 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             {filteredUsers.length === 0 ? (
               <div className="py-16 px-6 text-center">
                 <p className="text-sm font-bold text-neutral-500 dark:text-neutral-400">
-                  لا يوجد أشخاص مطابقون لمعايير البحث الحالية
+                  {users.length === 0
+                    ? 'لا يوجد أعضاء آخرون مسجلون في قاعدة البيانات حالياً'
+                    : 'لا يوجد أشخاص مطابقون لمعايير البحث الحالية'}
                 </p>
-                <button
-                  onClick={handleResetFilters}
-                  className="mt-3 px-5 py-2 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
-                >
-                  عرض جميع القريبين
-                </button>
+                {users.length > 0 && (
+                  <button
+                    onClick={handleResetFilters}
+                    className="mt-3 px-5 py-2 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
+                  >
+                    عرض جميع القريبين
+                  </button>
+                )}
               </div>
             ) : (
               filteredUsers.map((user) => (
@@ -291,7 +295,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     name={user.name}
                     frame={user.frame}
                     size="md"
-                    online={user.online}
+                    online={user.isOnline === true}
+                    showOfflineDot
                   />
 
                   <div className="flex-1 min-w-0">
@@ -308,8 +313,17 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         <VipBadge tier={user.vipTier} compact />
                       </div>
 
-                      <span className="text-[11px] text-neutral-400 dark:text-neutral-500 whitespace-nowrap shrink-0 tabular-nums">
-                        {user.online ? 'على الإنترنت' : user.lastActiveLabel} • {user.distanceLabel}
+                      <span
+                        className={`text-[11px] whitespace-nowrap shrink-0 tabular-nums font-semibold ${
+                          user.isOnline === true
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-neutral-400 dark:text-neutral-500'
+                        }`}
+                      >
+                        {user.isOnline === true
+                          ? 'متصل الآن'
+                          : user.lastSeenLabel || 'غير متصل'}{' '}
+                        • {user.distanceLabel}
                       </span>
                     </div>
 
@@ -433,7 +447,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       name={user.name}
                       frame={user.frame}
                       size="sm"
-                      online={user.online}
+                      online={user.isOnline === true}
+                      showOfflineDot
                     />
 
                     <div className="flex-1 min-w-0">

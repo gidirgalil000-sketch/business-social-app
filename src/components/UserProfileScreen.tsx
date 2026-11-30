@@ -265,7 +265,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   name={user.name}
                   frame={user.frame}
                   size="xl"
-                  online={showOnline ? user.online : false}
+                  online={Boolean(user.isOfficialSupport || (showOnline && user.isOnline === true))}
+                  showOfflineDot={!user.isOfficialSupport && showOnline}
                   isOfficialSupport={user.isOfficialSupport}
                 />
               </button>
@@ -316,20 +317,26 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 </div>
 
                 <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                  {showOnline && (
+                  {(showOnline || user.isOfficialSupport) && (
                     <span
                       className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                        user.online
+                        user.isOfficialSupport || user.isOnline === true
                           ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-neutral-400'
+                          : 'text-neutral-400 dark:text-neutral-500'
                       }`}
                     >
                       <span
                         className={`w-2 h-2 rounded-full ${
-                          user.online ? 'bg-emerald-500' : 'bg-neutral-400'
+                          user.isOfficialSupport || user.isOnline === true
+                            ? 'bg-emerald-500'
+                            : 'bg-neutral-400'
                         }`}
                       />
-                      <span>{user.online ? 'متصل الآن' : user.lastActiveLabel}</span>
+                      <span>
+                        {user.isOfficialSupport || user.isOnline === true
+                          ? 'متصل الآن'
+                          : user.lastSeenLabel || 'غير متصل'}
+                      </span>
                     </span>
                   )}
                   {user.statusText && user.statusText !== 'على الإنترنت' && (

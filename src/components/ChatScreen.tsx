@@ -317,7 +317,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   name={partner.name}
                   frame={partner.frame}
                   size="xs"
-                  online={partner.online}
+                  online={Boolean(partner.isOfficialSupport || partner.isOnline === true)}
+                  showOfflineDot={!partner.isOfficialSupport}
                   isOfficialSupport={partner.isOfficialSupport}
                 />
                 <div className="min-w-0">
@@ -327,12 +328,21 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     </span>
                     <CountryFlag code={partner.countryCode} flag={partner.countryFlag} size="xs" />
                   </div>
-                  <div className="text-[10px] text-white/90">
-                    {partnerIsTyping
-                      ? 'جاري الكتابة...'
-                      : partner.online
-                      ? 'متصل الآن'
-                      : partner.lastActiveLabel}
+                  <div className="text-[10px] text-white/90 flex items-center gap-1">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        partnerIsTyping || partner.isOfficialSupport || partner.isOnline === true
+                          ? 'bg-emerald-300'
+                          : 'bg-neutral-300/80'
+                      }`}
+                    />
+                    <span>
+                      {partnerIsTyping
+                        ? 'جاري الكتابة...'
+                        : partner.isOfficialSupport || partner.isOnline === true
+                        ? 'متصل الآن'
+                        : partner.lastSeenLabel || 'غير متصل'}
+                    </span>
                   </div>
                 </div>
               </button>
@@ -765,7 +775,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     name={thread.user.name}
                     frame={thread.user.frame}
                     size="md"
-                    online={thread.user.online}
+                    online={Boolean(
+                      thread.user.isOfficialSupport || thread.user.isOnline === true
+                    )}
+                    showOfflineDot={!thread.user.isOfficialSupport}
                     isOfficialSupport={thread.user.isOfficialSupport}
                   />
                   {thread.unreadCount > 0 && (
@@ -814,8 +827,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         : thread.lastMessagePreview}
                     </p>
                     {!thread.user.isOfficialSupport && (
-                      <span className="text-[10px] text-neutral-400 shrink-0 tabular-nums">
-                        {thread.user.distanceLabel}
+                      <span
+                        className={`text-[10px] shrink-0 font-semibold ${
+                          thread.user.isOnline === true
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-neutral-400'
+                        }`}
+                      >
+                        {thread.user.isOnline === true ? 'متصل' : 'غير متصل'}
                       </span>
                     )}
                   </div>
