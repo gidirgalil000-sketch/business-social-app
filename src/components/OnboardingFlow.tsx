@@ -19,7 +19,6 @@ import {
   Search,
   ChevronDown,
   Check,
-  Sparkles,
   Calendar,
   AlertCircle,
   ArrowRight,
@@ -206,40 +205,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleQuickDemo = async () => {
-    if (auth.currentUser) {
-      await signOutFirebase().catch(() => {});
-    }
-    const demoUser: UserProfile = {
-      id: 'me-demo',
-      numericId: '954201',
-      name: 'أحمد العتيبي',
-      avatar: AVATARS.tariq,
-      frame: 'pink-rose',
-      gender: 'male',
-      age: 27,
-      countryCode: 'SA',
-      countryFlag: '🇸🇦',
-      countryNameAr: 'السعودية',
-      city: 'الرياض',
-      distanceKm: 0,
-      distanceLabel: '0km',
-      online: true,
-      lastActiveMinutes: 0,
-      lastActiveLabel: 'على الإنترنت',
-      bio: 'مرحباً بالجميع في بزنس! هنا للتواصل المهني وتكوين صداقات جديدة ✨',
-      vipTier: 'none',
-      photoVerified: true,
-      emailVerified: true,
-      socialLinks: [{ platform: 'instagram', handle: '@ahmed_biz' }],
-      zodiac: 'الأسد',
-      heightCm: 178,
-      relationship: 'صداقة وتعارف',
-      interests: ['التقنية', 'القهوة', 'السفر'],
-    };
-    onComplete(demoUser, true, { isDemo: true, initialPointsBalance: 0 });
   };
 
   const handleCompleteGate = async () => {
@@ -455,7 +420,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               >
                 {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>
-                  {authMode === 'login' ? 'تسجيل الدخول بالبريد' : 'إنشاء حساب ومتابعة'}
+                  {authMode === 'login'
+                    ? 'تسجيل الدخول بالبريد الإلكتروني'
+                    : 'إنشاء حساب ومتابعة'}
                 </span>
               </button>
             </form>
@@ -466,44 +433,32 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <div className="flex-1 h-px bg-neutral-200 dark:bg-neutral-800" />
             </div>
 
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={handleGoogleSignIn}
-                className="w-full py-3 rounded-2xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white font-bold text-sm flex items-center justify-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-60 transition-colors"
-              >
-                <svg viewBox="0 0 24 24" className="w-5 h-5">
-                  <path
-                    fill="#EA4335"
-                    d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"
-                  />
-                  <path
-                    fill="#4285F4"
-                    d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.3 14.8c-.2-.8-.4-1.6-.4-2.5s.2-1.7.4-2.5L1.6 7C.6 9 0 11.2 0 12.3s.6 3.3 1.6 5.3l3.7-2.8z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23.5c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8c1.9 3.9 5.8 6.8 10.4 6.8z"
-                  />
-                </svg>
-                <span>تسجيل الدخول عبر Google</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={handleQuickDemo}
-                className="w-full py-3 rounded-2xl bg-[#FF6B8B]/10 text-[#FF6B8B] font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#FF6B8B]/15 disabled:opacity-60 transition-colors"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>دخول تجريبي سريع</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={handleGoogleSignIn}
+              className="w-full py-3 rounded-2xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white font-bold text-sm flex items-center justify-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-60 transition-colors"
+            >
+              <svg viewBox="0 0 24 24" className="w-5 h-5">
+                <path
+                  fill="#EA4335"
+                  d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"
+                />
+                <path
+                  fill="#4285F4"
+                  d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.3 14.8c-.2-.8-.4-1.6-.4-2.5s.2-1.7.4-2.5L1.6 7C.6 9 0 11.2 0 12.3s.6 3.3 1.6 5.3l3.7-2.8z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23.5c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8c1.9 3.9 5.8 6.8 10.4 6.8z"
+                />
+              </svg>
+              <span>تسجيل الدخول عبر Google</span>
+            </button>
           </div>
         ) : (
           /* Step 2: Mandatory Country, 18+ Age Gate & Terms */

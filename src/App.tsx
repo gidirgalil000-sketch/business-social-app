@@ -301,13 +301,22 @@ export default function App() {
       }
       if (authModeRef.current === 'demo') return;
 
+      // Immediately mark authenticated user online with serverTimestamp()
+      activePresenceUidRef.current = fbUser.uid;
+      void setUserPresenceInFirestore(fbUser.uid, true);
+
       try {
         const existing = await fetchUserProfile(fbUser.uid);
         if (existing) {
-          activePresenceUidRef.current = fbUser.uid;
-          void setUserPresenceInFirestore(fbUser.uid, true);
           setPendingFirebaseUser(null);
-          setCurrentUser(existing.user);
+          setCurrentUser({
+            ...existing.user,
+            online: true,
+            isOnline: true,
+            lastActiveMinutes: 0,
+            lastSeenLabel: 'على الإنترنت الآن',
+            lastActiveLabel: 'على الإنترنت الآن',
+          });
           setPointsBalance(existing.pointsBalance);
           setAuthMode('firebase');
         } else {
@@ -541,7 +550,7 @@ export default function App() {
     return () => unsub();
   }, [activeCall?.callId, authMode]);
 
-  // Real-time Online / Offline Presence Lifecycle (App open, visibilitychange, beforeunload, pagehide)
+  // Real-time Online / Offline Presence Lifecycle (App open, visibilitychange, focus, 60s heartbeat, page leave)
   useEffect(() => {
     if (!firebaseUid) {
       activePresenceUidRef.current = null;
@@ -559,16 +568,29 @@ export default function App() {
       }
     };
 
+    const handleFocus = () => {
+      void setUserPresenceInFirestore(firebaseUid, true);
+    };
+
     const handlePageLeave = () => {
       void setUserPresenceInFirestore(firebaseUid, false);
     };
 
+    const heartbeatId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void setUserPresenceInFirestore(firebaseUid, true);
+      }
+    }, 60000);
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
     window.addEventListener('beforeunload', handlePageLeave);
     window.addEventListener('pagehide', handlePageLeave);
 
     return () => {
+      window.clearInterval(heartbeatId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
       window.removeEventListener('beforeunload', handlePageLeave);
       window.removeEventListener('pagehide', handlePageLeave);
     };
