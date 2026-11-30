@@ -1,0 +1,41 @@
+{
+  "id": "/",
+  "name": "بزنس - Business",
+  "short_name": "بزنس",
+  "description": "تطبيق بزنس (Business) للتواصل الاجتماعي والدردشة الصوتية والمرئية والتعرف على أصدقاء جدد.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FF6B8B",
+  "categories": ["social", "communication"],
+  "icons": [
+    {
+      "src": "/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -41,6 +41,7 @@ import {
 import { UserProfileScreen } from './components/UserProfileScreen';
 import { IncomingCallModal } from './components/IncomingCallModal';
 import { RealTimeCallModal } from './components/RealTimeCallModal';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
@@ -2384,6 +2385,9 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* Offline Connectivity Indicator */}
+        <OfflineIndicator />
 
         {/* Toast Feedback Banner */}
         {toastMsg && (

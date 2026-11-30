@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Diagonal modern gradient from vibrant pink (#FF6B8B) to warm purple-pink (#C84B84) -->
+    <linearGradient id="bgDiagGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF6B8B" />
+      <stop offset="100%" stop-color="#C84B84" />
+    </linearGradient>
+    <!-- Soft luminous center highlight -->
+    <radialGradient id="centerGlow" cx="50%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#FFA4BC" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#C84B84" stop-opacity="0" />
+    </radialGradient>
+    <!-- Deep pink gradient for the 'B' inside the pure-white heart -->
+    <linearGradient id="deepPinkB" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF557F" />
+      <stop offset="100%" stop-color="#E63962" />
+    </linearGradient>
+    <!-- Light gold VIP sparkle gradient (#FFD166) -->
+    <linearGradient id="goldSparkle" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE9A3" />
+      <stop offset="55%" stop-color="#FFD166" />
+      <stop offset="100%" stop-color="#F2B134" />
+    </linearGradient>
+    <!-- Soft 3D drop shadow -->
+    <filter id="soft3dShadow" x="-25%" y="-25%" width="150%" height="155%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#6B103D" flood-opacity="0.34" />
+    </filter>
+    <filter id="starShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#6B103D" flood-opacity="0.3" />
+    </filter>
+  </defs>
+
+  <!-- Full-bleed background without any white outer borders -->
+  <rect x="0" y="0" width="512" height="512" fill="url(#bgDiagGrad)" />
+  <rect x="0" y="0" width="512" height="512" fill="url(#centerGlow)" />
+
+  <!-- Pure White Intertwined Acoustic/Chat Waves + Modern Geometric Heart -->
+  <g filter="url(#soft3dShadow)">
+    <!-- Left outer & inner sound/chat wave arcs -->
+    <path
+      d="M102 186 A158 158 0 0 0 102 326"
+      fill="none"
+      stroke="#FFFFFF"
+      stroke-width="18"
+      stroke-linecap="round"
+    />
+    <path
+      d="M62 208 A196 196 0 0 0 62 304"
+      fill="none"
+      stroke="#FFFFFF"
+      stroke-width="16"
+      stroke-linecap="round"
+      stroke-opacity="0.92"
+    />
+
+    <!-- Right outer & inner sound/chat wave arcs -->
+    <path
+      d="M410 186 A158 158 0 0 1 410 326"
+      fill="none"
+      stroke="#FFFFFF"
+      stroke-width="18"
+      stroke-linecap="round"
+    />
+    <path
+      d="M450 208 A196 196 0 0 1 450 304"
+      fill="none"
+      stroke="#FFFFFF"
+      stroke-width="16"
+      stroke-linecap="round"
+      stroke-opacity="0.92"
+    />
+
+    <!-- Plump Modern Geometric Heart in Pure White -->
+    <path
+      d="M256 172 C226 122 136 126 126 212 C118 282 192 346 256 392 C320 346 394 282 386 212 C376 126 286 122 256 172 Z"
+      fill="#FFFFFF"
+    />
+
+    <!-- Modern Bold Rounded 'B' inside the Heart in Deep Rose (#E63962) -->
+    <path
+      d="M214 198 H266 C294 198 312 212 312 234 C312 248 303 258 290 263 C307 268 318 280 318 297 C318 320 298 334 268 334 H214 C205 334 199 328 199 319 V213 C199 204 205 198 214 198 Z M231 224 V252 H261 C273 252 280 246 280 238 C280 230 273 224 261 224 Z M231 277 V308 H265 C279 308 286 301 286 292 C286 283 279 277 265 277 Z"
+      fill="url(#deepPinkB)"
+    />
+  </g>
+
+  <!-- Small Gold Sparkle Star (#FFD166) at top-right of the emblem -->
+  <path
+    d="M394 84 Q400 116 432 122 Q400 128 394 160 Q388 128 356 122 Q388 116 394 84 Z"
+    fill="url(#goldSparkle)"
+    filter="url(#starShadow)"
+  />
+</svg>

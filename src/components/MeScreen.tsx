@@ -12,6 +12,7 @@ import { PointsStoreScreen, StoreTab } from './PointsStoreScreen';
 import { EditInfoScreen } from './EditInfoScreen';
 import { SuperstarScreen, SuperstarStageState } from './SuperstarScreen';
 import { CountryFlag } from './CountryFlag';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   Copy,
   Check,
@@ -297,6 +298,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               </div>
             )}
           </div>
+
+          {/* PWA App Install Card (Visible when installable or on iOS Safari) */}
+          <PWAInstallButton onInstalledToast={onToast} />
 
           {/* Permissions Status */}
           <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 space-y-2.5">
