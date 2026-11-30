@@ -8,7 +8,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const ZEGO_APP_ID = Number(process.env.ZEGO_APP_ID) || 462519222;
+const ZEGO_APP_ID =
+  Number(process.env.VITE_CALLS_APP_ID || process.env.ZEGO_APP_ID) || 462519222;
 
 function generateZegoToken04(
   appId: number,
@@ -80,12 +81,16 @@ async function startServer() {
       return;
     }
 
-    const secret = (process.env.ZEGO_SERVER_SECRET || '').trim();
+    const secret = (
+      process.env.ZEGO_SERVER_SECRET ||
+      process.env.VITE_CALLS_SERVER_SECRET ||
+      ''
+    ).trim();
     if (!secret || secret.length !== 32) {
       res.status(503).json({
         configured: false,
         appId: ZEGO_APP_ID,
-        error: 'Server call secret not configured in ZEGO_SERVER_SECRET',
+        error: 'Server call secret not configured in VITE_CALLS_SERVER_SECRET / ZEGO_SERVER_SECRET',
       });
       return;
     }

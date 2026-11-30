@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase';
 import {
+  CallSession,
+  CallStatus,
   ChatMessage,
   ChatThread,
   DriftBottle,
@@ -15,6 +17,7 @@ import {
   VipTierId,
   VirtualGift,
 } from './types/app';
+import { buildCallRoomId } from './config/callsConfig';
 import {
   INITIAL_CHAT_THREADS,
   OFFICIAL_SUPPORT_USER,
@@ -33,12 +36,15 @@ import {
   PermissionModal,
 } from './components/SharedModals';
 import { UserProfileScreen } from './components/UserProfileScreen';
+import { IncomingCallModal } from './components/IncomingCallModal';
+import { RealTimeCallModal } from './components/RealTimeCallModal';
 import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
   bookSuperstarSeatInFirestore,
   buildLeaderboardWithGifts,
+  createCallInviteInFirestore,
   createGroupInFirestore,
   deleteFirebaseAccountCompletely,
   emptySuperstarStage,
@@ -55,10 +61,12 @@ import {
   signOutFirebase,
   submitReportInFirestore,
   subscribeToAllUsersForAdmin,
+  subscribeToCallDocument,
   subscribeToChatMessages,
   subscribeToCurrentUser,
   subscribeToDiscoverableUsers,
   subscribeToGiftTransactions,
+  subscribeToIncomingCalls,
   subscribeToPublicGroups,
   subscribeToReportsForAdmin,
   subscribeToSuperstarSeats,
@@ -66,6 +74,7 @@ import {
   subscribeToUserChats,
   subscribeToUserLikes,
   subscribeToUserPrivate,
+  updateCallStatusInFirestore,
   updateUserOwnFieldsInFirestore,
   updateUserPrivateInFirestore,
   updateUserProfileInFirestore,
@@ -172,6 +181,19 @@ export default function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  // Real-time Audio/Video Call Signaling State
+  const [activeCall, setActiveCall] = useState<{
+    callId: string | null;
+    roomID: string;
+    mode: 'voice' | 'video';
+    remoteUser: UserProfile;
+    status: CallStatus;
+    isCaller: boolean;
+  } | null>(null);
+  const activeCallRef = useRef(activeCall);
+  activeCallRef.current = activeCall;
+  const [incomingCall, setIncomingCall] = useState<CallSession | null>(null);
+
   // Admin & Support Broadcast state
   const [adminRealUsers, setAdminRealUsers] = useState<UserProfile[]>([]);
   const [realReports, setRealReports] = useState<UserReport[]>([]);
@@ -244,6 +266,8 @@ export default function App() {
       setGiftTxs([]);
       setRealSupportAnnouncements([]);
       setSuperstarStage(emptySuperstarStage());
+      setIncomingCall(null);
+      setActiveCall(null);
       return;
     }
 
@@ -269,12 +293,44 @@ export default function App() {
       subscribeToGiftTransactions(setGiftTxs),
       subscribeToSupportAnnouncements(setRealSupportAnnouncements),
       subscribeToSuperstarSeats(setSuperstarStage),
+      subscribeToIncomingCalls(firebaseUid, (call) => {
+        if (call && activeCallRef.current?.callId === call.id) return;
+        setIncomingCall(call);
+      }),
     ];
 
     return () => {
       unsubs.forEach((u) => u());
     };
   }, [firebaseUid]);
+
+  // Listen to active call status transitions (ringing -> accepted / rejected / ended)
+  useEffect(() => {
+    const callId = activeCall?.callId;
+    if (!callId || authMode !== 'firebase') return;
+
+    const unsub = subscribeToCallDocument(callId, (updated) => {
+      if (!updated) {
+        setActiveCall(null);
+        return;
+      }
+      if (updated.status === 'rejected') {
+        setActiveCall(null);
+        showToast('تم رفض المكالمة');
+        return;
+      }
+      if (updated.status === 'ended' || updated.status === 'missed') {
+        setActiveCall(null);
+        showToast('انتهت المكالمة');
+        return;
+      }
+      setActiveCall((prev) =>
+        prev && prev.callId === callId ? { ...prev, status: updated.status } : prev
+      );
+    });
+
+    return () => unsub();
+  }, [activeCall?.callId, authMode]);
 
   // Real-time Online / Offline Presence Lifecycle (App open, visibilitychange, beforeunload, pagehide)
   useEffect(() => {
@@ -647,6 +703,7 @@ export default function App() {
       type: 'text' | 'voice' | 'image';
       text?: string;
       voiceDurationSec?: number;
+      voiceUrl?: string;
       imageUrl?: string;
     }
   ) => {
@@ -669,6 +726,7 @@ export default function App() {
       type: payload.type,
       text: payload.text,
       voiceDurationSec: payload.voiceDurationSec,
+      voiceUrl: payload.voiceUrl,
       imageUrl: payload.imageUrl,
       timestamp: nowLabel,
     };
@@ -735,6 +793,87 @@ export default function App() {
         );
       }, 1250);
     }
+  };
+
+  const handleStartCall = (targetUser: UserProfile, mode: 'voice' | 'video') => {
+    if (!currentUser) return;
+    if (targetUser.isOfficialSupport) {
+      showToast('حساب الدعم الرسمي متاح للرسائل النصية والصوتية فقط');
+      return;
+    }
+
+    if (authMode === 'firebase' && realUserIds.has(targetUser.id)) {
+      void createCallInviteInFirestore(currentUser, targetUser, mode)
+        .then((session) => {
+          setActiveCall({
+            callId: session.id,
+            roomID: session.roomID,
+            mode,
+            remoteUser: targetUser,
+            status: 'ringing',
+            isCaller: true,
+          });
+        })
+        .catch(() => {
+          showToast('تعذر بدء المكالمة، يرجى المحاولة مرة أخرى');
+        });
+      return;
+    }
+
+    setActiveCall({
+      callId: null,
+      roomID: buildCallRoomId(currentUser.id, targetUser.id),
+      mode,
+      remoteUser: targetUser,
+      status: 'accepted',
+      isCaller: true,
+    });
+  };
+
+  const handleAcceptIncomingCall = (call: CallSession) => {
+    const startAcceptedCall = () => {
+      void updateCallStatusInFirestore(call.id, 'accepted');
+      const matchedProfile =
+        realUsers.find((u) => u.id === call.callerId) ||
+        adminRealUsers.find((u) => u.id === call.callerId) || {
+          ...OFFICIAL_SUPPORT_USER,
+          id: call.callerId,
+          numericId: call.callerId.slice(0, 6),
+          name: call.callerName,
+          avatar: call.callerAvatar,
+          countryCode: call.callerCountryCode,
+          countryFlag: call.callerCountryFlag,
+          isOfficialSupport: false,
+          bio: '',
+          online: true,
+          isOnline: true,
+        };
+      setIncomingCall(null);
+      setActiveCall({
+        callId: call.id,
+        roomID: call.roomID,
+        mode: call.type,
+        remoteUser: matchedProfile,
+        status: 'accepted',
+        isCaller: false,
+      });
+    };
+
+    ensureCameraMicPermission(startAcceptedCall);
+  };
+
+  const handleRejectIncomingCall = (call: CallSession) => {
+    void updateCallStatusInFirestore(call.id, 'rejected');
+    setIncomingCall(null);
+  };
+
+  const handleEndActiveCall = () => {
+    if (activeCall?.callId) {
+      const nextStatus: CallStatus =
+        activeCall.status === 'ringing' && activeCall.isCaller ? 'missed' : 'ended';
+      void updateCallStatusInFirestore(activeCall.callId, nextStatus);
+    }
+    setActiveCall(null);
   };
 
   const handleSendGift = (targetUser: UserProfile, gift: VirtualGift): boolean => {
@@ -1161,6 +1300,7 @@ export default function App() {
                 handleReportSubmission(u, reason);
               }}
               onRequestCameraMic={ensureCameraMicPermission}
+              onStartCall={handleStartCall}
               onOpenLeaderboard={() => setLeaderboardOpen(true)}
               isActiveRealChat={isActiveRealChat}
               onTypingChange={handleTypingChange}
@@ -1190,6 +1330,7 @@ export default function App() {
               onSelectUser={(u) => setSelectedProfileUser(u)}
               onStartChat={handleOpenChatWithUser}
               onRequestCameraMic={ensureCameraMicPermission}
+              onStartCall={handleStartCall}
             />
           )}
 
@@ -1672,6 +1813,26 @@ export default function App() {
             }}
           />
         )}
+
+        {/* Incoming Real-Time Call Ringing Popup */}
+        <IncomingCallModal
+          call={incomingCall}
+          onAccept={handleAcceptIncomingCall}
+          onReject={handleRejectIncomingCall}
+        />
+
+        {/* Active Real-Time ZEGOCLOUD Audio / Video Call Room */}
+        <RealTimeCallModal
+          open={Boolean(activeCall)}
+          mode={activeCall?.mode || 'voice'}
+          remoteUser={activeCall?.remoteUser || null}
+          localUserId={effectiveCurrentUser.id}
+          localUserName={effectiveCurrentUser.name}
+          roomId={activeCall?.roomID}
+          callStatus={activeCall?.status || 'accepted'}
+          isCaller={activeCall?.isCaller ?? true}
+          onEndCall={handleEndActiveCall}
+        />
 
         {/* Permission Explanation Modal */}
         <PermissionModal

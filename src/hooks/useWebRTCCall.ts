@@ -1,16 +1,30 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { CALLS_CONFIG } from '../config/callsConfig';
+import { ZegoExpressEngine } from 'zego-express-engine-webrtc';
+import { CALLS_CONFIG, resolveCallToken } from '../config/callsConfig';
 
 export type CallMediaMode = 'voice' | 'video';
 export type CameraFacing = 'front' | 'back';
+export type RoomConnectionState = 'idle' | 'connecting' | 'connected' | 'error';
 
 interface UseWebRTCCallOptions {
   active: boolean;
   mode: CallMediaMode;
+  roomId?: string;
+  localUserId?: string;
+  localUserName?: string;
+  connectToRoom?: boolean;
 }
 
-export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
+export function useWebRTCCall({
+  active,
+  mode,
+  roomId,
+  localUserId,
+  localUserName,
+  connectToRoom = false,
+}: UseWebRTCCallOptions) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [muted, setMuted] = useState(false);
   const [speaker, setSpeaker] = useState(true);
   const [cameraFacing, setCameraFacing] = useState<CameraFacing>('front');
@@ -18,17 +32,32 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
   const [audioLevel, setAudioLevel] = useState(0);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(false);
+  const [roomState, setRoomState] = useState<RoomConnectionState>('idle');
+  const [remoteJoined, setRemoteJoined] = useState(false);
 
   const streamRef = useRef<MediaStream | null>(null);
-  const videoElRef = useRef<HTMLVideoElement | null>(null);
-  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+  const localVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const remoteVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioElRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
   const mutedRef = useRef(false);
+  const speakerRef = useRef(true);
+
+  // ZEGOCLOUD refs
+  const zgRef = useRef<ZegoExpressEngine | null>(null);
+  const publishedStreamIdRef = useRef<string | null>(null);
+  const playingStreamIdsRef = useRef<string[]>([]);
+  const joinedRoomIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
+  useEffect(() => {
+    speakerRef.current = speaker;
+  }, [speaker]);
 
   const stopAudioMeter = useCallback(() => {
     if (rafRef.current !== null) {
@@ -42,8 +71,55 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
     setAudioLevel(0);
   }, []);
 
+  const stopZegoSession = useCallback(() => {
+    const zg = zgRef.current;
+    if (!zg) return;
+
+    try {
+      if (publishedStreamIdRef.current) {
+        zg.stopPublishingStream(publishedStreamIdRef.current);
+        publishedStreamIdRef.current = null;
+      }
+    } catch {
+      // ignore stop publish error
+    }
+
+    playingStreamIdsRef.current.forEach((sid) => {
+      try {
+        zg.stopPlayingStream(sid);
+      } catch {
+        // ignore stop playing error
+      }
+    });
+    playingStreamIdsRef.current = [];
+
+    if (streamRef.current) {
+      try {
+        zg.destroyStream(streamRef.current);
+      } catch {
+        // ignore destroyStream error
+      }
+    }
+
+    if (joinedRoomIdRef.current) {
+      try {
+        zg.logoutRoom(joinedRoomIdRef.current);
+      } catch {
+        // ignore logout error
+      }
+      joinedRoomIdRef.current = null;
+    }
+
+    zgRef.current = null;
+    remoteStreamRef.current = null;
+    setRemoteStream(null);
+    setRemoteJoined(false);
+    setRoomState('idle');
+  }, []);
+
   const stopAllTracks = useCallback(() => {
     stopAudioMeter();
+    stopZegoSession();
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => {
         try {
@@ -54,14 +130,19 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
       });
       streamRef.current = null;
     }
-    if (videoElRef.current) {
-      videoElRef.current.srcObject = null;
+    if (localVideoElRef.current) {
+      localVideoElRef.current.srcObject = null;
     }
-    if (audioElRef.current) {
-      audioElRef.current.srcObject = null;
+    if (remoteVideoElRef.current) {
+      remoteVideoElRef.current.srcObject = null;
     }
+    if (remoteAudioElRef.current) {
+      remoteAudioElRef.current.srcObject = null;
+    }
+    remoteStreamRef.current = null;
     setLocalStream(null);
-  }, [stopAudioMeter]);
+    setRemoteStream(null);
+  }, [stopAudioMeter, stopZegoSession]);
 
   const startAudioMeter = useCallback(
     (stream: MediaStream) => {
@@ -99,35 +180,47 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
         };
         rafRef.current = requestAnimationFrame(tick);
       } catch {
-        // Ignore audio meter setup errors on restricted browsers
+        // Ignore audio meter setup errors
       }
     },
     [stopAudioMeter]
   );
 
   const attachLocalVideo = useCallback((el: HTMLVideoElement | null) => {
-    videoElRef.current = el;
+    localVideoElRef.current = el;
     if (el && streamRef.current) {
       el.srcObject = streamRef.current;
       el.play().catch(() => {});
     }
   }, []);
 
-  const attachRemoteAudio = useCallback((el: HTMLAudioElement | null) => {
-    audioElRef.current = el;
+  const attachRemoteVideo = useCallback((el: HTMLVideoElement | null) => {
+    remoteVideoElRef.current = el;
+    if (el && remoteStreamRef.current) {
+      el.srcObject = remoteStreamRef.current;
+      el.play().catch(() => {});
+    }
   }, []);
 
-  const acquireMedia = useCallback(
+  const attachRemoteAudio = useCallback((el: HTMLAudioElement | null) => {
+    remoteAudioElRef.current = el;
+    if (el && remoteStreamRef.current) {
+      el.srcObject = remoteStreamRef.current;
+      el.volume = speakerRef.current ? 1 : 0.25;
+      el.play().catch(() => {});
+    }
+  }, []);
+
+  const acquireLocalPreview = useCallback(
     async (targetMode: CallMediaMode, facing: CameraFacing, keepMuted: boolean) => {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setMediaError('متصفحك الحالي لا يدعم الوصول المباشر إلى الكاميرا والميكروفون (WebRTC).');
-        return;
+        return null;
       }
 
       setIsInitializing(true);
       setMediaError(null);
 
-      // Stop previous tracks before acquiring fresh stream
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => {
           try {
@@ -154,7 +247,6 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
             video: videoConstraint,
           });
         } catch (err) {
-          // If video fails (e.g., no camera hardware), fallback gracefully to audio-only in voice or surface camera error
           if (targetMode === 'video') {
             stream = await navigator.mediaDevices.getUserMedia({
               audio: CALLS_CONFIG.mediaConstraints.audio,
@@ -165,7 +257,6 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
           }
         }
 
-        // Apply current mute state to acquired audio tracks
         stream.getAudioTracks().forEach((track) => {
           track.enabled = !keepMuted;
         });
@@ -173,11 +264,12 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
         streamRef.current = stream;
         setLocalStream(stream);
         setCameraEnabled(stream.getVideoTracks().length > 0);
-        if (videoElRef.current) {
-          videoElRef.current.srcObject = stream;
-          videoElRef.current.play().catch(() => {});
+        if (localVideoElRef.current) {
+          localVideoElRef.current.srcObject = stream;
+          localVideoElRef.current.play().catch(() => {});
         }
         startAudioMeter(stream);
+        return stream;
       } catch (err) {
         const message =
           err instanceof Error && err.name === 'NotAllowedError'
@@ -187,6 +279,7 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
             : 'تعذر تشغيل الكاميرا أو الميكروفون حالياً. يرجى المحاولة مجدداً.';
         setMediaError(message);
         setCameraEnabled(false);
+        return null;
       } finally {
         setIsInitializing(false);
       }
@@ -194,7 +287,7 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
     [startAudioMeter]
   );
 
-  // Start / stop media automatically when active or mode changes
+  // Acquire local media immediately when modal becomes active
   useEffect(() => {
     if (!active) {
       stopAllTracks();
@@ -205,14 +298,177 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
       return;
     }
 
-    acquireMedia(mode, 'front', false);
+    void acquireLocalPreview(mode, 'front', false);
 
     return () => {
       stopAllTracks();
     };
-  }, [active, mode, acquireMedia, stopAllTracks]);
+  }, [active, mode, acquireLocalPreview, stopAllTracks]);
 
-  // Real Mute / Unmute on live MediaStreamTrack
+  // Connect to ZEGOCLOUD Room once accepted & roomId is provided
+  useEffect(() => {
+    if (!active || !connectToRoom || !roomId || !localUserId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const connectZego = async () => {
+      setRoomState('connecting');
+      const safeUserId = localUserId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+      const tokenRes = await resolveCallToken(safeUserId, roomId);
+      if (cancelled) return;
+
+      if (!tokenRes) {
+        setRoomState('error');
+        setMediaError(
+          'تعذر توليد توكن الاتصال. تأكد من إعداد VITE_CALLS_APP_ID و VITE_CALLS_SERVER_SECRET.'
+        );
+        return;
+      }
+
+      try {
+        const serverUrls = [
+          `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`,
+          ...CALLS_CONFIG.serverUrls.filter(
+            (u) => u !== `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`
+          ),
+        ];
+        const zg = new ZegoExpressEngine(tokenRes.appId, serverUrls);
+        zgRef.current = zg;
+
+        zg.on('roomStreamUpdate', async (_rId, updateType, streamList) => {
+          if (cancelled) return;
+          if (updateType === 'ADD') {
+            for (const st of streamList) {
+              if (!st.streamID || playingStreamIdsRef.current.includes(st.streamID)) continue;
+              try {
+                const rStream = await zg.startPlayingStream(st.streamID);
+                if (cancelled) {
+                  zg.stopPlayingStream(st.streamID);
+                  return;
+                }
+                playingStreamIdsRef.current.push(st.streamID);
+                remoteStreamRef.current = rStream;
+                setRemoteStream(rStream);
+                setRemoteJoined(true);
+                if (remoteVideoElRef.current) {
+                  remoteVideoElRef.current.srcObject = rStream;
+                  remoteVideoElRef.current.play().catch(() => {});
+                }
+                if (remoteAudioElRef.current) {
+                  remoteAudioElRef.current.srcObject = rStream;
+                  remoteAudioElRef.current.volume = speakerRef.current ? 1 : 0.25;
+                  remoteAudioElRef.current.play().catch(() => {});
+                }
+              } catch {
+                // Ignore individual remote play failures and wait for stream retry
+              }
+            }
+          } else if (updateType === 'DELETE') {
+            for (const st of streamList) {
+              try {
+                zg.stopPlayingStream(st.streamID);
+              } catch {
+                // ignore
+              }
+              playingStreamIdsRef.current = playingStreamIdsRef.current.filter(
+                (id) => id !== st.streamID
+              );
+            }
+            if (playingStreamIdsRef.current.length === 0) {
+              remoteStreamRef.current = null;
+              setRemoteStream(null);
+              setRemoteJoined(false);
+            }
+          }
+        });
+
+        const loggedIn = await zg.loginRoom(
+          roomId,
+          tokenRes.token,
+          { userID: safeUserId, userName: localUserName || safeUserId },
+          { userUpdate: true }
+        );
+        if (cancelled) {
+          zg.logoutRoom(roomId);
+          return;
+        }
+        if (!loggedIn) {
+          setRoomState('error');
+          setMediaError('فشل الانضمام إلى غرفة المكالمة. حاول مرة أخرى.');
+          return;
+        }
+        joinedRoomIdRef.current = roomId;
+
+        // Replace local preview tracks with ZEGOCLOUD-managed stream for reliable publish/mute/device switch
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch {
+              // ignore
+            }
+          });
+          streamRef.current = null;
+        }
+
+        const zegoStream = await zg.createStream({
+          camera: {
+            audio: true,
+            video: mode === 'video',
+            facingMode: 'user',
+            ANS: true,
+            AGC: true,
+            AEC: true,
+          },
+        });
+        if (cancelled) {
+          zg.destroyStream(zegoStream);
+          zg.logoutRoom(roomId);
+          return;
+        }
+
+        zegoStream.getAudioTracks().forEach((track) => {
+          track.enabled = !mutedRef.current;
+        });
+
+        streamRef.current = zegoStream;
+        setLocalStream(zegoStream);
+        setCameraEnabled(zegoStream.getVideoTracks().length > 0);
+        if (localVideoElRef.current) {
+          localVideoElRef.current.srcObject = zegoStream;
+          localVideoElRef.current.play().catch(() => {});
+        }
+        startAudioMeter(zegoStream);
+
+        const streamId = `s_${safeUserId}_${Date.now()}`.slice(0, 128);
+        zg.startPublishingStream(streamId, zegoStream);
+        publishedStreamIdRef.current = streamId;
+        if (mutedRef.current) {
+          zg.mutePublishStreamAudio(zegoStream, true);
+        }
+        setRoomState('connected');
+      } catch (err) {
+        if (cancelled) return;
+        setRoomState('error');
+        setMediaError(
+          err instanceof Error && err.message
+            ? `تعذر الاتصال بغرفة المكالمة: ${err.message}`
+            : 'تعذر الاتصال بغرفة المكالمة حالياً.'
+        );
+      }
+    };
+
+    void connectZego();
+
+    return () => {
+      cancelled = true;
+      stopZegoSession();
+    };
+  }, [active, connectToRoom, roomId, localUserId, localUserName, mode, startAudioMeter, stopZegoSession]);
+
+  // Real Mute / Unmute on live MediaStreamTrack & ZEGOCLOUD stream
   const toggleMute = useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
@@ -220,6 +476,13 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
         streamRef.current.getAudioTracks().forEach((track) => {
           track.enabled = !next;
         });
+        if (zgRef.current) {
+          try {
+            zgRef.current.mutePublishStreamAudio(streamRef.current, next);
+          } catch {
+            // ignore
+          }
+        }
       }
       if (next) setAudioLevel(0);
       return next;
@@ -232,7 +495,6 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
     const nextFacing: CameraFacing = cameraFacing === 'front' ? 'back' : 'front';
     setCameraFacing(nextFacing);
 
-    // Try switching via deviceId if multiple cameras exist and facingMode constraint is identical
     if (navigator.mediaDevices?.enumerateDevices && streamRef.current) {
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
@@ -243,6 +505,14 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
         if (cameras.length > 1 && currentDeviceId) {
           const otherCamera = cameras.find((c) => c.deviceId !== currentDeviceId);
           if (otherCamera) {
+            if (zgRef.current) {
+              try {
+                await zgRef.current.useVideoDevice(streamRef.current, otherCamera.deviceId);
+                return;
+              } catch {
+                // fallback below
+              }
+            }
             streamRef.current.getVideoTracks().forEach((t) => t.stop());
             const newVideoStream = await navigator.mediaDevices.getUserMedia({
               video: { deviceId: { exact: otherCamera.deviceId } },
@@ -256,9 +526,9 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
               ]);
               streamRef.current = combined;
               setLocalStream(combined);
-              if (videoElRef.current) {
-                videoElRef.current.srcObject = combined;
-                videoElRef.current.play().catch(() => {});
+              if (localVideoElRef.current) {
+                localVideoElRef.current.srcObject = combined;
+                localVideoElRef.current.play().catch(() => {});
               }
               setCameraEnabled(true);
               return;
@@ -270,14 +540,14 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
       }
     }
 
-    await acquireMedia('video', nextFacing, mutedRef.current);
-  }, [mode, cameraFacing, acquireMedia]);
+    await acquireLocalPreview('video', nextFacing, mutedRef.current);
+  }, [mode, cameraFacing, acquireLocalPreview]);
 
-  // Real Speaker Toggle (routes HTMLMediaElement sink & volume when supported)
+  // Real Speaker Toggle
   const toggleSpeaker = useCallback(async () => {
     setSpeaker((prev) => {
       const next = !prev;
-      const audioEl = audioElRef.current as
+      const audioEl = remoteAudioElRef.current as
         | (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> })
         | null;
       if (audioEl) {
@@ -300,8 +570,8 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
   }, []);
 
   const retryMedia = useCallback(() => {
-    acquireMedia(mode, cameraFacing, mutedRef.current);
-  }, [acquireMedia, mode, cameraFacing]);
+    void acquireLocalPreview(mode, cameraFacing, mutedRef.current);
+  }, [acquireLocalPreview, mode, cameraFacing]);
 
   const endCall = useCallback(() => {
     stopAllTracks();
@@ -309,6 +579,7 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
 
   return {
     localStream,
+    remoteStream,
     muted,
     speaker,
     cameraFacing,
@@ -316,7 +587,10 @@ export function useWebRTCCall({ active, mode }: UseWebRTCCallOptions) {
     audioLevel,
     mediaError,
     isInitializing,
+    roomState,
+    remoteJoined,
     attachLocalVideo,
+    attachRemoteVideo,
     attachRemoteAudio,
     toggleMute,
     switchCamera,

@@ -28,6 +28,8 @@ import {
   Phone,
 } from 'lucide-react';
 
+import { buildCallRoomId } from '../config/callsConfig';
+
 interface DiscoverScreenProps {
   currentUser: UserProfile;
   users: UserProfile[];
@@ -37,6 +39,7 @@ interface DiscoverScreenProps {
   onSelectUser: (user: UserProfile) => void;
   onStartChat: (user: UserProfile) => void;
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
+  onStartCall?: (user: UserProfile, mode: 'voice' | 'video') => void;
 }
 
 type ActiveModal =
@@ -57,6 +60,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onSelectUser,
   onStartChat,
   onRequestCameraMic,
+  onStartCall,
 }) => {
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
 
@@ -341,7 +345,12 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         onClick={() => {
                           onRequestCameraMic(() => {
                             setPlayingVoiceMateId(null);
-                            setVoiceMateCallUser(u);
+                            if (onStartCall) {
+                              setActiveModal(null);
+                              onStartCall(u, 'voice');
+                            } else {
+                              setVoiceMateCallUser(u);
+                            }
                           });
                         }}
                         className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0"
@@ -546,6 +555,11 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                   mode={activeModal === 'random-video' ? 'video' : 'voice'}
                   remoteUser={matchedUser}
                   localUserId={currentUser.id}
+                  localUserName={currentUser.name}
+                  roomId={
+                    matchedUser ? buildCallRoomId(currentUser.id, matchedUser.id) : undefined
+                  }
+                  callStatus={matchingState === 'connected' ? 'accepted' : 'ringing'}
                   isSearching={matchingState === 'searching'}
                   onNextMatch={() => setMatchingState('searching')}
                   onOpenTextChat={
@@ -768,6 +782,11 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         mode="voice"
         remoteUser={voiceMateCallUser}
         localUserId={currentUser.id}
+        localUserName={currentUser.name}
+        roomId={
+          voiceMateCallUser ? buildCallRoomId(currentUser.id, voiceMateCallUser.id) : undefined
+        }
+        callStatus="accepted"
         onOpenTextChat={
           voiceMateCallUser
             ? () => {

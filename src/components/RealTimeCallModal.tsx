@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { UserProfile } from '../types/app';
-import { buildCallRoomId, fetchCallToken } from '../config/callsConfig';
+import React, { useEffect, useRef, useState } from 'react';
+import { CallStatus, UserProfile } from '../types/app';
+import { buildCallRoomId } from '../config/callsConfig';
 import { CallMediaMode, useWebRTCCall } from '../hooks/useWebRTCCall';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
@@ -24,6 +24,10 @@ interface RealTimeCallModalProps {
   mode: CallMediaMode;
   remoteUser: UserProfile | null;
   localUserId: string;
+  localUserName?: string;
+  roomId?: string;
+  callStatus?: CallStatus;
+  isCaller?: boolean;
   isSearching?: boolean;
   onEndCall: () => void;
   onNextMatch?: () => void;
@@ -35,6 +39,10 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
   mode,
   remoteUser,
   localUserId,
+  localUserName,
+  roomId,
+  callStatus = 'accepted',
+  isCaller = true,
   isSearching = false,
   onEndCall,
   onNextMatch,
@@ -43,8 +51,15 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
   const [seconds, setSeconds] = useState(0);
   const [localExpanded, setLocalExpanded] = useState(false);
 
+  const ringAudioCtxRef = useRef<AudioContext | null>(null);
+  const ringIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const channelId =
+    roomId || (remoteUser ? buildCallRoomId(localUserId, remoteUser.id) : 'random_stage');
+
   const {
     localStream,
+    remoteStream,
     muted,
     speaker,
     cameraFacing,
@@ -52,7 +67,10 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
     audioLevel,
     mediaError,
     isInitializing,
+    roomState,
+    remoteJoined,
     attachLocalVideo,
+    attachRemoteVideo,
     attachRemoteAudio,
     toggleMute,
     switchCamera,
@@ -62,10 +80,15 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
   } = useWebRTCCall({
     active: open,
     mode,
+    roomId: channelId,
+    localUserId,
+    localUserName,
+    connectToRoom: Boolean(open && !isSearching && remoteUser && callStatus === 'accepted'),
   });
 
+  // Active call duration timer starts only once accepted/connected
   useEffect(() => {
-    if (!open || isSearching) {
+    if (!open || isSearching || !remoteUser || callStatus !== 'accepted') {
       setSeconds(0);
       return;
     }
@@ -73,21 +96,82 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
       setSeconds((s) => s + 1);
     }, 1000);
     return () => clearInterval(timer);
-  }, [open, isSearching, remoteUser?.id]);
+  }, [open, isSearching, remoteUser?.id, callStatus]);
 
-  const channelId = remoteUser ? buildCallRoomId(localUserId, remoteUser.id) : 'random_stage';
-
+  // Subtle outgoing ringback tone while caller waits for receiver to accept
   useEffect(() => {
-    if (!open || isSearching || !remoteUser) return;
-    let cancelled = false;
-    fetchCallToken(localUserId, channelId).then((res) => {
-      if (cancelled || !res?.configured) return;
-      // Token ready for ZEGOCLOUD / Agora SDK room join
-    });
-    return () => {
-      cancelled = true;
+    const shouldRingback = Boolean(
+      open && !isSearching && remoteUser && isCaller && callStatus === 'ringing'
+    );
+
+    if (!shouldRingback) {
+      if (ringIntervalRef.current) {
+        clearInterval(ringIntervalRef.current);
+        ringIntervalRef.current = null;
+      }
+      if (ringAudioCtxRef.current) {
+        ringAudioCtxRef.current.close().catch(() => {});
+        ringAudioCtxRef.current = null;
+      }
+      return;
+    }
+
+    const playRingback = () => {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (!AudioCtx) return;
+
+        if (!ringAudioCtxRef.current || ringAudioCtxRef.current.state === 'closed') {
+          ringAudioCtxRef.current = new AudioCtx();
+        }
+        const ctx = ringAudioCtxRef.current;
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+
+        const now = ctx.currentTime;
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc1.type = 'sine';
+        osc2.type = 'sine';
+        osc1.frequency.setValueAtTime(425, now);
+        osc2.frequency.setValueAtTime(450, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.04, now + 0.05);
+        gain.gain.setValueAtTime(0.04, now + 0.85);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(ctx.destination);
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 1.0);
+        osc2.stop(now + 1.0);
+      } catch {
+        // Ignore audio blocks
+      }
     };
-  }, [open, isSearching, remoteUser, localUserId, channelId]);
+
+    playRingback();
+    ringIntervalRef.current = setInterval(playRingback, 2800);
+
+    return () => {
+      if (ringIntervalRef.current) {
+        clearInterval(ringIntervalRef.current);
+        ringIntervalRef.current = null;
+      }
+      if (ringAudioCtxRef.current) {
+        ringAudioCtxRef.current.close().catch(() => {});
+        ringAudioCtxRef.current = null;
+      }
+    };
+  }, [open, isSearching, remoteUser?.id, isCaller, callStatus]);
 
   if (!open) return null;
 
@@ -102,16 +186,48 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
     onEndCall();
   };
 
+  const hasRemoteVideo = Boolean(
+    mode === 'video' &&
+      remoteStream &&
+      remoteStream.getVideoTracks().length > 0 &&
+      !localExpanded
+  );
+
+  const showFullScreenLocal = Boolean(
+    mode === 'video' && (localExpanded || isSearching) && localStream && !mediaError && !hasRemoteVideo
+  );
+
+  const getStatusLabel = () => {
+    if (isSearching) return 'جارٍ البحث...';
+    if (callStatus === 'ringing') return 'جارٍ الرنين... في انتظار الرد';
+    if (roomState === 'connecting') return 'جارٍ الاتصال بالغرفة...';
+    if (roomState === 'error') return 'تعذر الاتصال بالغرفة';
+    if (remoteJoined) return `${remoteUser?.city || ''} · متصل الآن`;
+    if (roomState === 'connected') return 'بانتظار انضمام الطرف الآخر...';
+    return 'جارٍ الاتصال...';
+  };
+
   return (
     <div
       data-call-channel={channelId}
       className="fixed inset-0 z-[70] bg-gradient-to-b from-neutral-900 via-neutral-950 to-black text-white flex flex-col justify-between max-w-[430px] mx-auto overflow-hidden"
     >
-      {/* Hidden audio output element ready for remote audio track routing */}
+      {/* Hidden audio output element for remote audio track routing */}
       <audio ref={attachRemoteAudio} autoPlay playsInline className="hidden" />
 
+      {/* Full-Screen Remote Partner Video Stream */}
+      {hasRemoteVideo && (
+        <video
+          ref={attachRemoteVideo}
+          autoPlay
+          playsInline
+          muted
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      )}
+
       {/* Full-Screen Live Self Camera Backdrop when expanded or during random video search */}
-      {mode === 'video' && (localExpanded || isSearching) && localStream && !mediaError && (
+      {showFullScreenLocal && (
         <video
           ref={attachLocalVideo}
           autoPlay
@@ -123,9 +239,9 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
         />
       )}
 
-      {/* Subtle Dark Overlay when video is full-screen so text stays crisp */}
-      {mode === 'video' && (localExpanded || isSearching) && localStream && !mediaError && (
-        <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-black/75 pointer-events-none" />
+      {/* Subtle Dark Overlay when video is full-screen so controls & text stay crisp */}
+      {(hasRemoteVideo || showFullScreenLocal) && (
+        <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/10 to-black/75 pointer-events-none" />
       )}
 
       {/* Top Call Bar */}
@@ -142,7 +258,11 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
         </div>
 
         <span className="px-3 py-1 rounded-full bg-black/35 backdrop-blur-xs text-xs font-bold tabular-nums text-emerald-400">
-          {isSearching ? 'جارٍ البحث...' : formatTimer(seconds)}
+          {isSearching
+            ? 'جارٍ البحث...'
+            : callStatus === 'ringing'
+            ? 'يرن الآن...'
+            : formatTimer(seconds)}
         </span>
       </div>
 
@@ -161,13 +281,16 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
             </p>
           </div>
         ) : (
-          <div className="w-full flex flex-col items-center text-center">
-            {/* Remote User Avatar (kept visible when not expanded full-screen self-view) */}
-            {!(mode === 'video' && localExpanded && localStream && !mediaError) && (
+          <div className="w-full h-full flex flex-col items-center justify-center text-center relative">
+            {/* Remote User Avatar (hidden when live remote video or full-screen self-view is active) */}
+            {!hasRemoteVideo && !(mode === 'video' && localExpanded && localStream && !mediaError) && (
               <>
                 <div className="relative">
+                  {callStatus === 'ringing' && (
+                    <span className="absolute -inset-3 rounded-full bg-[#FF6B8B]/25 animate-ping" />
+                  )}
                   <div
-                    className="rounded-full transition-transform duration-150"
+                    className="rounded-full transition-transform duration-150 relative z-10"
                     style={{
                       boxShadow:
                         !muted && audioLevel > 12
@@ -193,38 +316,59 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                     size="md"
                   />
                 </h3>
-                <p className="text-xs text-white/75 mt-1">
-                  {seconds < 2 ? 'جارٍ الاتصال...' : `${remoteUser.city} · متصل الآن`}
-                </p>
+                <p className="text-xs text-white/80 mt-1">{getStatusLabel()}</p>
               </>
             )}
 
-            {/* Real-Time Microphone Audio Meter (Active in Voice & Video Calls) */}
-            <div className="mt-5 flex flex-col items-center gap-1.5">
-              <div className="flex items-end justify-center gap-1 h-7">
-                {[0.35, 0.65, 1, 0.85, 0.55, 0.9, 0.45].map((factor, idx) => {
-                  const barHeight = muted
-                    ? 4
-                    : Math.max(5, Math.min(26, Math.round((audioLevel / 100) * 26 * factor) + 4));
-                  return (
-                    <span
-                      key={idx}
-                      style={{ height: `${barHeight}px` }}
-                      className={`w-1.5 rounded-full transition-all duration-100 ${
-                        muted ? 'bg-white/25' : 'bg-[#FF6B8B]'
-                      }`}
-                    />
-                  );
-                })}
+            {/* Compact partner label overlay when remote video is playing */}
+            {hasRemoteVideo && (
+              <div className="absolute top-3 inset-x-0 flex justify-center pointer-events-none">
+                <div className="px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-xs text-xs font-bold flex items-center gap-2">
+                  <span>{remoteUser.name}</span>
+                  <CountryFlag
+                    code={remoteUser.countryCode}
+                    flag={remoteUser.countryFlag}
+                    size="xs"
+                  />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                </div>
               </div>
-              <span className="text-[11px] font-semibold text-white/70">
-                {muted ? 'الميكروفون مكتوم' : 'الميكروفون نشط'}
-              </span>
-            </div>
+            )}
+
+            {/* Real-Time Microphone Audio Meter (shown when audio-only or waiting for remote video) */}
+            {!hasRemoteVideo && (
+              <div className="mt-5 flex flex-col items-center gap-1.5">
+                <div className="flex items-end justify-center gap-1 h-7">
+                  {[0.35, 0.65, 1, 0.85, 0.55, 0.9, 0.45].map((factor, idx) => {
+                    const barHeight = muted
+                      ? 4
+                      : Math.max(5, Math.min(26, Math.round((audioLevel / 100) * 26 * factor) + 4));
+                    return (
+                      <span
+                        key={idx}
+                        style={{ height: `${barHeight}px` }}
+                        className={`w-1.5 rounded-full transition-all duration-100 ${
+                          muted ? 'bg-white/25' : 'bg-[#FF6B8B]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+                <span className="text-[11px] font-semibold text-white/70">
+                  {muted ? 'الميكروفون مكتوم' : 'الميكروفون نشط'}
+                </span>
+              </div>
+            )}
 
             {/* Live Self-Camera Picture-in-Picture Preview (Video Mode) */}
             {mode === 'video' && !localExpanded && (
-              <div className="mt-6">
+              <div
+                className={
+                  hasRemoteVideo
+                    ? 'absolute bottom-3 left-2 z-20'
+                    : 'mt-6'
+                }
+              >
                 {mediaError ? (
                   <div className="w-56 p-4 rounded-2xl bg-neutral-800/90 border border-rose-400/40 text-center">
                     <p className="text-xs text-rose-200 leading-relaxed">{mediaError}</p>
@@ -239,7 +383,9 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setLocalExpanded(true)}
-                    className="relative w-32 h-44 rounded-2xl overflow-hidden bg-neutral-800 border-2 border-white/35 shadow-2xl group block"
+                    className={`relative rounded-2xl overflow-hidden bg-neutral-800 border-2 border-white/40 shadow-2xl group block ${
+                      hasRemoteVideo ? 'w-24 h-36' : 'w-32 h-44'
+                    }`}
                     aria-label="تكبير الكاميرا"
                   >
                     {localStream && cameraEnabled ? (
@@ -277,7 +423,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                 className="mt-4 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-xs text-xs font-bold flex items-center gap-1.5"
               >
                 <Minimize2 className="w-3.5 h-3.5" />
-                <span>تصغير معاينة الكاميرا</span>
+                <span>{hasRemoteVideo ? 'عرض فيديو المتصل' : 'تصغير معاينة الكاميرا'}</span>
               </button>
             )}
 

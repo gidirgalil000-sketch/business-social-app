@@ -119,6 +119,7 @@
         "type": { "type": "string", "enum": ["text", "voice", "image", "gift", "ai-song", "system"] },
         "text": { "type": "string", "maxLength": 1000 },
         "voiceDurationSec": { "type": "number" },
+        "voiceUrl": { "type": "string", "maxLength": 500000 },
         "imageUrl": { "type": "string", "maxLength": 500 },
         "giftId": { "type": "string", "maxLength": 64 },
         "giftName": { "type": "string", "maxLength": 100 },
@@ -239,6 +240,27 @@
         "bookedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["seatId", "tier", "slotIndex", "userId", "name", "avatar", "countryCode", "countryFlag", "vipTier", "frame", "cost", "bookedAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "Real-time audio/video call signaling document between two users for ZEGOCLOUD room coordination.",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "callerAvatar": { "type": "string", "maxLength": 500 },
+        "callerCountryCode": { "type": "string", "maxLength": 4 },
+        "callerCountryFlag": { "type": "string", "maxLength": 16 },
+        "receiverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "receiverAvatar": { "type": "string", "maxLength": 500 },
+        "roomID": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["voice", "video"] },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "rejected", "ended", "missed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "receiverId", "roomID", "type", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -285,6 +307,10 @@
     "/superstarSeats/{seatId}": {
       "schema": { "$ref": "#/entities/SuperstarSeat" },
       "description": "Booked Superstar 3-tier stage seats readable by signed-in users."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "Real-time audio/video call signaling documents shared strictly between caller and receiver."
     }
   }
 }

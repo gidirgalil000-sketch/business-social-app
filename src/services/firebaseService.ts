@@ -25,8 +25,11 @@ import {
   Timestamp,
   Unsubscribe,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { auth, db, storage, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import {
+  CallSession,
+  CallStatus,
   ChatMessage,
   FrameId,
   Gender,
@@ -40,6 +43,7 @@ import {
 } from '../types/app';
 import { SuperstarSeatUser, SuperstarStageState } from '../components/SuperstarScreen';
 import { AVATARS } from '../data/mockData';
+import { buildCallRoomId } from '../config/callsConfig';
 
 export const ADMIN_EMAIL = 'gidirgalil000@gmail.com';
 
@@ -721,6 +725,7 @@ export function subscribeToChatMessages(
           text: typeof data.text === 'string' ? data.text : undefined,
           voiceDurationSec:
             typeof data.voiceDurationSec === 'number' ? data.voiceDurationSec : undefined,
+          voiceUrl: typeof data.voiceUrl === 'string' ? data.voiceUrl : undefined,
           imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
           giftId: typeof data.giftId === 'string' ? data.giftId : undefined,
           giftName: typeof data.giftName === 'string' ? data.giftName : undefined,
@@ -759,6 +764,61 @@ export async function ensureFirestoreChatThread(
   }
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to encode audio blob'));
+      }
+    };
+    reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function uploadVoiceMessageAudio(
+  chatId: string,
+  senderUid: string,
+  blob: Blob
+): Promise<string> {
+  const mime = blob.type || 'audio/webm';
+  const ext = mime.includes('mp4')
+    ? 'm4a'
+    : mime.includes('ogg')
+    ? 'ogg'
+    : mime.includes('aac')
+    ? 'aac'
+    : 'webm';
+
+  // For compact voice clips (< 180 KB), try Firebase Storage first with a fast timeout and seamlessly fall back to Data URL
+  const safeChatId = chatId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeUid = senderUid.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `voices/${safeChatId}/${safeUid}_${Date.now()}.${ext}`;
+
+  try {
+    const fileRef = storageRef(storage, path);
+    const uploadTask = uploadBytes(fileRef, blob, { contentType: mime }).then(() =>
+      getDownloadURL(fileRef)
+    );
+    const url = await Promise.race<string>([
+      uploadTask,
+      new Promise<string>((_, reject) =>
+        setTimeout(() => reject(new Error('Storage upload timeout')), 7000)
+      ),
+    ]);
+    return url;
+  } catch {
+    const dataUrl = await blobToDataUrl(blob);
+    if (dataUrl.length > 495000) {
+      throw new Error('حجم الرسالة الصوتية كبير جداً');
+    }
+    return dataUrl;
+  }
+}
+
 export async function sendChatMessageFirestore(
   senderUid: string,
   partnerUid: string,
@@ -766,6 +826,7 @@ export async function sendChatMessageFirestore(
     type: 'text' | 'voice' | 'image';
     text?: string;
     voiceDurationSec?: number;
+    voiceUrl?: string;
     imageUrl?: string;
   }
 ): Promise<void> {
@@ -788,8 +849,13 @@ export async function sendChatMessageFirestore(
   if (payload.type === 'text' && payload.text) {
     msgData.text = clampString(payload.text, 1000);
   }
-  if (payload.type === 'voice' && typeof payload.voiceDurationSec === 'number') {
-    msgData.voiceDurationSec = Math.min(600, Math.max(0, Math.round(payload.voiceDurationSec)));
+  if (payload.type === 'voice') {
+    if (typeof payload.voiceDurationSec === 'number') {
+      msgData.voiceDurationSec = Math.min(600, Math.max(0, Math.round(payload.voiceDurationSec)));
+    }
+    if (payload.voiceUrl && payload.voiceUrl.length <= 500000) {
+      msgData.voiceUrl = payload.voiceUrl;
+    }
   }
   if (payload.type === 'image' && payload.imageUrl) {
     msgData.imageUrl = clampString(payload.imageUrl, 500);
@@ -1493,4 +1559,136 @@ export async function bookSuperstarSeatInFirestore(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+// ---------------- REAL-TIME AUDIO / VIDEO CALL SIGNALING (FIRESTORE) ----------------
+
+function mapDocToCallSession(id: string, data: Record<string, unknown>): CallSession {
+  const createdAtMs =
+    data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+  return {
+    id,
+    callerId: String(data.callerId || ''),
+    callerName: String(data.callerName || 'عضو بزنس'),
+    callerAvatar: String(data.callerAvatar || AVATARS.kareem),
+    callerCountryCode: String(data.callerCountryCode || 'SA'),
+    callerCountryFlag: String(data.callerCountryFlag || '🇸🇦'),
+    receiverId: String(data.receiverId || ''),
+    receiverName: String(data.receiverName || 'عضو بزنس'),
+    receiverAvatar: String(data.receiverAvatar || AVATARS.kareem),
+    roomID: String(data.roomID || ''),
+    type: data.type === 'video' ? 'video' : 'voice',
+    status: (['ringing', 'accepted', 'rejected', 'ended', 'missed'].includes(
+      String(data.status)
+    )
+      ? String(data.status)
+      : 'ringing') as CallStatus,
+    createdAtMs,
+  };
+}
+
+export async function createCallInviteInFirestore(
+  caller: UserProfile,
+  receiver: UserProfile,
+  type: 'voice' | 'video'
+): Promise<CallSession> {
+  const callRef = doc(collection(db, 'calls'));
+  const roomID = buildCallRoomId(caller.id, receiver.id);
+  const path = `calls/${callRef.id}`;
+
+  const payload = {
+    callerId: clampString(caller.id, 128),
+    callerName: clampString(caller.name, 60, 'عضو بزنس'),
+    callerAvatar: clampString(caller.avatar, 500, AVATARS.kareem),
+    callerCountryCode: clampString(caller.countryCode, 4, 'SA'),
+    callerCountryFlag: clampString(caller.countryFlag, 16, '🇸🇦'),
+    receiverId: clampString(receiver.id, 128),
+    receiverName: clampString(receiver.name, 60, 'عضو بزنس'),
+    receiverAvatar: clampString(receiver.avatar, 500, AVATARS.kareem),
+    roomID,
+    type,
+    status: 'ringing' as const,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(callRef, payload);
+    return {
+      id: callRef.id,
+      callerId: payload.callerId,
+      callerName: payload.callerName,
+      callerAvatar: payload.callerAvatar,
+      callerCountryCode: payload.callerCountryCode,
+      callerCountryFlag: payload.callerCountryFlag,
+      receiverId: payload.receiverId,
+      receiverName: payload.receiverName,
+      receiverAvatar: payload.receiverAvatar,
+      roomID,
+      type,
+      status: 'ringing',
+      createdAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCallStatusInFirestore(
+  callId: string,
+  status: CallStatus
+): Promise<void> {
+  if (!callId) return;
+  try {
+    await updateDoc(doc(db, 'calls', callId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Ignore transition race errors if call already ended/closed
+  }
+}
+
+export function subscribeToIncomingCalls(
+  receiverUid: string,
+  onIncomingCall: (call: CallSession | null) => void
+): Unsubscribe {
+  const path = 'calls';
+  const q = query(
+    collection(db, 'calls'),
+    where('receiverId', '==', receiverUid),
+    where('status', '==', 'ringing'),
+    limit(10)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      const freshCalls = snap.docs
+        .map((d) => mapDocToCallSession(d.id, d.data() as Record<string, unknown>))
+        .filter((c) => now - c.createdAtMs < 120000)
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onIncomingCall(freshCalls[0] || null);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export function subscribeToCallDocument(
+  callId: string,
+  onUpdate: (call: CallSession | null) => void
+): Unsubscribe {
+  const path = `calls/${callId}`;
+  return onSnapshot(
+    doc(db, 'calls', callId),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      onUpdate(mapDocToCallSession(snap.id, snap.data() as Record<string, unknown>));
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path)
+  );
+}
+
 

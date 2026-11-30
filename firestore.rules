@@ -177,7 +177,7 @@ service cloud.firestore {
     function isValidChatMessage(data) {
       return data.keys().hasAll(['senderId', 'type', 'createdAt']) &&
       data.keys().hasOnly([
-        'senderId', 'type', 'text', 'voiceDurationSec', 'imageUrl',
+        'senderId', 'type', 'text', 'voiceDurationSec', 'voiceUrl', 'imageUrl',
         'giftId', 'giftName', 'giftCost', 'songTitle', 'createdAt'
       ]) &&
       isValidId(data.senderId) &&
@@ -185,6 +185,7 @@ service cloud.firestore {
       data.createdAt is timestamp &&
       isValidOptString(data, 'text', 1000) &&
       (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
+      isValidOptString(data, 'voiceUrl', 500000) &&
       isValidOptString(data, 'imageUrl', 500) &&
       isValidOptString(data, 'giftId', 64) &&
       isValidOptString(data, 'giftName', 100) &&
@@ -312,6 +313,31 @@ service cloud.firestore {
       data.frame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip'] &&
       data.cost is number && data.cost >= 1 && data.cost <= 10000 &&
       data.bookedAt is timestamp;
+    }
+
+    function isValidCall(data) {
+      return data.keys().hasAll([
+        'callerId', 'receiverId', 'roomID', 'type', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'callerId', 'callerName', 'callerAvatar', 'callerCountryCode', 'callerCountryFlag',
+        'receiverId', 'receiverName', 'receiverAvatar',
+        'roomID', 'type', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.callerId) &&
+      isValidId(data.receiverId) &&
+      data.callerId != data.receiverId &&
+      isValidId(data.roomID) &&
+      data.type in ['voice', 'video'] &&
+      data.status in ['ringing', 'accepted', 'rejected', 'ended', 'missed'] &&
+      isValidOptString(data, 'callerName', 60) &&
+      isValidOptString(data, 'callerAvatar', 500) &&
+      isValidOptString(data, 'callerCountryCode', 4) &&
+      isValidOptString(data, 'callerCountryFlag', 16) &&
+      isValidOptString(data, 'receiverName', 60) &&
+      isValidOptString(data, 'receiverAvatar', 500) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
     }
 
     // 1. Public User Profiles (No PII; PII lives in /users/{userId}/private/*)
@@ -554,6 +580,38 @@ service cloud.firestore {
         incoming().bookedAt == request.time;
       allow delete: if (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)) &&
         isValidId(seatId);
+    }
+
+    // 9. Real-Time Audio & Video Call Signaling (Caller + Receiver Only)
+    match /calls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId) && (
+        resource == null ||
+        resource.data.callerId == request.auth.uid ||
+        resource.data.receiverId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        resource.data.callerId == request.auth.uid ||
+        resource.data.receiverId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isValidId(callId) &&
+        isValidCall(incoming()) &&
+        incoming().callerId == request.auth.uid &&
+        incoming().status == 'ringing' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(callId) &&
+        isValidCall(incoming()) &&
+        (existing().callerId == request.auth.uid || existing().receiverId == request.auth.uid) &&
+        incoming().callerId == existing().callerId &&
+        incoming().receiverId == existing().receiverId &&
+        incoming().roomID == existing().roomID &&
+        incoming().type == existing().type &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(callId);
     }
   }
 }

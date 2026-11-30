@@ -111,6 +111,7 @@ export interface ChatMessage {
   type: 'text' | 'voice' | 'image' | 'gift' | 'ai-song' | 'system';
   text?: string;
   voiceDurationSec?: number;
+  voiceUrl?: string;
   imageUrl?: string;
   giftId?: string;
   giftName?: string;
@@ -241,4 +242,23 @@ export interface SupportAnnouncement {
   timestamp: string;
   createdAtMs: number;
 }
+
+export type CallStatus = 'ringing' | 'accepted' | 'rejected' | 'ended' | 'missed';
+
+export interface CallSession {
+  id: string;
+  callerId: string;
+  callerName: string;
+  callerAvatar: string;
+  callerCountryCode: string;
+  callerCountryFlag: string;
+  receiverId: string;
+  receiverName: string;
+  receiverAvatar: string;
+  roomID: string;
+  type: 'voice' | 'video';
+  status: CallStatus;
+  createdAtMs: number;
+}
+
 

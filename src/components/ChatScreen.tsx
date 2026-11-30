@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  ChatMessage,
   ChatThread,
   FrameId,
   UserProfile,
@@ -11,7 +12,10 @@ import { VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { RealTimeCallModal } from './RealTimeCallModal';
-import { subscribeToChatDocumentTyping } from '../services/firebaseService';
+import {
+  subscribeToChatDocumentTyping,
+  uploadVoiceMessageAudio,
+} from '../services/firebaseService';
 import {
   Search,
   Heart,
@@ -37,7 +41,43 @@ import {
   Ban,
   Check,
   Trophy,
+  Loader2,
 } from 'lucide-react';
+
+function pickSupportedAudioMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return undefined;
+  }
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/aac',
+    'audio/ogg;codecs=opus',
+  ];
+  return candidates.find((type) => {
+    try {
+      return MediaRecorder.isTypeSupported(type);
+    } catch {
+      return false;
+    }
+  });
+}
+
+function blobToAudioDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('تعذر قراءة الملف الصوتي'));
+      }
+    };
+    reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 interface ChatScreenProps {
   currentUser: UserProfile;
@@ -55,6 +95,7 @@ interface ChatScreenProps {
       type: 'text' | 'voice' | 'image';
       text?: string;
       voiceDurationSec?: number;
+      voiceUrl?: string;
       imageUrl?: string;
     }
   ) => void;
@@ -69,6 +110,7 @@ interface ChatScreenProps {
   onBlockUser: (userId: string) => void;
   onReportUser: (user: UserProfile, reason: string) => void;
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
+  onStartCall?: (user: UserProfile, mode: 'voice' | 'video') => void;
   onOpenLeaderboard: () => void;
   isActiveRealChat?: boolean;
   onTypingChange?: (threadId: string, isTyping: boolean) => void;
@@ -96,6 +138,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   onBlockUser,
   onReportUser,
   onRequestCameraMic,
+  onStartCall,
   onOpenLeaderboard,
   isActiveRealChat = false,
   onTypingChange,
@@ -108,12 +151,16 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   // Inside chat states
   const [msgInput, setMsgInput] = useState('');
   const [isRecording, setIsRecording] = useState(false);
+  const [isUploadingVoice, setIsUploadingVoice] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
+  const [voiceProgress, setVoiceProgress] = useState(0);
+  const [voiceElapsedSec, setVoiceElapsedSec] = useState(0);
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [showImagePicker, setShowImagePicker] = useState(false);
 
-  // Real-time WebRTC Call overlay state
+  // Fallback local call modal if external signaling handler isn't supplied
   const [callState, setCallState] = useState<{
     mode: 'voice' | 'video';
     user: UserProfile;
@@ -133,7 +180,20 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     active: false,
   });
 
+  // Real voice recording & playback refs
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordStreamRef = useRef<MediaStream | null>(null);
+  const recordChunksRef = useRef<BlobPart[]>([]);
+  const recordStartMsRef = useRef<number>(0);
+  const voiceCancelledRef = useRef<boolean>(false);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+
   const activeThread = threads.find((t) => t.id === activeThreadId) || null;
+  const activeThreadRef = useRef(activeThread);
+  activeThreadRef.current = activeThread;
+  const isActiveRealChatRef = useRef(isActiveRealChat);
+  isActiveRealChatRef.current = isActiveRealChat;
+
   const effectiveGiftTarget = giftModalOpenForUser || localGiftTarget;
   const partnerIsTyping = Boolean(activeThread?.isPartnerTyping || docIsPartnerTyping);
 
@@ -151,7 +211,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     return () => unsub();
   }, [isActiveRealChat, activeThread?.id, activeThread?.userId]);
 
-  // Clear typing indicator when switching or closing active chat
+  // Clear typing indicator, audio playback & recorder when switching or closing active chat
   useEffect(() => {
     return () => {
       if (typingTimeoutRef.current) {
@@ -162,6 +222,33 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         onTypingChange?.(lastTypingSentRef.current.threadId, false);
         lastTypingSentRef.current = { threadId: '', active: false };
       }
+      voiceCancelledRef.current = true;
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      if (recordStreamRef.current) {
+        recordStreamRef.current.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
+        recordStreamRef.current = null;
+      }
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+      }
+      setIsRecording(false);
+      setRecordSeconds(0);
+      setPlayingMsgId(null);
+      setVoiceProgress(0);
+      setVoiceElapsedSec(0);
+      setVoiceError(null);
     };
   }, [activeThreadId, onTypingChange]);
 
@@ -237,19 +324,165 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     setMsgInput('');
   };
 
-  const handleVoiceToggle = () => {
-    if (!activeThread) return;
-    if (!isRecording) {
-      if (!onRequestCameraMic()) return;
+  const startRealVoiceRecording = async () => {
+    const thread = activeThreadRef.current;
+    if (!thread) return;
+    setVoiceError(null);
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceError('متصفحك الحالي لا يدعم تسجيل الرسائل الصوتية');
+      return;
+    }
+
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+      setPlayingMsgId(null);
+      setVoiceProgress(0);
+      setVoiceElapsedSec(0);
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      recordStreamRef.current = stream;
+      recordChunksRef.current = [];
+      voiceCancelledRef.current = false;
+
+      const mimeType = pickSupportedAudioMimeType();
+      let recorder: MediaRecorder;
+      try {
+        recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 })
+          : new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+      } catch {
+        recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      }
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const targetThread = activeThreadRef.current;
+        const elapsedSec = Math.max(
+          1,
+          Math.round((Date.now() - recordStartMsRef.current) / 1000)
+        );
+        const recordedMime = recorder.mimeType || mimeType || 'audio/webm';
+        const chunks = recordChunksRef.current;
+        recordChunksRef.current = [];
+
+        if (recordStreamRef.current) {
+          recordStreamRef.current.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch {
+              // ignore
+            }
+          });
+          recordStreamRef.current = null;
+        }
+        mediaRecorderRef.current = null;
+
+        if (voiceCancelledRef.current || !targetThread || chunks.length === 0) {
+          return;
+        }
+
+        const audioBlob = new Blob(chunks, { type: recordedMime });
+        if (audioBlob.size < 100) return;
+
+        setIsUploadingVoice(true);
+        try {
+          const voiceUrl = isActiveRealChatRef.current
+            ? await uploadVoiceMessageAudio(targetThread.id, currentUser.id, audioBlob)
+            : await blobToAudioDataUrl(audioBlob);
+
+          onSendMessage(targetThread.id, {
+            type: 'voice',
+            voiceDurationSec: elapsedSec,
+            voiceUrl,
+          });
+        } catch {
+          setVoiceError('تعذر حفظ الرسالة الصوتية، حاول تسجيل مقطع أقصر');
+        } finally {
+          setIsUploadingVoice(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recordStartMsRef.current = Date.now();
+      recorder.start(250);
       setRecordSeconds(0);
       setIsRecording(true);
-    } else {
-      setIsRecording(false);
-      onSendMessage(activeThread.id, {
-        type: 'voice',
-        voiceDurationSec: Math.max(2, recordSeconds),
+    } catch {
+      setVoiceError('يرجى السماح بالوصول إلى الميكروفون لتسجيل رسالة صوتية');
+    }
+  };
+
+  const finishVoiceRecording = (cancel = false) => {
+    voiceCancelledRef.current = cancel;
+    setIsRecording(false);
+    setRecordSeconds(0);
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    } else if (recordStreamRef.current) {
+      recordStreamRef.current.getTracks().forEach((t) => t.stop());
+      recordStreamRef.current = null;
+    }
+  };
+
+  const handleVoiceToggle = () => {
+    if (!activeThread || isUploadingVoice) return;
+    if (!isRecording) {
+      onRequestCameraMic(() => {
+        void startRealVoiceRecording();
       });
-      setRecordSeconds(0);
+    } else {
+      finishVoiceRecording(false);
+    }
+  };
+
+  const handleTogglePlayVoice = (msg: ChatMessage) => {
+    const audioEl = voiceAudioRef.current;
+    if (!audioEl) return;
+
+    if (playingMsgId === msg.id) {
+      audioEl.pause();
+      setPlayingMsgId(null);
+      return;
+    }
+
+    if (!msg.voiceUrl) {
+      setVoiceError('المقطع الصوتي غير متاح للتشغيل');
+      return;
+    }
+
+    setVoiceError(null);
+    try {
+      audioEl.pause();
+      audioEl.src = msg.voiceUrl;
+      audioEl.currentTime = 0;
+      setPlayingMsgId(msg.id);
+      setVoiceProgress(0);
+      setVoiceElapsedSec(0);
+      void audioEl.play().catch(() => {
+        setPlayingMsgId(null);
+        setVoiceError('تعذر تشغيل الصوت على هذا المتصفح');
+      });
+    } catch {
+      setPlayingMsgId(null);
     }
   };
 
@@ -257,10 +490,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     if (!activeThread) return;
     const targetUser = activeThread.user;
     onRequestCameraMic(() => {
-      setCallState({
-        mode,
-        user: targetUser,
-      });
+      if (onStartCall) {
+        onStartCall(targetUser, mode);
+      } else {
+        setCallState({
+          mode,
+          user: targetUser,
+        });
+      }
     });
   };
 
@@ -453,42 +690,63 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     </div>
                   </div>
                 ) : m.type === 'voice' ? (
-                  <button
-                    onClick={() =>
-                      setPlayingMsgId((prev) => (prev === m.id ? null : m.id))
-                    }
-                    className={`px-3.5 py-2.5 rounded-2xl flex items-center gap-3 min-w-[160px] shadow-xs ${
-                      isMine
-                        ? 'bg-[#FF6B8B] text-white rounded-br-xs'
-                        : 'bg-white dark:bg-[#1E1E1E] text-neutral-800 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
-                    }`}
-                  >
-                    <span
-                      className={`w-7 h-7 rounded-full flex items-center justify-center ${
-                        isMine ? 'bg-white/25' : 'bg-[#FF6B8B]/15 text-[#FF6B8B]'
-                      }`}
-                    >
-                      {playingMsgId === m.id ? (
-                        <Pause className="w-3.5 h-3.5" />
-                      ) : (
-                        <Play className="w-3.5 h-3.5" />
-                      )}
-                    </span>
-                    <div className="flex-1 flex items-center gap-0.5 h-4">
-                      {[40, 75, 50, 95, 65, 85, 45, 70, 55].map((h, i) => (
+                  (() => {
+                    const isPlayingThis = playingMsgId === m.id;
+                    const waveBars = [35, 70, 48, 95, 62, 88, 42, 76, 58, 90, 50, 68];
+                    const totalSecs = m.voiceDurationSec || 1;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePlayVoice(m)}
+                        className={`px-3.5 py-2.5 rounded-2xl flex items-center gap-3 min-w-[195px] shadow-xs transition-all ${
+                          isMine
+                            ? 'bg-[#FF6B8B] text-white rounded-br-xs'
+                            : 'bg-white dark:bg-[#1E1E1E] text-neutral-800 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
+                        }`}
+                      >
                         <span
-                          key={i}
-                          style={{ height: `${h}%` }}
-                          className={`w-1 rounded-full ${
-                            isMine ? 'bg-white/80' : 'bg-[#FF6B8B]/70'
+                          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                            isMine ? 'bg-white/25' : 'bg-[#FF6B8B]/15 text-[#FF6B8B]'
                           }`}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-[11px] font-bold tabular-nums">
-                      0:{String(m.voiceDurationSec || 12).padStart(2, '0')}
-                    </span>
-                  </button>
+                        >
+                          {isPlayingThis ? (
+                            <Pause className="w-3.5 h-3.5" />
+                          ) : (
+                            <Play className="w-3.5 h-3.5" />
+                          )}
+                        </span>
+                        <div className="flex-1 flex items-center gap-0.5 h-5">
+                          {waveBars.map((h, i) => {
+                            const threshold = (i + 1) / waveBars.length;
+                            const isActiveBar =
+                              isPlayingThis && threshold <= Math.max(0.08, voiceProgress);
+                            const isPulseHead =
+                              isPlayingThis &&
+                              Math.abs(i / waveBars.length - voiceProgress) < 0.14;
+                            const barHeight = isPulseHead ? Math.min(100, h + 18) : h;
+                            return (
+                              <span
+                                key={i}
+                                style={{ height: `${barHeight}%` }}
+                                className={`w-1 rounded-full transition-all duration-150 ${
+                                  isMine
+                                    ? isActiveBar
+                                      ? 'bg-white'
+                                      : 'bg-white/45'
+                                    : isActiveBar
+                                    ? 'bg-[#FF6B8B]'
+                                    : 'bg-[#FF6B8B]/30'
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                        <span className="text-[11px] font-bold tabular-nums shrink-0">
+                          {formatTimer(isPlayingThis ? voiceElapsedSec : totalSecs)}
+                        </span>
+                      </button>
+                    );
+                  })()
                 ) : m.type === 'image' && m.imageUrl ? (
                   <div className="rounded-2xl overflow-hidden max-w-[210px] border border-neutral-200 dark:border-neutral-700 shadow-xs">
                     <img
@@ -578,15 +836,58 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           </div>
         )}
 
+        {/* Hidden HTML5 Audio Player for Voice Messages */}
+        <audio
+          ref={voiceAudioRef}
+          playsInline
+          className="hidden"
+          onTimeUpdate={(e) => {
+            const el = e.currentTarget;
+            const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+            if (dur > 0) {
+              setVoiceProgress(Math.min(1, Math.max(0, el.currentTime / dur)));
+            }
+            setVoiceElapsedSec(Math.floor(el.currentTime || 0));
+          }}
+          onEnded={() => {
+            setPlayingMsgId(null);
+            setVoiceProgress(0);
+            setVoiceElapsedSec(0);
+          }}
+          onError={() => {
+            setPlayingMsgId(null);
+            setVoiceProgress(0);
+            setVoiceElapsedSec(0);
+          }}
+        />
+
+        {/* Inline Voice Recording / Playback Notice */}
+        {voiceError && (
+          <div className="px-4 py-2 bg-rose-50 dark:bg-rose-950/40 border-t border-rose-200 dark:border-rose-800 flex items-center justify-between gap-2 text-xs font-bold text-[#FF4D4F]">
+            <span>{voiceError}</span>
+            <button type="button" onClick={() => setVoiceError(null)}>
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Bottom Chat Input Bar */}
         <form
-          onSubmit={handleSendText}
+          onSubmit={(e) => {
+            if (isRecording) {
+              e.preventDefault();
+              finishVoiceRecording(false);
+              return;
+            }
+            handleSendText(e);
+          }}
           className="px-3 py-2.5 pb-safe bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 flex items-center gap-2 shrink-0"
         >
           <button
             type="button"
+            disabled={isRecording || isUploadingVoice}
             onClick={() => setShowImagePicker((v) => !v)}
-            className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 flex items-center justify-center shrink-0"
+            className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 disabled:opacity-40 flex items-center justify-center shrink-0"
             aria-label="إرفاق صورة"
           >
             <ImageIcon className="w-4 h-4" />
@@ -594,21 +895,45 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
           <button
             type="button"
+            disabled={isUploadingVoice}
             onClick={handleVoiceToggle}
             className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
               isRecording
-                ? 'bg-[#FF4D4F] text-white'
+                ? 'bg-[#FF4D4F] text-white animate-pulse'
                 : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
             }`}
-            aria-label="تسجيل رسالة صوتية"
+            aria-label={isRecording ? 'إيقاف وإرسال التسجيل الصوتي' : 'تسجيل رسالة صوتية'}
           >
-            <Mic className="w-4 h-4" />
+            {isUploadingVoice ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Mic className="w-4 h-4" />
+            )}
           </button>
 
           {isRecording ? (
-            <div className="flex-1 px-4 py-2.5 rounded-full bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-bold flex items-center justify-between">
-              <span>جارٍ تسجيل رسالة صوتية...</span>
-              <span className="tabular-nums">{formatTimer(recordSeconds)}</span>
+            <div className="flex-1 px-3 py-2 rounded-full bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-bold flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-[#FF4D4F] animate-ping shrink-0" />
+                <span className="truncate">جارٍ التسجيل...</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="tabular-nums">{formatTimer(recordSeconds)}</span>
+                <button
+                  type="button"
+                  onClick={() => finishVoiceRecording(true)}
+                  className="w-6 h-6 rounded-full bg-white/80 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 flex items-center justify-center"
+                  aria-label="إلغاء التسجيل"
+                  title="إلغاء"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : isUploadingVoice ? (
+            <div className="flex-1 px-4 py-2.5 rounded-full bg-neutral-100 dark:bg-[#121212] text-xs font-bold text-[#FF6B8B] flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>جارٍ حفظ الرسالة الصوتية...</span>
             </div>
           ) : (
             <input
@@ -622,20 +947,22 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
           <button
             type="submit"
-            disabled={!msgInput.trim()}
+            disabled={isUploadingVoice || (!isRecording && !msgInput.trim())}
             className="w-10 h-10 rounded-full bg-[#FF6B8B] disabled:opacity-40 text-white flex items-center justify-center shrink-0"
-            aria-label="إرسال"
+            aria-label={isRecording ? 'إرسال التسجيل الصوتي' : 'إرسال'}
           >
             <Send className="w-4 h-4" />
           </button>
         </form>
 
-        {/* Real-Time Audio & Video Call Screen (WebRTC getUserMedia) */}
+        {/* Fallback Local Real-Time Audio & Video Call Screen */}
         <RealTimeCallModal
           open={Boolean(callState)}
           mode={callState?.mode || 'voice'}
           remoteUser={callState?.user || null}
           localUserId={currentUser.id}
+          localUserName={currentUser.name}
+          callStatus="accepted"
           onEndCall={() => setCallState(null)}
         />
 
