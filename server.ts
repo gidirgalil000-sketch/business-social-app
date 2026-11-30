@@ -112,7 +112,11 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.get('/.well-known/assetlinks.json', (_req, res) => {
+      res.type('application/json');
+      res.sendFile(path.join(distDir, '.well-known', 'assetlinks.json'));
+    });
+    app.use(express.static(distDir, { dotfiles: 'allow' }));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

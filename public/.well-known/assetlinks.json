@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "app.vercel.business_social_app.twa",
+    "sha256_cert_fingerprints": ["BC:7B:19:2C:90:04:0D:50:6D:16:65:86:CF:91:9B:3A:6D:77:0B:33:51:4D:F1:24:5C:05:67:E8:77:73:4E:A2"]
+  }
+}]
