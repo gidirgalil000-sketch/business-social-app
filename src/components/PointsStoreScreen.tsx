@@ -102,14 +102,6 @@ const FREE_EARN_TASKS = [
     repeatable: false,
   },
   {
-    id: 'link-x',
-    title: 'الربط مع X',
-    subtitle: 'اربط حساب X الخاص بك في ملفك الشخصي',
-    points: 20,
-    icon: <Share2 className="w-5 h-5 text-neutral-800 dark:text-neutral-200" />,
-    repeatable: false,
-  },
-  {
     id: 'verify-photo',
     title: 'التحقق من صورتك الشخصية',
     subtitle: 'احصل على شارة التوثيق الزرقاء ومكافأة كبرى',

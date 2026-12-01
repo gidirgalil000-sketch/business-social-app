@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   ChatMessage,
   ChatThread,
-  FrameId,
   MessageReplyTo,
   MessageStatus,
   UserProfile,
@@ -239,7 +238,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   // Send Gift Modal state
   const [localGiftTarget, setLocalGiftTarget] = useState<UserProfile | null>(null);
-  const [giftTab, setGiftTab] = useState<'gift' | 'ai-song' | 'frame'>('gift');
   const [giftOverlayAnim, setGiftOverlayAnim] = useState<VirtualGift | null>(null);
 
   const [docIsPartnerTyping, setDocIsPartnerTyping] = useState(false);
@@ -702,19 +700,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       onCloseGiftModalExternal();
       setGiftOverlayAnim(gift);
       setTimeout(() => setGiftOverlayAnim(null), 2400);
-    }
-  };
-
-  const framePreviewRing = (f?: FrameId) => {
-    switch (f) {
-      case 'pink-rose':
-        return 'border-[#FF6B8B] bg-pink-50 dark:bg-pink-950/30';
-      case 'emerald-glow':
-        return 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30';
-      case 'gold-crown':
-        return 'border-amber-500 bg-amber-50 dark:bg-amber-950/30';
-      default:
-        return 'border-sky-400 bg-sky-50 dark:bg-sky-950/30';
     }
   };
 
@@ -1431,15 +1416,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           <SendGiftModal
             targetUser={effectiveGiftTarget}
             pointsBalance={pointsBalance}
-            giftTab={giftTab}
-            onChangeTab={setGiftTab}
             onSelectGift={handleGiftPurchase}
             onOpenWalletTopUp={onOpenWalletTopUp}
             onClose={() => {
               setLocalGiftTarget(null);
               onCloseGiftModalExternal();
             }}
-            framePreviewRing={framePreviewRing}
           />
         )}
 
@@ -1892,15 +1874,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         <SendGiftModal
           targetUser={effectiveGiftTarget}
           pointsBalance={pointsBalance}
-          giftTab={giftTab}
-          onChangeTab={setGiftTab}
           onSelectGift={handleGiftPurchase}
           onOpenWalletTopUp={onOpenWalletTopUp}
           onClose={() => {
             setLocalGiftTarget(null);
             onCloseGiftModalExternal();
           }}
-          framePreviewRing={framePreviewRing}
         />
       )}
 
@@ -1950,25 +1929,19 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 interface SendGiftModalProps {
   targetUser: UserProfile;
   pointsBalance: number;
-  giftTab: 'gift' | 'ai-song' | 'frame';
-  onChangeTab: (tab: 'gift' | 'ai-song' | 'frame') => void;
   onSelectGift: (gift: VirtualGift) => void;
   onOpenWalletTopUp: () => void;
   onClose: () => void;
-  framePreviewRing: (f?: FrameId) => string;
 }
 
 const SendGiftModal: React.FC<SendGiftModalProps> = ({
   targetUser,
   pointsBalance,
-  giftTab,
-  onChangeTab,
   onSelectGift,
   onOpenWalletTopUp,
   onClose,
-  framePreviewRing,
 }) => {
-  const filteredGifts = VIRTUAL_GIFTS.filter((g) => g.category === giftTab);
+  const filteredGifts = VIRTUAL_GIFTS.filter((g) => g.category === 'gift');
 
   return (
     <div
@@ -1979,7 +1952,7 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
         className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Pink Top Bar with 3 Tabs */}
+        {/* Pink Top Bar with Gift Tab */}
         <div className="bg-[#FF6B8B] text-white px-4 pt-3.5 pb-2.5">
           <div className="flex items-center justify-between mb-2.5">
             <h3 className="text-sm font-extrabold">إرسال هدية إلى {targetUser.name}</h3>
@@ -1990,107 +1963,32 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-1 bg-white/15 p-1 rounded-xl">
-            <button
-              onClick={() => onChangeTab('gift')}
-              className={`py-1.5 text-xs font-bold rounded-lg transition-colors ${
-                giftTab === 'gift' ? 'bg-white text-[#FF6B8B]' : 'text-white'
-              }`}
-            >
+          <div className="grid grid-cols-1 gap-1 bg-white/15 p-1 rounded-xl">
+            <div className="py-1.5 text-xs font-bold rounded-lg bg-white text-[#FF6B8B] text-center">
               هدية
-            </button>
-            <button
-              onClick={() => onChangeTab('ai-song')}
-              className={`py-1.5 text-xs font-bold rounded-lg transition-colors ${
-                giftTab === 'ai-song' ? 'bg-white text-[#FF6B8B]' : 'text-white'
-              }`}
-            >
-              أغنية AI
-            </button>
-            <button
-              onClick={() => onChangeTab('frame')}
-              className={`py-1.5 text-xs font-bold rounded-lg transition-colors ${
-                giftTab === 'frame' ? 'bg-white text-[#FF6B8B]' : 'text-white'
-              }`}
-            >
-              الإطارات
-            </button>
+            </div>
           </div>
         </div>
 
         {/* 4-column Gift Grid */}
         <div className="p-4 overflow-y-auto flex-1">
-          {giftTab === 'gift' ? (
-            <div className="grid grid-cols-4 gap-2.5">
-              {filteredGifts.map((gift) => (
-                <button
-                  key={gift.id}
-                  onClick={() => onSelectGift(gift)}
-                  className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
-                >
-                  <GiftIllustration giftId={gift.id} className="w-11 h-11" />
-                  <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-1">
-                    {gift.nameAr}
-                  </span>
-                  <span className="text-[10px] font-extrabold text-[#FF6B8B] mt-0.5 tabular-nums">
-                    {gift.cost} P
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : giftTab === 'ai-song' ? (
-            <div className="grid grid-cols-2 gap-3">
-              {filteredGifts.map((song) => (
-                <button
-                  key={song.id}
-                  onClick={() => onSelectGift(song)}
-                  className="p-3 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex items-center gap-3 text-right"
-                >
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
-                    style={{ backgroundColor: song.accentColor }}
-                  >
-                    <Music className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-neutral-900 dark:text-white truncate">
-                      {song.nameAr}
-                    </div>
-                    <div className="text-[10px] text-neutral-500">
-                      {song.songMood} · {song.songDuration}
-                    </div>
-                    <div className="text-[11px] font-extrabold text-[#FF6B8B] tabular-nums mt-0.5">
-                      {song.cost} P
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              {filteredGifts.map((frm) => (
-                <button
-                  key={frm.id}
-                  onClick={() => onSelectGift(frm)}
-                  className="p-3 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center"
-                >
-                  <div
-                    className={`w-12 h-12 rounded-full border-4 flex items-center justify-center ${framePreviewRing(
-                      frm.frameId
-                    )}`}
-                  >
-                    <Check className="w-4 h-4 text-neutral-500" />
-                  </div>
-                  <div className="text-xs font-bold text-neutral-900 dark:text-white mt-2">
-                    {frm.nameAr}
-                  </div>
-                  <div className="text-[11px] font-extrabold text-[#FF6B8B] tabular-nums mt-0.5">
-                    {frm.cost} P
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="grid grid-cols-4 gap-2.5">
+            {filteredGifts.map((gift) => (
+              <button
+                key={gift.id}
+                onClick={() => onSelectGift(gift)}
+                className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
+              >
+                <GiftIllustration giftId={gift.id} className="w-11 h-11" />
+                <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-1">
+                  {gift.nameAr}
+                </span>
+                <span className="text-[10px] font-extrabold text-[#FF6B8B] mt-0.5 tabular-nums">
+                  {gift.cost} P
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Wallet Footer */}
