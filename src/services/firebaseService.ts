@@ -21,6 +21,7 @@ import {
   limit,
   writeBatch,
   runTransaction,
+  increment,
   serverTimestamp,
   Timestamp,
   Unsubscribe,
@@ -169,9 +170,15 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
   const rawCountryCode = clampString(user.countryCode, 4, 'SA').trim();
   const safeCountryCode = rawCountryCode.length >= 2 ? rawCountryCode : 'SA';
 
+  const rawInviteCode = (user.inviteCode || numericId)
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 32);
+  const inviteCode = rawInviteCode.length >= 4 ? rawInviteCode : numericId;
+
   const payload: Record<string, unknown> = {
     uid,
     numericId,
+    inviteCode,
     name: safeName,
     avatar: clampString(user.avatar, 500, AVATARS.kareem),
     frame,
@@ -269,9 +276,34 @@ export function mapFirestoreDocToUserProfile(
   }
   const distanceKm = isCurrentUser ? 0 : Math.max(1, hash);
 
+  const numericId = typeof data.numericId === 'string' ? data.numericId : '100000';
+  const inviteCode =
+    typeof data.inviteCode === 'string' && data.inviteCode.trim().length >= 4
+      ? data.inviteCode.trim()
+      : numericId;
+  const invitesCount =
+    typeof data.invitesCount === 'number' && !isNaN(data.invitesCount)
+      ? Math.max(0, Math.round(data.invitesCount))
+      : 0;
+  const invitedBy =
+    typeof data.invitedBy === 'string' && data.invitedBy.trim().length > 0
+      ? data.invitedBy.trim()
+      : undefined;
+  const usedInviteCode =
+    typeof data.usedInviteCode === 'string' && data.usedInviteCode.trim().length > 0
+      ? data.usedInviteCode.trim()
+      : undefined;
+  const createdAtMs =
+    data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : null;
+
   const user: UserProfile = {
     id: uid,
-    numericId: typeof data.numericId === 'string' ? data.numericId : '100000',
+    numericId,
+    inviteCode,
+    invitesCount,
+    invitedBy,
+    usedInviteCode,
+    createdAtMs,
     name: typeof data.name === 'string' ? data.name : 'عضو بزنس',
     avatar,
     frame: ALLOWED_FRAMES.includes(data.frame as FrameId) ? (data.frame as FrameId) : 'none',
@@ -355,9 +387,25 @@ export async function fetchUserProfile(
 ): Promise<{ user: UserProfile; pointsBalance: number } | null> {
   const path = `users/${uid}`;
   try {
-    const snap = await getDoc(doc(db, 'users', uid));
+    const userRef = doc(db, 'users', uid);
+    const snap = await getDoc(userRef);
     if (!snap.exists()) return null;
-    return mapFirestoreDocToUserProfile(uid, snap.data() as Record<string, unknown>, true);
+    const rawData = snap.data() as Record<string, unknown>;
+    const mapped = mapFirestoreDocToUserProfile(uid, rawData, true);
+    if (
+      typeof rawData.inviteCode !== 'string' ||
+      rawData.inviteCode.trim().length < 4
+    ) {
+      const backfillPatch: Record<string, unknown> = {
+        inviteCode: mapped.user.inviteCode || mapped.user.numericId,
+        updatedAt: serverTimestamp(),
+      };
+      if (typeof rawData.invitesCount !== 'number') {
+        backfillPatch.invitesCount = 0;
+      }
+      void updateDoc(userRef, backfillPatch).catch(() => {});
+    }
+    return mapped;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -375,6 +423,8 @@ export async function createUserProfileInFirestore(
   const batch = writeBatch(db);
   batch.set(doc(db, 'users', uid), {
     ...userPayload,
+    inviteCode: userPayload.inviteCode || userPayload.numericId,
+    invitesCount: 0,
     online: true,
     isOnline: true,
     lastActiveLabel: 'متصل الآن',
@@ -395,7 +445,13 @@ export async function createUserProfileInFirestore(
 
   try {
     await batch.commit();
-    return { ...user, id: uid };
+    return {
+      ...user,
+      id: uid,
+      inviteCode: String(userPayload.inviteCode || userPayload.numericId),
+      invitesCount: 0,
+      createdAtMs: Date.now(),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `${userPath} & ${privatePath}`);
   }
@@ -416,7 +472,7 @@ const ALLOWED_USER_DOC_KEYS = new Set([
   'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor',
   'bloodType', 'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
   'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
-  'linkedAccounts',
+  'linkedAccounts', 'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
 ]);
 
 export async function updateUserProfileInFirestore(
@@ -463,6 +519,7 @@ export async function updateUserProfileInFirestore(
       const updatePayload = { ...payload };
       delete updatePayload.uid;
       delete updatePayload.numericId;
+      delete updatePayload.inviteCode;
       await updateDoc(userRef, {
         ...updatePayload,
         lastSeen: serverTimestamp(),
@@ -476,10 +533,26 @@ export async function updateUserProfileInFirestore(
       ...payload,
       uid,
       numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
+      inviteCode:
+        typeof existingData.inviteCode === 'string' && existingData.inviteCode.trim().length >= 4
+          ? existingData.inviteCode.trim()
+          : hasValidNumericId
+          ? existingData.numericId
+          : payload.numericId,
+      invitesCount:
+        typeof existingData.invitesCount === 'number' && existingData.invitesCount >= 0
+          ? existingData.invitesCount
+          : 0,
       lastSeen: serverTimestamp(),
       createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
+      normalizedDoc.invitedBy = existingData.invitedBy.trim();
+    }
+    if (typeof existingData.usedInviteCode === 'string' && existingData.usedInviteCode.trim().length > 0) {
+      normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+    }
     if (typeof existingData.isBanned === 'boolean') {
       normalizedDoc.isBanned = existingData.isBanned;
     }
@@ -560,6 +633,16 @@ export async function setUserPresenceInFirestore(
         ...payload,
         uid,
         numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
+        inviteCode:
+          typeof existingData.inviteCode === 'string' && existingData.inviteCode.trim().length >= 4
+            ? existingData.inviteCode.trim()
+            : hasValidNumericId
+            ? existingData.numericId
+            : payload.numericId,
+        invitesCount:
+          typeof existingData.invitesCount === 'number' && existingData.invitesCount >= 0
+            ? existingData.invitesCount
+            : 0,
         online: isOnline,
         isOnline,
         lastActiveLabel,
@@ -567,6 +650,12 @@ export async function setUserPresenceInFirestore(
         createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
+        normalizedDoc.invitedBy = existingData.invitedBy.trim();
+      }
+      if (typeof existingData.usedInviteCode === 'string' && existingData.usedInviteCode.trim().length > 0) {
+        normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+      }
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
       }
@@ -1608,20 +1697,168 @@ export async function sendGiftInFirestore(
 }
 
 export const INVITE_REWARD_POINTS = 200;
+export const INVITEE_WELCOME_BONUS_POINTS = 50;
+export const PENDING_REFERRAL_STORAGE_KEY = 'pending_referral_code';
+export const DEVICE_REFERRAL_CLAIMED_KEY = 'referral_claimed_for_device';
+
+export function captureReferralFromUrl(): string {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get('ref')?.trim();
+    if (fromUrl) {
+      localStorage.setItem(PENDING_REFERRAL_STORAGE_KEY, fromUrl);
+      localStorage.setItem('business_pending_ref', fromUrl);
+      return fromUrl;
+    }
+    return (
+      localStorage.getItem(PENDING_REFERRAL_STORAGE_KEY) ||
+      localStorage.getItem('business_pending_ref') ||
+      ''
+    ).trim();
+  } catch {
+    return '';
+  }
+}
+
+export function clearPendingReferralStorage(): void {
+  try {
+    localStorage.removeItem(PENDING_REFERRAL_STORAGE_KEY);
+    localStorage.removeItem('business_pending_ref');
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('ref')) {
+      url.searchParams.delete('ref');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  } catch {
+    // Ignore storage/history errors
+  }
+}
+
+async function lookupInviterByCode(
+  cleanCode: string
+): Promise<{ inviterUid: string; inviterName: string } | null> {
+  // 1. Primary lookup via dedicated inviteCode field
+  const byInviteCodeQ = query(
+    collection(db, 'users'),
+    where('isDiscoverable', '==', true),
+    where('inviteCode', '==', cleanCode),
+    limit(1)
+  );
+  const byInviteCodeSnap = await getDocs(byInviteCodeQ);
+  if (!byInviteCodeSnap.empty) {
+    const d = byInviteCodeSnap.docs[0];
+    return {
+      inviterUid: d.id,
+      inviterName: String(d.data().name || 'صديقك'),
+    };
+  }
+
+  // 2. Fallback lookup via numericId (for legacy accounts not yet backfilled)
+  const digitsOnly = cleanCode.replace(/\D/g, '');
+  if (digitsOnly.length >= 4 && digitsOnly === cleanCode) {
+    const byNumericQ = query(
+      collection(db, 'users'),
+      where('isDiscoverable', '==', true),
+      where('numericId', '==', digitsOnly),
+      limit(1)
+    );
+    const byNumericSnap = await getDocs(byNumericQ);
+    if (!byNumericSnap.empty) {
+      const d = byNumericSnap.docs[0];
+      return {
+        inviterUid: d.id,
+        inviterName: String(d.data().name || 'صديقك'),
+      };
+    }
+  }
+
+  // 3. Direct UID fallback
+  if (/^[a-zA-Z0-9_-]{16,128}$/.test(cleanCode)) {
+    const uidSnap = await getDoc(doc(db, 'users', cleanCode));
+    if (uidSnap.exists()) {
+      return {
+        inviterUid: uidSnap.id,
+        inviterName: String((uidSnap.data() as Record<string, unknown>).name || 'صديقك'),
+      };
+    }
+  }
+
+  return null;
+}
+
+export async function verifyReferralCodeInFirestore(
+  currentUserUid: string,
+  rawReferralCode: string
+): Promise<{
+  valid: boolean;
+  inviterUid?: string;
+  inviterName?: string;
+  reason?: 'empty' | 'self' | 'not-found' | 'error';
+}> {
+  const cleanCode = rawReferralCode.trim();
+  if (!cleanCode) return { valid: false, reason: 'empty' };
+  try {
+    const found = await lookupInviterByCode(cleanCode);
+    if (!found) return { valid: false, reason: 'not-found' };
+    if (found.inviterUid === currentUserUid) return { valid: false, reason: 'self' };
+    return { valid: true, inviterUid: found.inviterUid, inviterName: found.inviterName };
+  } catch {
+    return { valid: false, reason: 'error' };
+  }
+}
+
+export interface ReferralRedeemResult {
+  awarded: boolean;
+  inviterUid?: string;
+  inviterName?: string;
+  usedInviteCode?: string;
+  bonusPoints?: number;
+  newPointsBalance?: number;
+  reason?:
+    | 'empty'
+    | 'already-redeemed'
+    | 'expired-24h'
+    | 'device-limit'
+    | 'self-referral'
+    | 'invalid-code'
+    | 'tx-failed'
+    | 'error';
+}
 
 export async function redeemReferralCodeInFirestore(
   newUserUid: string,
   rawReferralCode: string
-): Promise<{ awarded: boolean; inviterName?: string; reason?: string }> {
-  const cleanCode = rawReferralCode.trim();
+): Promise<ReferralRedeemResult> {
+  const cleanCode = rawReferralCode.trim().slice(0, 32);
   if (!newUserUid || !cleanCode) {
     return { awarded: false, reason: 'empty' };
   }
 
+  // Device anti-abuse guard (prevents multiple fake accounts claiming referrals from the same device)
   try {
-    // 1. Ensure this newly registered user has not already redeemed a referral code
+    const deviceClaimed = localStorage.getItem(DEVICE_REFERRAL_CLAIMED_KEY);
+    if (deviceClaimed && deviceClaimed.trim().length > 0) {
+      return { awarded: false, reason: 'device-limit' };
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+
+  try {
+    // 1. Validate new user eligibility (not previously invited & account <= 24 hours old)
+    const newUserRef = doc(db, 'users', newUserUid);
     const privateRef = doc(db, 'users', newUserUid, 'private', 'account');
-    const privSnap = await getDoc(privateRef);
+    const [userSnap, privSnap] = await Promise.all([getDoc(newUserRef), getDoc(privateRef)]);
+
+    if (!userSnap.exists()) {
+      return { awarded: false, reason: 'tx-failed' };
+    }
+
+    const userData = userSnap.data() as Record<string, unknown>;
+    if (typeof userData.invitedBy === 'string' && userData.invitedBy.trim().length > 0) {
+      return { awarded: false, reason: 'already-redeemed' };
+    }
+
     const existingClaimed = privSnap.exists()
       ? sanitizeStringArray((privSnap.data() as Record<string, unknown>).claimedTaskIds, 50)
       : [];
@@ -1629,63 +1866,65 @@ export async function redeemReferralCodeInFirestore(
       return { awarded: false, reason: 'already-redeemed' };
     }
 
-    // 2. Locate inviter by numericId or UID (always honoring public discoverable list rule)
-    let inviterUid: string | null = null;
-    let inviterName = 'صديقك';
-    const digitsOnly = cleanCode.replace(/\D/g, '');
-
-    if (digitsOnly.length >= 4 && digitsOnly === cleanCode) {
-      const q = query(
-        collection(db, 'users'),
-        where('isDiscoverable', '==', true),
-        where('numericId', '==', digitsOnly),
-        limit(1)
-      );
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        inviterUid = snap.docs[0].id;
-        inviterName = String(snap.docs[0].data().name || 'صديقك');
-      }
+    const createdAtMs =
+      userData.createdAt instanceof Timestamp ? userData.createdAt.toMillis() : null;
+    if (createdAtMs !== null && Date.now() - createdAtMs > 24 * 60 * 60 * 1000) {
+      return { awarded: false, reason: 'expired-24h' };
     }
 
-    if (!inviterUid && /^[a-zA-Z0-9_-]{16,128}$/.test(cleanCode)) {
-      const uidSnap = await getDoc(doc(db, 'users', cleanCode));
-      if (uidSnap.exists()) {
-        inviterUid = uidSnap.id;
-        inviterName = String((uidSnap.data() as Record<string, unknown>).name || 'صديقك');
-      }
-    }
-
-    if (!inviterUid || inviterUid === newUserUid) {
+    // 2. Locate inviter by inviteCode / numericId / uid
+    const inviter = await lookupInviterByCode(cleanCode);
+    if (!inviter) {
       return { awarded: false, reason: 'invalid-code' };
     }
-
-    // 3. Atomically grant +200P to inviter (allowed by existing firestore.rules cross-user points increment rule)
-    const inviterRef = doc(db, 'users', inviterUid);
-    const credited = await runTransaction(db, async (tx) => {
-      const snap = await tx.get(inviterRef);
-      if (!snap.exists()) return false;
-      const data = snap.data() as Record<string, unknown>;
-      const currentPoints =
-        typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
-          ? data.pointsBalance
-          : 0;
-      tx.update(inviterRef, {
-        pointsBalance: Math.min(10000000, currentPoints + INVITE_REWARD_POINTS),
-        updatedAt: serverTimestamp(),
-      });
-      return true;
-    });
-
-    if (!credited) {
-      return { awarded: false, reason: 'tx-failed' };
+    if (inviter.inviterUid === newUserUid) {
+      return { awarded: false, reason: 'self-referral' };
     }
 
-    // 4. Mark referral-redeemed on new user's private account so it cannot be reused
+    const currentInviteePoints =
+      typeof userData.pointsBalance === 'number' && !isNaN(userData.pointsBalance)
+        ? userData.pointsBalance
+        : 0;
+    const nextInviteePoints = Math.min(
+      10000000,
+      currentInviteePoints + INVITEE_WELCOME_BONUS_POINTS
+    );
+
+    // 3. Atomically reward inviter (+200P & +1 invitesCount) and invitee (+50P & invitedBy/usedInviteCode)
+    const inviterRef = doc(db, 'users', inviter.inviterUid);
+    const batch = writeBatch(db);
+    batch.update(inviterRef, {
+      pointsBalance: increment(INVITE_REWARD_POINTS),
+      invitesCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(newUserRef, {
+      pointsBalance: increment(INVITEE_WELCOME_BONUS_POINTS),
+      invitedBy: inviter.inviterUid,
+      usedInviteCode: cleanCode,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    // 4. Mark referral-redeemed in private account + device guard + clear pending referral
     const nextClaimed = [...existingClaimed, 'referral-redeemed'];
     await updateUserPrivateInFirestore(newUserUid, { claimedTaskIds: nextClaimed });
 
-    return { awarded: true, inviterName };
+    try {
+      localStorage.setItem(DEVICE_REFERRAL_CLAIMED_KEY, newUserUid);
+    } catch {
+      // Ignore storage errors
+    }
+    clearPendingReferralStorage();
+
+    return {
+      awarded: true,
+      inviterUid: inviter.inviterUid,
+      inviterName: inviter.inviterName,
+      usedInviteCode: cleanCode,
+      bonusPoints: INVITEE_WELCOME_BONUS_POINTS,
+      newPointsBalance: nextInviteePoints,
+    };
   } catch {
     return { awarded: false, reason: 'error' };
   }

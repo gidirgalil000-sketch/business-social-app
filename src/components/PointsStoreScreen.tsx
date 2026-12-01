@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FrameId, UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
+import { captureReferralFromUrl, ReferralRedeemResult } from '../services/firebaseService';
 import {
   ArrowRight,
   Coins,
@@ -17,6 +18,8 @@ import {
   Flame,
   Copy,
   Link2,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 
 export type StoreTab = 'store' | 'earn' | 'frames';
@@ -35,6 +38,7 @@ interface PointsStoreScreenProps {
   onTopUpPoints: (amount: number) => void;
   onClaimTask: (taskId: string, points: number, label: string) => void;
   onBuyOrEquipFrame: (frameId: FrameId, cost: number, label: string) => void;
+  onRedeemReferralCode?: (code: string) => Promise<ReferralRedeemResult>;
   onToast?: (msg: string) => void;
 }
 
@@ -165,15 +169,71 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   onTopUpPoints,
   onClaimTask,
   onBuyOrEquipFrame,
+  onRedeemReferralCode,
   onToast,
 }) => {
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [redeemCodeInput, setRedeemCodeInput] = useState(() => captureReferralFromUrl());
+  const [redeemLoading, setRedeemLoading] = useState(false);
+  const [redeemError, setRedeemError] = useState('');
 
-  const inviteCode = currentUser.numericId || currentUser.id;
+  const inviteCode = currentUser.inviteCode || currentUser.numericId || currentUser.id;
   const inviteLink =
-    typeof window !== 'undefined' ? `${window.location.origin}/?ref=${inviteCode}` : '';
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/?ref=${encodeURIComponent(inviteCode)}`
+      : '';
+  const invitesCount = currentUser.invitesCount ?? 0;
+
+  const canRedeemReferral =
+    Boolean(onRedeemReferralCode) &&
+    !currentUser.invitedBy &&
+    !claimedTaskIds.includes('referral-redeemed') &&
+    (typeof currentUser.createdAtMs !== 'number' ||
+      Date.now() - currentUser.createdAtMs <= 24 * 60 * 60 * 1000);
+
+  const handleRedeemSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRedeemReferralCode) return;
+    const clean = redeemCodeInput.trim();
+    if (!clean) {
+      setRedeemError('يرجى إدخال كود الدعوة أولاً');
+      return;
+    }
+    setRedeemError('');
+    setRedeemLoading(true);
+    try {
+      const res = await onRedeemReferralCode(clean);
+      if (res.awarded) {
+        setRedeemOpen(false);
+        setRedeemCodeInput('');
+      } else {
+        switch (res.reason) {
+          case 'self-referral':
+            setRedeemError('لا يمكنك استخدام كود الدعوة الخاص بك');
+            break;
+          case 'already-redeemed':
+            setRedeemError('تم استخدام كود دعوة لهذا الحساب مسبقاً');
+            break;
+          case 'expired-24h':
+            setRedeemError('انتهت مهلة الـ 24 ساعة لاستخدام كود الدعوة بعد التسجيل');
+            break;
+          case 'device-limit':
+            setRedeemError('تم استلام مكافأة دعوة على هذا الجهاز مسبقاً');
+            break;
+          case 'invalid-code':
+            setRedeemError('كود الدعوة غير صحيح أو غير موجود');
+            break;
+          default:
+            setRedeemError('تعذّر التحقق من كود الدعوة، حاول مرة أخرى');
+        }
+      }
+    } finally {
+      setRedeemLoading(false);
+    }
+  };
 
   const handleCopyInviteCode = () => {
     navigator.clipboard?.writeText(inviteCode).catch(() => {});
@@ -464,8 +524,15 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           </button>
                         </div>
 
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                          <span>الأصدقاء المسجلون بكودك:</span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 tabular-nums">
+                            {invitesCount} صديق
+                          </span>
+                        </div>
+
                         <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                          تُضاف مكافأة +200P إلى رصيدك تلقائياً فور إكمال صديقك لتسجيل حساب جديد باستخدام كودك أو رابط الدعوة.
+                          تُضاف مكافأة +200P إلى رصيدك تلقائياً فور إكمال صديقك لتسجيل حساب جديد باستخدام كودك أو رابط الدعوة، ويحصل صديقك على +50 نقطة ترحيبية.
                         </p>
                       </div>
                     )}
@@ -473,6 +540,82 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                 );
               })}
             </div>
+
+            {canRedeemReferral && (
+              <div className="bg-white dark:bg-[#1E1E1E] rounded-3xl border border-neutral-100 dark:border-neutral-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRedeemOpen((v) => !v);
+                    setRedeemError('');
+                  }}
+                  className="w-full p-3.5 flex items-center justify-between gap-3 text-right hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-pink-50 dark:bg-pink-950/30 flex items-center justify-center shrink-0">
+                      <Gift className="w-5 h-5 text-[#FF6B8B]" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white">
+                        هل لديك كود دعوة من صديق؟
+                      </h4>
+                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                        أدخل الكود خلال 24 ساعة من التسجيل واحصل على +50P ترحيبية
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1.5 rounded-xl bg-[#FF6B8B]/10 text-[#FF6B8B] text-xs font-extrabold shrink-0">
+                    {redeemOpen ? 'إغلاق' : '+50P'}
+                  </span>
+                </button>
+
+                {redeemOpen && (
+                  <form
+                    onSubmit={(e) => void handleRedeemSubmit(e)}
+                    className="px-3.5 pb-4 pt-2 border-t border-neutral-100 dark:border-neutral-800 space-y-2.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={redeemCodeInput}
+                        onChange={(e) => {
+                          setRedeemCodeInput(e.target.value);
+                          setRedeemError('');
+                        }}
+                        placeholder="أدخل كود صديقك إن وجد"
+                        disabled={redeemLoading}
+                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-right text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] tabular-nums"
+                      />
+                      <button
+                        type="submit"
+                        disabled={redeemLoading}
+                        className="px-4 py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold shrink-0 flex items-center gap-1.5"
+                      >
+                        {redeemLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>تفعيل</span>
+                      </button>
+                    </div>
+
+                    {redeemCodeInput.trim().length >= 4 && !redeemError && (
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                        <span className="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center">
+                          <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                        </span>
+                        <span>تم تطبيق كود الدعوة</span>
+                      </div>
+                    )}
+
+                    {redeemError && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#FF4D4F]">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{redeemError}</span>
+                      </div>
+                    )}
+                  </form>
+                )}
+              </div>
+            )}
           </div>
         )}
 

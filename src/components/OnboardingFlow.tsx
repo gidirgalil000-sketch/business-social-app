@@ -4,14 +4,17 @@ import { COUNTRIES, AVATARS } from '../data/mockData';
 import { LegalDocKind, LegalDocModal } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import {
+  captureReferralFromUrl,
   createUserProfileInFirestore,
   fetchUserProfile,
   getFirebaseAuthErrorMessage,
   redeemReferralCodeInFirestore,
+  ReferralRedeemResult,
   signInWithEmail,
   signInWithGooglePopup,
   signOutFirebase,
   signUpWithEmail,
+  verifyReferralCodeInFirestore,
 } from '../services/firebaseService';
 import { auth } from '../firebase';
 import {
@@ -47,6 +50,7 @@ interface OnboardingFlowProps {
       initialPointsBalance?: number;
       referralAwarded?: boolean;
       inviterName?: string;
+      referralReason?: ReferralRedeemResult['reason'];
     }
   ) => void;
 }
@@ -87,8 +91,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   pendingFirebaseUser,
   onComplete,
 }) => {
+  const initialCapturedReferral = useMemo(() => captureReferralFromUrl(), []);
   const [step, setStep] = useState<'auth' | 'gate'>(pendingFirebaseUser ? 'gate' : 'auth');
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>(() =>
+    initialCapturedReferral ? 'register' : 'login'
+  );
   const [email, setEmail] = useState(pendingFirebaseUser?.email || '');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState(pendingFirebaseUser?.displayName || '');
@@ -103,19 +110,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [showCountryPicker, setShowCountryPicker] = useState(false);
   const [dob, setDob] = useState('1999-05-15');
   const [gender, setGender] = useState<Gender>('male');
-  const [inviteCode, setInviteCode] = useState<string>(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const fromUrl = params.get('ref')?.trim();
-      if (fromUrl) {
-        localStorage.setItem('business_pending_ref', fromUrl);
-        return fromUrl;
-      }
-      return localStorage.getItem('business_pending_ref') || '';
-    } catch {
-      return '';
-    }
-  });
+  const [inviteCode, setInviteCode] = useState<string>(initialCapturedReferral);
+  const [referralVerifyState, setReferralVerifyState] = useState<
+    'idle' | 'checking' | 'valid' | 'invalid' | 'self'
+  >('idle');
+  const [verifiedInviterName, setVerifiedInviterName] = useState<string>('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKind | null>(null);
@@ -128,6 +127,39 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       setStep('gate');
     }
   }, [pendingFirebaseUser]);
+
+  useEffect(() => {
+    if (step !== 'gate' || !authedUser?.uid) {
+      return;
+    }
+    const clean = inviteCode.trim();
+    if (!clean) {
+      setReferralVerifyState('idle');
+      setVerifiedInviterName('');
+      return;
+    }
+    let cancelled = false;
+    setReferralVerifyState('checking');
+    const timer = window.setTimeout(() => {
+      void verifyReferralCodeInFirestore(authedUser.uid, clean).then((res) => {
+        if (cancelled) return;
+        if (res.valid) {
+          setReferralVerifyState('valid');
+          setVerifiedInviterName(res.inviterName || '');
+        } else if (res.reason === 'self') {
+          setReferralVerifyState('self');
+          setVerifiedInviterName('');
+        } else {
+          setReferralVerifyState('invalid');
+          setVerifiedInviterName('');
+        }
+      });
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [step, authedUser?.uid, inviteCode]);
 
   const filteredCountries = useMemo(() => {
     const q = countrySearch.trim().toLowerCase();
@@ -304,26 +336,26 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         newUser
       );
 
-      let referralResult: { awarded: boolean; inviterName?: string } = { awarded: false };
+      let referralResult: ReferralRedeemResult = { awarded: false };
       if (inviteCode.trim()) {
         referralResult = await redeemReferralCodeInFirestore(savedUser.id, inviteCode.trim());
       }
-      try {
-        localStorage.removeItem('business_pending_ref');
-        const url = new URL(window.location.href);
-        if (url.searchParams.has('ref')) {
-          url.searchParams.delete('ref');
-          window.history.replaceState({}, '', url.pathname + url.search);
-        }
-      } catch {
-        // Ignore history errors
-      }
 
-      onComplete(savedUser, true, {
+      const finalUser: UserProfile = referralResult.awarded
+        ? {
+            ...savedUser,
+            pointsBalance: referralResult.newPointsBalance ?? 50,
+            invitedBy: referralResult.inviterUid,
+            usedInviteCode: referralResult.usedInviteCode,
+          }
+        : savedUser;
+
+      onComplete(finalUser, true, {
         firebaseUid: authedUser.uid,
-        initialPointsBalance: 0,
+        initialPointsBalance: referralResult.awarded ? (referralResult.newPointsBalance ?? 50) : 0,
         referralAwarded: referralResult.awarded,
         inviterName: referralResult.inviterName,
+        referralReason: referralResult.reason,
       });
     } catch (err) {
       setErrorMsg(
@@ -444,6 +476,34 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   />
                 </div>
               </div>
+
+              {authMode === 'register' && (
+                <div>
+                  <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                    كود الدعوة (اختياري)
+                  </label>
+                  <div className="relative">
+                    <Gift className="w-4 h-4 text-emerald-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value)}
+                      placeholder="أدخل كود صديقك إن وجد"
+                      disabled={isLoading}
+                      className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-right text-neutral-900 dark:text-white focus:outline-none focus:border-emerald-500 tabular-nums"
+                    />
+                  </div>
+                  {inviteCode.trim().length >= 4 && (
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      <span className="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center">
+                        <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                      </span>
+                      <span>تم تطبيق كود الدعوة</span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {errorMsg && (
                 <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-semibold">
@@ -631,14 +691,36 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   dir="ltr"
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder="أدخل كود الصديق إن وجد"
+                  placeholder="أدخل كود صديقك إن وجد"
                   disabled={isLoading}
                   className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-right text-neutral-900 dark:text-white focus:outline-none focus:border-emerald-500 tabular-nums"
                 />
               </div>
-              {inviteCode.trim() && (
-                <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 mt-1">
-                  سيتم منح صاحب الكود +200P تلقائياً فور إكمال تسجيلك ✓
+              {inviteCode.trim() && referralVerifyState === 'checking' && (
+                <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 mt-1 flex items-center gap-1">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>جاري التحقق من كود الدعوة...</span>
+                </p>
+              )}
+              {inviteCode.trim() && referralVerifyState === 'valid' && (
+                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center shrink-0">
+                    <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                  </span>
+                  <span>
+                    تم تطبيق كود الدعوة
+                    {verifiedInviterName ? ` (من ${verifiedInviterName})` : ''} — ستحصل على +50 نقطة ترحيبية!
+                  </span>
+                </div>
+              )}
+              {inviteCode.trim() && referralVerifyState === 'invalid' && (
+                <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1">
+                  كود الدعوة غير صحيح أو غير موجود؛ يمكنك تعديله أو إكمال التسجيل بدونه.
+                </p>
+              )}
+              {inviteCode.trim() && referralVerifyState === 'self' && (
+                <p className="text-[11px] font-semibold text-[#FF4D4F] mt-1">
+                  لا يمكنك استخدام كود الدعوة الخاص بك.
                 </p>
               )}
             </div>

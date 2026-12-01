@@ -42,7 +42,7 @@ import {
   Gift,
   Flame,
 } from 'lucide-react';
-import { formatSmartLastSeen } from '../services/firebaseService';
+import { formatSmartLastSeen, ReferralRedeemResult } from '../services/firebaseService';
 
 interface MeScreenProps {
   currentUser: UserProfile;
@@ -80,6 +80,7 @@ interface MeScreenProps {
   onToggleSound?: () => void;
   browserNotifPermission?: NotificationPermission | 'unsupported';
   onRequestBrowserNotif?: () => void;
+  onRedeemReferralCode?: (code: string) => Promise<ReferralRedeemResult>;
 }
 
 type MeSubScreen = null | 'superstar' | 'edit' | 'settings' | 'store';
@@ -120,6 +121,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onToggleSound,
   browserNotifPermission = 'default',
   onRequestBrowserNotif,
+  onRedeemReferralCode,
 }) => {
   const [subScreen, setSubScreen] = useState<MeSubScreen>(null);
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('store');
@@ -817,6 +819,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           onTopUpPoints={onTopUpPoints}
           onClaimTask={onClaimTask}
           onBuyOrEquipFrame={onBuyOrEquipFrame}
+          onRedeemReferralCode={onRedeemReferralCode}
           onToast={onToast}
         />
       )}

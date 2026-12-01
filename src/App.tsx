@@ -49,6 +49,7 @@ import {
   adminUpdateUserInFirestore,
   bookSuperstarSeatInFirestore,
   buildLeaderboardWithGifts,
+  captureReferralFromUrl,
   clearChatHistoryFirestore,
   computeUserGiftStats,
   createCallInviteInFirestore,
@@ -62,11 +63,14 @@ import {
   fetchUserProfile,
   getChatDocId,
   GiftTxRecord,
+  INVITEE_WELCOME_BONUS_POINTS,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
   leaveVoiceRoomSeatsInFirestore,
   markChatMessagesDeliveredFirestore,
   markChatMessagesReadFirestore,
+  redeemReferralCodeInFirestore,
+  ReferralRedeemResult,
   sendChatMessageFirestore,
   sendGiftInFirestore,
   sendVoiceRoomMessageFirestore,
@@ -296,6 +300,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
+
+  // Capture ?ref=CODE immediately on boot so it persists in localStorage
+  useEffect(() => {
+    captureReferralFromUrl();
+  }, []);
 
   // Unlock Web Audio API on first user gesture & keep browser notification permission synced
   useEffect(() => {
@@ -872,6 +881,7 @@ export default function App() {
       initialPointsBalance?: number;
       referralAwarded?: boolean;
       inviterName?: string;
+      referralReason?: ReferralRedeemResult['reason'];
     }
   ) => {
     setPendingFirebaseUser(null);
@@ -892,14 +902,80 @@ export default function App() {
     setActiveTab('nearby');
     if (options?.referralAwarded) {
       setTimeout(() => {
-        showToast(
-          `تم تفعيل كود الدعوة وحصل ${options.inviterName || 'صديقك'} على +200P!`
-        );
+        showToast('تم تفعيل كود الدعوة وحصلت على +50 نقطة ترحيبية!');
+      }, 650);
+    } else if (options?.referralReason === 'invalid-code') {
+      setTimeout(() => {
+        showToast('تم إنشاء حسابك، لكن كود الدعوة المدخل غير موجود');
+      }, 650);
+    } else if (options?.referralReason === 'self-referral') {
+      setTimeout(() => {
+        showToast('لا يمكنك استخدام كود الدعوة الخاص بك');
+      }, 650);
+    } else if (options?.referralReason === 'device-limit') {
+      setTimeout(() => {
+        showToast('تم استلام مكافأة دعوة على هذا الجهاز مسبقاً');
       }, 650);
     }
     if (permissions.location === 'prompt') {
       setTimeout(() => setPendingPermissionModal('location'), 450);
     }
+  };
+
+  const handleRedeemReferralCode = async (code: string): Promise<ReferralRedeemResult> => {
+    if (!currentUser) return { awarded: false, reason: 'error' };
+    if (authMode === 'firebase') {
+      const res = await redeemReferralCodeInFirestore(currentUser.id, code);
+      if (res.awarded) {
+        const nextBalance = res.newPointsBalance ?? pointsBalance + INVITEE_WELCOME_BONUS_POINTS;
+        setPointsBalance(nextBalance);
+        setCurrentUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                pointsBalance: nextBalance,
+                invitedBy: res.inviterUid,
+                usedInviteCode: res.usedInviteCode,
+              }
+            : prev
+        );
+        setClaimedTaskIds((prev) =>
+          prev.includes('referral-redeemed') ? prev : [...prev, 'referral-redeemed']
+        );
+        showToast('تم تفعيل كود الدعوة وحصلت على +50 نقطة ترحيبية!');
+      }
+      return res;
+    }
+
+    const clean = code.trim();
+    if (!clean) return { awarded: false, reason: 'empty' };
+    if (clean === currentUser.inviteCode || clean === currentUser.numericId || clean === currentUser.id) {
+      return { awarded: false, reason: 'self-referral' };
+    }
+    if (currentUser.invitedBy || claimedTaskIds.includes('referral-redeemed')) {
+      return { awarded: false, reason: 'already-redeemed' };
+    }
+    const nextBalance = pointsBalance + INVITEE_WELCOME_BONUS_POINTS;
+    setPointsBalance(nextBalance);
+    setCurrentUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            pointsBalance: nextBalance,
+            invitedBy: clean,
+            usedInviteCode: clean,
+          }
+        : prev
+    );
+    setClaimedTaskIds((prev) => [...prev, 'referral-redeemed']);
+    showToast('تم تفعيل كود الدعوة وحصلت على +50 نقطة ترحيبية!');
+    return {
+      awarded: true,
+      inviterUid: clean,
+      usedInviteCode: clean,
+      bonusPoints: INVITEE_WELCOME_BONUS_POINTS,
+      newPointsBalance: nextBalance,
+    };
   };
 
   const handlePermissionAllow = (kind: PermissionKind) => {
@@ -2229,6 +2305,7 @@ export default function App() {
               onRequestBrowserNotif={() => {
                 void handleRequestBrowserNotif();
               }}
+              onRedeemReferralCode={handleRedeemReferralCode}
             />
           )}
         </main>

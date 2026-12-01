@@ -68,7 +68,8 @@ service cloud.firestore {
         'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor', 'bloodType',
         'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
         'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
-        'linkedAccounts', 'createdAt', 'updatedAt'
+        'linkedAccounts', 'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       isValidString(data.numericId, 4, 16) &&
@@ -122,7 +123,11 @@ service cloud.firestore {
       isValidOptStringList(data, 'personalityTraits', 10) &&
       isValidOptString(data, 'styleType', 50) &&
       (!('privacySettings' in data) || data.privacySettings is map) &&
-      (!('linkedAccounts' in data) || data.linkedAccounts is map);
+      (!('linkedAccounts' in data) || data.linkedAccounts is map) &&
+      (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 32)) &&
+      (!('invitesCount' in data) || (data.invitesCount is number && data.invitesCount >= 0 && data.invitesCount <= 1000000)) &&
+      (!('invitedBy' in data) || isValidId(data.invitedBy)) &&
+      isValidOptString(data, 'usedInviteCode', 32);
     }
 
     function isValidPrivateAccount(data) {
@@ -400,6 +405,9 @@ service cloud.firestore {
         isValidUserProfile(incoming()) &&
         incoming().uid == request.auth.uid &&
         incoming().pointsBalance == 0 &&
+        (!('invitesCount' in incoming()) || incoming().invitesCount == 0) &&
+        !('invitedBy' in incoming()) &&
+        !('usedInviteCode' in incoming()) &&
         (!('isBanned' in incoming()) || incoming().isBanned == false) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
@@ -433,6 +441,27 @@ service cloud.firestore {
               (!('isBanned' in existing()) && !('isBanned' in incoming())) ||
               (('isBanned' in existing()) && ('isBanned' in incoming()) && incoming().isBanned == existing().isBanned)
             ) &&
+            (
+              !('inviteCode' in existing()) ||
+              !(existing().inviteCode is string) ||
+              existing().inviteCode.size() < 4 ||
+              incoming().inviteCode == existing().inviteCode
+            ) &&
+            (
+              !('invitesCount' in existing())
+                ? (!('invitesCount' in incoming()) || incoming().invitesCount == 0)
+                : (('invitesCount' in incoming()) && incoming().invitesCount == existing().invitesCount)
+            ) &&
+            (
+              !('invitedBy' in existing())
+                ? (!('invitedBy' in incoming()) || (incoming().invitedBy != request.auth.uid && isValidId(incoming().invitedBy)))
+                : (('invitedBy' in incoming()) && incoming().invitedBy == existing().invitedBy)
+            ) &&
+            (
+              !('usedInviteCode' in existing())
+                ? true
+                : (('usedInviteCode' in incoming()) && incoming().usedInviteCode == existing().usedInviteCode)
+            ) &&
             incoming().diff(existing()).addedKeys().hasOnly([
               'uid', 'numericId', 'createdAt',
               'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
@@ -444,10 +473,11 @@ service cloud.firestore {
               'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
               'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
               'diet', 'education', 'personalityType', 'personalityTraits',
-              'styleType', 'privacySettings', 'linkedAccounts', 'updatedAt'
+              'styleType', 'privacySettings', 'linkedAccounts',
+              'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode', 'updatedAt'
             ]) &&
             incoming().diff(existing()).changedKeys().hasOnly([
-              'numericId',
+              'numericId', 'inviteCode',
               'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
               'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
               'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
@@ -474,9 +504,18 @@ service cloud.firestore {
             incoming().uid == existing().uid &&
             incoming().numericId == existing().numericId &&
             incoming().createdAt == existing().createdAt &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'updatedAt']) &&
-            incoming().pointsBalance > existing().pointsBalance &&
-            incoming().pointsBalance <= existing().pointsBalance + 100000
+            (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'updatedAt']) &&
+                incoming().pointsBalance > existing().pointsBalance &&
+                incoming().pointsBalance <= existing().pointsBalance + 100000
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'invitesCount', 'updatedAt']) &&
+                incoming().pointsBalance == existing().pointsBalance + 200 &&
+                incoming().invitesCount == (('invitesCount' in existing() && existing().invitesCount is number) ? existing().invitesCount : 0) + 1
+              )
+            )
           )
         );
       allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId);

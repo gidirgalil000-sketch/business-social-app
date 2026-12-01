@@ -52,6 +52,11 @@ export interface UserProfile {
   isOfficialSupport?: boolean;
   isBanned?: boolean;
   pointsBalance?: number;
+  inviteCode?: string;
+  invitesCount?: number;
+  invitedBy?: string;
+  usedInviteCode?: string;
+  createdAtMs?: number | null;
   charismaScore?: number;
   receivedGiftsCount?: number;
   rankScore?: number;
