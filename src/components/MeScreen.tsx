@@ -204,6 +204,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           setSubScreen(null);
           onCloseEditInfoExternal?.();
         }}
+        onPersistPhotos={onUpdateProfile}
         onToast={onToast}
       />
     );

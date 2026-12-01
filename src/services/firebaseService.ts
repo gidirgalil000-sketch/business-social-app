@@ -180,7 +180,7 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
     numericId,
     inviteCode,
     name: safeName,
-    avatar: clampString(user.avatar, 500, AVATARS.kareem),
+    avatar: clampString(user.avatar, 500, ''),
     frame,
     gender,
     age,
@@ -199,10 +199,7 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
     heightCm: Math.min(250, Math.max(0, Number(user.heightCm) || 170)),
     relationship: clampString(user.relationship, 50, 'صداقة وتعارف'),
     interests: sanitizeStringArray(user.interests, 10),
-    photos: sanitizeStringArray(
-      user.photos && user.photos.length > 0 ? user.photos : [user.avatar],
-      9
-    ),
+    photos: sanitizeStringArray(user.photos, 9),
     lastActiveLabel: clampString(user.lastActiveLabel, 40, 'على الإنترنت'),
     interestedIn: clampString(user.interestedIn, 30, 'لا أفضلية'),
     statusText: clampString(user.statusText, 80, 'على الإنترنت'),
@@ -254,7 +251,7 @@ export function mapFirestoreDocToUserProfile(
   const avatar =
     typeof data.avatar === 'string' && data.avatar.length > 0
       ? data.avatar
-      : photos[0] || AVATARS.kareem;
+      : photos[0] || (typeof data.avatar === 'string' ? '' : AVATARS.kareem);
   const isOnline = data.isOnline === true;
   const lastSeenMs =
     data.lastSeen instanceof Timestamp ? data.lastSeen.toMillis() : null;
@@ -1189,6 +1186,93 @@ export async function uploadVoiceMessageAudio(
       throw new Error('حجم الرسالة الصوتية كبير جداً');
     }
     return dataUrl;
+  }
+}
+
+async function compressProfileImageFile(
+  file: File,
+  maxDimension = 720,
+  quality = 0.84
+): Promise<{ blob: Blob; dataUrl: string }> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('يرجى اختيار ملف صورة صالح (JPG أو PNG أو WebP).');
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error('حجم الصورة كبير جداً (الحد الأقصى 15 ميغابايت).');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('تعذّر قراءة الصورة المختارة.'));
+      el.src = objectUrl;
+    });
+
+    const scale = Math.min(1, maxDimension / Math.max(img.width || 1, img.height || 1));
+    const targetW = Math.max(1, Math.round((img.width || 1) * scale));
+    const targetH = Math.max(1, Math.round((img.height || 1) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('تعذّر معالجة الصورة على هذا المتصفح.');
+    }
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => {
+          if (b) resolve(b);
+          else reject(new Error('تعذّر ضغط الصورة.'));
+        },
+        'image/jpeg',
+        quality
+      );
+    });
+    return { blob, dataUrl };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function uploadProfilePhotoToStorage(
+  uid: string | null,
+  file: File
+): Promise<string> {
+  const { blob, dataUrl } = await compressProfileImageFile(file);
+
+  if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) {
+    return dataUrl;
+  }
+
+  const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filePath = `avatars/${safeUid}/photo_${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}.jpg`;
+
+  try {
+    const fileRef = storageRef(storage, filePath);
+    const uploadTask = uploadBytes(fileRef, blob, { contentType: 'image/jpeg' }).then(() =>
+      getDownloadURL(fileRef)
+    );
+    const downloadUrl = await Promise.race<string>([
+      uploadTask,
+      new Promise<string>((_, reject) =>
+        setTimeout(() => reject(new Error('انتهت مهلة رفع الصورة، حاول مرة أخرى.')), 12000)
+      ),
+    ]);
+    return downloadUrl;
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('unauthorized') || msg.includes('permission')) {
+      throw new Error('تعذّر رفع الصورة لعدم توفر صلاحية Firebase Storage، يرجى التحقق من القواعد.');
+    }
+    throw new Error(msg || 'تعذّر رفع الصورة إلى التخزين السحابي، حاول مرة أخرى.');
   }
 }
 

@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { UserProfile } from '../types/app';
-import { COUNTRIES, AVATARS } from '../data/mockData';
+import { COUNTRIES } from '../data/mockData';
+import { uploadProfilePhotoToStorage } from '../services/firebaseService';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import {
@@ -19,11 +20,16 @@ import {
   ShieldCheck,
   Search,
   Sparkles,
+  Camera,
+  ImagePlus,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 
 interface EditInfoScreenProps {
   user: UserProfile;
   onSaveAndClose: (updated: UserProfile) => void;
+  onPersistPhotos?: (updated: UserProfile) => Promise<void> | void;
   onToast: (msg: string) => void;
 }
 
@@ -103,6 +109,7 @@ function computeZodiacAndAge(dobStr: string): { age: number; zodiac: string } {
 export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   user,
   onSaveAndClose,
+  onPersistPhotos,
   onToast,
 }) => {
   const [form, setForm] = useState<UserProfile>(() => ({
@@ -159,6 +166,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [voiceSecs, setVoiceSecs] = useState(0);
   const [newClipTitle, setNewClipTitle] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState('');
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isRecordingVoice) return;
@@ -280,7 +291,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => setEditor({ type: 'photo-slot', index: idx })}
+                  onClick={() => {
+                    setPhotoUploadError('');
+                    setEditor({ type: 'photo-slot', index: idx });
+                  }}
                   className={`relative aspect-square rounded-2xl overflow-hidden border transition-all flex items-center justify-center ${
                     imgUrl
                       ? 'border-neutral-200 dark:border-neutral-700'
@@ -809,66 +823,190 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl p-5 max-h-[82dvh] flex flex-col shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Photo Slot Picker */}
+            {/* Photo Slot Picker (Device Gallery / Camera / Remove only) */}
             {editor.type === 'photo-slot' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                   <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
                     تحديث الصورة ({editor.index + 1}/9)
                   </h3>
-                  <button onClick={() => setEditor(null)}>
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => setEditor(null)}
+                    className="disabled:opacity-40"
+                    aria-label="إغلاق"
+                  >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
+
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file || editor.type !== 'photo-slot') return;
+                    const slotIndex = editor.index;
+                    setUploadingPhoto(true);
+                    setPhotoUploadError('');
+                    try {
+                      const uploadedUrl = await uploadProfilePhotoToStorage(form.id || null, file);
+                      const nextPhotos = [...photos];
+                      if (slotIndex < nextPhotos.length) {
+                        nextPhotos[slotIndex] = uploadedUrl;
+                      } else {
+                        nextPhotos.push(uploadedUrl);
+                      }
+                      const trimmedPhotos = nextPhotos.slice(0, 9);
+                      const nextForm: UserProfile = {
+                        ...form,
+                        photos: trimmedPhotos,
+                        avatar: trimmedPhotos[0] || '',
+                      };
+                      setForm(nextForm);
+                      setEditor(null);
+                      await onPersistPhotos?.(nextForm);
+                    } catch (err) {
+                      const reason =
+                        err instanceof Error && err.message.trim()
+                          ? err.message
+                          : 'تعذّر رفع الصورة المختارة، يرجى المحاولة مرة أخرى.';
+                      setPhotoUploadError(reason);
+                      onToast(reason);
+                    } finally {
+                      setUploadingPhoto(false);
+                    }
+                  }}
+                />
+
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file || editor.type !== 'photo-slot') return;
+                    const slotIndex = editor.index;
+                    setUploadingPhoto(true);
+                    setPhotoUploadError('');
+                    try {
+                      const uploadedUrl = await uploadProfilePhotoToStorage(form.id || null, file);
+                      const nextPhotos = [...photos];
+                      if (slotIndex < nextPhotos.length) {
+                        nextPhotos[slotIndex] = uploadedUrl;
+                      } else {
+                        nextPhotos.push(uploadedUrl);
+                      }
+                      const trimmedPhotos = nextPhotos.slice(0, 9);
+                      const nextForm: UserProfile = {
+                        ...form,
+                        photos: trimmedPhotos,
+                        avatar: trimmedPhotos[0] || '',
+                      };
+                      setForm(nextForm);
+                      setEditor(null);
+                      await onPersistPhotos?.(nextForm);
+                    } catch (err) {
+                      const reason =
+                        err instanceof Error && err.message.trim()
+                          ? err.message
+                          : 'تعذّر التقاط أو رفع الصورة، يرجى المحاولة مرة أخرى.';
+                      setPhotoUploadError(reason);
+                      onToast(reason);
+                    } finally {
+                      setUploadingPhoto(false);
+                    }
+                  }}
+                />
+
                 <div className="py-4 space-y-3 overflow-y-auto">
-                  <p className="text-xs text-neutral-500">اختر صورة من المعرض أو أزل الصورة الحالية:</p>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {Object.values(AVATARS).map((url) => (
-                      <button
-                        key={url}
-                        type="button"
-                        onClick={() => {
-                          const next = [...photos];
-                          if (editor.index < next.length) {
-                            next[editor.index] = url;
-                          } else {
-                            next.push(url);
-                          }
-                          setForm((f) => ({
-                            ...f,
-                            photos: next.slice(0, 9),
-                            avatar: next[0] || f.avatar,
-                          }));
-                          setEditor(null);
-                        }}
-                        className="aspect-square rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 hover:border-[#FF6B8B]"
-                      >
+                  {photos[editor.index] && (
+                    <div className="flex flex-col items-center gap-2 pb-1">
+                      <div className="relative w-28 h-28 rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800">
                         <img
-                          src={url}
-                          alt="صورة"
+                          src={photos[editor.index]}
+                          alt="الصورة الحالية"
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
-                      </button>
-                    ))}
-                  </div>
+                        {editor.index === 0 && (
+                          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#FF6B8B] text-white text-[9px] font-extrabold">
+                            رئيسية
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
-                  {photos[editor.index] && photos.length > 1 && (
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center">
+                    اختر صورة من جهازك أو التقط صورة جديدة لتحديث هذه الخانة
+                  </p>
+
+                  {photoUploadError && (
+                    <div
+                      role="alert"
+                      className="p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-300 text-xs font-semibold flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{photoUploadError}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="w-full py-3 px-4 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                  >
+                    {uploadingPhoto ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>جاري رفع الصورة...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="w-4 h-4" />
+                        <span>اختيار صورة من الجهاز / المعرض</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="w-full py-3 px-4 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-60 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                  >
+                    <Camera className="w-4 h-4 text-[#FF6B8B]" />
+                    <span>التقاط صورة بالكاميرا</span>
+                  </button>
+
+                  {photos[editor.index] && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const next = photos.filter((_, i) => i !== editor.index);
-                        setForm((f) => ({
-                          ...f,
-                          photos: next,
-                          avatar: next[0] || f.avatar,
-                        }));
+                      disabled={uploadingPhoto}
+                      onClick={async () => {
+                        const nextPhotos = photos.filter((_, i) => i !== editor.index);
+                        const nextForm: UserProfile = {
+                          ...form,
+                          photos: nextPhotos,
+                          avatar: nextPhotos[0] || '',
+                        };
+                        setForm(nextForm);
                         setEditor(null);
+                        await onPersistPhotos?.(nextForm);
                       }}
-                      className="w-full py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-bold flex items-center justify-center gap-1.5"
+                      className="w-full py-2.5 px-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/50 disabled:opacity-60 text-[#FF4D4F] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
-                      <span>حذف هذه الصورة</span>
+                      <span>إزالة الصورة الحالية</span>
                     </button>
                   )}
                 </div>

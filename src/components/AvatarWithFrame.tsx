@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FrameId } from '../types/app';
 import { Crown, Sparkles, ShieldCheck } from 'lucide-react';
 
@@ -46,6 +46,9 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   className = '',
 }) => {
   const [imgError, setImgError] = useState(false);
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
   const isImageUrl = src.startsWith('/') || src.startsWith('http') || src.startsWith('data:');
 
   const frameRingClass = (() => {
