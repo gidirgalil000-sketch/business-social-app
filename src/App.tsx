@@ -981,16 +981,30 @@ export default function App() {
 
   const videoAdRewardInFlightRef = useRef(false);
   const handleCompleteVideoAdReward = async (): Promise<void> => {
-    if (!currentUser || videoAdRewardInFlightRef.current) return;
+    if (!currentUser) {
+      const msg = 'يرجى تسجيل الدخول أولاً لإضافة النقاط.';
+      showToast(msg);
+      throw new Error(msg);
+    }
+    if (videoAdRewardInFlightRef.current) return;
     videoAdRewardInFlightRef.current = true;
     try {
+      let nextBalance: number;
       if (authMode === 'firebase') {
-        await awardVideoAdRewardInFirestore(currentUser.id, 20);
+        nextBalance = await awardVideoAdRewardInFirestore(currentUser.id, 20);
+      } else {
+        nextBalance = pointsBalance + 20;
       }
-      setPointsBalance((prev) => prev + 20);
+      setPointsBalance(nextBalance);
+      setCurrentUser((prev) => (prev ? { ...prev, pointsBalance: nextBalance } : prev));
       showToast('تمت إضافة +20 نقطة إلى رصيدك!');
-    } catch {
-      showToast('تعذّر إضافة النقاط حالياً، يرجى المحاولة مرة أخرى');
+    } catch (err) {
+      const reason =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'تعذّر إضافة النقاط إلى قاعدة البيانات، يرجى المحاولة مرة أخرى';
+      showToast(reason);
+      throw new Error(reason);
     } finally {
       videoAdRewardInFlightRef.current = false;
     }

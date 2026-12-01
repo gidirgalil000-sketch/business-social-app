@@ -598,19 +598,102 @@ export async function updateUserOwnFieldsInFirestore(
   }
 }
 
+function formatFirestoreErrorReason(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: string }).code)
+      : '';
+  const rawMessage = error instanceof Error ? error.message : String(error);
+
+  if (code === 'permission-denied' || rawMessage.includes('Missing or insufficient permissions')) {
+    return `تم رفض الصلاحية من Firestore (${code || 'permission-denied'}).`;
+  }
+  if (code === 'unauthenticated') {
+    return 'انتهت جلسة تسجيل الدخول، يرجى إعادة تسجيل الدخول ثم المحاولة.';
+  }
+  if (code === 'unavailable' || rawMessage.toLowerCase().includes('offline')) {
+    return 'تعذّر الاتصال بقاعدة البيانات حالياً، تحقق من اتصال الإنترنت.';
+  }
+  return code ? `خطأ Firestore (${code}): ${rawMessage}` : rawMessage;
+}
+
 export async function awardVideoAdRewardInFirestore(
   uid: string,
   points = 20
-): Promise<void> {
+): Promise<number> {
+  if (!uid) {
+    throw new Error('معرّف المستخدم غير متوفر.');
+  }
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    throw new Error('انتهت جلسة المصادقة، يرجى تسجيل الدخول مجدداً.');
+  }
+
   const safePoints = Math.min(1000, Math.max(1, Math.round(points)));
-  const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+
   try {
-    await updateDoc(doc(db, 'users', uid), {
+    await updateDoc(userRef, {
       pointsBalance: increment(safePoints),
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+    const updatedSnap = await getDoc(userRef);
+    const updatedBalance = updatedSnap.exists()
+      ? Number((updatedSnap.data() as Record<string, unknown>).pointsBalance)
+      : NaN;
+    return Number.isFinite(updatedBalance) ? updatedBalance : safePoints;
+  } catch (primaryError) {
+    // Fallback for legacy/incomplete user documents that fail strict update rules
+    try {
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        throw primaryError;
+      }
+      const existingData = snap.data() as Record<string, unknown>;
+      const { user, pointsBalance } = mapFirestoreDocToUserProfile(uid, existingData, true);
+      const nextPoints = Math.min(10000000, Math.max(0, Math.round(pointsBalance + safePoints)));
+      const payload = sanitizeUserPayload(uid, user, nextPoints);
+      const hasValidNumericId =
+        typeof existingData.numericId === 'string' &&
+        /^[0-9]{4,16}$/.test(existingData.numericId);
+      const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+
+      const normalizedDoc: Record<string, unknown> = {
+        ...payload,
+        uid,
+        numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
+        inviteCode:
+          typeof existingData.inviteCode === 'string' && existingData.inviteCode.trim().length >= 4
+            ? existingData.inviteCode.trim()
+            : hasValidNumericId
+            ? existingData.numericId
+            : payload.numericId,
+        invitesCount:
+          typeof existingData.invitesCount === 'number' && existingData.invitesCount >= 0
+            ? existingData.invitesCount
+            : 0,
+        pointsBalance: nextPoints,
+        lastSeen: serverTimestamp(),
+        createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
+        normalizedDoc.invitedBy = existingData.invitedBy.trim();
+      }
+      if (typeof existingData.usedInviteCode === 'string' && existingData.usedInviteCode.trim().length > 0) {
+        normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+      }
+      if (typeof existingData.isBanned === 'boolean') {
+        normalizedDoc.isBanned = existingData.isBanned;
+      }
+      await setDoc(userRef, normalizedDoc);
+      return nextPoints;
+    } catch (fallbackError) {
+      const reason = formatFirestoreErrorReason(
+        fallbackError instanceof Error ? fallbackError : primaryError
+      );
+      console.error('awardVideoAdRewardInFirestore failed:', reason, primaryError, fallbackError);
+      throw new Error(reason);
+    }
   }
 }
 

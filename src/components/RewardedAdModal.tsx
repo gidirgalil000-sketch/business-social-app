@@ -1,13 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Coins,
   Crown,
   Gift,
+  Loader2,
   Lock,
   Radio,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 
@@ -71,24 +74,78 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
     rewardedScriptUrl ? 'idle' : 'failed'
   );
   const [completing, setCompleting] = useState(false);
+  const [claimError, setClaimError] = useState('');
+  const [rewardGranted, setRewardGranted] = useState(false);
 
   const scriptContainerRef = useRef<HTMLDivElement | null>(null);
-  const completedRef = useRef(false);
+  const claimTriggeredRef = useRef(false);
+  const rewardGrantedRef = useRef(false);
+  const autoClaimTimerRef = useRef<number | null>(null);
   const onCompleteRef = useRef(onCompleteReward);
   onCompleteRef.current = onCompleteReward;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // Block Android hardware/gesture back while rewarded ad countdown is running
-  useRegisterBackHandler(open, () => {}, 95);
+  const clearAutoClaimTimer = useCallback(() => {
+    if (autoClaimTimerRef.current !== null) {
+      window.clearTimeout(autoClaimTimerRef.current);
+      autoClaimTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerClaim = useCallback(async () => {
+    clearAutoClaimTimer();
+    if (claimTriggeredRef.current || rewardGrantedRef.current) return;
+
+    claimTriggeredRef.current = true;
+    setCompleting(true);
+    setClaimError('');
+
+    try {
+      await onCompleteRef.current();
+      rewardGrantedRef.current = true;
+      setRewardGranted(true);
+      onCloseRef.current();
+    } catch (err) {
+      claimTriggeredRef.current = false;
+      const reason =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'تعذّر إضافة النقاط إلى قاعدة البيانات، يرجى المحاولة مرة أخرى.';
+      setClaimError(reason);
+    } finally {
+      setCompleting(false);
+    }
+  }, [clearAutoClaimTimer]);
+
+  // Block Android hardware/gesture back during countdown; claim or close cleanly after countdown ends
+  useRegisterBackHandler(
+    open,
+    () => {
+      if (secondsLeft === 0) {
+        if (claimError) {
+          onCloseRef.current();
+        } else {
+          void triggerClaim();
+        }
+      }
+    },
+    95
+  );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      clearAutoClaimTimer();
+      return;
+    }
     setSecondsLeft(AD_DURATION_SECONDS);
     setIsMuted(true);
     setVideoFailed(false);
     setCompleting(false);
-    completedRef.current = false;
+    setClaimError('');
+    setRewardGranted(false);
+    claimTriggeredRef.current = false;
+    rewardGrantedRef.current = false;
 
     const intervalId = window.setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
@@ -96,8 +153,9 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
 
     return () => {
       window.clearInterval(intervalId);
+      clearAutoClaimTimer();
     };
-  }, [open]);
+  }, [open, clearAutoClaimTimer]);
 
   useEffect(() => {
     if (!open || !rewardedScriptUrl || !scriptContainerRef.current) {
@@ -131,21 +189,26 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
     };
   }, [open, rewardedScriptUrl]);
 
+  // Automatically trigger reward once after countdown reaches 0 if user does not tap claim first
   useEffect(() => {
-    if (!open || secondsLeft !== 0 || completedRef.current) return;
-    completedRef.current = true;
-    setCompleting(true);
+    if (
+      !open ||
+      secondsLeft !== 0 ||
+      claimTriggeredRef.current ||
+      rewardGrantedRef.current ||
+      claimError
+    ) {
+      return;
+    }
 
-    const finalize = async () => {
-      try {
-        await onCompleteRef.current();
-      } finally {
-        setCompleting(false);
-        onCloseRef.current();
-      }
+    autoClaimTimerRef.current = window.setTimeout(() => {
+      void triggerClaim();
+    }, 1200);
+
+    return () => {
+      clearAutoClaimTimer();
     };
-    void finalize();
-  }, [open, secondsLeft]);
+  }, [open, secondsLeft, claimError, triggerClaim, clearAutoClaimTimer]);
 
   if (!open) return null;
 
@@ -165,7 +228,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
       aria-label="إعلان مكافئ"
     >
       <div className="w-full max-w-[390px] rounded-3xl overflow-hidden bg-[#161616] text-white border border-white/10 shadow-2xl flex flex-col">
-        {/* Top Ad Bar: Mandatory Disclosure + Non-skippable Countdown */}
+        {/* Top Ad Bar: Mandatory Disclosure + Countdown / Claimed State */}
         <div className="px-4 py-3 bg-black/60 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-extrabold text-white/90">
@@ -198,7 +261,13 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
               ) : (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{completing ? 'جاري إضافة النقاط...' : 'اكتمل الإعلان!'}</span>
+                  <span>
+                    {completing
+                      ? 'جاري إضافة النقاط...'
+                      : claimError
+                      ? 'فشل الاستلام'
+                      : 'اكتمل الإعلان!'}
+                  </span>
                 </>
               )}
             </div>
@@ -254,16 +323,71 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
           </div>
         </div>
 
-        {/* Bottom Locked Footer */}
-        <div className="px-4 py-3.5 bg-[#1C1C1C] flex items-center justify-between gap-3">
-          <div className="text-[11px] text-neutral-300 leading-relaxed">
-            {secondsLeft > 0
-              ? `لا يمكن إغلاق النافذة قبل انتهاء العدّاد للحصول على +${rewardPoints} نقطة`
-              : `تمت مشاهدة الإعلان بنجاح، تُضاف +${rewardPoints} نقطة الآن...`}
-          </div>
-          <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-black text-sm text-[#FF6B8B] tabular-nums shrink-0">
-            {secondsLeft}
-          </div>
+        {/* Bottom Footer / Explicit Claim & Error Controls */}
+        <div className="px-4 py-3.5 bg-[#1C1C1C] space-y-2.5">
+          {claimError && (
+            <div
+              role="alert"
+              className="p-2.5 rounded-2xl bg-red-500/15 border border-red-400/35 text-red-200 text-xs font-semibold flex items-start gap-2 leading-relaxed"
+            >
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <span>{claimError}</span>
+            </div>
+          )}
+
+          {secondsLeft > 0 ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-[11px] text-neutral-300 leading-relaxed">
+                {`لا يمكن إغلاق النافذة قبل انتهاء العدّاد للحصول على +${rewardPoints} نقطة`}
+              </div>
+              <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-black text-sm text-[#FF6B8B] tabular-nums shrink-0">
+                {secondsLeft}
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={completing || rewardGranted}
+                onClick={() => void triggerClaim()}
+                className={`flex-1 py-2.5 px-4 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70 ${
+                  claimError
+                    ? 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
+                    : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/20'
+                }`}
+              >
+                {completing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{`جاري إضافة +${rewardPoints}P...`}</span>
+                  </>
+                ) : claimError ? (
+                  <>
+                    <Coins className="w-4 h-4" />
+                    <span>{`إعادة محاولة استلام +${rewardPoints}P`}</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{`تمت المشاهدة • استلام +${rewardPoints}P وإغلاق`}</span>
+                  </>
+                )}
+              </button>
+
+              {claimError && (
+                <button
+                  type="button"
+                  disabled={completing}
+                  onClick={() => onCloseRef.current()}
+                  aria-label="إغلاق"
+                  className="px-3 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-neutral-200 text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                  <span>إغلاق</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
