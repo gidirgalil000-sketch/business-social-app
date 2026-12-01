@@ -1,0 +1,427 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { ZegoExpressEngine } from 'zego-express-engine-webrtc';
+import { CALLS_CONFIG, resolveCallToken } from '../config/callsConfig';
+
+export type VoiceRoomAudioState = 'idle' | 'connecting' | 'connected' | 'error';
+
+interface UseVoiceRoomAudioOptions {
+  active: boolean;
+  roomId?: string | null;
+  localUserId?: string | null;
+  localUserName?: string | null;
+  isSeated: boolean;
+  isMuted: boolean;
+}
+
+function sanitizeZegoId(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'user';
+}
+
+export function useVoiceRoomAudio({
+  active,
+  roomId,
+  localUserId,
+  localUserName,
+  isSeated,
+  isMuted,
+}: UseVoiceRoomAudioOptions) {
+  const [connectionState, setConnectionState] = useState<VoiceRoomAudioState>('idle');
+  const [speakingIds, setSpeakingIds] = useState<string[]>([]);
+  const [micError, setMicError] = useState<string | null>(null);
+
+  const zgRef = useRef<ZegoExpressEngine | null>(null);
+  const joinedRoomRef = useRef<string | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const publishedStreamIdRef = useRef<string | null>(null);
+  const remoteAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const streamUserMapRef = useRef<Map<string, string>>(new Map());
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const isSeatedRef = useRef(isSeated);
+  isSeatedRef.current = isSeated;
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
+  const safeLocalUserId = localUserId ? sanitizeZegoId(localUserId) : '';
+
+  const stopAudioMeter = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+  }, []);
+
+  const stopPublishingLocal = useCallback(() => {
+    stopAudioMeter();
+    const zg = zgRef.current;
+    if (zg && publishedStreamIdRef.current) {
+      try {
+        zg.stopPublishingStream(publishedStreamIdRef.current);
+      } catch {
+        // ignore
+      }
+      publishedStreamIdRef.current = null;
+    }
+    if (localStreamRef.current) {
+      if (zg) {
+        try {
+          zg.destroyStream(localStreamRef.current);
+        } catch {
+          // ignore
+        }
+      }
+      localStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      localStreamRef.current = null;
+    }
+    if (localUserId) {
+      setSpeakingIds((prev) =>
+        prev.filter((id) => id !== localUserId && id !== safeLocalUserId)
+      );
+    }
+  }, [stopAudioMeter, localUserId, safeLocalUserId]);
+
+  const cleanupAll = useCallback(() => {
+    stopPublishingLocal();
+    const zg = zgRef.current;
+
+    remoteAudiosRef.current.forEach((audioEl, streamId) => {
+      if (zg) {
+        try {
+          zg.stopPlayingStream(streamId);
+        } catch {
+          // ignore
+        }
+      }
+      audioEl.pause();
+      audioEl.srcObject = null;
+    });
+    remoteAudiosRef.current.clear();
+    streamUserMapRef.current.clear();
+
+    if (zg && joinedRoomRef.current) {
+      try {
+        zg.logoutRoom(joinedRoomRef.current);
+      } catch {
+        // ignore
+      }
+      joinedRoomRef.current = null;
+    }
+    zgRef.current = null;
+    setSpeakingIds([]);
+    setConnectionState('idle');
+    setMicError(null);
+  }, [stopPublishingLocal]);
+
+  const startLocalAudioMeter = useCallback(
+    (stream: MediaStream, uidRaw: string, uidSafe: string) => {
+      stopAudioMeter();
+      const tracks = stream.getAudioTracks();
+      if (tracks.length === 0) return;
+
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+
+      try {
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaStreamSource(new MediaStream([tracks[0]]));
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 128;
+        source.connect(analyser);
+        audioCtxRef.current = ctx;
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        let lastActive = false;
+
+        const tick = () => {
+          if (!audioCtxRef.current) return;
+          let speaking = false;
+          if (!isMutedRef.current && isSeatedRef.current) {
+            analyser.getByteFrequencyData(data);
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) sum += data[i];
+            const avg = sum / data.length;
+            speaking = avg > 10;
+          }
+          if (speaking !== lastActive) {
+            lastActive = speaking;
+            setSpeakingIds((prev) => {
+              const filtered = prev.filter((id) => id !== uidRaw && id !== uidSafe);
+              return speaking ? [...filtered, uidRaw, uidSafe] : filtered;
+            });
+          }
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+      } catch {
+        // Ignore AudioContext restriction errors
+      }
+    },
+    [stopAudioMeter]
+  );
+
+  const ensureLocalPublish = useCallback(async () => {
+    const zg = zgRef.current;
+    if (!zg || !joinedRoomRef.current || !localUserId) return;
+    if (localStreamRef.current && publishedStreamIdRef.current) {
+      localStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = !isMutedRef.current;
+      });
+      try {
+        zg.mutePublishStreamAudio(localStreamRef.current, isMutedRef.current);
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    setMicError(null);
+    try {
+      const stream = await zg.createStream({
+        camera: {
+          audio: true,
+          video: false,
+          ANS: true,
+          AGC: true,
+          AEC: true,
+        },
+      });
+
+      if (!isSeatedRef.current || !zgRef.current) {
+        try {
+          zg.destroyStream(stream);
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      stream.getAudioTracks().forEach((t) => {
+        t.enabled = !isMutedRef.current;
+      });
+      localStreamRef.current = stream;
+
+      const streamId = `vr_${safeLocalUserId}_${Date.now()}`.slice(0, 128);
+      zg.startPublishingStream(streamId, stream);
+      publishedStreamIdRef.current = streamId;
+
+      if (isMutedRef.current) {
+        try {
+          zg.mutePublishStreamAudio(stream, true);
+        } catch {
+          // ignore
+        }
+      }
+      startLocalAudioMeter(stream, localUserId, safeLocalUserId);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.name === 'NotAllowedError'
+          ? 'يرجى السماح بإذن الميكروفون للتحدث في الغرفة الصوتية'
+          : 'تعذر تشغيل الميكروفون على المقعد الصوتي';
+      setMicError(msg);
+    }
+  }, [localUserId, safeLocalUserId, startLocalAudioMeter]);
+
+  // Connect to ZEGOCLOUD audio room when room modal opens
+  useEffect(() => {
+    if (!active || !roomId || !localUserId) {
+      cleanupAll();
+      return;
+    }
+
+    let cancelled = false;
+    const zegoRoomId = `vr_${roomId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100)}`;
+
+    const connectRoom = async () => {
+      setConnectionState('connecting');
+      setMicError(null);
+
+      const tokenRes = await resolveCallToken(safeLocalUserId, zegoRoomId);
+      if (cancelled) return;
+      if (!tokenRes) {
+        setConnectionState('error');
+        setMicError('تعذر الاتصال بخدمة الصوت المباشر للغرفة');
+        return;
+      }
+
+      try {
+        const serverUrls = [
+          `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`,
+          ...CALLS_CONFIG.serverUrls.filter(
+            (u) => u !== `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`
+          ),
+        ];
+        const zg = new ZegoExpressEngine(tokenRes.appId, serverUrls);
+        zgRef.current = zg;
+
+        const playRemoteStream = async (streamID: string, publisherUserId?: string) => {
+          if (cancelled || !streamID || remoteAudiosRef.current.has(streamID)) return;
+          if (publisherUserId) {
+            streamUserMapRef.current.set(streamID, publisherUserId);
+          }
+          try {
+            const remoteStream = await zg.startPlayingStream(streamID);
+            if (cancelled) {
+              zg.stopPlayingStream(streamID);
+              return;
+            }
+            const audioEl = new Audio();
+            audioEl.autoplay = true;
+            audioEl.setAttribute('playsinline', 'true');
+            audioEl.srcObject = remoteStream;
+            audioEl.volume = 1;
+            remoteAudiosRef.current.set(streamID, audioEl);
+            void audioEl.play().catch(() => {});
+          } catch {
+            // Retry silently on next update if browser blocked autoplay
+          }
+        };
+
+        zg.on('roomStreamUpdate', async (_rId, updateType, streamList) => {
+          if (cancelled) return;
+          if (updateType === 'ADD') {
+            for (const st of streamList) {
+              if (st.streamID === publishedStreamIdRef.current) continue;
+              const pubUid = (st as { user?: { userID?: string } }).user?.userID;
+              await playRemoteStream(st.streamID, pubUid);
+            }
+          } else if (updateType === 'DELETE') {
+            for (const st of streamList) {
+              try {
+                zg.stopPlayingStream(st.streamID);
+              } catch {
+                // ignore
+              }
+              const el = remoteAudiosRef.current.get(st.streamID);
+              if (el) {
+                el.pause();
+                el.srcObject = null;
+                remoteAudiosRef.current.delete(st.streamID);
+              }
+              const mappedUid = streamUserMapRef.current.get(st.streamID);
+              streamUserMapRef.current.delete(st.streamID);
+              if (mappedUid) {
+                setSpeakingIds((prev) => prev.filter((id) => id !== mappedUid));
+              }
+            }
+          }
+        });
+
+        try {
+          zg.setSoundLevelDelegate?.(true, 500);
+          zg.on('soundLevelUpdate', (soundLevelList) => {
+            if (cancelled || !Array.isArray(soundLevelList)) return;
+            const activeRemoteUids: string[] = [];
+            soundLevelList.forEach((info) => {
+              if (info.type === 'pull' && Number(info.soundLevel) > 6) {
+                const mappedUid = streamUserMapRef.current.get(info.streamID);
+                if (mappedUid) activeRemoteUids.push(mappedUid);
+              }
+            });
+            setSpeakingIds((prev) => {
+              const keepLocal = prev.filter(
+                (id) => id === localUserId || id === safeLocalUserId
+              );
+              return Array.from(new Set([...keepLocal, ...activeRemoteUids]));
+            });
+          });
+        } catch {
+          // Sound level delegate optional on some browsers
+        }
+
+        const loggedIn = await zg.loginRoom(
+          zegoRoomId,
+          tokenRes.token,
+          { userID: safeLocalUserId, userName: localUserName || safeLocalUserId },
+          { userUpdate: true }
+        );
+
+        if (cancelled) {
+          zg.logoutRoom(zegoRoomId);
+          return;
+        }
+        if (!loggedIn) {
+          setConnectionState('error');
+          setMicError('فشل الانضمام الصوتي إلى الغرفة');
+          return;
+        }
+
+        joinedRoomRef.current = zegoRoomId;
+        setConnectionState('connected');
+
+        if (isSeatedRef.current) {
+          await ensureLocalPublish();
+        }
+      } catch {
+        if (!cancelled) {
+          setConnectionState('error');
+          setMicError('تعذر الاتصال بالبث الصوتي للغرفة');
+        }
+      }
+    };
+
+    void connectRoom();
+
+    return () => {
+      cancelled = true;
+      cleanupAll();
+    };
+  }, [active, roomId, localUserId, safeLocalUserId, localUserName, cleanupAll, ensureLocalPublish]);
+
+  // Publish or unpublish microphone seamlessly when user sits or steps off a seat
+  useEffect(() => {
+    if (!active || connectionState !== 'connected') return;
+    if (isSeated) {
+      void ensureLocalPublish();
+    } else {
+      stopPublishingLocal();
+    }
+  }, [active, connectionState, isSeated, ensureLocalPublish, stopPublishingLocal]);
+
+  // Mute / unmute microphone track immediately
+  useEffect(() => {
+    if (!localStreamRef.current) return;
+    localStreamRef.current.getAudioTracks().forEach((track) => {
+      track.enabled = !isMuted;
+    });
+    if (zgRef.current) {
+      try {
+        zgRef.current.mutePublishStreamAudio(localStreamRef.current, isMuted);
+      } catch {
+        // ignore
+      }
+    }
+    if (isMuted && localUserId) {
+      setSpeakingIds((prev) =>
+        prev.filter((id) => id !== localUserId && id !== safeLocalUserId)
+      );
+    }
+  }, [isMuted, localUserId, safeLocalUserId]);
+
+  const isUserSpeaking = useCallback(
+    (userId?: string | null): boolean => {
+      if (!userId) return false;
+      const safe = sanitizeZegoId(userId);
+      return speakingIds.includes(userId) || speakingIds.includes(safe);
+    },
+    [speakingIds]
+  );
+
+  return {
+    connectionState,
+    micError,
+    isUserSpeaking,
+  };
+}

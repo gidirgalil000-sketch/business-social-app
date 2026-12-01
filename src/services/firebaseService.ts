@@ -44,6 +44,7 @@ import {
   VipTierId,
   VirtualGift,
   VoiceChatRoom,
+  VoiceRoomMessage,
 } from '../types/app';
 import { SuperstarSeatUser, SuperstarStageState } from '../components/SuperstarScreen';
 import { AVATARS } from '../data/mockData';
@@ -159,19 +160,26 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
   const vipTier: VipTierId = ALLOWED_VIPS.includes(user.vipTier) ? user.vipTier : 'none';
   const gender: Gender = user.gender === 'female' ? 'female' : 'male';
   const age = Math.min(120, Math.max(18, Number(user.age) || 18));
-  const safePoints = Math.min(10000000, Math.max(0, Math.round(pointsBalance)));
+  const numericPoints = Number(pointsBalance);
+  const safePoints = Number.isFinite(numericPoints)
+    ? Math.min(10000000, Math.max(0, Math.round(numericPoints)))
+    : 0;
+  const rawName = clampString(user.name, 60, 'عضو بزنس').trim();
+  const safeName = rawName.length >= 1 ? rawName : 'عضو بزنس';
+  const rawCountryCode = clampString(user.countryCode, 4, 'SA').trim();
+  const safeCountryCode = rawCountryCode.length >= 2 ? rawCountryCode : 'SA';
 
   const payload: Record<string, unknown> = {
     uid,
     numericId,
-    name: clampString(user.name, 60, 'عضو بزنس') || 'عضو بزنس',
+    name: safeName,
     avatar: clampString(user.avatar, 500, AVATARS.kareem),
     frame,
     gender,
     age,
-    countryCode: clampString(user.countryCode, 4, 'SA') || 'SA',
-    countryFlag: clampString(user.countryFlag, 16, '🇸🇦') || '🇸🇦',
-    countryNameAr: clampString(user.countryNameAr, 80, 'السعودية') || 'السعودية',
+    countryCode: safeCountryCode,
+    countryFlag: clampString(user.countryFlag, 16, '🇸🇦').trim() || '🇸🇦',
+    countryNameAr: clampString(user.countryNameAr, 80, 'السعودية').trim() || 'السعودية',
     city: clampString(user.city, 80, ''),
     bio: clampString(user.bio, 400, ''),
     vipTier,
@@ -393,22 +401,89 @@ export async function createUserProfileInFirestore(
   }
 }
 
+const REQUIRED_USER_DOC_KEYS = [
+  'uid', 'numericId', 'name', 'avatar', 'frame', 'gender', 'age',
+  'countryCode', 'countryFlag', 'countryNameAr', 'city', 'bio',
+  'vipTier', 'pointsBalance', 'photoVerified', 'online', 'isDiscoverable',
+  'createdAt', 'updatedAt',
+];
+
+const ALLOWED_USER_DOC_KEYS = new Set([
+  ...REQUIRED_USER_DOC_KEYS,
+  'isOnline', 'lastSeen', 'isBanned', 'zodiac', 'heightCm', 'relationship',
+  'interests', 'photos', 'lastActiveLabel', 'interestedIn', 'statusText',
+  'school', 'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
+  'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor',
+  'bloodType', 'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
+  'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
+  'linkedAccounts',
+]);
+
 export async function updateUserProfileInFirestore(
   uid: string,
   user: UserProfile,
   pointsBalance: number
 ): Promise<void> {
   const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
   const payload = sanitizeUserPayload(uid, user, pointsBalance);
-  // Strip immutable fields from update payload
-  delete payload.uid;
-  delete payload.numericId;
 
   try {
-    await updateDoc(doc(db, 'users', uid), {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await setDoc(userRef, {
+        ...payload,
+        pointsBalance: 0,
+        lastSeen: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+    const existingData = snap.data() as Record<string, unknown>;
+    const hasAllRequired = REQUIRED_USER_DOC_KEYS.every((k) => k in existingData);
+    const hasUnknownKeys = Object.keys(existingData).some((k) => !ALLOWED_USER_DOC_KEYS.has(k));
+    const hasValidUid = existingData.uid === uid;
+    const hasValidNumericId =
+      typeof existingData.numericId === 'string' &&
+      /^[0-9]{4,16}$/.test(existingData.numericId);
+    const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+    const hasValidLastSeen =
+      !('lastSeen' in existingData) || existingData.lastSeen instanceof Timestamp;
+
+    if (
+      hasAllRequired &&
+      !hasUnknownKeys &&
+      hasValidUid &&
+      hasValidNumericId &&
+      hasValidCreatedAt &&
+      hasValidLastSeen
+    ) {
+      const updatePayload = { ...payload };
+      delete updatePayload.uid;
+      delete updatePayload.numericId;
+      await updateDoc(userRef, {
+        ...updatePayload,
+        lastSeen: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+    // Legacy or incomplete user document: normalize to the strict schema while preserving valid immutable fields
+    const normalizedDoc: Record<string, unknown> = {
       ...payload,
+      uid,
+      numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
+      lastSeen: serverTimestamp(),
+      createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (typeof existingData.isBanned === 'boolean') {
+      normalizedDoc.isBanned = existingData.isBanned;
+    }
+    await setDoc(userRef, normalizedDoc);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -455,16 +530,50 @@ export async function setUserPresenceInFirestore(
   isOnline: boolean
 ): Promise<void> {
   if (!uid) return;
+  const userRef = doc(db, 'users', uid);
+  const lastActiveLabel = isOnline ? 'على الإنترنت الآن' : 'قبل دقيقة';
   try {
-    await updateDoc(doc(db, 'users', uid), {
-      isOnline,
-      online: isOnline,
-      lastSeen: serverTimestamp(),
-      lastActiveLabel: isOnline ? 'على الإنترنت الآن' : 'قبل دقيقة',
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      userRef,
+      {
+        isOnline,
+        online: isOnline,
+        lastSeen: serverTimestamp(),
+        lastActiveLabel,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
   } catch {
-    // Presence writes during page unload or auth transitions should never throw uncaught rejections
+    if (auth.currentUser?.uid !== uid) return;
+    try {
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) return;
+      const existingData = snap.data() as Record<string, unknown>;
+      const { user, pointsBalance } = mapFirestoreDocToUserProfile(uid, existingData, true);
+      const payload = sanitizeUserPayload(uid, user, pointsBalance);
+      const hasValidNumericId =
+        typeof existingData.numericId === 'string' &&
+        /^[0-9]{4,16}$/.test(existingData.numericId);
+      const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+      const normalizedDoc: Record<string, unknown> = {
+        ...payload,
+        uid,
+        numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
+        online: isOnline,
+        isOnline,
+        lastActiveLabel,
+        lastSeen: serverTimestamp(),
+        createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (typeof existingData.isBanned === 'boolean') {
+        normalizedDoc.isBanned = existingData.isBanned;
+      }
+      await setDoc(userRef, normalizedDoc);
+    } catch {
+      // Presence writes during page unload or auth transitions should never throw uncaught rejections
+    }
   }
 }
 
@@ -862,7 +971,14 @@ export async function uploadVoiceMessageAudio(
     ? 'aac'
     : 'webm';
 
-  // For compact voice clips (< 180 KB), try Firebase Storage first with a fast timeout and seamlessly fall back to Data URL
+  // Fast-path: lightweight compressed clips (<= 220 KB) encode to Data URL in ~10ms with zero storage stall
+  if (blob.size <= 220000) {
+    const dataUrl = await blobToDataUrl(blob);
+    if (dataUrl.length <= 495000) {
+      return dataUrl;
+    }
+  }
+
   const safeChatId = chatId.replace(/[^a-zA-Z0-9_-]/g, '_');
   const safeUid = senderUid.replace(/[^a-zA-Z0-9_-]/g, '_');
   const path = `voices/${safeChatId}/${safeUid}_${Date.now()}.${ext}`;
@@ -875,7 +991,7 @@ export async function uploadVoiceMessageAudio(
     const url = await Promise.race<string>([
       uploadTask,
       new Promise<string>((_, reject) =>
-        setTimeout(() => reject(new Error('Storage upload timeout')), 7000)
+        setTimeout(() => reject(new Error('Storage upload timeout')), 3500)
       ),
     ]);
     return url;
@@ -1281,27 +1397,67 @@ export async function setLikeInFirestore(
   }
 }
 
+export interface GiftTxRecord {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  senderFrame: FrameId;
+  senderCountryCode: string;
+  senderCountryFlag: string;
+  senderVipTier: VipTierId;
+  receiverId: string;
+  receiverName: string;
+  giftId: string;
+  giftName: string;
+  cost: number;
+}
+
+export function computeUserGiftStats(
+  giftTxs: GiftTxRecord[],
+  userId: string
+): {
+  receivedGifts: { id: string; giftId: string; nameAr: string; fromName: string; count: number }[];
+  charismaScore: number;
+  receivedGiftsCount: number;
+} {
+  const incoming = giftTxs.filter((g) => g.receiverId === userId);
+  if (incoming.length === 0) {
+    return { receivedGifts: [], charismaScore: 0, receivedGiftsCount: 0 };
+  }
+  let charismaScore = 0;
+  const grouped = new Map<
+    string,
+    { id: string; giftId: string; nameAr: string; fromName: string; count: number }
+  >();
+  for (const g of incoming) {
+    charismaScore += Math.max(0, g.cost || 0);
+    const key = `${g.giftId}_${g.senderId}`;
+    const prev = grouped.get(key);
+    if (prev) {
+      prev.count += 1;
+    } else {
+      grouped.set(key, {
+        id: g.id,
+        giftId: g.giftId,
+        nameAr: g.giftName,
+        fromName: g.senderName,
+        count: 1,
+      });
+    }
+  }
+  return {
+    receivedGifts: Array.from(grouped.values()),
+    charismaScore,
+    receivedGiftsCount: incoming.length,
+  };
+}
+
 export function subscribeToGiftTransactions(
-  onGifts: (
-    gifts: {
-      id: string;
-      senderId: string;
-      senderName: string;
-      senderAvatar: string;
-      senderFrame: FrameId;
-      senderCountryCode: string;
-      senderCountryFlag: string;
-      senderVipTier: VipTierId;
-      receiverId: string;
-      receiverName: string;
-      giftId: string;
-      giftName: string;
-      cost: number;
-    }[]
-  ) => void
+  onGifts: (gifts: GiftTxRecord[]) => void
 ): Unsubscribe {
   const path = 'gifts';
-  const q = query(collection(db, 'gifts'), where('isPublic', '==', true), limit(200));
+  const q = query(collection(db, 'gifts'), where('isPublic', '==', true), limit(400));
   return onSnapshot(
     q,
     (snap) => {
@@ -1341,8 +1497,6 @@ export async function sendGiftInFirestore(
   currentOwnedFrames: FrameId[]
 ): Promise<boolean> {
   const senderRef = doc(db, 'users', sender.id);
-  const receiverRef =
-    isReceiverFirestoreUser && receiver.id !== sender.id ? doc(db, 'users', receiver.id) : null;
   const giftTxRef = doc(collection(db, 'gifts'));
   const chatId =
     isReceiverFirestoreUser && receiver.id !== sender.id
@@ -1362,26 +1516,16 @@ export async function sendGiftInFirestore(
       const senderBalance = Number(senderSnap.data().pointsBalance || 0);
       if (senderBalance < gift.cost) return false;
 
-      const receiverSnap = receiverRef ? await tx.get(receiverRef) : null;
       const chatSnap = chatRef ? await tx.get(chatRef) : null;
       const privateSnap = privateRef ? await tx.get(privateRef) : null;
 
-      // 1. Deduct sender points
+      // 1. Deduct points ONLY from sender (sentimental gift does NOT increase receiver's pointsBalance)
       tx.update(senderRef, {
         pointsBalance: senderBalance - gift.cost,
         updatedAt: serverTimestamp(),
       });
 
-      // 2. Credit real receiver's pointsBalance atomically
-      if (receiverRef && receiverSnap?.exists()) {
-        const recBalance = Number(receiverSnap.data().pointsBalance || 0);
-        tx.update(receiverRef, {
-          pointsBalance: Math.min(10000000, recBalance + gift.cost),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      // 3. Record gift transaction
+      // 2. Record gift transaction (builds receiver's Sentimental Gift Gallery & Popularity/Charisma)
       tx.set(giftTxRef, {
         senderId: sender.id,
         senderName: clampString(sender.name, 60, 'عضو'),
@@ -1399,7 +1543,7 @@ export async function sendGiftInFirestore(
         createdAt: serverTimestamp(),
       });
 
-      // 4. Write chat message if both are real Firebase users
+      // 3. Write gift card message in chat if both are real Firebase users
       if (chatRef && msgRef && chatId) {
         const msgType = gift.category === 'ai-song' ? 'ai-song' : 'gift';
         const preview = clampString(`🎁 أرسل ${gift.nameAr}`, 300);
@@ -1434,7 +1578,7 @@ export async function sendGiftInFirestore(
         tx.set(msgRef, msgPayload);
       }
 
-      // 5. Unlock frame in private account if applicable
+      // 4. Unlock frame in private account if applicable
       if (privateRef && gift.frameId) {
         const nextFrames = currentOwnedFrames.includes(gift.frameId)
           ? currentOwnedFrames
@@ -1460,6 +1604,90 @@ export async function sendGiftInFirestore(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'gifts');
+  }
+}
+
+export const INVITE_REWARD_POINTS = 200;
+
+export async function redeemReferralCodeInFirestore(
+  newUserUid: string,
+  rawReferralCode: string
+): Promise<{ awarded: boolean; inviterName?: string; reason?: string }> {
+  const cleanCode = rawReferralCode.trim();
+  if (!newUserUid || !cleanCode) {
+    return { awarded: false, reason: 'empty' };
+  }
+
+  try {
+    // 1. Ensure this newly registered user has not already redeemed a referral code
+    const privateRef = doc(db, 'users', newUserUid, 'private', 'account');
+    const privSnap = await getDoc(privateRef);
+    const existingClaimed = privSnap.exists()
+      ? sanitizeStringArray((privSnap.data() as Record<string, unknown>).claimedTaskIds, 50)
+      : [];
+    if (existingClaimed.includes('referral-redeemed')) {
+      return { awarded: false, reason: 'already-redeemed' };
+    }
+
+    // 2. Locate inviter by numericId or UID (always honoring public discoverable list rule)
+    let inviterUid: string | null = null;
+    let inviterName = 'صديقك';
+    const digitsOnly = cleanCode.replace(/\D/g, '');
+
+    if (digitsOnly.length >= 4 && digitsOnly === cleanCode) {
+      const q = query(
+        collection(db, 'users'),
+        where('isDiscoverable', '==', true),
+        where('numericId', '==', digitsOnly),
+        limit(1)
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        inviterUid = snap.docs[0].id;
+        inviterName = String(snap.docs[0].data().name || 'صديقك');
+      }
+    }
+
+    if (!inviterUid && /^[a-zA-Z0-9_-]{16,128}$/.test(cleanCode)) {
+      const uidSnap = await getDoc(doc(db, 'users', cleanCode));
+      if (uidSnap.exists()) {
+        inviterUid = uidSnap.id;
+        inviterName = String((uidSnap.data() as Record<string, unknown>).name || 'صديقك');
+      }
+    }
+
+    if (!inviterUid || inviterUid === newUserUid) {
+      return { awarded: false, reason: 'invalid-code' };
+    }
+
+    // 3. Atomically grant +200P to inviter (allowed by existing firestore.rules cross-user points increment rule)
+    const inviterRef = doc(db, 'users', inviterUid);
+    const credited = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(inviterRef);
+      if (!snap.exists()) return false;
+      const data = snap.data() as Record<string, unknown>;
+      const currentPoints =
+        typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
+          ? data.pointsBalance
+          : 0;
+      tx.update(inviterRef, {
+        pointsBalance: Math.min(10000000, currentPoints + INVITE_REWARD_POINTS),
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+
+    if (!credited) {
+      return { awarded: false, reason: 'tx-failed' };
+    }
+
+    // 4. Mark referral-redeemed on new user's private account so it cannot be reused
+    const nextClaimed = [...existingClaimed, 'referral-redeemed'];
+    await updateUserPrivateInFirestore(newUserUid, { claimedTaskIds: nextClaimed });
+
+    return { awarded: true, inviterName };
+  } catch {
+    return { awarded: false, reason: 'error' };
   }
 }
 
@@ -1944,6 +2172,7 @@ function buildDefaultVoiceSeats(host?: UserProfile): ChatRoomSeat[] {
     if (idx === 0 && host) {
       return {
         seatIndex: 0,
+        userId: host.id,
         userName: host.name,
         avatar: host.avatar,
         isMuted: false,
@@ -1952,6 +2181,7 @@ function buildDefaultVoiceSeats(host?: UserProfile): ChatRoomSeat[] {
     }
     return {
       seatIndex: idx,
+      userId: null,
       userName: null,
       avatar: null,
       isMuted: false,
@@ -1968,12 +2198,18 @@ function normalizeSeatsList(raw: unknown): ChatRoomSeat[] {
     if (!item || typeof item !== 'object') return fallback;
     return {
       seatIndex: idx,
+      userId: typeof item.userId === 'string' && item.userId ? item.userId : null,
       userName: typeof item.userName === 'string' && item.userName ? item.userName : null,
       avatar: typeof item.avatar === 'string' && item.avatar ? item.avatar : null,
       isMuted: Boolean(item.isMuted),
       isSpeaking: Boolean(item.isSpeaking),
     };
   });
+}
+
+function isSeatOccupiedByUser(seat: ChatRoomSeat, user: UserProfile): boolean {
+  if (seat.userId && user.id) return seat.userId === user.id;
+  return Boolean(seat.userName && seat.userName === user.name);
 }
 
 export function subscribeToVoiceRooms(
@@ -2082,28 +2318,53 @@ export async function toggleVoiceRoomSeatInFirestore(
       if (!snap.exists()) return;
       const data = snap.data() as Record<string, unknown>;
       const seats = normalizeSeatsList(data.seats);
-      const nextSeats = seats.map((s) => {
-        if (s.seatIndex !== seatIndex) return s;
-        if (!s.userName) {
-          return {
-            ...s,
-            userName: clampString(user.name, 60, 'عضو'),
-            avatar: clampString(user.avatar, 500, AVATARS.kareem),
-            isMuted: false,
-            isSpeaking: true,
-          };
-        }
-        if (s.userName === user.name) {
-          return {
-            ...s,
-            userName: null,
-            avatar: null,
-            isMuted: false,
-            isSpeaking: false,
-          };
-        }
-        return s;
-      });
+      const targetSeat = seats.find((s) => s.seatIndex === seatIndex);
+      if (!targetSeat) return;
+
+      let nextSeats: ChatRoomSeat[];
+      if (!targetSeat.userName) {
+        // Sit on target empty seat (and vacate any other seat held by this user)
+        nextSeats = seats.map((s) => {
+          if (s.seatIndex === seatIndex) {
+            return {
+              ...s,
+              userId: clampString(user.id, 128),
+              userName: clampString(user.name, 60, 'عضو'),
+              avatar: clampString(user.avatar, 500, AVATARS.kareem),
+              isMuted: false,
+              isSpeaking: true,
+            };
+          }
+          if (isSeatOccupiedByUser(s, user)) {
+            return {
+              ...s,
+              userId: null,
+              userName: null,
+              avatar: null,
+              isMuted: false,
+              isSpeaking: false,
+            };
+          }
+          return s;
+        });
+      } else if (isSeatOccupiedByUser(targetSeat, user)) {
+        // Step down from own seat
+        nextSeats = seats.map((s) =>
+          s.seatIndex === seatIndex
+            ? {
+                ...s,
+                userId: null,
+                userName: null,
+                avatar: null,
+                isMuted: false,
+                isSpeaking: false,
+              }
+            : s
+        );
+      } else {
+        return;
+      }
+
       const occupiedCount = Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length);
       tx.update(roomRef, {
         seats: nextSeats,
@@ -2116,9 +2377,127 @@ export async function toggleVoiceRoomSeatInFirestore(
   }
 }
 
+export async function toggleVoiceRoomSeatMuteInFirestore(
+  roomId: string,
+  user: UserProfile
+): Promise<void> {
+  const roomRef = doc(db, 'voiceRooms', roomId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Record<string, unknown>;
+      const seats = normalizeSeatsList(data.seats);
+      let changed = false;
+      const nextSeats = seats.map((s) => {
+        if (isSeatOccupiedByUser(s, user)) {
+          changed = true;
+          const nextMuted = !s.isMuted;
+          return {
+            ...s,
+            isMuted: nextMuted,
+            isSpeaking: !nextMuted,
+          };
+        }
+        return s;
+      });
+      if (!changed) return;
+      const occupiedCount = Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length);
+      tx.update(roomRef, {
+        seats: nextSeats,
+        activeCount: Math.min(500, occupiedCount),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
+  }
+}
+
+export async function leaveVoiceRoomSeatsInFirestore(
+  roomId: string,
+  user: UserProfile
+): Promise<void> {
+  const roomRef = doc(db, 'voiceRooms', roomId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Record<string, unknown>;
+      const seats = normalizeSeatsList(data.seats);
+      let changed = false;
+      const nextSeats = seats.map((s) => {
+        if (isSeatOccupiedByUser(s, user)) {
+          changed = true;
+          return {
+            ...s,
+            userId: null,
+            userName: null,
+            avatar: null,
+            isMuted: false,
+            isSpeaking: false,
+          };
+        }
+        return s;
+      });
+      if (!changed) return;
+      const occupiedCount = Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length);
+      tx.update(roomRef, {
+        seats: nextSeats,
+        activeCount: Math.min(500, occupiedCount),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch {
+    // Non-fatal on room close
+  }
+}
+
+const VOICE_REPLY_PREFIX = '\u200B[[R|';
+const VOICE_REPLY_SUFFIX = ']]\n';
+
+export function encodeVoiceRoomMessageText(
+  text: string,
+  replyTo?: { sender: string; text: string }
+): string {
+  const cleanBody = text.trim();
+  if (!replyTo) {
+    return clampString(cleanBody, 500, '');
+  }
+  const safeSender = replyTo.sender.replace(/[|\[\]\n\r]/g, ' ').trim().slice(0, 40) || 'عضو';
+  const safeSnippet = replyTo.text.replace(/[|\[\]\n\r]/g, ' ').trim().slice(0, 75);
+  const header = `${VOICE_REPLY_PREFIX}${safeSender}|${safeSnippet}${VOICE_REPLY_SUFFIX}`;
+  const maxBodyLen = Math.max(1, 500 - header.length);
+  return `${header}${cleanBody.slice(0, maxBodyLen)}`;
+}
+
+export function decodeVoiceRoomMessageText(
+  raw: string
+): { text: string; replyTo?: { sender: string; text: string } } {
+  if (!raw.startsWith(VOICE_REPLY_PREFIX)) {
+    return { text: raw };
+  }
+  const endIdx = raw.indexOf(VOICE_REPLY_SUFFIX);
+  if (endIdx === -1) {
+    return { text: raw };
+  }
+  const meta = raw.slice(VOICE_REPLY_PREFIX.length, endIdx);
+  const sepIdx = meta.indexOf('|');
+  if (sepIdx === -1) {
+    return { text: raw.slice(endIdx + VOICE_REPLY_SUFFIX.length) };
+  }
+  const sender = meta.slice(0, sepIdx).trim();
+  const snippet = meta.slice(sepIdx + 1).trim();
+  const body = raw.slice(endIdx + VOICE_REPLY_SUFFIX.length);
+  return {
+    text: body,
+    replyTo: { sender: sender || 'عضو', text: snippet },
+  };
+}
+
 export function subscribeToVoiceRoomMessages(
   roomId: string,
-  onMessages: (messages: { id: string; sender: string; text: string }[]) => void
+  onMessages: (messages: VoiceRoomMessage[]) => void
 ): Unsubscribe {
   const path = `voiceRooms/${roomId}/messages`;
   const q = query(
@@ -2131,10 +2510,13 @@ export function subscribeToVoiceRoomMessages(
     (snap) => {
       const msgs = snap.docs.map((d) => {
         const data = d.data() as Record<string, unknown>;
+        const decoded = decodeVoiceRoomMessageText(String(data.text || ''));
         return {
           id: d.id,
+          senderId: typeof data.senderId === 'string' ? data.senderId : undefined,
           sender: String(data.sender || 'عضو'),
-          text: String(data.text || ''),
+          text: decoded.text,
+          replyTo: decoded.replyTo,
         };
       });
       onMessages(msgs);
@@ -2146,14 +2528,16 @@ export function subscribeToVoiceRoomMessages(
 export async function sendVoiceRoomMessageFirestore(
   roomId: string,
   sender: UserProfile,
-  text: string
+  text: string,
+  replyTo?: { sender: string; text: string }
 ): Promise<void> {
   const msgRef = doc(collection(db, 'voiceRooms', roomId, 'messages'));
+  const encodedText = encodeVoiceRoomMessageText(text, replyTo);
   try {
     await setDoc(msgRef, {
       senderId: clampString(sender.id, 128),
       sender: clampString(sender.name, 60, 'عضو'),
-      text: clampString(text, 500, ''),
+      text: encodedText,
       createdAt: serverTimestamp(),
     });
   } catch (error) {

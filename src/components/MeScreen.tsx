@@ -13,6 +13,7 @@ import { EditInfoScreen } from './EditInfoScreen';
 import { SuperstarScreen, SuperstarStageState } from './SuperstarScreen';
 import { CountryFlag } from './CountryFlag';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   Copy,
   Check,
@@ -38,6 +39,8 @@ import {
   Volume2,
   VolumeX,
   BellRing,
+  Gift,
+  Flame,
 } from 'lucide-react';
 import { formatSmartLastSeen } from '../services/firebaseService';
 
@@ -131,6 +134,27 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const isVipOpen = vipModalOpen || vipCarouselOpenExternal;
   const isStoreOpen = subScreen === 'store' || walletModalOpenExternal;
   const isEditOpen = subScreen === 'edit' || editInfoOpenExternal;
+
+  // Android Back Button handlers for Me modals and sub-screens
+  useRegisterBackHandler(confirmDelete, () => setConfirmDelete(false), 54);
+  useRegisterBackHandler(legalDoc !== null, () => setLegalDoc(null), 53);
+  useRegisterBackHandler(
+    isVipOpen,
+    () => {
+      setVipModalOpen(false);
+      onCloseVipCarouselExternal();
+    },
+    52
+  );
+  useRegisterBackHandler(
+    subScreen !== null || walletModalOpenExternal || editInfoOpenExternal,
+    () => {
+      setSubScreen(null);
+      onCloseWalletModalExternal();
+      onCloseEditInfoExternal?.();
+    },
+    45
+  );
 
   const profileCompletion = useMemo(() => {
     let score = 40;
@@ -573,8 +597,43 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         ))}
       </div>
 
+      {/* Popularity / Charisma & Received Gifts Gallery Summary */}
+      <div className="px-4 mt-4">
+        <button
+          type="button"
+          onClick={() => onSelectUserById(currentUser.id)}
+          className="w-full p-3.5 rounded-3xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-3 hover:border-[#FF6B8B]/40 transition-colors text-right"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#FF6B8B] to-amber-500 text-white flex items-center justify-center shrink-0">
+              <Flame className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
+                <span>الشعبية / الكاريزما</span>
+                <span className="text-[#FF6B8B] tabular-nums">
+                  {(currentUser.charismaScore ?? 0).toLocaleString('en-US')}
+                </span>
+              </div>
+              <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate flex items-center gap-1 mt-0.5">
+                <Gift className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span>
+                  معرض الهدايا المستلمة (
+                  {currentUser.receivedGiftsCount ??
+                    (currentUser.receivedGifts?.reduce((s, g) => s + g.count, 0) ?? 0)}{' '}
+                  هدية)
+                </span>
+              </div>
+            </div>
+          </div>
+          <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-[11px] font-bold text-[#FF6B8B] shrink-0">
+            عرض المعرض
+          </span>
+        </button>
+      </div>
+
       {/* VIP Upgrade Card (Yellow-to-Pink gradient preview) */}
-      <div className="px-4 mt-5">
+      <div className="px-4 mt-4">
         <div className="rounded-3xl p-4 bg-gradient-to-l from-[#FF6B8B] via-[#FF8DA6] to-amber-300 text-white shadow-md flex items-center justify-between">
           <div>
             <div className="flex items-center gap-1.5 font-extrabold text-sm">
@@ -758,6 +817,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           onTopUpPoints={onTopUpPoints}
           onClaimTask={onClaimTask}
           onBuyOrEquipFrame={onBuyOrEquipFrame}
+          onToast={onToast}
         />
       )}
     </div>

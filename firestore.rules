@@ -406,14 +406,48 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) &&
-        incoming().uid == existing().uid &&
-        incoming().numericId == existing().numericId &&
-        incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
           (
             isOwner(userId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
+            incoming().uid == request.auth.uid &&
+            (!('uid' in existing()) || incoming().uid == existing().uid) &&
+            (
+              !('numericId' in existing()) ||
+              !(existing().numericId is string) ||
+              !existing().numericId.matches('^[0-9]{4,16}$') ||
+              incoming().numericId == existing().numericId
+            ) &&
+            (
+              (
+                ('createdAt' in existing()) &&
+                existing().createdAt is timestamp &&
+                incoming().createdAt == existing().createdAt
+              ) ||
+              (
+                (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
+                incoming().createdAt == request.time
+              )
+            ) &&
+            (
+              (!('isBanned' in existing()) && !('isBanned' in incoming())) ||
+              (('isBanned' in existing()) && ('isBanned' in incoming()) && incoming().isBanned == existing().isBanned)
+            ) &&
+            incoming().diff(existing()).addedKeys().hasOnly([
+              'uid', 'numericId', 'createdAt',
+              'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
+              'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
+              'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+              'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
+              'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
+              'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
+              'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
+              'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
+              'diet', 'education', 'personalityType', 'personalityTraits',
+              'styleType', 'privacySettings', 'linkedAccounts', 'updatedAt'
+            ]) &&
+            incoming().diff(existing()).changedKeys().hasOnly([
+              'numericId',
               'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
               'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
               'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
@@ -428,12 +462,18 @@ service cloud.firestore {
           ) ||
           (
             isAdmin() &&
+            incoming().uid == existing().uid &&
+            incoming().numericId == existing().numericId &&
+            incoming().createdAt == existing().createdAt &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'pointsBalance', 'vipTier', 'frame', 'photoVerified', 'isBanned', 'updatedAt'
             ])
           ) ||
           (
             request.auth.uid != userId &&
+            incoming().uid == existing().uid &&
+            incoming().numericId == existing().numericId &&
+            incoming().createdAt == existing().createdAt &&
             incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'updatedAt']) &&
             incoming().pointsBalance > existing().pointsBalance &&
             incoming().pointsBalance <= existing().pointsBalance + 100000

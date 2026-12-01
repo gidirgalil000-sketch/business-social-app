@@ -5,6 +5,7 @@ import { CountryFlag } from './CountryFlag';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
 import { formatSmartLastSeen } from '../services/firebaseService';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   ArrowRight,
   BadgeCheck,
@@ -30,6 +31,7 @@ import {
   UserCheck,
   UserPlus,
   X,
+  Flame,
 } from 'lucide-react';
 
 interface UserProfileScreenProps {
@@ -80,6 +82,9 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
     );
     return Array.from(new Set(raw));
   }, [user]);
+
+  useRegisterBackHandler(lightboxIndex !== null, () => setLightboxIndex(null), 90);
+  useRegisterBackHandler(Boolean(user), onClose, 80);
 
   if (!user) return null;
 
@@ -401,6 +406,33 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
           </div>
 
           <div className="px-3.5 mt-3.5 space-y-3.5">
+            {/* Popularity / Charisma Banner */}
+            <div className="rounded-2xl p-3.5 bg-gradient-to-l from-amber-500/12 via-[#FF6B8B]/10 to-rose-500/10 border border-amber-200/70 dark:border-amber-800/40 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#FF6B8B] to-amber-500 text-white flex items-center justify-center shadow-xs shrink-0">
+                  <Flame className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-neutral-900 dark:text-white">
+                    الشعبية / الكاريزما
+                  </div>
+                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                    ترتفع تلقائياً عبر الهدايا المعنوية المستلمة
+                  </div>
+                </div>
+              </div>
+              <div className="text-left shrink-0">
+                <div className="text-base font-black text-[#FF6B8B] tabular-nums">
+                  {(user.charismaScore ?? 0).toLocaleString('en-US')}
+                </div>
+                <div className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 tabular-nums">
+                  {user.receivedGiftsCount ??
+                    (user.receivedGifts?.reduce((sum, g) => sum + g.count, 0) ?? 0)}{' '}
+                  هدية
+                </div>
+              </div>
+            </div>
+
             {/* Core Highlights */}
             <div className="grid grid-cols-3 gap-2 bg-white dark:bg-[#1E1E1E] p-3.5 rounded-2xl border border-neutral-100 dark:border-neutral-800 text-center shadow-2xs">
               <div>
@@ -603,31 +635,47 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
               </div>
             )}
 
-            {/* Received Gifts */}
-            {user.receivedGifts && user.receivedGifts.length > 0 && (
-              <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-3 flex items-center gap-1.5">
+            {/* Received Gifts Gallery ("معرض الهدايا المستلمة") */}
+            <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
                   <Gift className="w-4 h-4 text-amber-500" />
-                  <span>الهدايا المستلمة</span>
+                  <span>معرض الهدايا المستلمة</span>
                 </h3>
+                <span className="text-[11px] font-bold text-[#FF6B8B] tabular-nums">
+                  {user.receivedGiftsCount ??
+                    (user.receivedGifts?.reduce((sum, g) => sum + g.count, 0) ?? 0)}{' '}
+                  هدية
+                </span>
+              </div>
+              {user.receivedGifts && user.receivedGifts.length > 0 ? (
                 <div className="grid grid-cols-3 gap-2">
-                  {user.receivedGifts.slice(0, 6).map((g) => (
+                  {user.receivedGifts.slice(0, 12).map((g) => (
                     <div
                       key={g.id}
-                      className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#141414] flex flex-col items-center text-center"
+                      className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#141414] border border-neutral-100 dark:border-neutral-800 flex flex-col items-center text-center"
                     >
                       <GiftIllustration giftId={g.giftId} className="w-10 h-10" />
                       <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1 truncate max-w-full">
                         {g.nameAr}
                       </span>
-                      <span className="text-[10px] font-bold text-[#FF6B8B] tabular-nums">
+                      <span className="text-[10px] text-neutral-400 truncate max-w-full">
+                        من {g.fromName}
+                      </span>
+                      <span className="text-[10px] font-extrabold text-[#FF6B8B] tabular-nums">
                         ×{g.count}
                       </span>
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="py-5 text-center text-xs text-neutral-400 bg-neutral-50 dark:bg-[#151515] rounded-xl">
+                  {isOwnProfile
+                    ? 'لا توجد هدايا مستلمة في معرضك بعد'
+                    : 'لا توجد هدايا مستلمة بعد — كن أول من يهديه هدية معنوية!'}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

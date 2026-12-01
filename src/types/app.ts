@@ -52,6 +52,8 @@ export interface UserProfile {
   isOfficialSupport?: boolean;
   isBanned?: boolean;
   pointsBalance?: number;
+  charismaScore?: number;
+  receivedGiftsCount?: number;
   rankScore?: number;
   // Extended Edit Info fields
   photos?: string[];
@@ -202,10 +204,22 @@ export interface ProfileVisitor {
 
 export interface ChatRoomSeat {
   seatIndex: number;
+  userId?: string | null;
   userName: string | null;
   avatar: string | null;
   isMuted: boolean;
   isSpeaking: boolean;
+}
+
+export interface VoiceRoomMessage {
+  id: string;
+  senderId?: string;
+  sender: string;
+  text: string;
+  replyTo?: {
+    sender: string;
+    text: string;
+  };
 }
 
 export interface PermissionState {
@@ -236,7 +250,7 @@ export interface VoiceChatRoom {
   topicTag: string;
   isHot?: boolean;
   seats: ChatRoomSeat[];
-  initialMessages: { id: string; sender: string; text: string }[];
+  initialMessages: VoiceRoomMessage[];
 }
 
 export interface UserReport {

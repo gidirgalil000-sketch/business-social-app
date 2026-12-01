@@ -42,6 +42,7 @@ import { UserProfileScreen } from './components/UserProfileScreen';
 import { IncomingCallModal } from './components/IncomingCallModal';
 import { RealTimeCallModal } from './components/RealTimeCallModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { BackNavigationProvider, useRegisterBackHandler } from './utils/backNavigation';
 import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
@@ -49,6 +50,7 @@ import {
   bookSuperstarSeatInFirestore,
   buildLeaderboardWithGifts,
   clearChatHistoryFirestore,
+  computeUserGiftStats,
   createCallInviteInFirestore,
   createGroupInFirestore,
   createVoiceRoomInFirestore,
@@ -59,8 +61,10 @@ import {
   ensureFirestoreChatThread,
   fetchUserProfile,
   getChatDocId,
+  GiftTxRecord,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
+  leaveVoiceRoomSeatsInFirestore,
   markChatMessagesDeliveredFirestore,
   markChatMessagesReadFirestore,
   sendChatMessageFirestore,
@@ -88,6 +92,7 @@ import {
   subscribeToVoiceRooms,
   toggleMessageReactionFirestore,
   toggleVoiceRoomSeatInFirestore,
+  toggleVoiceRoomSeatMuteInFirestore,
   updateCallStatusInFirestore,
   updateUserOwnFieldsInFirestore,
   updateUserPrivateInFirestore,
@@ -113,6 +118,39 @@ import {
   LogOut,
   X,
 } from 'lucide-react';
+
+interface GlobalBackHandlersProps {
+  hasPermissionModal: boolean;
+  onDismissPermissionModal: () => void;
+  hasIncomingCall: boolean;
+  onDismissIncomingCall: () => void;
+  hasActiveCall: boolean;
+  onDismissActiveCall: () => void;
+  adminOpen: boolean;
+  onCloseAdmin: () => void;
+  leaderboardOpen: boolean;
+  onCloseLeaderboard: () => void;
+}
+
+const GlobalBackHandlers: React.FC<GlobalBackHandlersProps> = ({
+  hasPermissionModal,
+  onDismissPermissionModal,
+  hasIncomingCall,
+  onDismissIncomingCall,
+  hasActiveCall,
+  onDismissActiveCall,
+  adminOpen,
+  onCloseAdmin,
+  leaderboardOpen,
+  onCloseLeaderboard,
+}) => {
+  useRegisterBackHandler(hasPermissionModal, onDismissPermissionModal, 100);
+  useRegisterBackHandler(hasIncomingCall, onDismissIncomingCall, 99);
+  useRegisterBackHandler(hasActiveCall, onDismissActiveCall, 98);
+  useRegisterBackHandler(adminOpen, onCloseAdmin, 76);
+  useRegisterBackHandler(leaderboardOpen, onCloseLeaderboard, 75);
+  return null;
+};
 
 export default function App() {
   const [authMode, setAuthMode] = useState<'loading' | 'firebase' | 'demo' | null>('loading');
@@ -173,23 +211,8 @@ export default function App() {
   const [activeRealMessages, setActiveRealMessages] = useState<ChatMessage[]>([]);
   const [seenChatTimestamps, setSeenChatTimestamps] = useState<Record<string, number>>({});
   const [realLikedIds, setRealLikedIds] = useState<string[]>([]);
-  const [giftTxs, setGiftTxs] = useState<
-    {
-      id: string;
-      senderId: string;
-      senderName: string;
-      senderAvatar: string;
-      senderFrame: FrameId;
-      senderCountryCode: string;
-      senderCountryFlag: string;
-      senderVipTier: VipTierId;
-      receiverId: string;
-      receiverName: string;
-      giftId: string;
-      giftName: string;
-      cost: number;
-    }[]
-  >([]);
+  const [giftTxs, setGiftTxs] = useState<GiftTxRecord[]>([]);
+  const [demoGiftTxs, setDemoGiftTxs] = useState<GiftTxRecord[]>([]);
 
   // Local / Demo social data state (no mock users/conversations seeded)
   const [localGroups, setLocalGroups] = useState<NearbyGroup[]>([]);
@@ -240,6 +263,8 @@ export default function App() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [exitPromptToast, setExitPromptToast] = useState(false);
+  const exitPromptTimerRef = useRef<number | null>(null);
 
   // Real-time Audio/Video Call Signaling State
   const [activeCall, setActiveCall] = useState<{
@@ -676,10 +701,40 @@ export default function App() {
     }, 2600);
   };
 
+  const triggerExitPromptToast = useCallback(() => {
+    setExitPromptToast(true);
+    if (exitPromptTimerRef.current !== null) {
+      window.clearTimeout(exitPromptTimerRef.current);
+    }
+    exitPromptTimerRef.current = window.setTimeout(() => {
+      setExitPromptToast(false);
+      exitPromptTimerRef.current = null;
+    }, 2000);
+  }, []);
+
+  const handleReturnToNearby = useCallback(() => {
+    setActiveTab('nearby');
+    setNavAnimState((prev) => ({ tab: 'nearby', seq: prev.seq + 1 }));
+  }, []);
+
+  const activeGiftTxs = authMode === 'firebase' ? giftTxs : demoGiftTxs;
+
   // 100% Real Firestore registered users only (excluding banned users from public lists)
   const users = useMemo(
-    () => realUsers.filter((u) => !u.isBanned),
-    [realUsers]
+    () =>
+      realUsers
+        .filter((u) => !u.isBanned)
+        .map((u) => {
+          const stats = computeUserGiftStats(activeGiftTxs, u.id);
+          return {
+            ...u,
+            receivedGifts:
+              stats.receivedGifts.length > 0 ? stats.receivedGifts : u.receivedGifts,
+            charismaScore: stats.charismaScore,
+            receivedGiftsCount: stats.receivedGiftsCount,
+          };
+        }),
+    [realUsers, activeGiftTxs]
   );
 
   const realUserIds = useMemo(() => new Set(realUsers.map((u) => u.id)), [realUsers]);
@@ -785,41 +840,21 @@ export default function App() {
   );
 
   const leaderboardGlobal = useMemo(
-    () => buildLeaderboardWithGifts([], giftTxs),
-    [giftTxs]
+    () => buildLeaderboardWithGifts([], activeGiftTxs),
+    [activeGiftTxs]
   );
-
-  const receivedGiftsForCurrentUser = useMemo(() => {
-    if (!currentUser || authMode !== 'firebase') return currentUser?.receivedGifts;
-    const incoming = giftTxs.filter((g) => g.receiverId === currentUser.id);
-    if (incoming.length === 0) return currentUser.receivedGifts;
-    const grouped = new Map<
-      string,
-      { id: string; giftId: string; nameAr: string; fromName: string; count: number }
-    >();
-    for (const g of incoming) {
-      const key = `${g.giftId}_${g.senderId}`;
-      const prev = grouped.get(key);
-      if (prev) {
-        prev.count += 1;
-      } else {
-        grouped.set(key, {
-          id: g.id,
-          giftId: g.giftId,
-          nameAr: g.giftName,
-          fromName: g.senderName,
-          count: 1,
-        });
-      }
-    }
-    return Array.from(grouped.values());
-  }, [authMode, currentUser, giftTxs]);
 
   const effectiveCurrentUser = useMemo(() => {
     if (!currentUser) return null;
-    if (!receivedGiftsForCurrentUser) return currentUser;
-    return { ...currentUser, receivedGifts: receivedGiftsForCurrentUser };
-  }, [currentUser, receivedGiftsForCurrentUser]);
+    const stats = computeUserGiftStats(activeGiftTxs, currentUser.id);
+    return {
+      ...currentUser,
+      receivedGifts:
+        stats.receivedGifts.length > 0 ? stats.receivedGifts : currentUser.receivedGifts,
+      charismaScore: stats.charismaScore,
+      receivedGiftsCount: stats.receivedGiftsCount,
+    };
+  }, [currentUser, activeGiftTxs]);
 
   // Total unread badge across visible threads
   const totalUnreadCount = useMemo(() => {
@@ -831,7 +866,13 @@ export default function App() {
   const handleOnboardingComplete = (
     user: UserProfile,
     isNewAccount: boolean,
-    options?: { isDemo?: boolean; firebaseUid?: string; initialPointsBalance?: number }
+    options?: {
+      isDemo?: boolean;
+      firebaseUid?: string;
+      initialPointsBalance?: number;
+      referralAwarded?: boolean;
+      inviterName?: string;
+    }
   ) => {
     setPendingFirebaseUser(null);
     setCurrentUser(user);
@@ -849,6 +890,13 @@ export default function App() {
       void setUserPresenceInFirestore(uid, true);
     }
     setActiveTab('nearby');
+    if (options?.referralAwarded) {
+      setTimeout(() => {
+        showToast(
+          `تم تفعيل كود الدعوة وحصل ${options.inviterName || 'صديقك'} على +200P!`
+        );
+      }, 650);
+    }
     if (permissions.location === 'prompt') {
       setTimeout(() => setPendingPermissionModal('location'), 450);
     }
@@ -952,7 +1000,7 @@ export default function App() {
     }
   }, []);
 
-  const handleSendMessage = (
+  const handleSendMessage = async (
     threadId: string,
     payload: {
       type: 'text' | 'voice' | 'image';
@@ -962,7 +1010,7 @@ export default function App() {
       imageUrl?: string;
       replyTo?: MessageReplyTo;
     }
-  ) => {
+  ): Promise<void> => {
     if (!currentUser) return;
     const targetThread = threads.find((t) => t.id === threadId);
     if (
@@ -973,7 +1021,7 @@ export default function App() {
     ) {
       const partner = realUsers.find((u) => u.id === targetThread.userId);
       const initialStatus: MessageStatus = partner?.isOnline ? 'delivered' : 'sent';
-      void sendChatMessageFirestore(currentUser.id, targetThread.userId, {
+      await sendChatMessageFirestore(currentUser.id, targetThread.userId, {
         ...payload,
         initialStatus,
       });
@@ -1221,28 +1269,53 @@ export default function App() {
     setDemoVoiceRooms((prev) =>
       prev.map((room) => {
         if (room.id !== roomId) return room;
-        const nextSeats = room.seats.map((s) => {
-          if (s.seatIndex !== seatIndex) return s;
-          if (!s.userName) {
-            return {
-              ...s,
-              userName: effectiveCurrentUser.name,
-              avatar: effectiveCurrentUser.avatar,
-              isMuted: false,
-              isSpeaking: true,
-            };
-          }
-          if (s.userName === effectiveCurrentUser.name) {
-            return {
-              ...s,
-              userName: null,
-              avatar: null,
-              isMuted: false,
-              isSpeaking: false,
-            };
-          }
-          return s;
-        });
+        const target = room.seats.find((s) => s.seatIndex === seatIndex);
+        if (!target) return room;
+        let nextSeats = room.seats;
+        if (!target.userName) {
+          nextSeats = room.seats.map((s) => {
+            if (s.seatIndex === seatIndex) {
+              return {
+                ...s,
+                userId: effectiveCurrentUser.id,
+                userName: effectiveCurrentUser.name,
+                avatar: effectiveCurrentUser.avatar,
+                isMuted: false,
+                isSpeaking: true,
+              };
+            }
+            if (
+              (s.userId && s.userId === effectiveCurrentUser.id) ||
+              s.userName === effectiveCurrentUser.name
+            ) {
+              return {
+                ...s,
+                userId: null,
+                userName: null,
+                avatar: null,
+                isMuted: false,
+                isSpeaking: false,
+              };
+            }
+            return s;
+          });
+        } else if (
+          (target.userId && target.userId === effectiveCurrentUser.id) ||
+          target.userName === effectiveCurrentUser.name
+        ) {
+          nextSeats = room.seats.map((s) =>
+            s.seatIndex === seatIndex
+              ? {
+                  ...s,
+                  userId: null,
+                  userName: null,
+                  avatar: null,
+                  isMuted: false,
+                  isSpeaking: false,
+                }
+              : s
+          );
+        }
         return {
           ...room,
           seats: nextSeats,
@@ -1252,10 +1325,65 @@ export default function App() {
     );
   };
 
-  const handleSendVoiceRoomMessage = (roomId: string, text: string) => {
+  const handleToggleVoiceMute = (roomId: string) => {
+    if (!effectiveCurrentUser) return;
+    if (authMode === 'firebase') {
+      void toggleVoiceRoomSeatMuteInFirestore(roomId, effectiveCurrentUser);
+      return;
+    }
+    setDemoVoiceRooms((prev) =>
+      prev.map((room) => {
+        if (room.id !== roomId) return room;
+        const nextSeats = room.seats.map((s) =>
+          (s.userId && s.userId === effectiveCurrentUser.id) ||
+          s.userName === effectiveCurrentUser.name
+            ? { ...s, isMuted: !s.isMuted, isSpeaking: s.isMuted }
+            : s
+        );
+        return { ...room, seats: nextSeats };
+      })
+    );
+  };
+
+  const handleLeaveVoiceRoomSeats = (roomId: string) => {
+    if (!effectiveCurrentUser) return;
+    if (authMode === 'firebase') {
+      void leaveVoiceRoomSeatsInFirestore(roomId, effectiveCurrentUser);
+      return;
+    }
+    setDemoVoiceRooms((prev) =>
+      prev.map((room) => {
+        if (room.id !== roomId) return room;
+        const nextSeats = room.seats.map((s) =>
+          (s.userId && s.userId === effectiveCurrentUser.id) ||
+          s.userName === effectiveCurrentUser.name
+            ? {
+                ...s,
+                userId: null,
+                userName: null,
+                avatar: null,
+                isMuted: false,
+                isSpeaking: false,
+              }
+            : s
+        );
+        return {
+          ...room,
+          seats: nextSeats,
+          activeCount: Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length),
+        };
+      })
+    );
+  };
+
+  const handleSendVoiceRoomMessage = (
+    roomId: string,
+    text: string,
+    replyTo?: { sender: string; text: string }
+  ) => {
     if (!effectiveCurrentUser || !text.trim()) return;
     if (authMode === 'firebase') {
-      void sendVoiceRoomMessageFirestore(roomId, effectiveCurrentUser, text);
+      void sendVoiceRoomMessageFirestore(roomId, effectiveCurrentUser, text, replyTo);
       return;
     }
     setDemoVoiceRooms((prev) =>
@@ -1265,7 +1393,13 @@ export default function App() {
               ...r,
               initialMessages: [
                 ...r.initialMessages,
-                { id: `vrm-${Date.now()}`, sender: effectiveCurrentUser.name, text },
+                {
+                  id: `vrm-${Date.now()}`,
+                  senderId: effectiveCurrentUser.id,
+                  sender: effectiveCurrentUser.name,
+                  text,
+                  replyTo,
+                },
               ],
             }
           : r
@@ -1403,8 +1537,27 @@ export default function App() {
       );
     }
 
-    // If receiver is a mock user (or not a real Firestore chat), show locally in thread
+    // If receiver is not a real Firestore user (or demo mode), update local demo gift record & thread
     if (!isRealReceiver || authMode !== 'firebase') {
+      setDemoGiftTxs((prev) => [
+        ...prev,
+        {
+          id: `demo-gift-${Date.now()}`,
+          senderId: currentUser.id,
+          senderName: currentUser.name,
+          senderAvatar: currentUser.avatar,
+          senderFrame: currentUser.frame,
+          senderCountryCode: currentUser.countryCode,
+          senderCountryFlag: currentUser.countryFlag,
+          senderVipTier: currentUser.vipTier,
+          receiverId: targetUser.id,
+          receiverName: targetUser.name,
+          giftId: gift.id,
+          giftName: gift.nameAr,
+          cost: gift.cost,
+        },
+      ]);
+
       const thread = localThreads.find((t) => t.userId === targetUser.id);
       const giftMsg: ChatMessage = {
         id: `mg-${Date.now()}`,
@@ -1689,12 +1842,28 @@ export default function App() {
         ];
 
   const allKnownUsers = [effectiveCurrentUser, OFFICIAL_SUPPORT_USER, ...users];
-  const resolvedSelectedProfileUser = selectedProfileUser
+  const rawSelectedProfileUser = selectedProfileUser
     ? selectedProfileUser.id === effectiveCurrentUser.id
       ? effectiveCurrentUser
-      : realUsers.find((u) => u.id === selectedProfileUser.id) ||
+      : users.find((u) => u.id === selectedProfileUser.id) ||
         adminRealUsers.find((u) => u.id === selectedProfileUser.id) ||
         selectedProfileUser
+    : null;
+  const resolvedSelectedProfileUser = rawSelectedProfileUser
+    ? rawSelectedProfileUser.id === effectiveCurrentUser.id
+      ? effectiveCurrentUser
+      : (() => {
+          const stats = computeUserGiftStats(activeGiftTxs, rawSelectedProfileUser.id);
+          return {
+            ...rawSelectedProfileUser,
+            receivedGifts:
+              stats.receivedGifts.length > 0
+                ? stats.receivedGifts
+                : rawSelectedProfileUser.receivedGifts,
+            charismaScore: stats.charismaScore,
+            receivedGiftsCount: stats.receivedGiftsCount,
+          };
+        })()
     : null;
   const friendUsers = users.filter(
     (u) =>
@@ -1723,9 +1892,30 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-dvh w-full bg-neutral-200/70 dark:bg-[#080808] flex justify-center">
-      {/* Mobile Capacitor Viewport Frame: max-w-[430px] centered on desktop, 100vw/100dvh on mobile */}
-      <div className="relative w-full max-w-[430px] h-[100dvh] bg-white dark:bg-[#121212] shadow-2xl overflow-hidden flex flex-col">
+    <BackNavigationProvider
+      activeTab={activeTab}
+      onReturnToNearby={handleReturnToNearby}
+      onShowExitToast={triggerExitPromptToast}
+    >
+      <GlobalBackHandlers
+        hasPermissionModal={pendingPermissionModal !== null}
+        onDismissPermissionModal={() => {
+          if (pendingPermissionModal) handlePermissionSkip(pendingPermissionModal);
+        }}
+        hasIncomingCall={incomingCall !== null}
+        onDismissIncomingCall={() => {
+          if (incomingCall) handleRejectIncomingCall(incomingCall);
+        }}
+        hasActiveCall={activeCall !== null}
+        onDismissActiveCall={handleEndActiveCall}
+        adminOpen={adminOpen}
+        onCloseAdmin={() => setAdminOpen(false)}
+        leaderboardOpen={leaderboardOpen}
+        onCloseLeaderboard={() => setLeaderboardOpen(false)}
+      />
+      <div className="min-h-dvh w-full bg-neutral-200/70 dark:bg-[#080808] flex justify-center">
+        {/* Mobile Capacitor Viewport Frame: max-w-[430px] centered on desktop, 100vw/100dvh on mobile */}
+        <div className="relative w-full max-w-[430px] h-[100dvh] bg-white dark:bg-[#121212] shadow-2xl overflow-hidden flex flex-col">
         {/* Active Screen Viewport */}
         <main className="flex-1 overflow-hidden relative">
           {activeTab === 'nearby' && (
@@ -1823,6 +2013,8 @@ export default function App() {
               isFirebaseMode={authMode === 'firebase'}
               onCreateVoiceRoom={handleCreateVoiceRoom}
               onToggleVoiceSeat={handleToggleVoiceSeat}
+              onToggleVoiceMute={handleToggleVoiceMute}
+              onLeaveVoiceRoomSeats={handleLeaveVoiceRoomSeats}
               onSendVoiceRoomMessage={handleSendVoiceRoomMessage}
               onThrowBottle={(msg) => {
                 const nb: DriftBottle = {
@@ -1883,14 +2075,20 @@ export default function App() {
               onCloseVipCarouselExternal={() => setVipCarouselExternal(false)}
               onCloseWalletModalExternal={() => setWalletModalExternal(false)}
               onCloseEditInfoExternal={() => setEditInfoExternal(false)}
-              onUpdateProfile={(updated) => {
+              onUpdateProfile={async (updated) => {
                 setCurrentUser(updated);
                 if (authMode === 'firebase') {
-                  void updateUserProfileInFirestore(
-                    effectiveCurrentUser.id,
-                    updated,
-                    pointsBalance
-                  );
+                  try {
+                    await updateUserProfileInFirestore(
+                      effectiveCurrentUser.id,
+                      updated,
+                      pointsBalance
+                    );
+                    showToast('تم تحديث ملفك الشخصي بنجاح');
+                  } catch {
+                    showToast('تعذّر حفظ التعديلات في قاعدة البيانات');
+                  }
+                  return;
                 }
                 showToast('تم تحديث ملفك الشخصي بنجاح');
               }}
@@ -1948,6 +2146,7 @@ export default function App() {
                 showToast('تم تفعيل باقة الدردشة الشهرية (HOT!) بنجاح');
               }}
               onClaimTask={(taskId, points, label) => {
+                if (taskId === 'invite-friends') return;
                 const nextClaimed = claimedTaskIds.includes(taskId)
                   ? claimedTaskIds
                   : [...claimedTaskIds, taskId];
@@ -2411,6 +2610,15 @@ export default function App() {
         {/* Offline Connectivity Indicator */}
         <OfflineIndicator />
 
+        {/* Android Double-Back Exit Toast */}
+        {exitPromptToast && (
+          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[95] pointer-events-none">
+            <div className="bg-neutral-900/90 dark:bg-white/95 text-white dark:text-neutral-900 px-4 py-2 rounded-full shadow-lg text-xs font-bold whitespace-nowrap">
+              اضغط مرة أخرى للخروج من التطبيق
+            </div>
+          </div>
+        )}
+
         {/* Toast Feedback Banner */}
         {toastMsg && (
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[90] w-[90%] max-w-[380px] pointer-events-none">
@@ -2421,5 +2629,6 @@ export default function App() {
         )}
       </div>
     </div>
+    </BackNavigationProvider>
   );
 }

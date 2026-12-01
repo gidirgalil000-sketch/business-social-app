@@ -15,6 +15,8 @@ import {
   Check,
   Sparkles,
   Flame,
+  Copy,
+  Link2,
 } from 'lucide-react';
 
 export type StoreTab = 'store' | 'earn' | 'frames';
@@ -33,6 +35,7 @@ interface PointsStoreScreenProps {
   onTopUpPoints: (amount: number) => void;
   onClaimTask: (taskId: string, points: number, label: string) => void;
   onBuyOrEquipFrame: (frameId: FrameId, cost: number, label: string) => void;
+  onToast?: (msg: string) => void;
 }
 
 const POINTS_PACKAGES = [
@@ -63,8 +66,8 @@ const FREE_EARN_TASKS = [
   {
     id: 'invite-friends',
     title: 'دعوة الأصدقاء',
-    subtitle: 'ادعُ صديقاً للانضمام إلى بزنس',
-    points: 50,
+    subtitle: 'شارك كودك واحصل على +200P فور تسجيل صديقك',
+    points: 200,
     icon: <UserPlus className="w-5 h-5 text-emerald-500" />,
     repeatable: false,
   },
@@ -162,8 +165,40 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   onTopUpPoints,
   onClaimTask,
   onBuyOrEquipFrame,
+  onToast,
 }) => {
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const inviteCode = currentUser.numericId || currentUser.id;
+  const inviteLink =
+    typeof window !== 'undefined' ? `${window.location.origin}/?ref=${inviteCode}` : '';
+
+  const handleCopyInviteCode = () => {
+    navigator.clipboard?.writeText(inviteCode).catch(() => {});
+    setCopiedInvite(true);
+    onToast?.(`تم نسخ كود الدعوة: ${inviteCode}`);
+    setTimeout(() => setCopiedInvite(false), 1800);
+  };
+
+  const handleShareInviteLink = async () => {
+    const shareText = `انضم إليّ في تطبيق بزنس (Business)! استخدم كود الدعوة الخاص بي عند التسجيل: ${inviteCode}`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: 'دعوة للانضمام إلى بزنس',
+          text: shareText,
+          url: inviteLink,
+        });
+        return;
+      } catch {
+        // Fallback to clipboard
+      }
+    }
+    navigator.clipboard?.writeText(`${shareText}\n${inviteLink}`).catch(() => {});
+    onToast?.('تم نسخ رابط الدعوة لمشاركته مع أصدقائك');
+  };
 
   const balanceLabel =
     pointsBalance === 0
@@ -329,48 +364,111 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 
             <div className="bg-white dark:bg-[#1E1E1E] rounded-3xl divide-y divide-neutral-100 dark:divide-neutral-800 border border-neutral-100 dark:border-neutral-800 overflow-hidden">
               {FREE_EARN_TASKS.map((task) => {
-                const isClaimed = !task.repeatable && claimedTaskIds.includes(task.id);
+                const isInviteTask = task.id === 'invite-friends';
+                const isClaimed =
+                  !isInviteTask && !task.repeatable && claimedTaskIds.includes(task.id);
                 return (
-                  <div
-                    key={task.id}
-                    className="p-3.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-2xl bg-neutral-50 dark:bg-[#121212] flex items-center justify-center shrink-0">
-                        {task.icon}
+                  <div key={task.id}>
+                    <div className="p-3.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-neutral-50 dark:bg-[#121212] flex items-center justify-center shrink-0">
+                          {task.icon}
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
+                            {task.title}
+                          </h4>
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                            {task.subtitle}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
-                          {task.title}
-                        </h4>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
-                          {task.subtitle}
-                        </p>
-                      </div>
+
+                      {isInviteTask ? (
+                        <button
+                          type="button"
+                          onClick={() => setInviteOpen((v) => !v)}
+                          className="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all bg-emerald-500 hover:bg-emerald-600 text-white active:scale-95"
+                        >
+                          {inviteOpen ? 'إخفاء' : `+${task.points}P`}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            if (!isClaimed) {
+                              onClaimTask(task.id, task.points, task.title);
+                            }
+                          }}
+                          disabled={isClaimed}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all ${
+                            isClaimed
+                              ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white active:scale-95'
+                          }`}
+                        >
+                          {isClaimed ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Check className="w-3.5 h-3.5" />
+                              تم
+                            </span>
+                          ) : (
+                            `+${task.points}P`
+                          )}
+                        </button>
+                      )}
                     </div>
 
-                    <button
-                      onClick={() => {
-                        if (!isClaimed) {
-                          onClaimTask(task.id, task.points, task.title);
-                        }
-                      }}
-                      disabled={isClaimed}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all ${
-                        isClaimed
-                          ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white active:scale-95'
-                      }`}
-                    >
-                      {isClaimed ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Check className="w-3.5 h-3.5" />
-                          تم
-                        </span>
-                      ) : (
-                        `+${task.points}P`
-                      )}
-                    </button>
+                    {isInviteTask && inviteOpen && (
+                      <div className="px-3.5 pb-4 pt-1 bg-emerald-50/60 dark:bg-emerald-950/20 border-t border-emerald-100 dark:border-emerald-900/40 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#141414] border border-emerald-200/70 dark:border-emerald-800/60">
+                          <div>
+                            <div className="text-[10px] font-bold text-neutral-400">
+                              كود الدعوة الشخصي الخاص بك
+                            </div>
+                            <div
+                              dir="ltr"
+                              className="text-sm font-black text-emerald-600 dark:text-emerald-400 tracking-wider tabular-nums"
+                            >
+                              {inviteCode}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleCopyInviteCode}
+                            className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1.5 shrink-0"
+                          >
+                            {copiedInvite ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                            <span>{copiedInvite ? 'تم النسخ' : 'نسخ الكود'}</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <div
+                            dir="ltr"
+                            className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-700 text-[11px] text-neutral-500 truncate flex items-center gap-1.5"
+                          >
+                            <Link2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span className="truncate">{inviteLink}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleShareInviteLink()}
+                            className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                            <span>مشاركة الرابط</span>
+                          </button>
+                        </div>
+
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                          تُضاف مكافأة +200P إلى رصيدك تلقائياً فور إكمال صديقك لتسجيل حساب جديد باستخدام كودك أو رابط الدعوة.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 );
               })}

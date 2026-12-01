@@ -11,6 +11,7 @@ import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { formatSmartLastSeen } from '../services/firebaseService';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   User,
   Heart,
@@ -53,6 +54,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [searchTab, setSearchTab] = useState<'basic' | 'advanced' | 'id'>('basic');
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
+
+  useRegisterBackHandler(showSearchModal, () => setShowSearchModal(false), 46);
+  useRegisterBackHandler(showCreateGroupModal, () => setShowCreateGroupModal(false), 46);
 
   // Create group state
   const [newGroupName, setNewGroupName] = useState('');

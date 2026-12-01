@@ -1,16 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  ChatRoomSeat,
   DriftBottle,
   ProfileVisitor,
   UserProfile,
   VoiceChatRoom,
+  VoiceRoomMessage,
 } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { ActiveVoiceRoomsList } from './ActiveVoiceRoomsList';
 import { RealTimeCallModal } from './RealTimeCallModal';
 import { subscribeToVoiceRoomMessages } from '../services/firebaseService';
+import { useVoiceRoomAudio } from '../hooks/useVoiceRoomAudio';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   Mic,
   MicOff,
@@ -26,6 +28,8 @@ import {
   Users,
   MapPin,
   Phone,
+  Reply,
+  LogOut,
 } from 'lucide-react';
 
 import { buildCallRoomId } from '../config/callsConfig';
@@ -39,7 +43,13 @@ interface DiscoverScreenProps {
   isFirebaseMode?: boolean;
   onCreateVoiceRoom: (name: string, topicTag: string) => Promise<VoiceChatRoom | null>;
   onToggleVoiceSeat: (roomId: string, seatIndex: number) => void;
-  onSendVoiceRoomMessage: (roomId: string, text: string) => void;
+  onToggleVoiceMute?: (roomId: string) => void;
+  onLeaveVoiceRoomSeats?: (roomId: string) => void;
+  onSendVoiceRoomMessage: (
+    roomId: string,
+    text: string,
+    replyTo?: { sender: string; text: string }
+  ) => void;
   onThrowBottle: (message: string) => void;
   onSelectUser: (user: UserProfile) => void;
   onStartChat: (user: UserProfile) => void;
@@ -74,6 +84,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   isFirebaseMode = false,
   onCreateVoiceRoom,
   onToggleVoiceSeat,
+  onToggleVoiceMute,
+  onLeaveVoiceRoomSeats,
   onSendVoiceRoomMessage,
   onThrowBottle,
   onSelectUser,
@@ -91,8 +103,12 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   // Active Voice Chat Rooms State (real Firestore or newly created)
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [localRoomSnapshot, setLocalRoomSnapshot] = useState<VoiceChatRoom | null>(null);
-  const [roomMessages, setRoomMessages] = useState<{ id: string; sender: string; text: string }[]>([]);
+  const [roomMessages, setRoomMessages] = useState<VoiceRoomMessage[]>([]);
   const [roomInput, setRoomInput] = useState('');
+  const [roomReplyTarget, setRoomReplyTarget] = useState<{ sender: string; text: string } | null>(
+    null
+  );
+  const roomMsgLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Create Voice Room Modal State
   const [newRoomName, setNewRoomName] = useState('');
@@ -111,6 +127,56 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
   const activeRoom =
     (activeRoomId ? voiceRooms.find((r) => r.id === activeRoomId) : null) || localRoomSnapshot;
+
+  const mySeatedSeat =
+    activeRoom?.seats.find(
+      (s) => (s.userId && s.userId === currentUser.id) || s.userName === currentUser.name
+    ) || null;
+
+  const {
+    connectionState: voiceAudioState,
+    micError: voiceAudioMicError,
+    isUserSpeaking,
+  } = useVoiceRoomAudio({
+    active: activeModal === 'chat-room' && Boolean(activeRoom),
+    roomId: activeRoom?.id,
+    localUserId: currentUser.id,
+    localUserName: currentUser.name,
+    isSeated: Boolean(mySeatedSeat),
+    isMuted: Boolean(mySeatedSeat?.isMuted),
+  });
+
+  const closeVoiceRoom = () => {
+    if (activeRoom) {
+      onLeaveVoiceRoomSeats?.(activeRoom.id);
+    }
+    setRoomReplyTarget(null);
+    setActiveModal(null);
+  };
+
+  // Android Back Button handlers for Discover modals
+  useRegisterBackHandler(
+    voiceMateCallUser !== null,
+    () => setVoiceMateCallUser(null),
+    58
+  );
+  useRegisterBackHandler(showRandomHistory, () => setShowRandomHistory(false), 56);
+  useRegisterBackHandler(
+    activeModal === 'chat-room' && roomReplyTarget !== null,
+    () => setRoomReplyTarget(null),
+    54
+  );
+  useRegisterBackHandler(
+    activeModal !== null,
+    () => {
+      if (activeModal === 'chat-room') {
+        closeVoiceRoom();
+      } else {
+        setActiveModal(null);
+      }
+    },
+    50
+  );
 
   useEffect(() => {
     if (activeModal !== 'chat-room' || !activeRoomId || !isFirebaseMode) return;
@@ -136,6 +202,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   const handleJoinVoiceRoom = (room: VoiceChatRoom) => {
     setActiveRoomId(room.id);
     setLocalRoomSnapshot(room);
+    setRoomReplyTarget(null);
     if (!isFirebaseMode) {
       setRoomMessages([
         ...room.initialMessages,
@@ -188,29 +255,49 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     }
   };
 
-  const handleToggleSeat = (seatIdx: number) => {
-    if (!activeRoom) return;
+  const applySeatToggle = (room: VoiceChatRoom, seatIdx: number) => {
     if (isFirebaseMode) {
-      onToggleVoiceSeat(activeRoom.id, seatIdx);
+      onToggleVoiceSeat(room.id, seatIdx);
       return;
     }
+    onToggleVoiceSeat(room.id, seatIdx);
     setLocalRoomSnapshot((prev) =>
       prev
         ? {
             ...prev,
             seats: prev.seats.map((s) => {
-              if (s.seatIndex !== seatIdx) return s;
-              if (!s.userName) {
+              if (s.seatIndex === seatIdx) {
+                if (!s.userName) {
+                  return {
+                    ...s,
+                    userId: currentUser.id,
+                    userName: currentUser.name,
+                    avatar: currentUser.avatar,
+                    isMuted: false,
+                    isSpeaking: true,
+                  };
+                }
+                if ((s.userId && s.userId === currentUser.id) || s.userName === currentUser.name) {
+                  return {
+                    ...s,
+                    userId: null,
+                    userName: null,
+                    avatar: null,
+                    isMuted: false,
+                    isSpeaking: false,
+                  };
+                }
+                return s;
+              }
+              if ((s.userId && s.userId === currentUser.id) || s.userName === currentUser.name) {
                 return {
                   ...s,
-                  userName: currentUser.name,
-                  avatar: currentUser.avatar,
+                  userId: null,
+                  userName: null,
+                  avatar: null,
                   isMuted: false,
-                  isSpeaking: true,
+                  isSpeaking: false,
                 };
-              }
-              if (s.userName === currentUser.name) {
-                return { ...s, userName: null, avatar: null, isSpeaking: false };
               }
               return s;
             }),
@@ -219,19 +306,60 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     );
   };
 
+  const handleToggleSeat = (seatIdx: number) => {
+    if (!activeRoom) return;
+    const targetSeat = activeRoom.seats.find((s) => s.seatIndex === seatIdx);
+    if (!targetSeat) return;
+
+    if (!targetSeat.userName) {
+      onRequestCameraMic(() => {
+        applySeatToggle(activeRoom, seatIdx);
+      });
+      return;
+    }
+    applySeatToggle(activeRoom, seatIdx);
+  };
+
+  const handleToggleMySeatMute = () => {
+    if (!activeRoom || !mySeatedSeat) return;
+    onToggleVoiceMute?.(activeRoom.id);
+    if (!isFirebaseMode) {
+      setLocalRoomSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              seats: prev.seats.map((s) =>
+                (s.userId && s.userId === currentUser.id) || s.userName === currentUser.name
+                  ? { ...s, isMuted: !s.isMuted, isSpeaking: s.isMuted }
+                  : s
+              ),
+            }
+          : prev
+      );
+    }
+  };
+
   const handleSendRoomMsg = (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomInput.trim() || !activeRoom) return;
     const text = roomInput.trim();
+    const replySnapshot = roomReplyTarget || undefined;
     if (isFirebaseMode) {
-      onSendVoiceRoomMessage(activeRoom.id, text);
+      onSendVoiceRoomMessage(activeRoom.id, text, replySnapshot);
     } else {
       setRoomMessages((prev) => [
         ...prev,
-        { id: `rm-${Date.now()}`, sender: currentUser.name, text },
+        {
+          id: `rm-${Date.now()}`,
+          senderId: currentUser.id,
+          sender: currentUser.name,
+          text,
+          replyTo: replySnapshot,
+        },
       ]);
     }
     setRoomInput('');
+    setRoomReplyTarget(null);
   };
 
   const cards = [
@@ -535,7 +663,14 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         <div className="fixed inset-0 z-50 bg-neutral-900 text-white flex flex-col max-w-[430px] mx-auto">
           <div className="pt-safe px-4 py-3 bg-[#4A5568] flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="text-sm font-extrabold truncate">{activeRoom.name}</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-extrabold truncate">{activeRoom.name}</h3>
+                {voiceAudioState === 'connected' && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[10px] font-bold shrink-0">
+                    صوت مباشر
+                  </span>
+                )}
+              </div>
               <div className="mt-0.5 flex items-center gap-2.5 text-[11px] text-white/85">
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="w-3 h-3 text-[#FF6B8B]" />
@@ -548,7 +683,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               </div>
             </div>
             <button
-              onClick={() => setActiveModal(null)}
+              onClick={closeVoiceRoom}
               className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0"
               aria-label="مغادرة الغرفة"
             >
@@ -556,42 +691,159 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
             </button>
           </div>
 
-          <div className="p-4 grid grid-cols-3 gap-4 bg-neutral-800/70">
-            {activeRoom.seats.map((seat) => (
-              <button
-                key={seat.seatIndex}
-                onClick={() => handleToggleSeat(seat.seatIndex)}
-                className="flex flex-col items-center gap-1.5"
-              >
-                <div
-                  className={`w-16 h-16 rounded-full flex items-center justify-center border-2 transition-all overflow-hidden ${
-                    seat.isSpeaking
-                      ? 'border-[#FF6B8B] ring-2 ring-[#FF6B8B]/40'
-                      : 'border-neutral-600 bg-neutral-700/60'
+          <div className="p-4 bg-neutral-800/70 space-y-3">
+            <div className="grid grid-cols-3 gap-4">
+              {activeRoom.seats.map((seat) => {
+                const isOccupied = Boolean(seat.userName);
+                const isSpeakingNow =
+                  isOccupied &&
+                  !seat.isMuted &&
+                  (isUserSpeaking(seat.userId) ||
+                    (!seat.userId && seat.isSpeaking) ||
+                    (seat.userName === currentUser.name && isUserSpeaking(currentUser.id)));
+                return (
+                  <button
+                    key={seat.seatIndex}
+                    onClick={() => handleToggleSeat(seat.seatIndex)}
+                    className="flex flex-col items-center gap-1.5"
+                  >
+                    <div
+                      className={`relative w-16 h-16 rounded-full flex items-center justify-center border-2 transition-all overflow-hidden ${
+                        isSpeakingNow
+                          ? 'border-[#FF6B8B] ring-3 ring-[#FF6B8B]/50 shadow-[0_0_16px_rgba(255,107,139,0.7)] animate-pulse'
+                          : isOccupied
+                          ? 'border-neutral-500 bg-neutral-700/60'
+                          : 'border-neutral-600 bg-neutral-700/60'
+                      }`}
+                    >
+                      {seat.userName && seat.avatar ? (
+                        <AvatarWithFrame src={seat.avatar} name={seat.userName} size="md" />
+                      ) : (
+                        <Mic className="w-6 h-6 text-neutral-400" />
+                      )}
+                    </div>
+                    <span className="text-[11px] font-semibold text-neutral-200 truncate max-w-[85px] flex items-center gap-1">
+                      {seat.isMuted && <MicOff className="w-3 h-3 text-rose-400 shrink-0" />}
+                      <span className="truncate">{seat.userName || `مقعد ${seat.seatIndex + 1}`}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {voiceAudioMicError && (
+              <div className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[11px] font-bold text-center">
+                {voiceAudioMicError}
+              </div>
+            )}
+
+            {mySeatedSeat && (
+              <div className="flex items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleToggleMySeatMute}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-colors ${
+                    mySeatedSeat.isMuted
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
                   }`}
                 >
-                  {seat.userName && seat.avatar ? (
-                    <AvatarWithFrame src={seat.avatar} name={seat.userName} size="md" />
+                  {mySeatedSeat.isMuted ? (
+                    <>
+                      <MicOff className="w-3.5 h-3.5" />
+                      <span>تشغيل المايك</span>
+                    </>
                   ) : (
-                    <Mic className="w-6 h-6 text-neutral-400" />
+                    <>
+                      <Mic className="w-3.5 h-3.5" />
+                      <span>كتم المايك</span>
+                    </>
                   )}
-                </div>
-                <span className="text-[11px] font-semibold text-neutral-200 truncate max-w-[85px] flex items-center gap-1">
-                  {seat.isMuted && <MicOff className="w-3 h-3 text-rose-400" />}
-                  {seat.userName || `مقعد ${seat.seatIndex + 1}`}
-                </span>
-              </button>
-            ))}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleSeat(mySeatedSeat.seatIndex)}
+                  className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>النزول من المقعد</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-neutral-900">
-            {roomMessages.map((msg) => (
-              <div key={msg.id} className="text-xs bg-neutral-800/80 rounded-2xl px-3 py-2 w-fit max-w-[88%]">
-                <span className="font-bold text-[#FF6B8B] ml-1.5">{msg.sender}:</span>
-                <span className="text-neutral-100">{msg.text}</span>
-              </div>
-            ))}
+            {roomMessages.map((msg) => {
+              const clearLongPress = () => {
+                if (roomMsgLongPressRef.current) {
+                  clearTimeout(roomMsgLongPressRef.current);
+                  roomMsgLongPressRef.current = null;
+                }
+              };
+              const startLongPress = () => {
+                clearLongPress();
+                roomMsgLongPressRef.current = setTimeout(() => {
+                  setRoomReplyTarget({ sender: msg.sender, text: msg.text });
+                }, 420);
+              };
+
+              return (
+                <div
+                  key={msg.id}
+                  onPointerDown={startLongPress}
+                  onPointerUp={clearLongPress}
+                  onPointerCancel={clearLongPress}
+                  onPointerMove={clearLongPress}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setRoomReplyTarget({ sender: msg.sender, text: msg.text });
+                  }}
+                  className="group flex items-center gap-1.5 max-w-[92%]"
+                >
+                  <div className="text-xs bg-neutral-800/90 rounded-2xl px-3 py-2 flex-1 min-w-0">
+                    {msg.replyTo && (
+                      <div className="mb-1.5 px-2.5 py-1 rounded-lg bg-black/30 border-r-2 border-[#FF6B8B] text-[11px]">
+                        <div className="font-extrabold text-[#FF6B8B] truncate">
+                          {msg.replyTo.sender}
+                        </div>
+                        <div className="text-neutral-300 truncate">{msg.replyTo.text}</div>
+                      </div>
+                    )}
+                    <span className="font-bold text-[#FF6B8B] ml-1.5">{msg.sender}:</span>
+                    <span className="text-neutral-100 break-words">{msg.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRoomReplyTarget({ sender: msg.sender, text: msg.text })}
+                    className="w-7 h-7 rounded-full bg-neutral-800/80 hover:bg-neutral-700 text-neutral-400 hover:text-[#FF6B8B] flex items-center justify-center shrink-0 transition-colors"
+                    aria-label="الرد على الرسالة"
+                    title="رد"
+                  >
+                    <Reply className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
+
+          {roomReplyTarget && (
+            <div className="px-3.5 py-2 bg-neutral-800/95 border-t border-neutral-700 flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1 border-r-2 border-[#FF6B8B] pr-2">
+                <div className="text-[11px] font-extrabold text-[#FF6B8B] truncate">
+                  الرد على {roomReplyTarget.sender}
+                </div>
+                <div className="text-[11px] text-neutral-300 truncate">{roomReplyTarget.text}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoomReplyTarget(null)}
+                className="w-6 h-6 rounded-full bg-neutral-700 flex items-center justify-center shrink-0"
+                aria-label="إلغاء الرد"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           <form
             onSubmit={handleSendRoomMsg}

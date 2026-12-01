@@ -14,6 +14,7 @@ import { VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { RealTimeCallModal } from './RealTimeCallModal';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   formatSmartLastSeen,
   subscribeToChatDocumentTyping,
@@ -137,7 +138,7 @@ interface ChatScreenProps {
       imageUrl?: string;
       replyTo?: MessageReplyTo;
     }
-  ) => void;
+  ) => void | Promise<void>;
   onToggleReaction?: (threadId: string, messageId: string, emoji: string) => void;
   onDeleteMessage?: (threadId: string, messageId: string) => void;
   onClearChatHistory?: (threadId: string) => void;
@@ -200,10 +201,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   // Inside chat states
   const [msgInput, setMsgInput] = useState('');
   const [isRecording, setIsRecording] = useState(false);
-  const [isUploadingVoice, setIsUploadingVoice] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [recordSeconds, setRecordSeconds] = useState(0);
+  const [optimisticVoiceMsgs, setOptimisticVoiceMsgs] = useState<
+    Record<string, (ChatMessage & { isSending?: boolean })[]>
+  >({});
   const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
+  const playingMsgIdRef = useRef<string | null>(null);
+  playingMsgIdRef.current = playingMsgId;
   const [voiceProgress, setVoiceProgress] = useState(0);
   const [voiceElapsedSec, setVoiceElapsedSec] = useState(0);
   const [showChatMenu, setShowChatMenu] = useState(false);
@@ -263,6 +268,33 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const effectiveGiftTarget = giftModalOpenForUser || localGiftTarget;
   const partnerIsTyping = Boolean(activeThread?.isPartnerTyping || docIsPartnerTyping);
 
+  // Android Back Button handlers in strict priority order
+  useRegisterBackHandler(confirmDialog !== null, () => setConfirmDialog(null), 72);
+  useRegisterBackHandler(callState !== null, () => setCallState(null), 71);
+  useRegisterBackHandler(
+    Boolean(effectiveGiftTarget),
+    () => {
+      setLocalGiftTarget(null);
+      onCloseGiftModalExternal();
+    },
+    70
+  );
+  useRegisterBackHandler(showMatchesModal, () => setShowMatchesModal(false), 69);
+  useRegisterBackHandler(
+    showChatMenu || showImagePicker || actionMenuMsgId !== null,
+    () => {
+      setShowChatMenu(false);
+      setShowImagePicker(false);
+      setActionMenuMsgId(null);
+    },
+    68
+  );
+  useRegisterBackHandler(
+    activeThread !== null,
+    () => onSetActiveThreadId(null),
+    60
+  );
+
   // Listen directly to `isTyping` on the active real-time Firestore chat document
   useEffect(() => {
     if (!isActiveRealChat || !activeThread) {
@@ -321,11 +353,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     };
   }, [activeThreadId, onTypingChange]);
 
+  const pendingVoiceCount = activeThread ? (optimisticVoiceMsgs[activeThread.id]?.length || 0) : 0;
   useEffect(() => {
     if (activeThread) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activeThread?.messages.length, activeThreadId, partnerIsTyping]);
+  }, [activeThread?.messages.length, pendingVoiceCount, activeThreadId, partnerIsTyping]);
 
   useEffect(() => {
     if (!isRecording) return;
@@ -508,24 +541,68 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         const audioBlob = new Blob(chunks, { type: recordedMime });
         if (audioBlob.size < 100) return;
 
-        setIsUploadingVoice(true);
-        try {
-          const voiceUrl = isActiveRealChatRef.current
-            ? await uploadVoiceMessageAudio(targetThread.id, currentUser.id, audioBlob)
-            : await blobToAudioDataUrl(audioBlob);
+        // Optimistic instant voice render (< 0.1s) with immediate local audio URL
+        const localUrl = URL.createObjectURL(audioBlob);
+        const tempId = `opt-voice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const replySnapshot = replyTargetRef.current || undefined;
 
-          onSendMessage(targetThread.id, {
-            type: 'voice',
-            voiceDurationSec: elapsedSec,
-            voiceUrl,
-            replyTo: replyTargetRef.current || undefined,
-          });
-          setReplyTarget(null);
-        } catch {
-          setVoiceError('تعذر حفظ الرسالة الصوتية، حاول تسجيل مقطع أقصر');
-        } finally {
-          setIsUploadingVoice(false);
-        }
+        setOptimisticVoiceMsgs((prev) => ({
+          ...prev,
+          [targetThread.id]: [
+            ...(prev[targetThread.id] || []),
+            {
+              id: tempId,
+              senderId: currentUser.id,
+              type: 'voice',
+              voiceDurationSec: elapsedSec,
+              voiceUrl: localUrl,
+              replyTo: replySnapshot,
+              status: 'sent',
+              timestamp: 'الآن',
+              isSending: true,
+            },
+          ],
+        }));
+        setReplyTarget(null);
+
+        // Background encode / upload & Firestore write without blocking input bar
+        void (async () => {
+          try {
+            const voiceUrl = isActiveRealChatRef.current
+              ? await uploadVoiceMessageAudio(targetThread.id, currentUser.id, audioBlob)
+              : await blobToAudioDataUrl(audioBlob);
+
+            await onSendMessage(targetThread.id, {
+              type: 'voice',
+              voiceDurationSec: elapsedSec,
+              voiceUrl,
+              replyTo: replySnapshot,
+            });
+
+            setTimeout(() => {
+              setOptimisticVoiceMsgs((prev) => ({
+                ...prev,
+                [targetThread.id]: (prev[targetThread.id] || []).filter(
+                  (item) => item.id !== tempId
+                ),
+              }));
+              if (playingMsgIdRef.current !== tempId) {
+                URL.revokeObjectURL(localUrl);
+              }
+            }, 450);
+          } catch {
+            setOptimisticVoiceMsgs((prev) => ({
+              ...prev,
+              [targetThread.id]: (prev[targetThread.id] || []).filter(
+                (item) => item.id !== tempId
+              ),
+            }));
+            if (playingMsgIdRef.current !== tempId) {
+              URL.revokeObjectURL(localUrl);
+            }
+            setVoiceError('تعذر إرسال الرسالة الصوتية، حاول تسجيل مقطع أقصر');
+          }
+        })();
       };
 
       mediaRecorderRef.current = recorder;
@@ -556,7 +633,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   };
 
   const handleVoiceToggle = () => {
-    if (!activeThread || isUploadingVoice) return;
+    if (!activeThread) return;
     if (!isRecording) {
       onRequestCameraMic(() => {
         void startRealVoiceRecording();
@@ -644,6 +721,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   // INSIDE ACTIVE CHAT VIEW
   if (activeThread) {
     const partner = activeThread.user;
+    const threadOptimisticVoices = optimisticVoiceMsgs[activeThread.id] || [];
+    const displayedMessages = [...activeThread.messages, ...threadOptimisticVoices];
     return (
       <div className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
         {/* Pink Chat Top Bar */}
@@ -805,8 +884,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             if (showChatMenu) setShowChatMenu(false);
           }}
         >
-          {activeThread.messages.map((m) => {
+          {displayedMessages.map((m) => {
             const isMine = m.senderId === currentUser.id;
+            const isSendingVoice = Boolean((m as { isSending?: boolean }).isSending);
             const isMenuOpen = actionMenuMsgId === m.id;
             const isHighlighted = highlightedMsgId === m.id;
             const reactionEntries = m.reactions
@@ -933,6 +1013,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
                             {m.giftName} ({m.giftCost} P)
                           </div>
+                          <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                            هدية معنوية · +{m.giftCost || 0} كاريزما
+                          </div>
                         </div>
                       </div>
                     ) : m.type === 'ai-song' ? (
@@ -946,6 +1029,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           </div>
                           <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
                             {m.songTitle}
+                          </div>
+                          <div className="text-[10px] font-bold text-purple-500 dark:text-purple-300 mt-0.5">
+                            هدية معنوية · ترفع الشعبية
                           </div>
                         </div>
                       </div>
@@ -1113,8 +1199,17 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 )}
 
                 <div className="flex items-center gap-1 mt-1 px-1">
-                  <span className="text-[10px] text-neutral-400">{m.timestamp}</span>
-                  {isMine && <MessageStatusTicks status={m.status} />}
+                  {isSendingVoice ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#FF6B8B]">
+                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                      <span>جاري الإرسال...</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span className="text-[10px] text-neutral-400">{m.timestamp}</span>
+                      {isMine && <MessageStatusTicks status={m.status} />}
+                    </>
+                  )}
                 </div>
               </div>
             );
@@ -1260,7 +1355,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         >
           <button
             type="button"
-            disabled={isRecording || isUploadingVoice}
+            disabled={isRecording}
             onClick={() => setShowImagePicker((v) => !v)}
             className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 disabled:opacity-40 flex items-center justify-center shrink-0"
             aria-label="إرفاق صورة"
@@ -1270,7 +1365,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
           <button
             type="button"
-            disabled={isUploadingVoice}
             onClick={handleVoiceToggle}
             className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
               isRecording
@@ -1279,11 +1373,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             }`}
             aria-label={isRecording ? 'إيقاف وإرسال التسجيل الصوتي' : 'تسجيل رسالة صوتية'}
           >
-            {isUploadingVoice ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Mic className="w-4 h-4" />
-            )}
+            <Mic className="w-4 h-4" />
           </button>
 
           {isRecording ? (
@@ -1305,11 +1395,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 </button>
               </div>
             </div>
-          ) : isUploadingVoice ? (
-            <div className="flex-1 px-4 py-2.5 rounded-full bg-neutral-100 dark:bg-[#121212] text-xs font-bold text-[#FF6B8B] flex items-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>جارٍ حفظ الرسالة الصوتية...</span>
-            </div>
           ) : (
             <input
               type="text"
@@ -1322,7 +1407,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
           <button
             type="submit"
-            disabled={isUploadingVoice || (!isRecording && !msgInput.trim())}
+            disabled={!isRecording && !msgInput.trim()}
             className="w-10 h-10 rounded-full bg-[#FF6B8B] disabled:opacity-40 text-white flex items-center justify-center shrink-0"
             aria-label={isRecording ? 'إرسال التسجيل الصوتي' : 'إرسال'}
           >

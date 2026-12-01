@@ -7,6 +7,7 @@ import {
   createUserProfileInFirestore,
   fetchUserProfile,
   getFirebaseAuthErrorMessage,
+  redeemReferralCodeInFirestore,
   signInWithEmail,
   signInWithGooglePopup,
   signOutFirebase,
@@ -24,6 +25,7 @@ import {
   ArrowRight,
   UserCheck,
   Loader2,
+  Gift,
 } from 'lucide-react';
 
 export interface PendingFirebaseAuthUser {
@@ -39,7 +41,13 @@ interface OnboardingFlowProps {
   onComplete: (
     user: UserProfile,
     isNewAccount: boolean,
-    options?: { isDemo?: boolean; firebaseUid?: string; initialPointsBalance?: number }
+    options?: {
+      isDemo?: boolean;
+      firebaseUid?: string;
+      initialPointsBalance?: number;
+      referralAwarded?: boolean;
+      inviterName?: string;
+    }
   ) => void;
 }
 
@@ -95,6 +103,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [showCountryPicker, setShowCountryPicker] = useState(false);
   const [dob, setDob] = useState('1999-05-15');
   const [gender, setGender] = useState<Gender>('male');
+  const [inviteCode, setInviteCode] = useState<string>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get('ref')?.trim();
+      if (fromUrl) {
+        localStorage.setItem('business_pending_ref', fromUrl);
+        return fromUrl;
+      }
+      return localStorage.getItem('business_pending_ref') || '';
+    } catch {
+      return '';
+    }
+  });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKind | null>(null);
@@ -282,9 +303,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         authedUser.email,
         newUser
       );
+
+      let referralResult: { awarded: boolean; inviterName?: string } = { awarded: false };
+      if (inviteCode.trim()) {
+        referralResult = await redeemReferralCodeInFirestore(savedUser.id, inviteCode.trim());
+      }
+      try {
+        localStorage.removeItem('business_pending_ref');
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('ref')) {
+          url.searchParams.delete('ref');
+          window.history.replaceState({}, '', url.pathname + url.search);
+        }
+      } catch {
+        // Ignore history errors
+      }
+
       onComplete(savedUser, true, {
         firebaseUid: authedUser.uid,
         initialPointsBalance: 0,
+        referralAwarded: referralResult.awarded,
+        inviterName: referralResult.inviterName,
       });
     } catch (err) {
       setErrorMsg(
@@ -576,6 +615,30 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 >
                   العمر المحسوب: {calculateAge(dob)} سنة{' '}
                   {calculateAge(dob) < 18 ? '(غير مسموح لمن هم دون 18 عاماً)' : '✓'}
+                </p>
+              )}
+            </div>
+
+            {/* Optional Referral / Invite Code */}
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                كود الدعوة (اختياري)
+              </label>
+              <div className="relative">
+                <Gift className="w-4 h-4 text-emerald-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  placeholder="أدخل كود الصديق إن وجد"
+                  disabled={isLoading}
+                  className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-right text-neutral-900 dark:text-white focus:outline-none focus:border-emerald-500 tabular-nums"
+                />
+              </div>
+              {inviteCode.trim() && (
+                <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 mt-1">
+                  سيتم منح صاحب الكود +200P تلقائياً فور إكمال تسجيلك ✓
                 </p>
               )}
             </div>
