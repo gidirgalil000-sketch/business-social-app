@@ -31,7 +31,6 @@ import {
   LogOut,
   Trash2,
   ShieldCheck,
-  BadgeCheck,
   X,
   Gem,
   SlidersHorizontal,
@@ -161,10 +160,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   );
 
   const profileCompletion = useMemo(() => {
-    let score = 40;
+    let score = 55;
     if (currentUser.bio.trim().length > 5) score += 15;
     if (currentUser.city.trim()) score += 10;
-    if (currentUser.photoVerified) score += 15;
     if (currentUser.interests.length > 0) score += 10;
     if (currentUser.zodiac && currentUser.heightCm > 0) score += 10;
     return Math.min(100, score);
@@ -559,15 +557,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             />
             {formatSmartLastSeen(currentUser.isOnline, currentUser.lastSeenMs)}
           </span>
-          {currentUser.photoVerified && (
-            <>
-              <span>·</span>
-              <span className="inline-flex items-center gap-1 text-sky-500 font-bold">
-                <BadgeCheck className="w-3.5 h-3.5" />
-                صورة موثقة
-              </span>
-            </>
-          )}
           <span>·</span>
           <span>
             {currentUser.city}، {currentUser.countryNameAr}

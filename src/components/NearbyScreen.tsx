@@ -20,13 +20,11 @@ import {
   Search,
   Plus,
   X,
-  Check,
   Instagram,
   Share2,
   Crown,
   Delete,
   Sparkles,
-  BadgeCheck,
   Users,
 } from 'lucide-react';
 
@@ -94,7 +92,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
           u.lastActiveMinutes > appliedFilters.lastActiveHours * 60
         )
           return false;
-        if (appliedFilters.photoVerifiedOnly && !u.photoVerified) return false;
         if (appliedFilters.countryCode && u.countryCode !== appliedFilters.countryCode)
           return false;
         if (appliedFilters.zodiac && u.zodiac !== appliedFilters.zodiac) return false;
@@ -189,7 +186,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const hasActiveFilters =
     appliedFilters.gender !== 'all' ||
     appliedFilters.maxDistanceKm !== null ||
-    appliedFilters.photoVerifiedOnly ||
     Boolean(appliedFilters.countryCode);
 
   return (
@@ -313,9 +309,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                           </span>
                           <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
                           <AgeGenderBadge gender={user.gender} age={user.age} />
-                          {user.photoVerified && (
-                            <BadgeCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                          )}
                           <VipBadge tier={user.vipTier} compact />
                         </div>
 
@@ -610,28 +603,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       <option value="24">خلال 24 ساعة</option>
                     </select>
                   </div>
-
-                  <label className="flex items-center gap-2.5 cursor-pointer py-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFilters((f) => ({
-                          ...f,
-                          photoVerifiedOnly: !f.photoVerifiedOnly,
-                        }))
-                      }
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center ${
-                        filters.photoVerifiedOnly
-                          ? 'bg-[#FF6B8B] border-[#FF6B8B] text-white'
-                          : 'border-neutral-300 dark:border-neutral-600'
-                      }`}
-                    >
-                      {filters.photoVerifiedOnly && <Check className="w-3.5 h-3.5" />}
-                    </button>
-                    <span className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
-                      تم التحقق من الصورة
-                    </span>
-                  </label>
 
                   <div className="flex gap-2 pt-2">
                     <button

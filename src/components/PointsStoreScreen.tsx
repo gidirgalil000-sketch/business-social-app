@@ -13,7 +13,6 @@ import {
   UserCheck,
   MailCheck,
   Share2,
-  Camera,
   Check,
   Sparkles,
   Flame,
@@ -99,14 +98,6 @@ const FREE_EARN_TASKS = [
     subtitle: 'اربط حسابك لزيادة موثوقية ملفك',
     points: 20,
     icon: <Share2 className="w-5 h-5 text-blue-600" />,
-    repeatable: false,
-  },
-  {
-    id: 'verify-photo',
-    title: 'التحقق من صورتك الشخصية',
-    subtitle: 'احصل على شارة التوثيق الزرقاء ومكافأة كبرى',
-    points: 100,
-    icon: <Camera className="w-5 h-5 text-[#FF6B8B]" />,
     repeatable: false,
   },
 ];

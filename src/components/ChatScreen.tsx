@@ -39,7 +39,6 @@ import {
   X,
   Music,
   Sparkles,
-  BadgeCheck,
   Flag,
   Ban,
   Check,
@@ -1659,9 +1658,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         {thread.user.name}
                       </span>
                       <CountryFlag code={thread.user.countryCode} flag={thread.user.countryFlag} size="sm" />
-                      {thread.user.photoVerified && (
-                        <BadgeCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                      )}
                       <VipBadge tier={thread.user.vipTier} compact />
                       {thread.user.isOfficialSupport && (
                         <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">

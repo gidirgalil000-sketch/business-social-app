@@ -16,7 +16,6 @@ import {
   Coins,
   Crown,
   AlertTriangle,
-  BadgeCheck,
   Ban,
   CheckCircle2,
   Send,
@@ -34,7 +33,6 @@ interface AdminDashboardScreenProps {
   onBack: () => void;
   onAdjustUserPoints: (user: UserProfile, delta: number) => void;
   onSetUserVip: (user: UserProfile, tier: VipTierId) => void;
-  onToggleUserVerified: (user: UserProfile) => void;
   onToggleUserBan: (user: UserProfile) => void;
   onBanFromReport: (report: UserReport) => void;
   onDismissReport: (report: UserReport) => void;
@@ -51,7 +49,6 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   onBack,
   onAdjustUserPoints,
   onSetUserVip,
-  onToggleUserVerified,
   onToggleUserBan,
   onBanFromReport,
   onDismissReport,
@@ -275,9 +272,6 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                               flag={u.countryFlag}
                               size="xs"
                             />
-                            {u.photoVerified && (
-                              <BadgeCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                            )}
                             <VipBadge tier={u.vipTier} compact />
                             {u.isBanned && (
                               <span className="px-1.5 py-0.5 rounded bg-[#FF4D4F] text-white text-[10px] font-bold">
@@ -353,21 +347,8 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                       })}
                     </div>
 
-                    {/* Verify & Ban Actions */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onToggleUserVerified(u)}
-                        className={`py-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 border transition-colors ${
-                          u.photoVerified
-                            ? 'bg-sky-50 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800 text-sky-600 dark:text-sky-400'
-                            : 'bg-neutral-50 dark:bg-[#121212] border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300'
-                        }`}
-                      >
-                        <BadgeCheck className="w-3.5 h-3.5" />
-                        <span>{u.photoVerified ? 'إزالة التوثيق' : 'منح شارة التوثيق'}</span>
-                      </button>
-
+                    {/* Ban Action */}
+                    <div className="grid grid-cols-1 gap-2">
                       <button
                         type="button"
                         onClick={() => onToggleUserBan(u)}

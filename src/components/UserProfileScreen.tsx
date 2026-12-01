@@ -8,7 +8,6 @@ import { formatSmartLastSeen } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   ArrowRight,
-  BadgeCheck,
   Ban,
   Briefcase,
   Check,
@@ -285,9 +284,6 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
                   {showAge && <AgeGenderBadge gender={user.gender} age={user.age} />}
                   <VipBadge tier={user.vipTier} />
-                  {user.photoVerified && (
-                    <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" aria-label="صورة موثقة" />
-                  )}
                   {user.isOfficialSupport && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">
                       رسمي
@@ -609,18 +605,13 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             )}
 
             {/* Verification & Trust Badges */}
-            {(user.photoVerified || user.emailVerified || user.schoolVerified) && (
+            {(user.emailVerified || user.schoolVerified) && (
               <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
                 <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2.5 flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-sky-500" />
                   <span>التوثيقات</span>
                 </h3>
                 <div className="flex flex-wrap gap-2 text-xs">
-                  {user.photoVerified && (
-                    <span className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-950/30 text-sky-600 dark:text-sky-300 font-bold">
-                      صورة موثقة ✓
-                    </span>
-                  )}
                   {user.emailVerified && (
                     <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-300 font-bold">
                       بريد موثق ✓

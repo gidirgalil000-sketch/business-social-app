@@ -15,7 +15,6 @@ import {
   Camera,
   Users,
   CheckCircle2,
-  BadgeCheck,
   Ruler,
   Sparkles,
   Flag,
@@ -146,9 +145,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
               <AgeGenderBadge gender={user.gender} age={user.age} />
               <VipBadge tier={user.vipTier} />
-              {user.photoVerified && (
-                <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" aria-label="صورة موثقة" />
-              )}
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 tabular-nums">
               ID: {user.numericId} · {user.city}، {user.countryNameAr} · {user.distanceLabel}

@@ -2549,27 +2549,6 @@ export default function App() {
                   : `تم تفعيل باقة ${tier.toUpperCase()} لـ ${user.name}`
               );
             }}
-            onToggleUserVerified={(user) => {
-              const nextVerified = !user.photoVerified;
-              if (authMode === 'firebase') {
-                void adminUpdateUserInFirestore(user.id, { photoVerified: nextVerified });
-              } else if (user.id === effectiveCurrentUser.id) {
-                setCurrentUser((prev) =>
-                  prev ? { ...prev, photoVerified: nextVerified } : prev
-                );
-              } else {
-                setDemoUsersState((prev) =>
-                  prev.map((x) =>
-                    x.id === user.id ? { ...x, photoVerified: nextVerified } : x
-                  )
-                );
-              }
-              showToast(
-                nextVerified
-                  ? `تم منح شارة التوثيق لـ ${user.name}`
-                  : `تمت إزالة التوثيق عن ${user.name}`
-              );
-            }}
             onToggleUserBan={(user) => {
               const nextBanned = !user.isBanned;
               if (authMode === 'firebase') {

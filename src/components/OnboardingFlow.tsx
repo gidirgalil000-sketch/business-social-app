@@ -312,7 +312,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         lastActiveLabel: 'على الإنترنت',
         bio: 'مرحباً! أنا عضو جديد في تطبيق بزنس (Business).',
         vipTier: 'none',
-        photoVerified: Boolean(authedUser.photoURL),
+        photoVerified: false,
         emailVerified: true,
         socialLinks: [],
         zodiac: calculateZodiac(dob),
