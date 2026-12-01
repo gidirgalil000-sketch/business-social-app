@@ -598,6 +598,22 @@ export async function updateUserOwnFieldsInFirestore(
   }
 }
 
+export async function awardVideoAdRewardInFirestore(
+  uid: string,
+  points = 20
+): Promise<void> {
+  const safePoints = Math.min(1000, Math.max(1, Math.round(points)));
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      pointsBalance: increment(safePoints),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function setUserPresenceInFirestore(
   uid: string,
   isOnline: boolean

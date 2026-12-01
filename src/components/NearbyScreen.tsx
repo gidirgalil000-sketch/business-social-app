@@ -12,6 +12,7 @@ import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { formatSmartLastSeen } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { NativeFeedAdCard } from './NativeFeedAdCard';
 import {
   User,
   Heart,
@@ -289,69 +290,73 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 )}
               </div>
             ) : (
-              filteredUsers.map((user) => (
-                <button
-                  key={user.id}
-                  onClick={() => onSelectUser(user)}
-                  className="w-full px-4 py-3.5 flex items-start gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right"
-                >
-                  <AvatarWithFrame
-                    src={user.avatar}
-                    name={user.name}
-                    frame={user.frame}
-                    size="md"
-                    online={user.isOnline === true}
-                    showOfflineDot
-                  />
+              filteredUsers.map((user, index) => (
+                <React.Fragment key={user.id}>
+                  <button
+                    onClick={() => onSelectUser(user)}
+                    className="w-full px-4 py-3.5 flex items-start gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right"
+                  >
+                    <AvatarWithFrame
+                      src={user.avatar}
+                      name={user.name}
+                      frame={user.frame}
+                      size="md"
+                      online={user.isOnline === true}
+                      showOfflineDot
+                    />
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                        <span className="font-bold text-sm text-neutral-900 dark:text-white truncate max-w-[125px]">
-                          {user.name}
-                        </span>
-                        <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
-                        <AgeGenderBadge gender={user.gender} age={user.age} />
-                        {user.photoVerified && (
-                          <BadgeCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                        )}
-                        <VipBadge tier={user.vipTier} compact />
-                      </div>
-
-                      <span
-                        className={`text-[11px] whitespace-nowrap shrink-0 tabular-nums font-semibold ${
-                          user.isOnline === true
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-neutral-400 dark:text-neutral-500'
-                        }`}
-                      >
-                        {formatSmartLastSeen(user.isOnline, user.lastSeenMs)} • {user.distanceLabel}
-                      </span>
-                    </div>
-
-                    {user.socialLinks.length > 0 && (
-                      <div className="mt-1 flex items-center gap-2 text-neutral-400">
-                        {user.socialLinks.map((s) => (
-                          <span
-                            key={s.platform}
-                            className="inline-flex items-center gap-0.5 text-[10px] text-neutral-500 dark:text-neutral-400"
-                          >
-                            {s.platform === 'instagram' ? (
-                              <Instagram className="w-3 h-3 text-pink-500" />
-                            ) : (
-                              <Share2 className="w-3 h-3 text-amber-500" />
-                            )}
-                            <span>{s.handle}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <span className="font-bold text-sm text-neutral-900 dark:text-white truncate max-w-[125px]">
+                            {user.name}
                           </span>
-                        ))}
-                      </div>
-                    )}
+                          <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
+                          <AgeGenderBadge gender={user.gender} age={user.age} />
+                          {user.photoVerified && (
+                            <BadgeCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                          )}
+                          <VipBadge tier={user.vipTier} compact />
+                        </div>
 
-                    <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-300 line-clamp-1">
-                      {user.bio}
-                    </p>
-                  </div>
-                </button>
+                        <span
+                          className={`text-[11px] whitespace-nowrap shrink-0 tabular-nums font-semibold ${
+                            user.isOnline === true
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-neutral-400 dark:text-neutral-500'
+                          }`}
+                        >
+                          {formatSmartLastSeen(user.isOnline, user.lastSeenMs)} • {user.distanceLabel}
+                        </span>
+                      </div>
+
+                      {user.socialLinks.length > 0 && (
+                        <div className="mt-1 flex items-center gap-2 text-neutral-400">
+                          {user.socialLinks.map((s) => (
+                            <span
+                              key={s.platform}
+                              className="inline-flex items-center gap-0.5 text-[10px] text-neutral-500 dark:text-neutral-400"
+                            >
+                              {s.platform === 'instagram' ? (
+                                <Instagram className="w-3 h-3 text-pink-500" />
+                              ) : (
+                                <Share2 className="w-3 h-3 text-amber-500" />
+                              )}
+                              <span>{s.handle}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-300 line-clamp-1">
+                        {user.bio}
+                      </p>
+                    </div>
+                  </button>
+                  {index === 2 && (
+                    <NativeFeedAdCard onInternalCtaClick={onOpenVipCarousel} />
+                  )}
+                </React.Fragment>
               ))
             )}
           </div>

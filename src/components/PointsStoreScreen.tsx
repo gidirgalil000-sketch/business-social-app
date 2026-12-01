@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FrameId, UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
+import { RewardedAdModal } from './RewardedAdModal';
 import { captureReferralFromUrl, ReferralRedeemResult } from '../services/firebaseService';
 import {
   ArrowRight,
@@ -39,6 +40,7 @@ interface PointsStoreScreenProps {
   onClaimTask: (taskId: string, points: number, label: string) => void;
   onBuyOrEquipFrame: (frameId: FrameId, cost: number, label: string) => void;
   onRedeemReferralCode?: (code: string) => Promise<ReferralRedeemResult>;
+  onCompleteVideoAdReward?: () => Promise<void>;
   onToast?: (msg: string) => void;
 }
 
@@ -170,6 +172,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   onClaimTask,
   onBuyOrEquipFrame,
   onRedeemReferralCode,
+  onCompleteVideoAdReward,
   onToast,
 }) => {
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
@@ -179,6 +182,8 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   const [redeemCodeInput, setRedeemCodeInput] = useState(() => captureReferralFromUrl());
   const [redeemLoading, setRedeemLoading] = useState(false);
   const [redeemError, setRedeemError] = useState('');
+  const [rewardedAdOpen, setRewardedAdOpen] = useState(false);
+  const [isRewardedAdBusy, setIsRewardedAdBusy] = useState(false);
 
   const inviteCode = currentUser.inviteCode || currentUser.numericId || currentUser.id;
   const inviteLink =
@@ -452,6 +457,19 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                         >
                           {inviteOpen ? 'إخفاء' : `+${task.points}P`}
                         </button>
+                      ) : task.id === 'watch-video' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (rewardedAdOpen || isRewardedAdBusy) return;
+                            setIsRewardedAdBusy(true);
+                            setRewardedAdOpen(true);
+                          }}
+                          disabled={rewardedAdOpen || isRewardedAdBusy}
+                          className="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white active:scale-95"
+                        >
+                          {rewardedAdOpen || isRewardedAdBusy ? 'جاري العرض...' : `+${task.points}P`}
+                        </button>
                       ) : (
                         <button
                           onClick={() => {
@@ -700,6 +718,22 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
           </div>
         )}
       </div>
+
+      <RewardedAdModal
+        open={rewardedAdOpen}
+        rewardPoints={20}
+        onCompleteReward={async () => {
+          if (onCompleteVideoAdReward) {
+            await onCompleteVideoAdReward();
+          } else {
+            onClaimTask('watch-video', 20, 'مشاهدة الفيديو');
+          }
+        }}
+        onClose={() => {
+          setRewardedAdOpen(false);
+          setIsRewardedAdBusy(false);
+        }}
+      />
     </div>
   );
 };

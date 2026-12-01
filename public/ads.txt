@@ -1,0 +1,8 @@
+# Business App (بزنس) - Authorized Digital Sellers (ads.txt / app-ads.txt)
+# ---------------------------------------------------------------------------
+# ضع سطر التحقق الرسمي الخاص بشبكة الإعلانات المعتمدة أدناه (مثل Google AdSense / AdMob)
+# مثال:
+# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
+#
+# تنسيق السطر القياسي:
+# <DOMAIN_NAME>, <PUBLISHER_ACCOUNT_ID>, <DIRECT|RESELLER>, <CERTIFICATION_AUTHORITY_ID>

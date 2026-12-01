@@ -81,6 +81,7 @@ interface MeScreenProps {
   browserNotifPermission?: NotificationPermission | 'unsupported';
   onRequestBrowserNotif?: () => void;
   onRedeemReferralCode?: (code: string) => Promise<ReferralRedeemResult>;
+  onCompleteVideoAdReward?: () => Promise<void>;
 }
 
 type MeSubScreen = null | 'superstar' | 'edit' | 'settings' | 'store';
@@ -122,6 +123,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   browserNotifPermission = 'default',
   onRequestBrowserNotif,
   onRedeemReferralCode,
+  onCompleteVideoAdReward,
 }) => {
   const [subScreen, setSubScreen] = useState<MeSubScreen>(null);
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('store');
@@ -820,6 +822,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           onClaimTask={onClaimTask}
           onBuyOrEquipFrame={onBuyOrEquipFrame}
           onRedeemReferralCode={onRedeemReferralCode}
+          onCompleteVideoAdReward={onCompleteVideoAdReward}
           onToast={onToast}
         />
       )}

@@ -9,11 +9,20 @@
           "value": "application/json"
         }
       ]
+    },
+    {
+      "source": "/ads.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!\\.well-known/|api/).*)",
+      "source": "/((?!\\.well-known/|api/|ads\\.txt).*)",
       "destination": "/index.html"
     }
   ]

@@ -47,6 +47,7 @@ import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
+  awardVideoAdRewardInFirestore,
   bookSuperstarSeatInFirestore,
   buildLeaderboardWithGifts,
   captureReferralFromUrl,
@@ -976,6 +977,23 @@ export default function App() {
       bonusPoints: INVITEE_WELCOME_BONUS_POINTS,
       newPointsBalance: nextBalance,
     };
+  };
+
+  const videoAdRewardInFlightRef = useRef(false);
+  const handleCompleteVideoAdReward = async (): Promise<void> => {
+    if (!currentUser || videoAdRewardInFlightRef.current) return;
+    videoAdRewardInFlightRef.current = true;
+    try {
+      if (authMode === 'firebase') {
+        await awardVideoAdRewardInFirestore(currentUser.id, 20);
+      }
+      setPointsBalance((prev) => prev + 20);
+      showToast('تمت إضافة +20 نقطة إلى رصيدك!');
+    } catch {
+      showToast('تعذّر إضافة النقاط حالياً، يرجى المحاولة مرة أخرى');
+    } finally {
+      videoAdRewardInFlightRef.current = false;
+    }
   };
 
   const handlePermissionAllow = (kind: PermissionKind) => {
@@ -2306,6 +2324,7 @@ export default function App() {
                 void handleRequestBrowserNotif();
               }}
               onRedeemReferralCode={handleRedeemReferralCode}
+              onCompleteVideoAdReward={handleCompleteVideoAdReward}
             />
           )}
         </main>
