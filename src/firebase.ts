@@ -10,7 +10,7 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // CRITICAL: Explicitly connect to the project's Enterprise Named Firestore Database
-export const db = getFirestore(app, 'ai-studio-business-b9f1f9f3f-e9b9-4533-9faf-577863843335');
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const storage = getStorage(app);
 
 export enum OperationType {
