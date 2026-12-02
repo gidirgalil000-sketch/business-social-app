@@ -140,11 +140,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               online={user.online}
               isOfficialSupport={user.isOfficialSupport}
             />
-            <div className="mt-3 flex items-center gap-1.5 flex-wrap justify-center">
+            <div className="mt-3 flex flex-col items-center gap-1.5">
               <h3 className="text-xl font-bold text-neutral-900 dark:text-white">{user.name}</h3>
-              <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
-              <AgeGenderBadge gender={user.gender} age={user.age} />
-              <VipBadge tier={user.vipTier} />
+              <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
+                <AgeGenderBadge gender={user.gender} age={user.age} />
+                <VipBadge tier={user.vipTier} />
+              </div>
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 tabular-nums">
               ID: {user.numericId} · {user.city}، {user.countryNameAr} · {user.distanceLabel}

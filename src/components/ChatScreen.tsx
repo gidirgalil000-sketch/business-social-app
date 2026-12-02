@@ -9,7 +9,7 @@ import {
 } from '../types/app';
 import { VIRTUAL_GIFTS, AVATARS } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
-import { VipBadge } from './SharedModals';
+import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { RealTimeCallModal } from './RealTimeCallModal';
@@ -734,13 +734,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   isOfficialSupport={partner.isOfficialSupport}
                 />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1">
-                    <span className="font-bold text-sm truncate max-w-[115px]">
-                      {partner.name}
-                    </span>
-                    <CountryFlag code={partner.countryCode} flag={partner.countryFlag} size="xs" />
+                  <div className="font-bold text-sm truncate max-w-[145px]">
+                    {partner.name}
                   </div>
-                  <div className="text-[10px] text-white/90 flex items-center gap-1">
+                  <div className="mt-0.5 text-[10px] text-white/90 flex items-center gap-1.5">
+                    <CountryFlag code={partner.countryCode} flag={partner.countryFlag} size="xs" />
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
                         partnerIsTyping || partner.isOfficialSupport || partner.isOnline === true
@@ -1654,13 +1652,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-bold text-sm text-neutral-900 dark:text-white truncate max-w-[130px]">
+                      <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
                         {thread.user.name}
                       </span>
-                      <CountryFlag code={thread.user.countryCode} flag={thread.user.countryFlag} size="sm" />
-                      <VipBadge tier={thread.user.vipTier} compact />
                       {thread.user.isOfficialSupport && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold shrink-0">
                           رسمي
                         </span>
                       )}
@@ -1669,6 +1665,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       {thread.lastTimestamp}
                     </span>
                   </div>
+
+                  {!thread.user.isOfficialSupport && (
+                    <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                      <CountryFlag code={thread.user.countryCode} flag={thread.user.countryFlag} size="xs" />
+                      <AgeGenderBadge gender={thread.user.gender} age={thread.user.age} />
+                      <VipBadge tier={thread.user.vipTier} compact />
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between gap-2 mt-1">
                     <div className="flex items-center gap-1 min-w-0">
@@ -1741,10 +1745,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
                   {/* Card Info */}
                   <div className="absolute bottom-5 inset-x-5 text-white">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-xl font-extrabold">{currentCard.name}</h3>
+                    <h3 className="text-xl font-extrabold truncate">{currentCard.name}</h3>
+                    <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                       <CountryFlag code={currentCard.countryCode} flag={currentCard.countryFlag} size="md" />
-                      <span className="text-sm font-bold tabular-nums">{currentCard.age}</span>
+                      <AgeGenderBadge gender={currentCard.gender} age={currentCard.age} />
                       <VipBadge tier={currentCard.vipTier} compact />
                     </div>
                     <p className="text-xs text-white/85 mt-1">
@@ -1848,12 +1852,15 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   >
                     <div className="flex items-center gap-3">
                       <AvatarWithFrame src={u.avatar} name={u.name} size="sm" online={u.online} />
-                      <div>
-                        <div className="text-xs font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
-                          <span>{u.name}</span>
-                          <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
+                      <div className="text-right">
+                        <div className="text-xs font-bold text-neutral-900 dark:text-white">
+                          {u.name}
                         </div>
-                        <div className="text-[11px] text-neutral-500">{u.city}</div>
+                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
+                          <AgeGenderBadge gender={u.gender} age={u.age} />
+                        </div>
+                        <div className="text-[11px] text-neutral-500 mt-0.5">{u.city}</div>
                       </div>
                     </div>
                     <span className="text-xs font-bold text-[#FF6B8B]">فتح الملف</span>

@@ -8,7 +8,7 @@ import {
 } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
-import { VipBadge } from './SharedModals';
+import { AgeGenderBadge, VipBadge } from './SharedModals';
 import {
   ArrowRight,
   Search,
@@ -264,20 +264,23 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-sm font-extrabold text-neutral-900 dark:text-white truncate max-w-[130px]">
+                            <span className="text-sm font-extrabold text-neutral-900 dark:text-white truncate max-w-[160px]">
                               {u.name}
                             </span>
-                            <CountryFlag
-                              code={u.countryCode}
-                              flag={u.countryFlag}
-                              size="xs"
-                            />
-                            <VipBadge tier={u.vipTier} compact />
                             {u.isBanned && (
                               <span className="px-1.5 py-0.5 rounded bg-[#FF4D4F] text-white text-[10px] font-bold">
                                 محظور
                               </span>
                             )}
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                            <CountryFlag
+                              code={u.countryCode}
+                              flag={u.countryFlag}
+                              size="xs"
+                            />
+                            <AgeGenderBadge gender={u.gender} age={u.age} />
+                            <VipBadge tier={u.vipTier} compact />
                           </div>
                           <div className="text-[11px] text-neutral-500 dark:text-neutral-400 flex items-center gap-2 mt-0.5 tabular-nums">
                             <span dir="ltr">ID: {u.numericId}</span>

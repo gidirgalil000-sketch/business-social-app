@@ -100,7 +100,6 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
     user.education ? { label: 'التعليم', value: user.education } : null,
     user.school ? { label: 'الجامعة / المدرسة', value: user.school } : null,
     user.interestedIn ? { label: 'مهتم بـ', value: user.interestedIn } : null,
-    user.personalityType ? { label: 'نمط الشخصية', value: user.personalityType } : null,
     user.styleType ? { label: 'الأسلوب', value: user.styleType } : null,
     user.appearance ? { label: 'المظهر', value: user.appearance } : null,
     user.bodyType ? { label: 'البنية', value: user.bodyType } : null,
@@ -281,14 +280,17 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   <h2 className="text-lg font-extrabold text-neutral-900 dark:text-white truncate">
                     {user.name}
                   </h2>
-                  <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
-                  {showAge && <AgeGenderBadge gender={user.gender} age={user.age} />}
-                  <VipBadge tier={user.vipTier} />
                   {user.isOfficialSupport && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">
                       رسمي
                     </span>
                   )}
+                </div>
+
+                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                  <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
+                  {showAge && <AgeGenderBadge gender={user.gender} age={user.age} />}
+                  <VipBadge tier={user.vipTier} />
                 </div>
 
                 <div className="mt-1.5 flex items-center gap-2 flex-wrap text-[11px] text-neutral-500 dark:text-neutral-400">
@@ -605,23 +607,16 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             )}
 
             {/* Verification & Trust Badges */}
-            {(user.emailVerified || user.schoolVerified) && (
+            {user.emailVerified && (
               <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
                 <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2.5 flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-sky-500" />
                   <span>التوثيقات</span>
                 </h3>
                 <div className="flex flex-wrap gap-2 text-xs">
-                  {user.emailVerified && (
-                    <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-300 font-bold">
-                      بريد موثق ✓
-                    </span>
-                  )}
-                  {user.schoolVerified && (
-                    <span className="px-2.5 py-1 rounded-xl bg-purple-50 dark:bg-purple-950/30 text-purple-600 dark:text-purple-300 font-bold">
-                      تعليم موثق ✓
-                    </span>
-                  )}
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-300 font-bold">
+                    بريد موثق ✓
+                  </span>
                 </div>
               </div>
             )}

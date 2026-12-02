@@ -205,15 +205,15 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                       showOfflineDot
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
-                          {friend.name}
-                        </span>
+                      <div className="font-bold text-sm text-neutral-900 dark:text-white truncate">
+                        {friend.name}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                         <CountryFlag code={friend.countryCode} flag={friend.countryFlag} size="sm" />
                         <AgeGenderBadge gender={friend.gender} age={friend.age} />
                         <VipBadge tier={friend.vipTier} compact />
                       </div>
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1">
                         {friend.bio}
                       </p>
                     </div>

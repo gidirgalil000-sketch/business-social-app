@@ -91,6 +91,7 @@ export interface UserProfile {
   personalityTraits?: string[];
   styleType?: string;
   linkedAccounts?: {
+    phone?: boolean;
     email?: boolean;
     google?: boolean;
     facebook?: boolean;

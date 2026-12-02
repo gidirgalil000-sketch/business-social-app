@@ -303,14 +303,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                          <span className="font-bold text-sm text-neutral-900 dark:text-white truncate max-w-[125px]">
-                            {user.name}
-                          </span>
-                          <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
-                          <AgeGenderBadge gender={user.gender} age={user.age} />
-                          <VipBadge tier={user.vipTier} compact />
-                        </div>
+                        <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
+                          {user.name}
+                        </span>
 
                         <span
                           className={`text-[11px] whitespace-nowrap shrink-0 tabular-nums font-semibold ${
@@ -321,6 +316,12 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         >
                           {formatSmartLastSeen(user.isOnline, user.lastSeenMs)} • {user.distanceLabel}
                         </span>
+                      </div>
+
+                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                        <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
+                        <AgeGenderBadge gender={user.gender} age={user.age} />
+                        <VipBadge tier={user.vipTier} compact />
                       </div>
 
                       {user.socialLinks.length > 0 && (
@@ -452,20 +453,21 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     />
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`text-sm font-bold truncate ${
-                            user.vipTier === 'ultimate'
-                              ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-[#FF6B8B]'
-                          }`}
-                        >
-                          {user.name}
-                        </span>
-                        <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
-                        <VipBadge tier={user.vipTier} />
+                      <div
+                        className={`text-sm font-bold truncate ${
+                          user.vipTier === 'ultimate'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-[#FF6B8B]'
+                        }`}
+                      >
+                        {user.name}
                       </div>
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                        <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
+                        <AgeGenderBadge gender={user.gender} age={user.age} />
+                        <VipBadge tier={user.vipTier} compact />
+                      </div>
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1">
                         {user.city} · {user.distanceLabel}
                       </p>
                     </div>

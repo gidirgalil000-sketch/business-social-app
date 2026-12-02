@@ -11,15 +11,13 @@ import {
   Check,
   ChevronLeft,
   Mail,
+  Phone,
   Gift,
-  Video,
   Mic,
   Square,
   Play,
   Trash2,
-  ShieldCheck,
   Search,
-  Sparkles,
   Camera,
   ImagePlus,
   Loader2,
@@ -46,32 +44,55 @@ type FieldEditorKind =
   | { type: 'personality' }
   | { type: 'hobbies' }
   | { type: 'gifts' }
-  | { type: 'clips' }
   | { type: 'photo-slot'; index: number };
 
 const HOBBY_OPTIONS = [
+  'الأفلام',
   'الرياضة',
+  'مشاهدة المباريات الرياضية',
+  'الموسيقي',
+  'الغناء',
+  'الطبخ',
+  'تذوق الطعام',
+  'الشراب',
   'التسوق',
   'شراء الملابس',
+  'اتمشي في الهواء الطلق',
+  'القياده',
+  'السياحه',
+  'الفن',
+  'تعليم المهارات',
   'دراسة اللغات',
-  'التجميل والحمية',
-  'السفر',
-  'القراءة',
-  'التصوير',
-  'القهوة',
-  'الموسيقى',
-  'الطبخ',
-];
-
-const MBTI_TYPES = [
-  'INTJ', 'INTP', 'ENTJ', 'ENTP',
-  'INFJ', 'INFP', 'ENFJ', 'ENFP',
-  'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ',
-  'ISTP', 'ISFP', 'ESTP', 'ESFP',
+  'قراءة',
+  'الرسوم المتحركه',
+  'مشاهدة التلفاز',
+  'الالعاب',
+  'الإنترنت',
+  'الرهان',
+  'الحيوانات الاليفه',
+  'التجميل والحميه',
 ];
 
 const PERSONALITY_TRAIT_OPTIONS = [
-  'هادئ', 'اجتماعي', 'طموح', 'مبدع', 'منظم', 'رومانسي', 'مرح', 'مستقل', 'متفائل',
+  'مؤدب',
+  'بسيطة',
+  'صادق',
+  'متفايل',
+  'اجتماعي',
+  'ممتع',
+  'خجول',
+  'مثقف',
+  'بارد',
+  'رومانسي',
+  'بالغ الدقة',
+  'كريم',
+  'متوحد',
+  'صلب',
+  'منزلي',
+  'متردد',
+  'حازم',
+  'طبيعي',
+  'أناني',
 ];
 
 function computeZodiacAndAge(dobStr: string): { age: number; zodiac: string } {
@@ -135,27 +156,23 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
     hairColor: user.hairColor || 'أسود',
     eyeColor: user.eyeColor || 'بني',
     bloodType: user.bloodType || 'O+',
-    childrenStatus: user.childrenStatus || 'لا يوجد',
+    childrenStatus: user.childrenStatus || 'لايوجد',
     smoking: user.smoking || 'لا',
     drinking: user.drinking || 'لا',
     diet: user.diet || 'أي شيء',
     education: user.education || 'بكالوريوس',
-    personalityType: user.personalityType || 'INTJ',
-    personalityTraits: user.personalityTraits || ['طموح', 'هادئ'],
+    personalityType: '',
+    personalityTraits: user.personalityTraits || [],
     styleType: user.styleType || 'عصري',
     linkedAccounts: user.linkedAccounts || {
+      phone: false,
       email: Boolean(user.emailVerified),
-      google: false,
       facebook: false,
-      x: false,
       tiktok: false,
     },
     receivedGifts: user.receivedGifts || [
       { id: 'rg1', giftId: 'gift-rose', nameAr: 'وردة حمراء', fromName: 'ليلى الشامي', count: 3 },
       { id: 'rg2', giftId: 'gift-heart', nameAr: 'قلب متألق', fromName: 'طارق المنصور', count: 1 },
-    ],
-    myClips: user.myClips || [
-      { id: 'cl1', title: 'لحظات من يومي ☕', duration: '0:15', views: 142 },
     ],
   }));
 
@@ -165,7 +182,6 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   const [countrySearch, setCountrySearch] = useState('');
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [voiceSecs, setVoiceSecs] = useState(0);
-  const [newClipTitle, setNewClipTitle] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoUploadError, setPhotoUploadError] = useState('');
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
@@ -179,11 +195,6 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
   const photos = form.photos || [];
   const totalReceivedGifts = (form.receivedGifts || []).reduce((acc, g) => acc + g.count, 0);
-
-  const selectedCountry = useMemo(
-    () => COUNTRIES.find((c) => c.code === form.countryCode) || COUNTRIES[0],
-    [form.countryCode]
-  );
 
   const filteredCountries = useMemo(() => {
     const q = countrySearch.trim().toLowerCase();
@@ -204,7 +215,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   };
 
   const toggleLinkedAccount = (
-    key: 'email' | 'google' | 'facebook' | 'x' | 'tiktok',
+    key: 'phone' | 'email' | 'facebook' | 'tiktok',
     label: string
   ) => {
     const current = Boolean(form.linkedAccounts?.[key]);
@@ -212,7 +223,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
       ...prev,
       linkedAccounts: { ...prev.linkedAccounts, [key]: !current },
     }));
-    onToast(!current ? `تم ربط حساب ${label}` : `تم إلغاء ربط ${label}`);
+    onToast(!current ? `تم ربط ${label}` : `تم إلغاء ربط ${label}`);
   };
 
   const openTextEditor = (
@@ -341,76 +352,88 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             </button>
           </div>
 
-          {/* 5 Square Linked Account Icons: Email, Google, Facebook, X, TikTok */}
-          <div className="flex items-center gap-2.5">
-            {/* Email */}
+          {/* 4 Linked Account Icons with Clear Labels Below: Phone, Email, Facebook, TikTok */}
+          <div className="grid grid-cols-4 gap-2 pt-1">
+            {/* 1. الهاتف */}
             <button
               type="button"
-              onClick={() => toggleLinkedAccount('email', 'البريد الإلكتروني')}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-all ${
-                form.linkedAccounts?.email
-                  ? 'bg-[#FF6B8B] border-[#FF6B8B] text-white'
-                  : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
-              }`}
-              title="البريد الإلكتروني"
+              onClick={() => toggleLinkedAccount('phone', 'الهاتف')}
+              className="flex flex-col items-center gap-1.5 group"
             >
-              <Mail className="w-4 h-4" />
+              <span
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center border transition-all group-active:scale-95 ${
+                  form.linkedAccounts?.phone
+                    ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs'
+                    : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
+                }`}
+              >
+                <Phone className="w-5 h-5" />
+              </span>
+              <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-300 leading-tight text-center">
+                الهاتف
+              </span>
             </button>
 
-            {/* Google */}
+            {/* 2. البريد الالكتروني */}
             <button
               type="button"
-              onClick={() => toggleLinkedAccount('google', 'Google')}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center border font-black text-sm transition-all ${
-                form.linkedAccounts?.google
-                  ? 'bg-red-500 border-red-500 text-white'
-                  : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
-              }`}
-              title="Google"
+              onClick={() => toggleLinkedAccount('email', 'البريد الالكتروني')}
+              className="flex flex-col items-center gap-1.5 group"
             >
-              G
+              <span
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center border transition-all group-active:scale-95 ${
+                  form.linkedAccounts?.email
+                    ? 'bg-[#FF6B8B] border-[#FF6B8B] text-white shadow-xs'
+                    : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
+                }`}
+              >
+                <Mail className="w-5 h-5" />
+              </span>
+              <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-300 leading-tight text-center">
+                البريد الالكتروني
+              </span>
             </button>
 
-            {/* Facebook */}
+            {/* 3. فيس بوك */}
             <button
               type="button"
-              onClick={() => toggleLinkedAccount('facebook', 'Facebook')}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center border font-black text-sm transition-all ${
-                form.linkedAccounts?.facebook
-                  ? 'bg-blue-600 border-blue-600 text-white'
-                  : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
-              }`}
-              title="Facebook"
+              onClick={() => toggleLinkedAccount('facebook', 'فيس بوك')}
+              className="flex flex-col items-center gap-1.5 group"
             >
-              f
+              <span
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center border font-black text-lg transition-all group-active:scale-95 ${
+                  form.linkedAccounts?.facebook
+                    ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                    : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
+                }`}
+              >
+                f
+              </span>
+              <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-300 leading-tight text-center">
+                فيس بوك
+              </span>
             </button>
 
-            {/* X */}
+            {/* 4. تيك توك */}
             <button
               type="button"
-              onClick={() => toggleLinkedAccount('x', 'X')}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center border font-black text-sm transition-all ${
-                form.linkedAccounts?.x
-                  ? 'bg-neutral-900 border-neutral-900 dark:bg-white dark:text-neutral-900 text-white'
-                  : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
-              }`}
-              title="X"
+              onClick={() => toggleLinkedAccount('tiktok', 'تيك توك')}
+              className="flex flex-col items-center gap-1.5 group"
             >
-              𝕏
-            </button>
-
-            {/* TikTok */}
-            <button
-              type="button"
-              onClick={() => toggleLinkedAccount('tiktok', 'TikTok')}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center border font-black text-xs transition-all ${
-                form.linkedAccounts?.tiktok
-                  ? 'bg-neutral-900 border-[#FF6B8B] text-[#FF6B8B]'
-                  : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
-              }`}
-              title="TikTok"
-            >
-              TT
+              <span
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center border transition-all group-active:scale-95 ${
+                  form.linkedAccounts?.tiktok
+                    ? 'bg-neutral-900 border-[#FF6B8B] text-[#FF6B8B] shadow-xs'
+                    : 'bg-neutral-50 dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-500'
+                }`}
+              >
+                <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true">
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                </svg>
+              </span>
+              <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-300 leading-tight text-center">
+                تيك توك
+              </span>
             </button>
           </div>
         </div>
@@ -486,39 +509,12 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             onClick={() => setEditor({ type: 'voice' })}
           />
 
-          {/* 7. المدرسة / الجامعة (مع زر "تحقق" على اليسار) */}
-          <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => setEditor({ type: 'school' })}
-              className="flex-1 text-right min-w-0"
-            >
-              <div className="text-sm font-bold text-neutral-900 dark:text-white">
-                المدرسة / الجامعة
-              </div>
-              {form.school && (
-                <div className="text-xs text-neutral-500 truncate mt-0.5">{form.school}</div>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!form.school?.trim()) {
-                  setEditor({ type: 'school' });
-                } else {
-                  setForm((f) => ({ ...f, schoolVerified: true }));
-                  onToast('تم توثيق المدرسة / الجامعة بنجاح ✓');
-                }
-              }}
-              className={`px-3 py-1 rounded-xl text-xs font-extrabold shrink-0 ${
-                form.schoolVerified
-                  ? 'bg-emerald-500 text-white'
-                  : 'bg-[#FF6B8B]/12 text-[#FF6B8B]'
-              }`}
-            >
-              {form.schoolVerified ? 'موثق ✓' : 'تحقق'}
-            </button>
-          </div>
+          {/* 7. المدرسة / الجامعة */}
+          <FieldRow
+            label="المدرسة / الجامعة"
+            value={form.school || 'غير محدد'}
+            onClick={() => setEditor({ type: 'school' })}
+          />
 
           {/* 8. تاريخ الميلاد (مع شارة ملونة تحسب العمر والبرج تلقائياً مثل: برج الميزان 20 ♀) */}
           <FieldRow
@@ -568,8 +564,11 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 11. مدينة */}
           <FieldRow
             label="مدينة"
-            value={form.city}
-            onClick={() => setEditor({ type: 'city' })}
+            value={form.city || 'اكتب مدينتك'}
+            onClick={() => {
+              setTempText(form.city || '');
+              setEditor({ type: 'city' });
+            }}
           />
 
           {/* 12. الدخل السنوي */}
@@ -695,10 +694,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             value={form.childrenStatus}
             onClick={() =>
               openSelectEditor('childrenStatus', 'الاطفال', [
-                'لا يوجد',
-                'لدي أطفال',
-                'أرغب في الأطفال مستقبلاً',
-                'لا أرغب في الأطفال',
+                'لايوجد',
+                'نعيش معا',
+                'منفصلين',
               ])
             }
           />
@@ -747,18 +745,11 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             }
           />
 
-          {/* 26. شخصية (سمات متعددة + شارة مثل INTJ) */}
+          {/* 26. شخصية */}
           <FieldRow
             label="شخصية"
             value={
-              <span className="inline-flex items-center gap-1.5">
-                <span className="truncate max-w-[110px]">
-                  {(form.personalityTraits || []).join('، ')}
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-indigo-500 text-white text-[10px] font-black">
-                  {form.personalityType}
-                </span>
-              </span>
+              (form.personalityTraits || []).slice(0, 3).join('، ') || 'اختر صفاتك'
             }
             onClick={() => setEditor({ type: 'personality' })}
           />
@@ -797,18 +788,6 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
               </span>
             }
             onClick={() => setEditor({ type: 'gifts' })}
-          />
-
-          {/* 30. مقاطعي */}
-          <FieldRow
-            label="مقاطعي"
-            value={
-              <span className="inline-flex items-center gap-1">
-                <Video className="w-4 h-4 text-[#FF6B8B]" />
-                <span className="tabular-nums">{(form.myClips || []).length} مقاطع</span>
-              </span>
-            }
-            onClick={() => setEditor({ type: 'clips' })}
           />
         </div>
       </div>
@@ -1127,7 +1106,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                           countryCode: c.code,
                           countryFlag: c.flag,
                           countryNameAr: c.nameAr,
-                          city: c.cities[0] || c.nameAr,
+                          city: f.city?.trim() ? f.city : c.cities[0] || c.nameAr,
                         }));
                         setCountrySearch('');
                         setEditor(null);
@@ -1149,34 +1128,35 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
               </>
             )}
 
-            {/* City Picker */}
+            {/* City Manual Input */}
             {editor.type === 'city' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                   <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    اختر المدينة ({selectedCountry.nameAr})
+                    المدينة
                   </h3>
                   <button onClick={() => setEditor(null)}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="py-2 divide-y divide-neutral-100 dark:divide-neutral-800 overflow-y-auto">
-                  {selectedCountry.cities.map((city) => (
-                    <button
-                      key={city}
-                      type="button"
-                      onClick={() => {
-                        setForm((f) => ({ ...f, city }));
-                        setEditor(null);
-                      }}
-                      className="w-full py-3 px-2 flex items-center justify-between"
-                    >
-                      <span className="text-sm font-bold text-neutral-900 dark:text-white">
-                        {city}
-                      </span>
-                      {form.city === city && <Check className="w-4 h-4 text-[#FF6B8B]" />}
-                    </button>
-                  ))}
+                <div className="py-4 space-y-3">
+                  <input
+                    type="text"
+                    value={tempText}
+                    onChange={(e) => setTempText(e.target.value)}
+                    placeholder="اكتب اسم مدينتك..."
+                    className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm((f) => ({ ...f, city: tempText.trim() }));
+                      setEditor(null);
+                    }}
+                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-sm font-extrabold"
+                  >
+                    حفظ
+                  </button>
                 </div>
               </>
             )}
@@ -1318,16 +1298,16 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (form.school?.trim()) {
-                        setForm((f) => ({ ...f, schoolVerified: true }));
-                        onToast('تم توثيق المؤسسة التعليمية ✓');
-                      }
+                      setForm((f) => ({
+                        ...f,
+                        school: (f.school || '').trim(),
+                        schoolVerified: false,
+                      }));
                       setEditor(null);
                     }}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
                   >
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>حفظ وتوثيق</span>
+                    حفظ
                   </button>
                 </div>
               </>
@@ -1381,87 +1361,79 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
               </>
             )}
 
-            {/* Personality (Multi-traits + MBTI Type) */}
+            {/* Personality Traits (Max 5, No MBTI) */}
             {editor.type === 'personality' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    الشخصية ونمط MBTI
-                  </h3>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                      شخصية
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
+                      يمكنك اختيار 5 على الأكثر ({(form.personalityTraits || []).length}/5)
+                    </p>
+                  </div>
                   <button onClick={() => setEditor(null)}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="py-3 space-y-4 overflow-y-auto">
-                  <div>
-                    <div className="text-xs font-bold text-neutral-500 mb-2">نمط الشخصية</div>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {MBTI_TYPES.map((code) => (
-                        <button
-                          key={code}
-                          type="button"
-                          onClick={() => setForm((f) => ({ ...f, personalityType: code }))}
-                          className={`py-1.5 rounded-xl text-xs font-black ${
-                            form.personalityType === code
-                              ? 'bg-indigo-500 text-white'
-                              : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
-                          }`}
-                        >
-                          {code}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-neutral-500 mb-2">السمات الشخصية</div>
-                    <div className="flex flex-wrap gap-2">
-                      {PERSONALITY_TRAIT_OPTIONS.map((trait) => {
-                        const active = (form.personalityTraits || []).includes(trait);
-                        return (
-                          <button
-                            key={trait}
-                            type="button"
-                            onClick={() =>
-                              setForm((f) => {
-                                const curr = f.personalityTraits || [];
-                                return {
-                                  ...f,
-                                  personalityTraits: active
-                                    ? curr.filter((x) => x !== trait)
-                                    : [...curr, trait],
-                                };
-                              })
-                            }
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                              active
-                                ? 'bg-[#FF6B8B] text-white'
-                                : 'bg-neutral-100 dark:bg-[#121212] text-neutral-600 dark:text-neutral-300'
-                            }`}
-                          >
-                            {trait}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setEditor(null)}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
-                  >
-                    حفظ
-                  </button>
+                <div className="py-4 flex flex-wrap gap-2 overflow-y-auto">
+                  {PERSONALITY_TRAIT_OPTIONS.map((trait) => {
+                    const curr = form.personalityTraits || [];
+                    const active = curr.includes(trait);
+                    return (
+                      <button
+                        key={trait}
+                        type="button"
+                        onClick={() => {
+                          if (!active && curr.length >= 5) {
+                            onToast('يمكنك اختيار 5 على الأكثر');
+                            return;
+                          }
+                          setForm((f) => {
+                            const current = f.personalityTraits || [];
+                            return {
+                              ...f,
+                              personalityType: '',
+                              personalityTraits: active
+                                ? current.filter((x) => x !== trait)
+                                : [...current, trait].slice(0, 5),
+                            };
+                          });
+                        }}
+                        className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors ${
+                          active
+                            ? 'bg-[#FF6B8B] text-white'
+                            : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
+                        }`}
+                      >
+                        {trait}
+                      </button>
+                    );
+                  })}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setEditor(null)}
+                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
+                >
+                  حفظ
+                </button>
               </>
             )}
 
-            {/* Hobbies Multi-Select */}
+            {/* Hobbies Multi-Select (Max 5) */}
             {editor.type === 'hobbies' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    اختر هواياتك
-                  </h3>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                      اختر هواياتك
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
+                      يمكنك اختيار 5 على الأكثر ({form.interests.length}/5)
+                    </p>
+                  </div>
                   <button onClick={() => setEditor(null)}>
                     <X className="w-4 h-4" />
                   </button>
@@ -1473,14 +1445,18 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       <button
                         key={hobby}
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          if (!active && form.interests.length >= 5) {
+                            onToast('يمكنك اختيار 5 على الأكثر');
+                            return;
+                          }
                           setForm((f) => ({
                             ...f,
                             interests: active
                               ? f.interests.filter((x) => x !== hobby)
-                              : [...f.interests, hobby],
-                          }))
-                        }
+                              : [...f.interests, hobby].slice(0, 5),
+                          }));
+                        }}
                         className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors ${
                           active
                             ? 'bg-[#FF6B8B] text-white'
@@ -1533,88 +1509,6 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       </span>
                     </div>
                   ))}
-                </div>
-              </>
-            )}
-
-            {/* My Clips ("مقاطعي") Manager */}
-            {editor.type === 'clips' && (
-              <>
-                <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    مقاطعي القصيرة
-                  </h3>
-                  <button onClick={() => setEditor(null)}>
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="py-3 space-y-3 overflow-y-auto">
-                  {(form.myClips || []).map((clip) => (
-                    <div
-                      key={clip.id}
-                      className="p-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] flex items-center justify-between"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#FF6B8B]/15 text-[#FF6B8B] flex items-center justify-center">
-                          <Video className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                            {clip.title}
-                          </div>
-                          <div className="text-[11px] text-neutral-500 tabular-nums">
-                            {clip.duration} · {clip.views} مشاهدة
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((f) => ({
-                            ...f,
-                            myClips: (f.myClips || []).filter((c) => c.id !== clip.id),
-                          }))
-                        }
-                        className="text-neutral-400 hover:text-[#FF4D4F]"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-
-                  <div className="flex gap-2 pt-2">
-                    <input
-                      type="text"
-                      value={newClipTitle}
-                      onChange={(e) => setNewClipTitle(e.target.value)}
-                      placeholder="عنوان مقطع فيديو جديد..."
-                      className="flex-1 px-3 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newClipTitle.trim()) return;
-                        setForm((f) => ({
-                          ...f,
-                          myClips: [
-                            ...(f.myClips || []),
-                            {
-                              id: `cl-${Date.now()}`,
-                              title: newClipTitle.trim(),
-                              duration: '0:12',
-                              views: 1,
-                            },
-                          ],
-                        }));
-                        setNewClipTitle('');
-                        onToast('تمت إضافة المقطع بنجاح');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold flex items-center gap-1"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>إضافة</span>
-                    </button>
-                  </div>
                 </div>
               </>
             )}

@@ -535,13 +535,15 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             showOfflineDot
           />
         </button>
-        <div className="mt-3 flex items-center gap-1.5 flex-wrap justify-center">
+        <div className="mt-3 flex flex-col items-center gap-1.5">
           <h2 className="text-xl font-extrabold text-neutral-900 dark:text-white">
             {currentUser.name}
           </h2>
-          <CountryFlag code={currentUser.countryCode} flag={currentUser.countryFlag} size="md" />
-          <AgeGenderBadge gender={currentUser.gender} age={currentUser.age} />
-          <VipBadge tier={currentUser.vipTier} />
+          <div className="flex items-center gap-1.5 flex-wrap justify-center">
+            <CountryFlag code={currentUser.countryCode} flag={currentUser.countryFlag} size="md" />
+            <AgeGenderBadge gender={currentUser.gender} age={currentUser.age} />
+            <VipBadge tier={currentUser.vipTier} />
+          </div>
         </div>
         <div className="mt-1 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400 flex-wrap justify-center">
           <span

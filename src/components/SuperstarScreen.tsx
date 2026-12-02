@@ -199,7 +199,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center gap-1.5">
+              <div className="mt-4 flex flex-col items-center gap-1">
                 <span className="text-sm font-black text-white drop-shadow-xs">
                   {topStar.name}
                 </span>
@@ -267,8 +267,8 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                     </span>
                   </div>
 
-                  <div className="mt-3 flex items-center gap-1 max-w-[120px]">
-                    <span className="text-xs font-extrabold text-white truncate">
+                  <div className="mt-3 flex flex-col items-center gap-1 max-w-[120px]">
+                    <span className="text-xs font-extrabold text-white truncate max-w-full">
                       {seat.name}
                     </span>
                     <CountryFlag code={seat.countryCode} flag={seat.countryFlag} size="xs" />
@@ -324,8 +324,8 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                       {idx + 4}
                     </span>
                   </div>
-                  <div className="mt-1.5 flex items-center justify-center gap-0.5 w-full">
-                    <span className="text-[10px] font-bold text-white truncate max-w-[46px]">
+                  <div className="mt-1.5 flex flex-col items-center justify-center gap-0.5 w-full">
+                    <span className="text-[10px] font-bold text-white truncate max-w-[54px]">
                       {seat.name.split(' ')[0]}
                     </span>
                     <CountryFlag code={seat.countryCode} flag={seat.countryFlag} size="xs" />

@@ -7,6 +7,7 @@ import {
   VoiceRoomMessage,
 } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
+import { AgeGenderBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { ActiveVoiceRoomsList } from './ActiveVoiceRoomsList';
 import { RealTimeCallModal } from './RealTimeCallModal';
@@ -526,11 +527,14 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         showOfflineDot
                       />
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-1.5 truncate">
-                          <span className="truncate">{u.name}</span>
-                          <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
+                        <div className="text-sm font-bold text-neutral-900 dark:text-white truncate">
+                          {u.name}
                         </div>
-                        <div className="text-[11px] text-neutral-500 truncate">
+                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
+                          <AgeGenderBadge gender={u.gender} age={u.age} />
+                        </div>
+                        <div className="text-[11px] text-neutral-500 truncate mt-0.5">
                           مقطع تعريفي · 0:15 ثانية
                         </div>
                       </div>
@@ -909,11 +913,12 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                     <div className="flex items-center gap-3">
                       <AvatarWithFrame src={u.avatar} name={u.name} size="sm" />
                       <div>
-                        <div className="text-sm font-bold flex items-center gap-1.5">
-                          <span>{u.name}</span>
+                        <div className="text-sm font-bold">{u.name}</div>
+                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
                           <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
+                          <AgeGenderBadge gender={u.gender} age={u.age} />
                         </div>
-                        <div className="text-[11px] text-neutral-400">{u.city}</div>
+                        <div className="text-[11px] text-neutral-400 mt-0.5">{u.city}</div>
                       </div>
                     </div>
                     <button
@@ -1162,11 +1167,14 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                       showOfflineDot
                     />
                     <div>
-                      <div className="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
-                        <span>{v.user.name}</span>
-                        <CountryFlag code={v.user.countryCode} flag={v.user.countryFlag} size="xs" />
+                      <div className="text-sm font-bold text-neutral-900 dark:text-white">
+                        {v.user.name}
                       </div>
-                      <div className="text-[11px] text-neutral-500">
+                      <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <CountryFlag code={v.user.countryCode} flag={v.user.countryFlag} size="xs" />
+                        <AgeGenderBadge gender={v.user.gender} age={v.user.age} />
+                      </div>
+                      <div className="text-[11px] text-neutral-500 mt-0.5">
                         زار ملفك {v.visitedAt} · {v.user.distanceLabel}
                       </div>
                     </div>
