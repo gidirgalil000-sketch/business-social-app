@@ -134,7 +134,7 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'updatedAt']) &&
       data.keys().hasOnly([
         'uid', 'email', 'ownedFrames', 'claimedTaskIds',
-        'monthlyChatPackActive', 'blockedIds', 'updatedAt'
+        'monthlyChatPackActive', 'blockedIds', 'lastDailySpinAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       data.updatedAt is timestamp &&
@@ -142,7 +142,20 @@ service cloud.firestore {
       isValidOptStringList(data, 'ownedFrames', 20) &&
       isValidOptStringList(data, 'claimedTaskIds', 50) &&
       isValidOptBool(data, 'monthlyChatPackActive') &&
-      isValidOptStringList(data, 'blockedIds', 200);
+      isValidOptStringList(data, 'blockedIds', 200) &&
+      (!('lastDailySpinAt' in data) || data.lastDailySpinAt is timestamp);
+    }
+
+    function isValidDailySpinUpdate(inc, ext) {
+      return !('lastDailySpinAt' in inc)
+        ? !('lastDailySpinAt' in ext)
+        : (
+            (('lastDailySpinAt' in ext) && inc.lastDailySpinAt == ext.lastDailySpinAt) ||
+            (
+              inc.lastDailySpinAt == request.time &&
+              (!('lastDailySpinAt' in ext) || !(ext.lastDailySpinAt is timestamp) || request.time >= ext.lastDailySpinAt + duration.value(24, 'h'))
+            )
+          );
     }
 
     function isValidChatThread(data) {
@@ -589,16 +602,18 @@ service cloud.firestore {
           isValidId(docId) &&
           isValidPrivateAccount(incoming()) &&
           incoming().uid == request.auth.uid &&
-          incoming().updatedAt == request.time;
+          incoming().updatedAt == request.time &&
+          (!('lastDailySpinAt' in incoming()) || incoming().lastDailySpinAt == request.time);
         allow update: if isOwner(userId) &&
           isValidId(userId) &&
           isValidId(docId) &&
           isValidPrivateAccount(incoming()) &&
           incoming().uid == existing().uid &&
           incoming().updatedAt == request.time &&
+          isValidDailySpinUpdate(incoming(), existing()) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'email', 'ownedFrames', 'claimedTaskIds',
-            'monthlyChatPackActive', 'blockedIds', 'updatedAt'
+            'monthlyChatPackActive', 'blockedIds', 'lastDailySpinAt', 'updatedAt'
           ]);
       }
     }

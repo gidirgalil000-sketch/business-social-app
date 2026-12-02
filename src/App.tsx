@@ -57,12 +57,15 @@ import {
   bookSuperstarSeatInFirestore,
   buildLeaderboardWithGifts,
   captureReferralFromUrl,
+  claimDailySpinRewardInFirestore,
   cleanupExpiredSuperstarSeatsInFirestore,
   clearChatHistoryFirestore,
   computeUserGiftStats,
   createCallInviteInFirestore,
   createGroupInFirestore,
   createVoiceRoomInFirestore,
+  DAILY_SPIN_COOLDOWN_MS,
+  DailySpinClaimResult,
   deleteChatMessageFirestore,
   deleteChatThreadFirestore,
   deleteFirebaseAccountCompletely,
@@ -184,6 +187,7 @@ export default function App() {
   const [ownedFrames, setOwnedFrames] = useState<FrameId[]>(['none']);
   const [claimedTaskIds, setClaimedTaskIds] = useState<string[]>([]);
   const [monthlyChatPackActive, setMonthlyChatPackActive] = useState(false);
+  const [lastDailySpinAtMs, setLastDailySpinAtMs] = useState<number | null>(null);
 
   // Permissions state
   const [permissions, setPermissions] = useState<PermissionState>({
@@ -411,6 +415,7 @@ export default function App() {
       setSuperstarStage(emptySuperstarStage());
       setIncomingCall(null);
       setActiveCall(null);
+      setLastDailySpinAtMs(null);
       prevChatTimestampsRef.current = {};
       return;
     }
@@ -433,6 +438,7 @@ export default function App() {
         setClaimedTaskIds(priv.claimedTaskIds);
         setMonthlyChatPackActive(priv.monthlyChatPackActive);
         setBlockedIds(priv.blockedIds);
+        setLastDailySpinAtMs(priv.lastDailySpinAtMs ?? null);
       }),
       subscribeToDiscoverableUsers(firebaseUid, setRealUsers),
       subscribeToUserChats(firebaseUid, (items) => {
@@ -1014,6 +1020,67 @@ export default function App() {
       throw new Error(reason);
     } finally {
       videoAdRewardInFlightRef.current = false;
+    }
+  };
+
+  const dailySpinInFlightRef = useRef(false);
+  const handleClaimDailySpinReward = async (points: number): Promise<DailySpinClaimResult> => {
+    if (!currentUser) {
+      const msg = 'يرجى تسجيل الدخول أولاً لاستلام المكافأة اليومية.';
+      showToast(msg);
+      throw new Error(msg);
+    }
+    if (dailySpinInFlightRef.current) {
+      throw new Error('جاري تنفيذ العملية، يرجى الانتظار...');
+    }
+    dailySpinInFlightRef.current = true;
+    try {
+      if (authMode === 'firebase') {
+        const res = await claimDailySpinRewardInFirestore(currentUser.id, points);
+        setLastDailySpinAtMs(res.lastDailySpinAtMs);
+        if (res.awarded) {
+          const updatedPts = res.newPointsBalance ?? pointsBalance + res.pointsAwarded;
+          setPointsBalance(updatedPts);
+          setCurrentUser((prev) => (prev ? { ...prev, pointsBalance: updatedPts } : prev));
+          showToast(`تهانينا! ربحت +${res.pointsAwarded}P من عجلة المكافأة اليومية 🎉`);
+        } else {
+          showToast('لقد استلمت مكافأتك اليوم بالفعل، عد غداً للدوران القادم!');
+        }
+        return res;
+      }
+
+      // Demo mode fallback
+      const nowMs = Date.now();
+      if (lastDailySpinAtMs && nowMs - lastDailySpinAtMs < DAILY_SPIN_COOLDOWN_MS) {
+        showToast('لقد استلمت مكافأتك اليوم بالفعل!');
+        return {
+          awarded: false,
+          pointsAwarded: 0,
+          lastDailySpinAtMs,
+          nextEligibleAtMs: lastDailySpinAtMs + DAILY_SPIN_COOLDOWN_MS,
+        };
+      }
+      const nextBalance = pointsBalance + points;
+      setPointsBalance(nextBalance);
+      setCurrentUser((prev) => (prev ? { ...prev, pointsBalance: nextBalance } : prev));
+      setLastDailySpinAtMs(nowMs);
+      showToast(`تهانينا! ربحت +${points}P من عجلة المكافأة اليومية 🎉`);
+      return {
+        awarded: true,
+        pointsAwarded: points,
+        newPointsBalance: nextBalance,
+        lastDailySpinAtMs: nowMs,
+        nextEligibleAtMs: nowMs + DAILY_SPIN_COOLDOWN_MS,
+      };
+    } catch (err) {
+      const reason =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'تعذّر إضافة المكافأة إلى قاعدة البيانات، حاول مرة أخرى.';
+      showToast(reason);
+      throw new Error(reason);
+    } finally {
+      dailySpinInFlightRef.current = false;
     }
   };
 
@@ -2433,6 +2500,8 @@ export default function App() {
               }}
               onRedeemReferralCode={handleRedeemReferralCode}
               onCompleteVideoAdReward={handleCompleteVideoAdReward}
+              lastDailySpinAtMs={lastDailySpinAtMs}
+              onClaimDailySpinReward={handleClaimDailySpinReward}
             />
           )}
         </main>

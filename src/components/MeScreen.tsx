@@ -40,7 +40,11 @@ import {
   Gift,
   Flame,
 } from 'lucide-react';
-import { formatSmartLastSeen, ReferralRedeemResult } from '../services/firebaseService';
+import {
+  DailySpinClaimResult,
+  formatSmartLastSeen,
+  ReferralRedeemResult,
+} from '../services/firebaseService';
 
 interface MeScreenProps {
   currentUser: UserProfile;
@@ -83,6 +87,8 @@ interface MeScreenProps {
   onRequestBrowserNotif?: () => void;
   onRedeemReferralCode?: (code: string) => Promise<ReferralRedeemResult>;
   onCompleteVideoAdReward?: () => Promise<void>;
+  lastDailySpinAtMs?: number | null;
+  onClaimDailySpinReward?: (points: number) => Promise<DailySpinClaimResult>;
 }
 
 type MeSubScreen = null | 'superstar' | 'edit' | 'settings' | 'store';
@@ -125,6 +131,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onRequestBrowserNotif,
   onRedeemReferralCode,
   onCompleteVideoAdReward,
+  lastDailySpinAtMs = null,
+  onClaimDailySpinReward,
 }) => {
   const [subScreen, setSubScreen] = useState<MeSubScreen>(null);
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('store');
@@ -798,6 +806,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           onBuyOrEquipFrame={onBuyOrEquipFrame}
           onRedeemReferralCode={onRedeemReferralCode}
           onCompleteVideoAdReward={onCompleteVideoAdReward}
+          lastDailySpinAtMs={lastDailySpinAtMs}
+          onClaimDailySpinReward={onClaimDailySpinReward}
           onToast={onToast}
         />
       )}

@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { FrameId, UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { RewardedAdModal } from './RewardedAdModal';
-import { captureReferralFromUrl, ReferralRedeemResult } from '../services/firebaseService';
+import { DailySpinWheelModal } from './DailySpinWheelModal';
+import {
+  captureReferralFromUrl,
+  DAILY_SPIN_COOLDOWN_MS,
+  DailySpinClaimResult,
+  ReferralRedeemResult,
+} from '../services/firebaseService';
 import {
   ArrowRight,
   Coins,
@@ -10,8 +16,6 @@ import {
   Gift,
   Video,
   UserPlus,
-  UserCheck,
-  MailCheck,
   Share2,
   Check,
   Sparkles,
@@ -40,6 +44,8 @@ interface PointsStoreScreenProps {
   onBuyOrEquipFrame: (frameId: FrameId, cost: number, label: string) => void;
   onRedeemReferralCode?: (code: string) => Promise<ReferralRedeemResult>;
   onCompleteVideoAdReward?: () => Promise<void>;
+  lastDailySpinAtMs?: number | null;
+  onClaimDailySpinReward?: (points: number) => Promise<DailySpinClaimResult>;
   onToast?: (msg: string) => void;
 }
 
@@ -55,10 +61,10 @@ const FREE_EARN_TASKS = [
   {
     id: 'daily-reward',
     title: 'مكافأة يومية',
-    subtitle: 'سجل دخولك اليومي واحصل على نقاط مجانية',
-    points: 20,
+    subtitle: 'أدر عجلة الحظ كل 24 ساعة واربح حتى 100P',
+    points: 100,
     icon: <Gift className="w-5 h-5 text-[#FF6B8B]" />,
-    repeatable: false,
+    repeatable: true,
   },
   {
     id: 'watch-video',
@@ -74,30 +80,6 @@ const FREE_EARN_TASKS = [
     subtitle: 'شارك كودك واحصل على +200P فور تسجيل صديقك',
     points: 200,
     icon: <UserPlus className="w-5 h-5 text-emerald-500" />,
-    repeatable: false,
-  },
-  {
-    id: 'complete-profile',
-    title: 'استكمال معلومات شخصية',
-    subtitle: 'أضف نبذتك، مدينتك، واهتماماتك كاملة',
-    points: 30,
-    icon: <UserCheck className="w-5 h-5 text-purple-500" />,
-    repeatable: false,
-  },
-  {
-    id: 'verify-email',
-    title: 'التحقق من البريد الإلكتروني',
-    subtitle: 'أكد بريدك الإلكتروني لتأمين حسابك',
-    points: 50,
-    icon: <MailCheck className="w-5 h-5 text-amber-500" />,
-    repeatable: false,
-  },
-  {
-    id: 'link-facebook',
-    title: 'الربط مع Facebook',
-    subtitle: 'اربط حسابك لزيادة موثوقية ملفك',
-    points: 20,
-    icon: <Share2 className="w-5 h-5 text-blue-600" />,
     repeatable: false,
   },
 ];
@@ -156,6 +138,8 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   onBuyOrEquipFrame,
   onRedeemReferralCode,
   onCompleteVideoAdReward,
+  lastDailySpinAtMs = null,
+  onClaimDailySpinReward,
   onToast,
 }) => {
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
@@ -167,6 +151,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   const [redeemError, setRedeemError] = useState('');
   const [rewardedAdOpen, setRewardedAdOpen] = useState(false);
   const [isRewardedAdBusy, setIsRewardedAdBusy] = useState(false);
+  const [dailyWheelOpen, setDailyWheelOpen] = useState(false);
 
   const inviteCode = currentUser.inviteCode || currentUser.numericId || currentUser.id;
   const inviteLink =
@@ -440,6 +425,26 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                         >
                           {inviteOpen ? 'إخفاء' : `+${task.points}P`}
                         </button>
+                      ) : task.id === 'daily-reward' ? (
+                        (() => {
+                          const isDailyCooldown = Boolean(
+                            lastDailySpinAtMs &&
+                              Date.now() < lastDailySpinAtMs + DAILY_SPIN_COOLDOWN_MS
+                          );
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setDailyWheelOpen(true)}
+                              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all active:scale-95 ${
+                                isDailyCooldown
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-900/40'
+                                  : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
+                              }`}
+                            >
+                              {isDailyCooldown ? 'تم اليوم' : 'أدر العجلة'}
+                            </button>
+                          );
+                        })()
                       ) : task.id === 'watch-video' ? (
                         <button
                           type="button"
@@ -716,6 +721,35 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
           setRewardedAdOpen(false);
           setIsRewardedAdBusy(false);
         }}
+      />
+
+      <DailySpinWheelModal
+        open={dailyWheelOpen}
+        pointsBalance={pointsBalance}
+        lastDailySpinAtMs={lastDailySpinAtMs}
+        onClaimDailySpinReward={async (pts) => {
+          if (onClaimDailySpinReward) {
+            return await onClaimDailySpinReward(pts);
+          }
+          const nowMs = Date.now();
+          if (lastDailySpinAtMs && nowMs < lastDailySpinAtMs + DAILY_SPIN_COOLDOWN_MS) {
+            return {
+              awarded: false,
+              pointsAwarded: 0,
+              lastDailySpinAtMs,
+              nextEligibleAtMs: lastDailySpinAtMs + DAILY_SPIN_COOLDOWN_MS,
+            };
+          }
+          onClaimTask('daily-reward', pts, 'مكافأة يومية');
+          return {
+            awarded: true,
+            pointsAwarded: pts,
+            newPointsBalance: pointsBalance + pts,
+            lastDailySpinAtMs: nowMs,
+            nextEligibleAtMs: nowMs + DAILY_SPIN_COOLDOWN_MS,
+          };
+        }}
+        onClose={() => setDailyWheelOpen(false)}
       />
     </div>
   );
