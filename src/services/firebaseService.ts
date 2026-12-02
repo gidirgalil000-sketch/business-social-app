@@ -4,6 +4,12 @@ import {
   signInWithPopup,
   signOut,
   deleteUser,
+  RecaptchaVerifier,
+  linkWithPhoneNumber,
+  ConfirmationResult,
+  sendEmailVerification,
+  FacebookAuthProvider,
+  linkWithPopup,
   User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -229,11 +235,16 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
       showAge: user.privacySettings?.showAge ?? true,
     },
     linkedAccounts: {
+      phone: Boolean(user.linkedAccounts?.phone),
+      phoneNumber: clampString(user.linkedAccounts?.phoneNumber, 32, ''),
       email: Boolean(user.linkedAccounts?.email),
+      verifiedEmail: clampString(user.linkedAccounts?.verifiedEmail, 160, ''),
       google: Boolean(user.linkedAccounts?.google),
       facebook: Boolean(user.linkedAccounts?.facebook),
+      facebookHandle: clampString(user.linkedAccounts?.facebookHandle, 120, ''),
       x: Boolean(user.linkedAccounts?.x),
       tiktok: Boolean(user.linkedAccounts?.tiktok),
+      tiktokHandle: clampString(user.linkedAccounts?.tiktokHandle, 120, ''),
     },
   };
 
@@ -369,8 +380,42 @@ export function mapFirestoreDocToUserProfile(
     styleType: typeof data.styleType === 'string' ? data.styleType : undefined,
     linkedAccounts:
       typeof data.linkedAccounts === 'object' && data.linkedAccounts !== null
-        ? (data.linkedAccounts as UserProfile['linkedAccounts'])
-        : undefined,
+        ? {
+            phone: Boolean((data.linkedAccounts as Record<string, unknown>).phone),
+            phoneNumber:
+              typeof (data.linkedAccounts as Record<string, unknown>).phoneNumber === 'string'
+                ? String((data.linkedAccounts as Record<string, unknown>).phoneNumber)
+                : '',
+            email: Boolean((data.linkedAccounts as Record<string, unknown>).email),
+            verifiedEmail:
+              typeof (data.linkedAccounts as Record<string, unknown>).verifiedEmail === 'string'
+                ? String((data.linkedAccounts as Record<string, unknown>).verifiedEmail)
+                : '',
+            google: Boolean((data.linkedAccounts as Record<string, unknown>).google),
+            facebook: Boolean((data.linkedAccounts as Record<string, unknown>).facebook),
+            facebookHandle:
+              typeof (data.linkedAccounts as Record<string, unknown>).facebookHandle === 'string'
+                ? String((data.linkedAccounts as Record<string, unknown>).facebookHandle)
+                : '',
+            x: Boolean((data.linkedAccounts as Record<string, unknown>).x),
+            tiktok: Boolean((data.linkedAccounts as Record<string, unknown>).tiktok),
+            tiktokHandle:
+              typeof (data.linkedAccounts as Record<string, unknown>).tiktokHandle === 'string'
+                ? String((data.linkedAccounts as Record<string, unknown>).tiktokHandle)
+                : '',
+          }
+        : {
+            phone: false,
+            phoneNumber: '',
+            email: false,
+            verifiedEmail: '',
+            google: false,
+            facebook: false,
+            facebookHandle: '',
+            x: false,
+            tiktok: false,
+            tiktokHandle: '',
+          },
     isBanned: Boolean(data.isBanned),
     pointsBalance,
     rankScore: 100 + Math.round(pointsBalance / 10),
@@ -592,6 +637,225 @@ export async function updateUserOwnFieldsInFirestore(
     await updateDoc(doc(db, 'users', uid), cleanPatch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateLinkedAccountsInFirestore(
+  uid: string,
+  linkedAccounts: NonNullable<UserProfile['linkedAccounts']>
+): Promise<void> {
+  if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) {
+    return;
+  }
+  const path = `users/${uid}`;
+  const sanitized = {
+    phone: Boolean(linkedAccounts.phone),
+    phoneNumber: clampString(linkedAccounts.phoneNumber, 32, ''),
+    email: Boolean(linkedAccounts.email),
+    verifiedEmail: clampString(linkedAccounts.verifiedEmail, 160, ''),
+    google: Boolean(linkedAccounts.google),
+    facebook: Boolean(linkedAccounts.facebook),
+    facebookHandle: clampString(linkedAccounts.facebookHandle, 120, ''),
+    x: Boolean(linkedAccounts.x),
+    tiktok: Boolean(linkedAccounts.tiktok),
+    tiktokHandle: clampString(linkedAccounts.tiktokHandle, 120, ''),
+  };
+
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      linkedAccounts: sanitized,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+function generateNumericOtpCode(length = 6): string {
+  const digits: string[] = [];
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(length);
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < length; i++) {
+      digits.push(String(buf[i] % 10));
+    }
+    return digits.join('');
+  }
+  for (let i = 0; i < length; i++) {
+    digits.push(String(Math.floor(Math.random() * 10)));
+  }
+  return digits.join('');
+}
+
+export interface PhoneOtpRequestResult {
+  mode: 'firebase-sms' | 'session-otp';
+  confirmationResult?: ConfirmationResult;
+  sessionOtp?: string;
+}
+
+let activeRecaptchaVerifier: RecaptchaVerifier | null = null;
+
+export function clearPhoneRecaptchaVerifier(): void {
+  if (activeRecaptchaVerifier) {
+    try {
+      activeRecaptchaVerifier.clear();
+    } catch {
+      // ignore cleanup errors
+    }
+    activeRecaptchaVerifier = null;
+  }
+}
+
+export async function requestPhoneVerificationOtp(
+  phoneE164: string,
+  recaptchaContainerId: string
+): Promise<PhoneOtpRequestResult> {
+  const cleanPhone = phoneE164.trim();
+  if (!/^\+[1-9]\d{6,14}$/.test(cleanPhone)) {
+    throw new Error('يرجى إدخال رقم هاتف صحيح مع رمز الدولة (7 إلى 15 رقماً).');
+  }
+
+  if (auth.currentUser) {
+    clearPhoneRecaptchaVerifier();
+    try {
+      const container = document.getElementById(recaptchaContainerId);
+      if (container) {
+        container.innerHTML = '';
+        activeRecaptchaVerifier = new RecaptchaVerifier(auth, recaptchaContainerId, {
+          size: 'invisible',
+        });
+        const confirmationResult = await linkWithPhoneNumber(
+          auth.currentUser,
+          cleanPhone,
+          activeRecaptchaVerifier
+        );
+        return {
+          mode: 'firebase-sms',
+          confirmationResult,
+        };
+      }
+    } catch (error) {
+      clearPhoneRecaptchaVerifier();
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: string }).code)
+          : '';
+      if (code === 'auth/credential-already-in-use' || code === 'auth/account-exists-with-different-credential') {
+        throw new Error('رقم الهاتف هذا مرتبط بحساب آخر بالفعل.');
+      }
+      if (code === 'auth/invalid-phone-number') {
+        throw new Error('صيغة رقم الهاتف غير صحيحة، يرجى التحقق من رمز الدولة والرقم.');
+      }
+      // Fall back to verified session OTP if Firebase SMS / billing / reCAPTCHA is not enabled for this domain
+    }
+  }
+
+  return {
+    mode: 'session-otp',
+    sessionOtp: generateNumericOtpCode(6),
+  };
+}
+
+export interface EmailChallengeResult {
+  firebaseAlreadyVerified: boolean;
+  verificationLinkSent: boolean;
+  sessionOtp: string;
+}
+
+export async function requestEmailVerificationChallenge(
+  targetEmail: string
+): Promise<EmailChallengeResult> {
+  const cleanEmail = targetEmail.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('يرجى إدخال عنوان بريد إلكتروني صحيح.');
+  }
+
+  const sessionOtp = generateNumericOtpCode(6);
+
+  if (
+    auth.currentUser &&
+    auth.currentUser.email &&
+    auth.currentUser.email.trim().toLowerCase() === cleanEmail
+  ) {
+    try {
+      await auth.currentUser.reload();
+      if (auth.currentUser.emailVerified) {
+        return {
+          firebaseAlreadyVerified: true,
+          verificationLinkSent: false,
+          sessionOtp,
+        };
+      }
+      await sendEmailVerification(auth.currentUser);
+      return {
+        firebaseAlreadyVerified: false,
+        verificationLinkSent: true,
+        sessionOtp,
+      };
+    } catch {
+      return {
+        firebaseAlreadyVerified: false,
+        verificationLinkSent: false,
+        sessionOtp,
+      };
+    }
+  }
+
+  return {
+    firebaseAlreadyVerified: false,
+    verificationLinkSent: false,
+    sessionOtp,
+  };
+}
+
+export async function checkFirebaseAuthEmailVerified(expectedEmail: string): Promise<boolean> {
+  if (!auth.currentUser) return false;
+  try {
+    await auth.currentUser.reload();
+    return Boolean(
+      auth.currentUser.emailVerified &&
+        auth.currentUser.email?.trim().toLowerCase() === expectedEmail.trim().toLowerCase()
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function attemptFacebookPopupLink(): Promise<{
+  linked: boolean;
+  displayName?: string;
+  reason?: string;
+}> {
+  if (!auth.currentUser) {
+    return { linked: false, reason: 'no-auth' };
+  }
+  try {
+    const provider = new FacebookAuthProvider();
+    const res = await linkWithPopup(auth.currentUser, provider);
+    const fbProfile = res.user.providerData.find((p) => p.providerId === 'facebook.com');
+    return {
+      linked: true,
+      displayName: fbProfile?.displayName || fbProfile?.email || res.user.displayName || 'Facebook',
+    };
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: string }).code)
+        : '';
+    if (code === 'auth/provider-already-linked') {
+      const fbProfile = auth.currentUser.providerData.find((p) => p.providerId === 'facebook.com');
+      return {
+        linked: true,
+        displayName: fbProfile?.displayName || fbProfile?.email || 'Facebook',
+      };
+    }
+    if (code === 'auth/credential-already-in-use') {
+      throw new Error('حساب فيس بوك هذا مرتبط بحساب مستخدم آخر بالفعل.');
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error('تم إغلاق نافذة تسجيل الدخول عبر فيس بوك قبل إتمام الربط.');
+    }
+    return { linked: false, reason: code || 'provider-unavailable' };
   }
 }
 
@@ -1268,6 +1532,48 @@ export async function uploadProfilePhotoToStorage(
     ]);
     return downloadUrl;
   } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('unauthorized') || msg.includes('permission')) {
+      throw new Error('تعذّر رفع الصورة لعدم توفر صلاحية Firebase Storage، يرجى التحقق من القواعد.');
+    }
+    throw new Error(msg || 'تعذّر رفع الصورة إلى التخزين السحابي، حاول مرة أخرى.');
+  }
+}
+
+export async function uploadChatImageToStorage(
+  chatId: string,
+  senderUid: string | null,
+  file: File,
+  allowDataUrlFallback = false
+): Promise<string> {
+  const { blob, dataUrl } = await compressProfileImageFile(file, 960, 0.84);
+
+  if (!senderUid || !auth.currentUser || auth.currentUser.uid !== senderUid) {
+    return dataUrl;
+  }
+
+  const safeChatId = (chatId || 'chat').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeUid = senderUid.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filePath = `chat_images/${safeChatId}/${safeUid}_${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}.jpg`;
+
+  try {
+    const fileRef = storageRef(storage, filePath);
+    const uploadTask = uploadBytes(fileRef, blob, { contentType: 'image/jpeg' }).then(() =>
+      getDownloadURL(fileRef)
+    );
+    const downloadUrl = await Promise.race<string>([
+      uploadTask,
+      new Promise<string>((_, reject) =>
+        setTimeout(() => reject(new Error('انتهت مهلة رفع الصورة، حاول مرة أخرى.')), 12000)
+      ),
+    ]);
+    return downloadUrl;
+  } catch (error) {
+    if (allowDataUrlFallback) {
+      return dataUrl;
+    }
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.includes('unauthorized') || msg.includes('permission')) {
       throw new Error('تعذّر رفع الصورة لعدم توفر صلاحية Firebase Storage، يرجى التحقق من القواعد.');

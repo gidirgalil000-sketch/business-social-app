@@ -92,11 +92,15 @@ export interface UserProfile {
   styleType?: string;
   linkedAccounts?: {
     phone?: boolean;
+    phoneNumber?: string;
     email?: boolean;
+    verifiedEmail?: string;
     google?: boolean;
     facebook?: boolean;
+    facebookHandle?: string;
     x?: boolean;
     tiktok?: boolean;
+    tiktokHandle?: string;
   };
   receivedGifts?: { id: string; giftId: string; nameAr: string; fromName: string; count: number }[];
   myClips?: { id: string; title: string; duration: string; views: number }[];

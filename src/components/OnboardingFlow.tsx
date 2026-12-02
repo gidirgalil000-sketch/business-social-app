@@ -322,11 +322,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         photos: [defaultAvatar],
         birthDate: dob,
         linkedAccounts: {
-          email: authedUser.provider === 'email',
+          phone: false,
+          phoneNumber: '',
+          email: false,
+          verifiedEmail: '',
           google: authedUser.provider === 'google',
           facebook: false,
+          facebookHandle: '',
           x: false,
           tiktok: false,
+          tiktokHandle: '',
         },
       };
 

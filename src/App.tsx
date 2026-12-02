@@ -2183,7 +2183,7 @@ export default function App() {
               onCloseVipCarouselExternal={() => setVipCarouselExternal(false)}
               onCloseWalletModalExternal={() => setWalletModalExternal(false)}
               onCloseEditInfoExternal={() => setEditInfoExternal(false)}
-              onUpdateProfile={async (updated) => {
+              onUpdateProfile={async (updated, options) => {
                 setCurrentUser(updated);
                 if (authMode === 'firebase') {
                   try {
@@ -2192,13 +2192,20 @@ export default function App() {
                       updated,
                       pointsBalance
                     );
-                    showToast('تم تحديث ملفك الشخصي بنجاح');
-                  } catch {
-                    showToast('تعذّر حفظ التعديلات في قاعدة البيانات');
+                    if (!options?.silentToast) {
+                      showToast('تم تحديث ملفك الشخصي بنجاح');
+                    }
+                  } catch (err) {
+                    if (!options?.silentToast) {
+                      showToast('تعذّر حفظ التعديلات في قاعدة البيانات');
+                    }
+                    throw err;
                   }
                   return;
                 }
-                showToast('تم تحديث ملفك الشخصي بنجاح');
+                if (!options?.silentToast) {
+                  showToast('تم تحديث ملفك الشخصي بنجاح');
+                }
               }}
               onBuyOrEquipFrame={(frame, cost, label) => {
                 const isOwned =

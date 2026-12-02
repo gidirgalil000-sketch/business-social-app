@@ -58,7 +58,10 @@ interface MeScreenProps {
   onCloseVipCarouselExternal: () => void;
   onCloseWalletModalExternal: () => void;
   onCloseEditInfoExternal?: () => void;
-  onUpdateProfile: (updated: UserProfile) => void;
+  onUpdateProfile: (
+    updated: UserProfile,
+    options?: { silentToast?: boolean }
+  ) => Promise<void> | void;
   onBuyOrEquipFrame: (frame: FrameId, cost: number, label: string) => void;
   onPurchaseVip: (tier: Exclude<VipTierId, 'none'>) => void;
   onPurchaseMonthlyChatPack: () => void;

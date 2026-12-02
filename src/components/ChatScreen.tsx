@@ -7,7 +7,7 @@ import {
   UserProfile,
   VirtualGift,
 } from '../types/app';
-import { VIRTUAL_GIFTS, AVATARS } from '../data/mockData';
+import { VIRTUAL_GIFTS } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
@@ -17,6 +17,7 @@ import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   formatSmartLastSeen,
   subscribeToChatDocumentTyping,
+  uploadChatImageToStorage,
   uploadVoiceMessageAudio,
 } from '../services/firebaseService';
 import {
@@ -49,6 +50,9 @@ import {
   Copy,
   MoreHorizontal,
   Eraser,
+  Camera,
+  ImagePlus,
+  AlertCircle,
 } from 'lucide-react';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
@@ -211,6 +215,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [voiceElapsedSec, setVoiceElapsedSec] = useState(0);
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [showImagePicker, setShowImagePicker] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const chatGalleryInputRef = useRef<HTMLInputElement | null>(null);
+  const chatCameraInputRef = useRef<HTMLInputElement | null>(null);
 
   // Message quick actions, quoted reply & clear/delete confirmation states
   const [actionMenuMsgId, setActionMenuMsgId] = useState<string | null>(null);
@@ -347,6 +355,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setActionMenuMsgId(null);
       setReplyTarget(null);
       setShowChatMenu(false);
+      setShowImagePicker(false);
+      setImageUploadError(null);
     };
   }, [activeThreadId, onTypingChange]);
 
@@ -609,6 +619,45 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setIsRecording(true);
     } catch {
       setVoiceError('يرجى السماح بالوصول إلى الميكروفون لتسجيل رسالة صوتية');
+    }
+  };
+
+  const handleChatImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const targetThread = activeThreadRef.current;
+    if (!file || !targetThread) return;
+
+    const replySnapshot = replyTargetRef.current || undefined;
+    const isLikelyDemoThread =
+      !isActiveRealChatRef.current &&
+      (targetThread.userId === 'support-official' || /^u\d+$/.test(targetThread.userId));
+
+    setUploadingImage(true);
+    setImageUploadError(null);
+    try {
+      const uploadedUrl = await uploadChatImageToStorage(
+        targetThread.id,
+        currentUser.id || null,
+        file,
+        isLikelyDemoThread
+      );
+      await onSendMessage(targetThread.id, {
+        type: 'image',
+        imageUrl: uploadedUrl,
+        replyTo: replySnapshot,
+      });
+      setReplyTarget(null);
+      setShowImagePicker(false);
+    } catch (err) {
+      const reason =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'تعذّر إرسال الصورة المختارة، يرجى المحاولة مرة أخرى.';
+      setImageUploadError(reason);
+      onToast?.(reason);
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -1228,40 +1277,82 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           </div>
         )}
 
-        {/* Image Attachment Picker Drawer */}
+        {/* Hidden Device Album & Camera Inputs */}
+        <input
+          ref={chatGalleryInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleChatImageFileChange}
+        />
+        <input
+          ref={chatCameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={handleChatImageFileChange}
+        />
+
+        {/* Image Attachment Picker Drawer (Device Album & Camera only) */}
         {showImagePicker && (
           <div className="px-4 py-3 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
                 اختر صورة لإرسالها
               </span>
-              <button onClick={() => setShowImagePicker(false)}>
+              <button
+                type="button"
+                disabled={uploadingImage}
+                onClick={() => {
+                  setShowImagePicker(false);
+                  setImageUploadError(null);
+                }}
+                className="disabled:opacity-40"
+                aria-label="إغلاق"
+              >
                 <X className="w-4 h-4 text-neutral-400" />
               </button>
             </div>
-            <div className="grid grid-cols-4 gap-2">
-              {[AVATARS.leila, AVATARS.tariq, AVATARS.noor, AVATARS.reem].map((img, i) => (
-                <button
-                  key={i}
-                    onClick={() => {
-                    onSendMessage(activeThread.id, {
-                      type: 'image',
-                      imageUrl: img,
-                      replyTo: replyTarget || undefined,
-                    });
-                    setReplyTarget(null);
-                    setShowImagePicker(false);
-                  }}
-                  className="aspect-square rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700"
-                >
-                  <img
-                    src={img}
-                    alt="صورة"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </button>
-              ))}
+
+            {imageUploadError && (
+              <div
+                role="alert"
+                className="mb-2.5 p-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-[#FF4D4F] flex items-center gap-1.5"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{imageUploadError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={uploadingImage}
+                onClick={() => chatGalleryInputRef.current?.click()}
+                className="py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex flex-col items-center justify-center gap-1.5 shadow-xs transition-all active:scale-[0.98]"
+              >
+                {uploadingImage ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <ImagePlus className="w-5 h-5" />
+                )}
+                <span>{uploadingImage ? 'جاري الإرسال...' : 'ألبوم الصور / الاستوديو'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={uploadingImage}
+                onClick={() => chatCameraInputRef.current?.click()}
+                className="py-3.5 px-3 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-60 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex flex-col items-center justify-center gap-1.5 border border-neutral-200 dark:border-neutral-700 transition-all active:scale-[0.98]"
+              >
+                {uploadingImage ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <Camera className="w-5 h-5 text-[#FF6B8B]" />
+                )}
+                <span>{uploadingImage ? 'جاري الإرسال...' : 'التقاط بالكاميرا'}</span>
+              </button>
             </div>
           </div>
         )}
@@ -1337,12 +1428,19 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         >
           <button
             type="button"
-            disabled={isRecording}
-            onClick={() => setShowImagePicker((v) => !v)}
+            disabled={isRecording || uploadingImage}
+            onClick={() => {
+              setImageUploadError(null);
+              setShowImagePicker((v) => !v);
+            }}
             className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 disabled:opacity-40 flex items-center justify-center shrink-0"
             aria-label="إرفاق صورة"
           >
-            <ImageIcon className="w-4 h-4" />
+            {uploadingImage ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
+            ) : (
+              <ImageIcon className="w-4 h-4" />
+            )}
           </button>
 
           <button
