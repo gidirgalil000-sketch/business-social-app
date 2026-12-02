@@ -2368,20 +2368,6 @@ export default function App() {
                 }
                 showToast(`تم شحن +${amount}P إلى محفظتك بنجاح!`);
               }}
-              onBoostRank={() => {
-                if (pointsBalance >= 50) {
-                  const nextBalance = pointsBalance - 50;
-                  setPointsBalance(nextBalance);
-                  if (authMode === 'firebase') {
-                    void updateUserOwnFieldsInFirestore(effectiveCurrentUser.id, {
-                      pointsBalance: nextBalance,
-                    });
-                  }
-                  showToast('تم رفع ترتيبك في قائمة القريبين لمدة 24 ساعة!');
-                } else {
-                  showToast('تحتاج 50P لرفع الترتيب. اشحن النقاط أو ادعُ أصدقاء (+50P)');
-                }
-              }}
               onBookSuperstarSeat={handleBookSuperstarSeat}
               onCleanupExpiredSuperstarSeats={(seatIds) => {
                 if (authMode === 'firebase') {

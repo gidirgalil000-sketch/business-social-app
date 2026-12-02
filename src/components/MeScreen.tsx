@@ -18,7 +18,6 @@ import {
   Copy,
   Check,
   Pencil,
-  TrendingUp,
   Sparkles,
   Trophy,
   Coins,
@@ -67,7 +66,6 @@ interface MeScreenProps {
   onPurchaseMonthlyChatPack: () => void;
   onClaimTask: (taskId: string, points: number, label: string) => void;
   onTopUpPoints: (amount: number) => void;
-  onBoostRank: () => void;
   onBookSuperstarSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => Promise<boolean>;
   onCleanupExpiredSuperstarSeats?: (seatIds: string[]) => void;
   onOpenLeaderboard: () => void;
@@ -110,7 +108,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onPurchaseMonthlyChatPack,
   onClaimTask,
   onTopUpPoints,
-  onBoostRank,
   onBookSuperstarSeat,
   onCleanupExpiredSuperstarSeats,
   onOpenLeaderboard,
@@ -179,7 +176,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         pointsBalance={pointsBalance}
         stageState={superstarStage}
         onBack={() => setSubScreen(null)}
-        onOpenLeaderboard={onOpenLeaderboard}
         onOpenStore={() => {
           setStoreInitialTab('store');
           setSubScreen('store');
@@ -452,11 +448,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   // MAIN "أنا" (ME) PROFILE SCREEN
   const quickActions = [
     {
-      label: 'ارفع ترتيبي',
-      icon: <TrendingUp className="w-5 h-5 text-[#FF6B8B]" />,
-      onClick: onBoostRank,
-    },
-    {
       label: 'الإطارات',
       icon: <Sparkles className="w-5 h-5 text-purple-500" />,
       onClick: () => {
@@ -569,8 +560,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         </button>
       </div>
 
-      {/* 5-Icon Quick Action Bar */}
-      <div className="mt-6 px-4 grid grid-cols-5 gap-1.5">
+      {/* 4-Icon Quick Action Bar */}
+      <div className="mt-6 px-4 grid grid-cols-4 gap-2">
         {quickActions.map((act) => (
           <button
             key={act.label}

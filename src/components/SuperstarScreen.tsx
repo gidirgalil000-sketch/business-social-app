@@ -5,7 +5,6 @@ import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import {
   ArrowRight,
-  Trophy,
   Star,
   Crown,
   Sparkles,
@@ -58,7 +57,6 @@ interface SuperstarScreenProps {
   pointsBalance: number;
   stageState: SuperstarStageState;
   onBack: () => void;
-  onOpenLeaderboard: () => void;
   onOpenStore: () => void;
   onSelectUserById: (userId: string) => void;
   onBookSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => Promise<boolean>;
@@ -124,7 +122,6 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
   pointsBalance,
   stageState,
   onBack,
-  onOpenLeaderboard,
   onOpenStore,
   onSelectUserById,
   onBookSeat,
@@ -279,15 +276,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
           </span>
         </div>
 
-        <button
-          onClick={onOpenLeaderboard}
-          className="h-10 px-3 rounded-full bg-amber-400/25 border border-amber-200/80 shadow-md backdrop-blur-xs flex items-center gap-1.5 hover:bg-amber-400/35 active:scale-95 transition-all"
-          aria-label="ترتيب إرسال الهدايا"
-          title="ترتيب إرسال الهدايا"
-        >
-          <Trophy className="w-4 h-4 text-amber-200 fill-amber-300/40" />
-          <span className="text-[11px] font-extrabold text-amber-50">الترتيب</span>
-        </button>
+        <div className="w-10" aria-hidden="true" />
       </header>
 
       {/* 3-Tier Superstar Stage */}
