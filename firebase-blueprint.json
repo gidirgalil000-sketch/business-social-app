@@ -59,6 +59,7 @@
         "invitesCount": { "type": "number" },
         "invitedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "usedInviteCode": { "type": "string", "maxLength": 32 },
+        "lastDailySpinAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -95,7 +96,6 @@
         "claimedTaskIds": { "type": "array" },
         "monthlyChatPackActive": { "type": "boolean" },
         "blockedIds": { "type": "array" },
-        "lastDailySpinAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "updatedAt"]

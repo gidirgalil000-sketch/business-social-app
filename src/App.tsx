@@ -364,6 +364,7 @@ export default function App() {
             lastActiveLabel: 'على الإنترنت الآن',
           });
           setPointsBalance(existing.pointsBalance);
+          setLastDailySpinAtMs(existing.user.lastDailySpinAtMs ?? null);
           setAuthMode('firebase');
         } else {
           const isGoogle = fbUser.providerData.some((p) => p.providerId === 'google.com');
@@ -432,13 +433,13 @@ export default function App() {
           myClips: prev?.myClips,
         }));
         setPointsBalance(pts);
+        setLastDailySpinAtMs(user.lastDailySpinAtMs ?? null);
       }),
       subscribeToUserPrivate(firebaseUid, (priv) => {
         setOwnedFrames(priv.ownedFrames.length > 0 ? priv.ownedFrames : ['none']);
         setClaimedTaskIds(priv.claimedTaskIds);
         setMonthlyChatPackActive(priv.monthlyChatPackActive);
         setBlockedIds(priv.blockedIds);
-        setLastDailySpinAtMs(priv.lastDailySpinAtMs ?? null);
       }),
       subscribeToDiscoverableUsers(firebaseUid, setRealUsers),
       subscribeToUserChats(firebaseUid, (items) => {

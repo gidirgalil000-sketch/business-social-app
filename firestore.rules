@@ -69,7 +69,7 @@ service cloud.firestore {
         'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
         'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
         'linkedAccounts', 'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
-        'createdAt', 'updatedAt'
+        'lastDailySpinAt', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       isValidString(data.numericId, 4, 16) &&
@@ -127,14 +127,15 @@ service cloud.firestore {
       (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 32)) &&
       (!('invitesCount' in data) || (data.invitesCount is number && data.invitesCount >= 0 && data.invitesCount <= 1000000)) &&
       (!('invitedBy' in data) || isValidId(data.invitedBy)) &&
-      isValidOptString(data, 'usedInviteCode', 32);
+      isValidOptString(data, 'usedInviteCode', 32) &&
+      (!('lastDailySpinAt' in data) || data.lastDailySpinAt is timestamp);
     }
 
     function isValidPrivateAccount(data) {
       return data.keys().hasAll(['uid', 'updatedAt']) &&
       data.keys().hasOnly([
         'uid', 'email', 'ownedFrames', 'claimedTaskIds',
-        'monthlyChatPackActive', 'blockedIds', 'lastDailySpinAt', 'updatedAt'
+        'monthlyChatPackActive', 'blockedIds', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       data.updatedAt is timestamp &&
@@ -142,8 +143,7 @@ service cloud.firestore {
       isValidOptStringList(data, 'ownedFrames', 20) &&
       isValidOptStringList(data, 'claimedTaskIds', 50) &&
       isValidOptBool(data, 'monthlyChatPackActive') &&
-      isValidOptStringList(data, 'blockedIds', 200) &&
-      (!('lastDailySpinAt' in data) || data.lastDailySpinAt is timestamp);
+      isValidOptStringList(data, 'blockedIds', 200);
     }
 
     function isValidDailySpinUpdate(inc, ext) {
@@ -482,6 +482,7 @@ service cloud.firestore {
         (!('invitesCount' in incoming()) || incoming().invitesCount == 0) &&
         !('invitedBy' in incoming()) &&
         !('usedInviteCode' in incoming()) &&
+        !('lastDailySpinAt' in incoming()) &&
         (!('isBanned' in incoming()) || incoming().isBanned == false) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
@@ -536,6 +537,7 @@ service cloud.firestore {
                 ? true
                 : (('usedInviteCode' in incoming()) && incoming().usedInviteCode == existing().usedInviteCode)
             ) &&
+            isValidDailySpinUpdate(incoming(), existing()) &&
             incoming().diff(existing()).addedKeys().hasOnly([
               'uid', 'numericId', 'createdAt',
               'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
@@ -548,7 +550,8 @@ service cloud.firestore {
               'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
               'diet', 'education', 'personalityType', 'personalityTraits',
               'styleType', 'privacySettings', 'linkedAccounts',
-              'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode', 'updatedAt'
+              'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
+              'lastDailySpinAt', 'updatedAt'
             ]) &&
             incoming().diff(existing()).changedKeys().hasOnly([
               'numericId', 'inviteCode',
@@ -561,7 +564,8 @@ service cloud.firestore {
               'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
               'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
               'diet', 'education', 'personalityType', 'personalityTraits',
-              'styleType', 'privacySettings', 'linkedAccounts', 'updatedAt'
+              'styleType', 'privacySettings', 'linkedAccounts',
+              'lastDailySpinAt', 'updatedAt'
             ])
           ) ||
           (
@@ -602,18 +606,16 @@ service cloud.firestore {
           isValidId(docId) &&
           isValidPrivateAccount(incoming()) &&
           incoming().uid == request.auth.uid &&
-          incoming().updatedAt == request.time &&
-          (!('lastDailySpinAt' in incoming()) || incoming().lastDailySpinAt == request.time);
+          incoming().updatedAt == request.time;
         allow update: if isOwner(userId) &&
           isValidId(userId) &&
           isValidId(docId) &&
           isValidPrivateAccount(incoming()) &&
           incoming().uid == existing().uid &&
           incoming().updatedAt == request.time &&
-          isValidDailySpinUpdate(incoming(), existing()) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'email', 'ownedFrames', 'claimedTaskIds',
-            'monthlyChatPackActive', 'blockedIds', 'lastDailySpinAt', 'updatedAt'
+            'monthlyChatPackActive', 'blockedIds', 'updatedAt'
           ]);
       }
     }

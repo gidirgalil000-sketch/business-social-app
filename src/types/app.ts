@@ -57,6 +57,7 @@ export interface UserProfile {
   invitedBy?: string;
   usedInviteCode?: string;
   createdAtMs?: number | null;
+  lastDailySpinAtMs?: number | null;
   charismaScore?: number;
   receivedGiftsCount?: number;
   rankScore?: number;

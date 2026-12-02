@@ -76,7 +76,6 @@ export interface PrivateAccountData {
   claimedTaskIds: string[];
   monthlyChatPackActive: boolean;
   blockedIds: string[];
-  lastDailySpinAtMs?: number | null;
 }
 
 export function getFirebaseAuthErrorMessage(err: unknown): string {
@@ -310,6 +309,8 @@ export function mapFirestoreDocToUserProfile(
       : undefined;
   const createdAtMs =
     data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : null;
+  const lastDailySpinAtMs =
+    data.lastDailySpinAt instanceof Timestamp ? data.lastDailySpinAt.toMillis() : null;
 
   const user: UserProfile = {
     id: uid,
@@ -319,6 +320,7 @@ export function mapFirestoreDocToUserProfile(
     invitedBy,
     usedInviteCode,
     createdAtMs,
+    lastDailySpinAtMs,
     name: typeof data.name === 'string' ? data.name : 'عضو بزنس',
     avatar,
     frame: ALLOWED_FRAMES.includes(data.frame as FrameId) ? (data.frame as FrameId) : 'none',
@@ -522,6 +524,7 @@ const ALLOWED_USER_DOC_KEYS = new Set([
   'bloodType', 'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
   'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
   'linkedAccounts', 'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
+  'lastDailySpinAt',
 ]);
 
 export async function updateUserProfileInFirestore(
@@ -604,6 +607,9 @@ export async function updateUserProfileInFirestore(
     }
     if (typeof existingData.isBanned === 'boolean') {
       normalizedDoc.isBanned = existingData.isBanned;
+    }
+    if (existingData.lastDailySpinAt instanceof Timestamp) {
+      normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
     }
     await setDoc(userRef, normalizedDoc);
   } catch (error) {
@@ -953,6 +959,9 @@ export async function awardVideoAdRewardInFirestore(
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
       }
+      if (existingData.lastDailySpinAt instanceof Timestamp) {
+        normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
+      }
       await setDoc(userRef, normalizedDoc);
       return nextPoints;
     } catch (fallbackError) {
@@ -984,7 +993,7 @@ export async function claimDailySpinRewardInFirestore(
     throw new Error('معرّف المستخدم غير متوفر.');
   }
   if (!auth.currentUser || auth.currentUser.uid !== uid) {
-    throw new Error('انتهت جلسة المصادقة، يرجى تسجيل الدخول مجدداً.');
+    throw new Error('يرجى تسجيل الدخول أولاً قبل تدوير العجلة.');
   }
 
   const safePoints = Math.round(points);
@@ -993,26 +1002,20 @@ export async function claimDailySpinRewardInFirestore(
   }
 
   const userRef = doc(db, 'users', uid);
-  const privateRef = doc(db, 'users', uid, 'private', 'account');
 
   const runClaimTx = async (): Promise<DailySpinClaimResult> => {
     return await runTransaction(db, async (tx) => {
-      const [userSnap, privateSnap] = await Promise.all([
-        tx.get(userRef),
-        tx.get(privateRef),
-      ]);
+      const userSnap = await tx.get(userRef);
 
       if (!userSnap.exists()) {
-        throw new Error('لم يتم العثور على حساب المستخدم في قاعدة البيانات.');
+        throw new Error('لم يتم العثور على مستند المستخدم في قاعدة البيانات.');
       }
 
       const nowMs = Date.now();
-      const privateData = privateSnap.exists()
-        ? (privateSnap.data() as Record<string, unknown>)
-        : null;
+      const userData = userSnap.data() as Record<string, unknown>;
       const lastSpinMs =
-        privateData && privateData.lastDailySpinAt instanceof Timestamp
-          ? privateData.lastDailySpinAt.toMillis()
+        userData.lastDailySpinAt instanceof Timestamp
+          ? userData.lastDailySpinAt.toMillis()
           : null;
 
       if (lastSpinMs !== null && nowMs - lastSpinMs < DAILY_SPIN_COOLDOWN_MS) {
@@ -1024,7 +1027,6 @@ export async function claimDailySpinRewardInFirestore(
         };
       }
 
-      const userData = userSnap.data() as Record<string, unknown>;
       const currentBalance =
         typeof userData.pointsBalance === 'number' && !isNaN(userData.pointsBalance)
           ? Math.max(0, Math.round(userData.pointsBalance))
@@ -1033,25 +1035,9 @@ export async function claimDailySpinRewardInFirestore(
 
       tx.update(userRef, {
         pointsBalance: nextBalance,
+        lastDailySpinAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-
-      if (!privateSnap.exists()) {
-        tx.set(privateRef, {
-          uid,
-          ownedFrames: ['none'],
-          claimedTaskIds: [],
-          monthlyChatPackActive: false,
-          blockedIds: [],
-          lastDailySpinAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        tx.update(privateRef, {
-          lastDailySpinAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
 
       return {
         awarded: true,
@@ -1066,30 +1052,27 @@ export async function claimDailySpinRewardInFirestore(
   try {
     return await runClaimTx();
   } catch (primaryError) {
-    // Check if cooldown was hit against server time or if legacy user doc needs normalization
+    // Fallback: verify 24h cooldown or normalize legacy/incomplete users/{uid} document
     try {
-      const privateSnap = await getDoc(privateRef);
-      const nowMs = Date.now();
-      if (privateSnap.exists()) {
-        const pd = privateSnap.data() as Record<string, unknown>;
-        if (pd.lastDailySpinAt instanceof Timestamp) {
-          const lastSpinMs = pd.lastDailySpinAt.toMillis();
-          if (nowMs - lastSpinMs < DAILY_SPIN_COOLDOWN_MS) {
-            return {
-              awarded: false,
-              pointsAwarded: 0,
-              lastDailySpinAtMs: lastSpinMs,
-              nextEligibleAtMs: lastSpinMs + DAILY_SPIN_COOLDOWN_MS,
-            };
-          }
-        }
-      }
-
       const userSnap = await getDoc(userRef);
       if (!userSnap.exists()) {
         throw primaryError;
       }
+
+      const nowMs = Date.now();
       const existingData = userSnap.data() as Record<string, unknown>;
+      if (existingData.lastDailySpinAt instanceof Timestamp) {
+        const lastSpinMs = existingData.lastDailySpinAt.toMillis();
+        if (nowMs - lastSpinMs < DAILY_SPIN_COOLDOWN_MS) {
+          return {
+            awarded: false,
+            pointsAwarded: 0,
+            lastDailySpinAtMs: lastSpinMs,
+            nextEligibleAtMs: lastSpinMs + DAILY_SPIN_COOLDOWN_MS,
+          };
+        }
+      }
+
       const { user, pointsBalance } = mapFirestoreDocToUserProfile(uid, existingData, true);
       const nextPoints = Math.min(10000000, Math.max(0, Math.round(pointsBalance + safePoints)));
       const payload = sanitizeUserPayload(uid, user, nextPoints);
@@ -1113,6 +1096,7 @@ export async function claimDailySpinRewardInFirestore(
             ? existingData.invitesCount
             : 0,
         pointsBalance: nextPoints,
+        lastDailySpinAt: serverTimestamp(),
         lastSeen: serverTimestamp(),
         createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1128,22 +1112,6 @@ export async function claimDailySpinRewardInFirestore(
       }
 
       await setDoc(userRef, normalizedDoc);
-      if (!privateSnap.exists()) {
-        await setDoc(privateRef, {
-          uid,
-          ownedFrames: ['none'],
-          claimedTaskIds: [],
-          monthlyChatPackActive: false,
-          blockedIds: [],
-          lastDailySpinAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await updateDoc(privateRef, {
-          lastDailySpinAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
 
       return {
         awarded: true,
@@ -1222,6 +1190,9 @@ export async function setUserPresenceInFirestore(
       }
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
+      }
+      if (existingData.lastDailySpinAt instanceof Timestamp) {
+        normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
       }
       await setDoc(userRef, normalizedDoc);
     } catch {
@@ -1312,8 +1283,6 @@ export function subscribeToUserPrivate(
         blockedIds: Array.isArray(d.blockedIds)
           ? d.blockedIds.filter((x): x is string => typeof x === 'string')
           : [],
-        lastDailySpinAtMs:
-          d.lastDailySpinAt instanceof Timestamp ? d.lastDailySpinAt.toMillis() : null,
       });
     },
     (error) => handleFirestoreError(error, OperationType.GET, path)
