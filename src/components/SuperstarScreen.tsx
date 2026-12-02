@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { RankCrown } from './GiftArt';
@@ -12,10 +12,28 @@ import {
   Coins,
   Plus,
   X,
+  Clock,
+  CalendarDays,
+  User as UserIcon,
+  Flame,
+  Loader2,
   CheckCircle2,
 } from 'lucide-react';
 
+export const SUPERSTAR_STAY_DAYS = 7;
+export const SUPERSTAR_STAY_MS = SUPERSTAR_STAY_DAYS * 24 * 60 * 60 * 1000;
+export const SUPERSTAR_OUTBID_STEP = 50;
+
+export const SUPERSTAR_BASE_COST: Record<1 | 2 | 3, number> = {
+  1: 500,
+  2: 250,
+  3: 100,
+};
+
 export interface SuperstarSeatUser {
+  seatId: string;
+  tier: 1 | 2 | 3;
+  slotIndex: number;
   userId: string;
   name: string;
   avatar: string;
@@ -23,6 +41,9 @@ export interface SuperstarSeatUser {
   countryFlag: string;
   vipTier: UserProfile['vipTier'];
   frame: UserProfile['frame'];
+  cost: number;
+  bookedAtMs: number;
+  expiresAtMs: number;
   isCurrentUser?: boolean;
 }
 
@@ -40,26 +61,63 @@ interface SuperstarScreenProps {
   onOpenLeaderboard: () => void;
   onOpenStore: () => void;
   onSelectUserById: (userId: string) => void;
-  onBookSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => boolean;
+  onBookSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => Promise<boolean>;
+  onCleanupExpiredSeats?: (seatIds: string[]) => void;
 }
 
-const SEAT_PRICES: Record<1 | 2 | 3, { cost: number; title: string; subtitle: string }> = {
+const TIER_META: Record<1 | 2 | 3, { baseCost: number; title: string; subtitle: string }> = {
   1: {
-    cost: 500,
-    title: 'نجم القمة (المستوى 1)',
-    subtitle: 'المقعد الذهبي الأكبر في قمة منصة سوبر ستار',
+    baseCost: SUPERSTAR_BASE_COST[1],
+    title: 'نجم القمة (المركز 1)',
+    subtitle: 'المقعد الذهبي الأكبر في قمة منصة سوبر ستار — 7 أيام',
   },
   2: {
-    cost: 250,
-    title: 'مقعد مميز (المستوى 2)',
-    subtitle: 'أحد المقعدين البارزين أسفل نجم القمة مباشرة',
+    baseCost: SUPERSTAR_BASE_COST[2],
+    title: 'مقعد مميز (المركز 2 - 3)',
+    subtitle: 'أحد المقعدين البارزين أسفل نجم القمة مباشرة — 7 أيام',
   },
   3: {
-    cost: 100,
-    title: 'مقعد شبكة النجوم (المستوى 3)',
-    subtitle: 'ظهور مميز في شبكة الـ 5 أعمدة لجميع المستخدمين',
+    baseCost: SUPERSTAR_BASE_COST[3],
+    title: 'نجوم المنصة (المركز 4 - 18)',
+    subtitle: 'ظهور بارز في شبكة النجوم لجميع الأعضاء — 7 أيام',
   },
 };
+
+function getSeatRank(tier: 1 | 2 | 3, slotIndex: number): number {
+  if (tier === 1) return 1;
+  if (tier === 2) return slotIndex + 2;
+  return slotIndex + 4;
+}
+
+function formatRemainingTimeAr(expiresAtMs: number, nowMs: number): string {
+  const diff = Math.max(0, expiresAtMs - nowMs);
+  if (diff <= 0) return 'منتهي';
+  const totalMinutes = Math.floor(diff / 60000);
+  if (totalMinutes < 1) return 'أقل من دقيقة';
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) {
+    return hours > 0 ? `${days} يوم و ${hours} ساعة` : `${days} أيام`;
+  }
+  if (hours > 0) {
+    return minutes > 0 ? `${hours} ساعة و ${minutes} دقيقة` : `${hours} ساعات`;
+  }
+  return `${minutes} دقيقة`;
+}
+
+function formatShortDateAr(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('ar-EG', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toLocaleDateString();
+  }
+}
 
 export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
   currentUser,
@@ -70,29 +128,98 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
   onOpenStore,
   onSelectUserById,
   onBookSeat,
+  onCleanupExpiredSeats,
 }) => {
-  const [bookingModalOpen, setBookingModalOpen] = useState(false);
-  const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(3);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
+  const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(1);
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number>(0);
+  const [extraBid, setExtraBid] = useState<number>(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const openBookingFor = (tier: 1 | 2 | 3, slotIndex: number) => {
-    setSelectedTier(tier);
-    setSelectedSlotIndex(slotIndex);
-    setBookingModalOpen(true);
+  // Periodic timer so remaining durations stay fresh and expired seats clear promptly
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Filter active (unexpired) seats in UI and trigger cleanup if any crossed expiry while open
+  const activeStage = useMemo<SuperstarStageState>(() => {
+    const expiredIds: string[] = [];
+    const filterSeat = (s: SuperstarSeatUser | null): SuperstarSeatUser | null => {
+      if (!s) return null;
+      if (s.expiresAtMs <= nowMs) {
+        expiredIds.push(s.seatId);
+        return null;
+      }
+      return s;
+    };
+    const nextStage: SuperstarStageState = {
+      tier1: filterSeat(stageState.tier1),
+      tier2: stageState.tier2.map(filterSeat),
+      tier3: stageState.tier3.map(filterSeat),
+    };
+    if (expiredIds.length > 0 && onCleanupExpiredSeats) {
+      onCleanupExpiredSeats(expiredIds);
+    }
+    return nextStage;
+  }, [stageState, nowMs, onCleanupExpiredSeats]);
+
+  const getSeatAt = (tier: 1 | 2 | 3, slotIndex: number): SuperstarSeatUser | null => {
+    if (tier === 1) return activeStage.tier1;
+    if (tier === 2) return activeStage.tier2[slotIndex] ?? null;
+    return activeStage.tier3[slotIndex] ?? null;
   };
 
   const findPreferredSlotForTier = (tier: 1 | 2 | 3): number => {
     if (tier === 1) return 0;
-    const list = tier === 2 ? stageState.tier2 : stageState.tier3;
+    const list = tier === 2 ? activeStage.tier2 : activeStage.tier3;
     const emptyIdx = list.findIndex((s) => s === null);
-    return emptyIdx >= 0 ? emptyIdx : 0;
+    if (emptyIdx >= 0) return emptyIdx;
+    // Otherwise pick the seat with lowest cost so competition cost is minimal
+    let minIdx = 0;
+    let minCost = Number.MAX_SAFE_INTEGER;
+    list.forEach((s, idx) => {
+      if (s && s.cost < minCost) {
+        minCost = s.cost;
+        minIdx = idx;
+      }
+    });
+    return minIdx;
   };
 
-  const handleConfirmBooking = () => {
-    const cost = SEAT_PRICES[selectedTier].cost;
-    const ok = onBookSeat(selectedTier, selectedSlotIndex, cost);
-    if (ok) {
-      setBookingModalOpen(false);
+  const openDetailsFor = (tier: 1 | 2 | 3, slotIndex: number) => {
+    setNowMs(Date.now());
+    setSelectedTier(tier);
+    setSelectedSlotIndex(slotIndex);
+    setExtraBid(0);
+    setDetailsModalOpen(true);
+  };
+
+  const selectedSeat = getSeatAt(selectedTier, selectedSlotIndex);
+  const selectedRank = getSeatRank(selectedTier, selectedSlotIndex);
+  const isOccupiedBySelf = selectedSeat?.userId === currentUser.id;
+  const isOccupiedByOther = Boolean(selectedSeat && selectedSeat.userId !== currentUser.id);
+  const baseTierCost = TIER_META[selectedTier].baseCost;
+
+  const minRequiredCost = isOccupiedByOther && selectedSeat
+    ? Math.max(baseTierCost, selectedSeat.cost + SUPERSTAR_OUTBID_STEP)
+    : baseTierCost;
+  const totalBidCost = minRequiredCost + extraBid;
+
+  const handleConfirmSeatAction = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const ok = await onBookSeat(selectedTier, selectedSlotIndex, totalBidCost);
+      if (ok) {
+        setDetailsModalOpen(false);
+        setExtraBid(0);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -115,12 +242,12 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
       <div
         className={`${sizeClass} rounded-full bg-gradient-to-br from-rose-400 to-pink-600 flex items-center justify-center text-white font-extrabold select-none`}
       >
-        {seat.name.trim().slice(0, 2)}
+        {seat.name.trim().slice(0, 2) || '★'}
       </div>
     );
   };
 
-  const topStar = stageState.tier1;
+  const topStar = activeStage.tier1;
 
   return (
     <div className="fixed inset-0 z-40 max-w-[430px] mx-auto flex flex-col bg-gradient-to-b from-[#FF6B8B] via-[#FF7B99] to-[#E8436E] text-white overflow-hidden">
@@ -129,9 +256,8 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
       <div className="pointer-events-none absolute top-44 right-6 w-24 h-24 rounded-full bg-amber-200/15 blur-2xl" />
       <div className="pointer-events-none absolute bottom-28 left-4 w-32 h-32 rounded-full bg-pink-200/15 blur-2xl" />
 
-      {/* Top Header (#FF6B8B) */}
+      {/* Top Header */}
       <header className="relative z-10 pt-safe px-4 py-3 flex items-center justify-between shrink-0">
-        {/* Back Button on Right (RTL start) */}
         <button
           onClick={onBack}
           className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center hover:bg-white/30 active:scale-95 transition-all"
@@ -140,7 +266,6 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
           <ArrowRight className="w-5 h-5 text-white" />
         </button>
 
-        {/* Title in Center */}
         <div className="flex flex-col items-center">
           <div className="flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-amber-200 fill-amber-200" />
@@ -149,10 +274,11 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
             </h1>
             <Sparkles className="w-4 h-4 text-amber-200 fill-amber-200" />
           </div>
-          <span className="text-[10px] font-bold text-white/85">منصة النجوم المتألقين</span>
+          <span className="text-[10px] font-bold text-white/85">
+            منصة النجوم • حجز موحد لمدة {SUPERSTAR_STAY_DAYS} أيام
+          </span>
         </div>
 
-        {/* Prominent Trophy/Leaderboard Icon on Top-Left (RTL end) */}
         <button
           onClick={onOpenLeaderboard}
           className="h-10 px-3 rounded-full bg-amber-400/25 border border-amber-200/80 shadow-md backdrop-blur-xs flex items-center gap-1.5 hover:bg-amber-400/35 active:scale-95 transition-all"
@@ -166,24 +292,18 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
 
       {/* 3-Tier Superstar Stage */}
       <div className="relative z-10 flex-1 overflow-y-auto px-4 pt-2 pb-28">
-        {/* TIER 1: Large Top Star with Golden Frame */}
+        {/* TIER 1: Rank 1 "نجم القمة" in Golden Frame */}
         <div className="flex flex-col items-center pt-2">
           {topStar ? (
             <button
-              onClick={() =>
-                topStar.userId === currentUser.id
-                  ? openBookingFor(1, 0)
-                  : onSelectUserById(topStar.userId)
-              }
+              onClick={() => openDetailsFor(1, 0)}
               className="group flex flex-col items-center focus:outline-none"
             >
               <div className="relative">
-                {/* Golden Crown Above */}
                 <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-20 drop-shadow-md">
                   <RankCrown rank={1} className="w-10 h-10" />
                 </div>
 
-                {/* Radiant Golden Halo */}
                 <div className="p-[4px] rounded-full bg-gradient-to-tr from-amber-500 via-yellow-200 to-amber-600 shadow-[0_0_28px_rgba(255,215,0,0.65)] group-active:scale-95 transition-transform">
                   <div className="p-[3px] rounded-full bg-[#FF6B8B]">
                     <div className="w-24 h-24 rounded-full overflow-hidden bg-white">
@@ -192,7 +312,6 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Top Star Ribbon Pill */}
                 <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-amber-950 text-[10px] font-black shadow-md border border-yellow-100 whitespace-nowrap flex items-center gap-1">
                   <Crown className="w-3 h-3 fill-amber-900" />
                   <span>نجم القمة</span>
@@ -203,11 +322,16 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                 <span className="text-sm font-black text-white drop-shadow-xs">
                   {topStar.name}
                 </span>
-                <CountryFlag
-                  code={topStar.countryCode}
-                  flag={topStar.countryFlag}
-                  size="sm"
-                />
+                <div className="flex items-center gap-1.5">
+                  <CountryFlag
+                    code={topStar.countryCode}
+                    flag={topStar.countryFlag}
+                    size="sm"
+                  />
+                  <span className="px-2 py-0.5 rounded-full bg-amber-300/25 border border-amber-200/50 text-[10px] font-black text-amber-50 tabular-nums">
+                    {topStar.cost}P
+                  </span>
+                </div>
               </div>
               {topStar.userId === currentUser.id && (
                 <span className="mt-0.5 px-2 py-0.5 rounded-full bg-white/25 text-[10px] font-extrabold text-amber-100">
@@ -217,29 +341,27 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
             </button>
           ) : (
             <button
-              onClick={() => openBookingFor(1, 0)}
-              className="flex flex-col items-center"
+              onClick={() => openDetailsFor(1, 0)}
+              className="flex flex-col items-center group"
             >
-              <div className="w-24 h-24 rounded-full border-2 border-dashed border-amber-200 bg-white/15 flex flex-col items-center justify-center shadow-[0_0_20px_rgba(255,215,0,0.3)]">
+              <div className="w-24 h-24 rounded-full border-2 border-dashed border-amber-200 bg-white/15 flex flex-col items-center justify-center shadow-[0_0_20px_rgba(255,215,0,0.3)] group-active:scale-95 transition-transform">
                 <Crown className="w-7 h-7 text-amber-200 mb-1" />
                 <span className="text-[11px] font-extrabold">متاح</span>
               </div>
-              <span className="mt-2 text-xs font-bold text-amber-100">احجز القمة (500P)</span>
+              <span className="mt-2 text-xs font-bold text-amber-100">
+                نجم القمة ({SUPERSTAR_BASE_COST[1]}P)
+              </span>
             </button>
           )}
         </div>
 
-        {/* TIER 2: Two Featured Seats Below Top Star */}
+        {/* TIER 2: Two Featured Seats Below Rank 1 */}
         <div className="mt-6 grid grid-cols-2 gap-5 max-w-[270px] mx-auto">
-          {stageState.tier2.map((seat, idx) => (
+          {activeStage.tier2.map((seat, idx) => (
             <div key={idx} className="flex flex-col items-center">
               {seat ? (
                 <button
-                  onClick={() =>
-                    seat.userId === currentUser.id
-                      ? openBookingFor(2, idx)
-                      : onSelectUserById(seat.userId)
-                  }
+                  onClick={() => openDetailsFor(2, idx)}
                   className="group flex flex-col items-center"
                 >
                   <div className="relative">
@@ -263,7 +385,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                           : 'bg-amber-200 text-amber-950 border-amber-100'
                       }`}
                     >
-                      مقعد مميز #{idx + 2}
+                      المركز #{idx + 2}
                     </span>
                   </div>
 
@@ -271,19 +393,26 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                     <span className="text-xs font-extrabold text-white truncate max-w-full">
                       {seat.name}
                     </span>
-                    <CountryFlag code={seat.countryCode} flag={seat.countryFlag} size="xs" />
+                    <div className="flex items-center gap-1">
+                      <CountryFlag code={seat.countryCode} flag={seat.countryFlag} size="xs" />
+                      <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[9px] font-black text-white tabular-nums">
+                        {seat.cost}P
+                      </span>
+                    </div>
                   </div>
                 </button>
               ) : (
                 <button
-                  onClick={() => openBookingFor(2, idx)}
+                  onClick={() => openDetailsFor(2, idx)}
                   className="flex flex-col items-center group"
                 >
                   <div className="w-16 h-16 rounded-full border-2 border-dashed border-white/60 bg-white/15 flex flex-col items-center justify-center group-active:scale-95 transition-transform">
                     <Star className="w-5 h-5 text-amber-200" />
                     <span className="text-[9px] font-bold mt-0.5">متاح</span>
                   </div>
-                  <span className="mt-2 text-[11px] font-bold text-white/90">250P</span>
+                  <span className="mt-2 text-[11px] font-bold text-white/90 tabular-nums">
+                    {SUPERSTAR_BASE_COST[2]}P
+                  </span>
                 </button>
               )}
             </div>
@@ -300,17 +429,13 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
           <div className="flex-1 h-px bg-white/25" />
         </div>
 
-        {/* TIER 3: 5-Column Star Grid */}
+        {/* TIER 3: 5-Column × 3-Row (15-Seat) Grid */}
         <div className="grid grid-cols-5 gap-x-2 gap-y-4 px-1">
-          {stageState.tier3.map((seat, idx) => (
+          {activeStage.tier3.map((seat, idx) => (
             <div key={idx} className="flex flex-col items-center">
               {seat ? (
                 <button
-                  onClick={() =>
-                    seat.userId === currentUser.id
-                      ? openBookingFor(3, idx)
-                      : onSelectUserById(seat.userId)
-                  }
+                  onClick={() => openDetailsFor(3, idx)}
                   className="flex flex-col items-center group w-full"
                 >
                   <div className="relative">
@@ -333,7 +458,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                 </button>
               ) : (
                 <button
-                  onClick={() => openBookingFor(3, idx)}
+                  onClick={() => openDetailsFor(3, idx)}
                   className="flex flex-col items-center group w-full"
                 >
                   <div className="w-11 h-11 rounded-full border-2 border-dashed border-white/60 bg-white/15 hover:bg-white/25 flex items-center justify-center group-active:scale-95 transition-all">
@@ -347,12 +472,12 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
         </div>
       </div>
 
-      {/* Bottom Sticky CTA Bar: Reserve a Seat with Points */}
+      {/* Bottom Sticky CTA Bar */}
       <div className="relative z-20 px-4 pt-3 pb-4 pb-safe bg-gradient-to-t from-[#CC2E59] via-[#DC3965]/95 to-transparent shrink-0">
         <button
           onClick={() => {
-            const defaultSlot = findPreferredSlotForTier(3);
-            openBookingFor(3, defaultSlot);
+            const emptyTier3 = findPreferredSlotForTier(3);
+            openDetailsFor(3, emptyTier3);
           }}
           className="w-full py-3.5 px-4 rounded-2xl bg-white text-[#FF6B8B] shadow-xl flex items-center justify-between active:scale-[0.98] transition-transform"
         >
@@ -361,124 +486,284 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
               <Star className="w-4 h-4 text-[#FF6B8B] fill-[#FF6B8B]" />
             </div>
             <div className="text-right">
-              <div className="text-sm font-black leading-tight">احجز مقعدك بالنقاط</div>
-              <div className="text-[10px] font-bold text-neutral-500">
-                تألق في منصة سوبر ستار الآن
+              <div className="text-sm font-black leading-tight">تنافس واحجز مقعدك بالنقاط</div>
+              <div className="text-[10px] font-bold text-neutral-500 tabular-nums">
+                رصيدك الحالي: {pointsBalance}P • المدة {SUPERSTAR_STAY_DAYS} أيام
               </div>
             </div>
           </div>
 
           <div className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center gap-1 tabular-nums">
             <Coins className="w-3.5 h-3.5 text-amber-200" />
-            <span>من 100P</span>
+            <span>من {SUPERSTAR_BASE_COST[3]}P</span>
           </div>
         </button>
       </div>
 
-      {/* Seat Reservation Bottom Sheet Modal */}
-      {bookingModalOpen && (
+      {/* Seat "التفاصيل" Modal */}
+      {detailsModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
-          onClick={() => setBookingModalOpen(false)}
+          onClick={() => !isSubmitting && setDetailsModalOpen(false)}
         >
           <div
-            className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl"
+            className="w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
               <div>
-                <h3 className="text-base font-extrabold">حجز مقعد في منصة سوبر ستار</h3>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-extrabold">التفاصيل</h3>
+                  <span className="px-2 py-0.5 rounded-lg bg-[#FF6B8B]/10 text-[#FF6B8B] text-[11px] font-extrabold">
+                    المركز #{selectedRank}
+                  </span>
+                </div>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
                   رصيدك الحالي:{' '}
                   <span className="font-extrabold text-[#FF6B8B]">{pointsBalance}P</span>
                 </p>
               </div>
               <button
-                onClick={() => setBookingModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+                onClick={() => !isSubmitting && setDetailsModalOpen(false)}
+                disabled={isSubmitting}
+                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center disabled:opacity-50"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="py-4 space-y-2.5">
-              {([1, 2, 3] as const).map((tier) => {
-                const info = SEAT_PRICES[tier];
-                const isSelected = selectedTier === tier;
-                return (
-                  <button
-                    key={tier}
-                    onClick={() => {
-                      setSelectedTier(tier);
-                      setSelectedSlotIndex(findPreferredSlotForTier(tier));
-                    }}
-                    className={`w-full p-3.5 rounded-2xl border-2 text-right flex items-center justify-between gap-3 transition-all ${
-                      isSelected
-                        ? 'border-[#FF6B8B] bg-[#FF6B8B]/5 dark:bg-[#FF6B8B]/10'
-                        : 'border-neutral-100 dark:border-neutral-800 hover:border-neutral-200 dark:hover:border-neutral-700'
-                    }`}
-                  >
+            {/* Selected Seat Occupant or Availability Summary */}
+            <div className="mt-4">
+              {selectedSeat ? (
+                <div className="p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-100 dark:border-neutral-800 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                          tier === 1
-                            ? 'bg-amber-100 text-amber-600'
-                            : tier === 2
-                            ? 'bg-rose-100 text-[#FF6B8B]'
-                            : 'bg-purple-100 text-purple-600'
-                        }`}
-                      >
-                        {tier === 1 ? (
-                          <Crown className="w-5 h-5" />
-                        ) : (
-                          <Star className="w-5 h-5" />
-                        )}
-                      </div>
+                      <AvatarWithFrame
+                        src={selectedSeat.avatar}
+                        name={selectedSeat.name}
+                        frame={selectedSeat.frame}
+                        size="md"
+                      />
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold flex items-center gap-1.5">
-                          <span>{info.title}</span>
-                          {isSelected && (
-                            <CheckCircle2 className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-black truncate">
+                            {selectedSeat.name}
+                          </span>
+                          <CountryFlag
+                            code={selectedSeat.countryCode}
+                            flag={selectedSeat.countryFlag}
+                            size="xs"
+                          />
+                        </div>
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 flex items-center gap-1.5">
+                          <span>{TIER_META[selectedTier].title}</span>
+                          {isOccupiedBySelf && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+                              مقعدك الحالي
+                            </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                          {info.subtitle}
-                        </p>
                       </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 text-xs font-black tabular-nums shrink-0">
-                      {info.cost}P
-                    </span>
-                  </button>
-                );
-              })}
+
+                    <button
+                      onClick={() => {
+                        setDetailsModalOpen(false);
+                        onSelectUserById(selectedSeat.userId);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-[#FF6B8B]/10 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors"
+                    >
+                      <UserIcon className="w-3.5 h-3.5" />
+                      <span>الصفحة الشخصية</span>
+                    </button>
+                  </div>
+
+                  {/* Seat Stay & Points Stats */}
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 text-center">
+                      <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-center gap-1">
+                        <Coins className="w-3 h-3 text-amber-500" />
+                        <span>نقاط المقعد</span>
+                      </div>
+                      <div className="text-xs font-black text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
+                        {selectedSeat.cost}P
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 text-center">
+                      <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-center gap-1">
+                        <CalendarDays className="w-3 h-3 text-[#FF6B8B]" />
+                        <span>مدة البقاء</span>
+                      </div>
+                      <div className="text-xs font-black mt-1">
+                        {SUPERSTAR_STAY_DAYS} أيام
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 text-center">
+                      <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-center gap-1">
+                        <Clock className="w-3 h-3 text-sky-500" />
+                        <span>المتبقي</span>
+                      </div>
+                      <div className="text-[11px] font-black text-sky-600 dark:text-sky-400 mt-1 tabular-nums">
+                        {formatRemainingTimeAr(selectedSeat.expiresAtMs, nowMs)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-between px-1">
+                    <span>بداية الحجز: {formatShortDateAr(selectedSeat.bookedAtMs)}</span>
+                    <span>الانتهاء: {formatShortDateAr(selectedSeat.expiresAtMs)}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/40 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-black text-emerald-800 dark:text-emerald-300">
+                      مقعد متاح الآن — المركز #{selectedRank}
+                    </div>
+                    <div className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5">
+                      احجزه الآن ليظهر ملفك للجميع لمدة {SUPERSTAR_STAY_DAYS} أيام كاملة
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-black tabular-nums shrink-0">
+                    {baseTierCost}P
+                  </span>
+                </div>
+              )}
             </div>
 
-            {pointsBalance >= SEAT_PRICES[selectedTier].cost ? (
-              <button
-                onClick={handleConfirmBooking}
-                className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums"
-              >
-                تأكيد الحجز مقابل {SEAT_PRICES[selectedTier].cost}P
-              </button>
-            ) : (
-              <div className="space-y-2">
-                <div className="text-center text-xs font-bold text-[#FF4D4F]">
-                  رصيدك الحالي ({pointsBalance}P) غير كافٍ لحجز هذا المقعد (
-                  {SEAT_PRICES[selectedTier].cost}P)
-                </div>
-                <button
-                  onClick={() => {
-                    setBookingModalOpen(false);
-                    onOpenStore();
-                  }}
-                  className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm shadow-md transition-colors"
-                >
-                  شحن النقاط أو كسب نقاط مجانية
-                </button>
+            {/* Tier Switcher */}
+            <div className="mt-4 space-y-2">
+              <div className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400">
+                اختر المستوى أو المقعد للمنافسة:
               </div>
-            )}
+              <div className="grid grid-cols-3 gap-2">
+                {([1, 2, 3] as const).map((tier) => {
+                  const info = TIER_META[tier];
+                  const isSelected = selectedTier === tier;
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => {
+                        setSelectedTier(tier);
+                        setSelectedSlotIndex(findPreferredSlotForTier(tier));
+                        setExtraBid(0);
+                      }}
+                      className={`p-2.5 rounded-2xl border-2 text-center transition-all ${
+                        isSelected
+                          ? 'border-[#FF6B8B] bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/15'
+                          : 'border-neutral-100 dark:border-neutral-800 hover:border-neutral-200 dark:hover:border-neutral-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-center gap-1 text-xs font-extrabold">
+                        {tier === 1 ? (
+                          <Crown className="w-3.5 h-3.5 text-amber-500" />
+                        ) : (
+                          <Star className="w-3.5 h-3.5 text-[#FF6B8B]" />
+                        )}
+                        <span>
+                          {tier === 1 ? 'نجم القمة' : tier === 2 ? 'مميز' : 'النجوم'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-black text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
+                        من {info.baseCost}P
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Competition & Boost Section */}
+            <div className="mt-4 p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-extrabold">
+                <span className="flex items-center gap-1.5 text-amber-900 dark:text-amber-200">
+                  <Flame className="w-4 h-4 text-amber-500" />
+                  <span>
+                    {isOccupiedByOther
+                      ? 'النقاط المطلوبة للمنافسة وانتزاع المقعد'
+                      : isOccupiedBySelf
+                      ? 'تجديد الحجز لمدة 7 أيام إضافية'
+                      : 'النقاط المطلوبة لحجز المقعد'}
+                  </span>
+                </span>
+                <span className="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                  {totalBidCost}P
+                </span>
+              </div>
+
+              {isOccupiedByOther && selectedSeat && (
+                <p className="text-[11px] leading-relaxed text-amber-900/80 dark:text-amber-200/80">
+                  يتطلب انتزاع هذا المقعد دفع +{SUPERSTAR_OUTBID_STEP}P أعلى من نقاط العضو الحالي (
+                  {selectedSeat.cost}P). سيتم نقل العضو الحالي لمقعد أدنى متاح إن وُجد مع احتفاظه
+                  بالمدة المتبقية من الـ 7 أيام.
+                </p>
+              )}
+
+              {/* Optional extra competitive bid boost */}
+              <div className="flex items-center gap-2 pt-0.5">
+                {[0, 50, 100].map((boost) => (
+                  <button
+                    key={boost}
+                    type="button"
+                    onClick={() => setExtraBid(boost)}
+                    className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-extrabold border transition-all tabular-nums ${
+                      extraBid === boost
+                        ? 'bg-[#FF6B8B] text-white border-[#FF6B8B]'
+                        : 'bg-white dark:bg-[#1E1E1E] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
+                    }`}
+                  >
+                    {boost === 0 ? `الأساسي (${minRequiredCost}P)` : `+${boost}P`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Action CTA */}
+            <div className="mt-4">
+              {pointsBalance >= totalBidCost ? (
+                <button
+                  onClick={handleConfirmSeatAction}
+                  disabled={isSubmitting}
+                  className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-extrabold text-sm shadow-md transition-colors tabular-nums flex items-center justify-center gap-2"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>جاري تنفيذ الحجز...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>
+                        {isOccupiedByOther
+                          ? `انتزاع المقعد مقابل ${totalBidCost}P (${SUPERSTAR_STAY_DAYS} أيام)`
+                          : isOccupiedBySelf
+                          ? `تجديد المقعد ${SUPERSTAR_STAY_DAYS} أيام مقابل ${totalBidCost}P`
+                          : `تأكيد الحجز مقابل ${totalBidCost}P (${SUPERSTAR_STAY_DAYS} أيام)`}
+                      </span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <div className="space-y-2">
+                  <div className="text-center text-xs font-bold text-[#FF4D4F] tabular-nums">
+                    رصيدك الحالي ({pointsBalance}P) غير كافٍ — المطلوب ({totalBidCost}P)
+                  </div>
+                  <button
+                    onClick={() => {
+                      setDetailsModalOpen(false);
+                      onOpenStore();
+                    }}
+                    className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm shadow-md transition-colors"
+                  >
+                    شحن النقاط أو كسب نقاط مجانية
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

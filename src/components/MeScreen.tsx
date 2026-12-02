@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   FrameId,
   PermissionState,
@@ -68,7 +68,8 @@ interface MeScreenProps {
   onClaimTask: (taskId: string, points: number, label: string) => void;
   onTopUpPoints: (amount: number) => void;
   onBoostRank: () => void;
-  onBookSuperstarSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => boolean;
+  onBookSuperstarSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => Promise<boolean>;
+  onCleanupExpiredSuperstarSeats?: (seatIds: string[]) => void;
   onOpenLeaderboard: () => void;
   onToggleDarkMode: () => void;
   onSelectUserById: (userId: string) => void;
@@ -111,6 +112,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onTopUpPoints,
   onBoostRank,
   onBookSuperstarSeat,
+  onCleanupExpiredSuperstarSeats,
   onOpenLeaderboard,
   onToggleDarkMode,
   onSelectUserById,
@@ -162,15 +164,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     45
   );
 
-  const profileCompletion = useMemo(() => {
-    let score = 55;
-    if (currentUser.bio.trim().length > 5) score += 15;
-    if (currentUser.city.trim()) score += 10;
-    if (currentUser.interests.length > 0) score += 10;
-    if (currentUser.zodiac && currentUser.heightCm > 0) score += 10;
-    return Math.min(100, score);
-  }, [currentUser]);
-
   const handleCopyId = () => {
     navigator.clipboard?.writeText(currentUser.numericId).catch(() => {});
     setCopiedId(true);
@@ -193,6 +186,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         }}
         onSelectUserById={onSelectUserById}
         onBookSeat={onBookSuperstarSeat}
+        onCleanupExpiredSeats={onCleanupExpiredSuperstarSeats}
       />
     );
   }
@@ -497,18 +491,13 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       {/* Curved Pink Top Header (#FF6B8B) */}
       <div className="relative bg-[#FF6B8B] text-white pt-safe pb-16 px-4 rounded-b-[40px]">
         <div className="h-[52px] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-extrabold tabular-nums">
-              قد أنجزت {profileCompletion}%
-            </span>
-            <button
-              onClick={handleCopyId}
-              className="px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-bold flex items-center gap-1 tabular-nums"
-            >
-              <span>ID: {currentUser.numericId}</span>
-              {copiedId ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-            </button>
-          </div>
+          <button
+            onClick={handleCopyId}
+            className="px-3 py-1 rounded-full bg-white/20 text-[11px] font-bold flex items-center gap-1.5 tabular-nums hover:bg-white/25 transition-colors"
+          >
+            <span>ID: {currentUser.numericId}</span>
+            {copiedId ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          </button>
 
           <button
             onClick={() => setSubScreen('edit')}

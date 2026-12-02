@@ -231,7 +231,7 @@
     },
     "SuperstarSeat": {
       "title": "SuperstarSeat",
-      "description": "Booked seat on the 3-tier Superstar stage backed by real Firestore users.",
+      "description": "Booked seat on the 3-tier Superstar stage backed by real Firestore users with a unified 7-day stay.",
       "type": "object",
       "properties": {
         "seatId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -245,9 +245,11 @@
         "vipTier": { "type": "string", "enum": ["none", "vip", "svip", "ultimate"] },
         "frame": { "type": "string", "enum": ["none", "gold-crown", "pink-rose", "royal-diamond", "emerald-glow", "flame-vip"] },
         "cost": { "type": "number" },
-        "bookedAt": { "type": "string", "format": "date-time" }
+        "bookedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "movedFromSeatId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" }
       },
-      "required": ["seatId", "tier", "slotIndex", "userId", "name", "avatar", "countryCode", "countryFlag", "vipTier", "frame", "cost", "bookedAt"]
+      "required": ["seatId", "tier", "slotIndex", "userId", "name", "avatar", "countryCode", "countryFlag", "vipTier", "frame", "cost", "bookedAt", "expiresAt"]
     },
     "CallSession": {
       "title": "CallSession",

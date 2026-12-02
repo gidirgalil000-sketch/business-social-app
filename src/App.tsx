@@ -33,7 +33,13 @@ import { ContactsScreen } from './components/ContactsScreen';
 import { MeScreen } from './components/MeScreen';
 import { GiftLeaderboardScreen } from './components/GiftLeaderboardScreen';
 import { AdminDashboardScreen } from './components/AdminDashboardScreen';
-import { SuperstarSeatUser, SuperstarStageState } from './components/SuperstarScreen';
+import {
+  SUPERSTAR_BASE_COST,
+  SUPERSTAR_OUTBID_STEP,
+  SUPERSTAR_STAY_MS,
+  SuperstarSeatUser,
+  SuperstarStageState,
+} from './components/SuperstarScreen';
 import {
   PermissionKind,
   PermissionModal,
@@ -51,6 +57,7 @@ import {
   bookSuperstarSeatInFirestore,
   buildLeaderboardWithGifts,
   captureReferralFromUrl,
+  cleanupExpiredSuperstarSeatsInFirestore,
   clearChatHistoryFirestore,
   computeUserGiftStats,
   createCallInviteInFirestore,
@@ -1770,24 +1777,66 @@ export default function App() {
     showToast(`مبارك! تم تفعيل اشتراك ${tier.toUpperCase()} بنجاح`);
   };
 
-  const handleBookSuperstarSeat = (
+  const handleBookSuperstarSeat = async (
     tier: 1 | 2 | 3,
     slotIndex: number,
     cost: number
-  ): boolean => {
+  ): Promise<boolean> => {
     if (!currentUser) return false;
+
+    if (authMode === 'firebase') {
+      try {
+        const result = await bookSuperstarSeatInFirestore(currentUser, tier, slotIndex, cost);
+        setPointsBalance(result.nextBalance);
+        if (result.demotedUserName && result.demotedToRank) {
+          showToast(
+            `مبارك! تم حجز مقعدك لمدة 7 أيام ونقل ${result.demotedUserName} للمركز #${result.demotedToRank} ⭐`
+          );
+        } else {
+          showToast('مبارك! تم حجز مقعدك في منصة سوبر ستار لمدة 7 أيام ⭐');
+        }
+        return true;
+      } catch (error) {
+        const msg =
+          error instanceof Error && !error.message.startsWith('{')
+            ? error.message
+            : 'تعذّر إتمام الحجز حالياً، تأكد من رصيدك وحاول مرة أخرى.';
+        showToast(msg);
+        return false;
+      }
+    }
+
+    // Local demo fallback (not connected to Firestore)
     if (pointsBalance < cost) {
       showToast(`رصيدك الحالي غير كافٍ (${cost}P مطلوب)`);
       return false;
     }
 
-    const nextBalance = pointsBalance - cost;
-    setPointsBalance(nextBalance);
-    if (authMode === 'firebase') {
-      void bookSuperstarSeatInFirestore(currentUser, tier, slotIndex, cost, nextBalance);
+    const nowMs = Date.now();
+    const targetSeatId = `tier${tier}_${slotIndex}`;
+    const existingTarget =
+      tier === 1
+        ? superstarStage.tier1
+        : tier === 2
+        ? superstarStage.tier2[slotIndex]
+        : superstarStage.tier3[slotIndex];
+
+    const minRequired =
+      existingTarget && existingTarget.userId !== currentUser.id
+        ? Math.max(SUPERSTAR_BASE_COST[tier], existingTarget.cost + SUPERSTAR_OUTBID_STEP)
+        : SUPERSTAR_BASE_COST[tier];
+
+    if (cost < minRequired) {
+      showToast(`يلزم ${minRequired}P على الأقل للمنافسة على هذا المقعد`);
+      return false;
     }
 
+    setPointsBalance(pointsBalance - cost);
+
     const mySeat: SuperstarSeatUser = {
+      seatId: targetSeatId,
+      tier,
+      slotIndex,
       userId: currentUser.id,
       name: currentUser.name,
       avatar: currentUser.avatar,
@@ -1795,44 +1844,75 @@ export default function App() {
       countryFlag: currentUser.countryFlag,
       vipTier: currentUser.vipTier,
       frame: tier === 1 ? 'gold-crown' : currentUser.frame,
+      cost,
+      bookedAtMs: nowMs,
+      expiresAtMs: nowMs + SUPERSTAR_STAY_MS,
       isCurrentUser: true,
     };
 
     setSuperstarStage((prev) => {
       const cleanedTier1 = prev.tier1?.userId === currentUser.id ? null : prev.tier1;
-      const cleanedTier2 = prev.tier2.map((s) =>
-        s?.userId === currentUser.id ? null : s
-      );
-      const cleanedTier3 = prev.tier3.map((s) =>
-        s?.userId === currentUser.id ? null : s
-      );
-
-      if (tier === 1) {
-        return {
-          tier1: mySeat,
-          tier2: cleanedTier2,
-          tier3: cleanedTier3,
-        };
-      }
-      if (tier === 2) {
-        const nextTier2 = [...cleanedTier2];
-        nextTier2[slotIndex] = mySeat;
-        return {
-          tier1: cleanedTier1,
-          tier2: nextTier2,
-          tier3: cleanedTier3,
-        };
-      }
-      const nextTier3 = [...cleanedTier3];
-      nextTier3[slotIndex] = mySeat;
-      return {
+      const cleanedTier2 = prev.tier2.map((s) => (s?.userId === currentUser.id ? null : s));
+      const cleanedTier3 = prev.tier3.map((s) => (s?.userId === currentUser.id ? null : s));
+      const next: SuperstarStageState = {
         tier1: cleanedTier1,
-        tier2: cleanedTier2,
-        tier3: nextTier3,
+        tier2: [...cleanedTier2],
+        tier3: [...cleanedTier3],
       };
+
+      const displaced =
+        tier === 1 ? prev.tier1 : tier === 2 ? prev.tier2[slotIndex] : prev.tier3[slotIndex];
+
+      if (tier === 1) next.tier1 = mySeat;
+      else if (tier === 2) next.tier2[slotIndex] = mySeat;
+      else next.tier3[slotIndex] = mySeat;
+
+      if (displaced && displaced.userId !== currentUser.id && displaced.expiresAtMs > nowMs) {
+        const orderedSlots: Array<{ tier: 1 | 2 | 3; slotIndex: number }> = [
+          { tier: 1, slotIndex: 0 },
+          { tier: 2, slotIndex: 0 },
+          { tier: 2, slotIndex: 1 },
+          ...Array.from({ length: 15 }, (_, i) => ({ tier: 3 as const, slotIndex: i })),
+        ];
+        const targetIdx = orderedSlots.findIndex(
+          (s) => s.tier === tier && s.slotIndex === slotIndex
+        );
+        const getSlot = (t: 1 | 2 | 3, i: number) =>
+          t === 1 ? next.tier1 : t === 2 ? next.tier2[i] : next.tier3[i];
+
+        let demoteSlot: { tier: 1 | 2 | 3; slotIndex: number } | null = null;
+        for (let i = targetIdx + 1; i < orderedSlots.length; i++) {
+          const cand = orderedSlots[i];
+          if (!getSlot(cand.tier, cand.slotIndex)) {
+            demoteSlot = cand;
+            break;
+          }
+        }
+        if (!demoteSlot && displaced.tier === 3) {
+          for (let i = 0; i < targetIdx; i++) {
+            const cand = orderedSlots[i];
+            if (cand.tier === 3 && !getSlot(cand.tier, cand.slotIndex)) {
+              demoteSlot = cand;
+              break;
+            }
+          }
+        }
+        if (demoteSlot) {
+          const moved: SuperstarSeatUser = {
+            ...displaced,
+            seatId: `tier${demoteSlot.tier}_${demoteSlot.slotIndex}`,
+            tier: demoteSlot.tier,
+            slotIndex: demoteSlot.slotIndex,
+          };
+          if (demoteSlot.tier === 2) next.tier2[demoteSlot.slotIndex] = moved;
+          else if (demoteSlot.tier === 3) next.tier3[demoteSlot.slotIndex] = moved;
+        }
+      }
+
+      return next;
     });
 
-    showToast('مبارك! تم حجز مقعدك في منصة سوبر ستار بنجاح ⭐');
+    showToast('مبارك! تم حجز مقعدك في منصة سوبر ستار لمدة 7 أيام ⭐');
     return true;
   };
 
@@ -2303,12 +2383,33 @@ export default function App() {
                 }
               }}
               onBookSuperstarSeat={handleBookSuperstarSeat}
+              onCleanupExpiredSuperstarSeats={(seatIds) => {
+                if (authMode === 'firebase') {
+                  void cleanupExpiredSuperstarSeatsInFirestore(seatIds);
+                }
+              }}
               onOpenLeaderboard={() => setLeaderboardOpen(true)}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
               onSelectUserById={(uid) => {
+                if (uid === effectiveCurrentUser.id) {
+                  setSelectedProfileUser({ ...effectiveCurrentUser, pointsBalance });
+                  return;
+                }
                 const found = allKnownUsers.find((u) => u.id === uid);
-                if (found) setSelectedProfileUser(found);
-                else showToast('ملف هذا العضو خاص');
+                if (found) {
+                  setSelectedProfileUser(found);
+                  return;
+                }
+                if (authMode === 'firebase') {
+                  void fetchUserProfile(uid)
+                    .then((res) => {
+                      if (res) setSelectedProfileUser(res.user);
+                      else showToast('ملف هذا العضو غير متاح حالياً');
+                    })
+                    .catch(() => showToast('تعذّر تحميل ملف العضو'));
+                } else {
+                  showToast('ملف هذا العضو خاص');
+                }
               }}
               onLogout={async () => {
                 if (authMode === 'firebase' && effectiveCurrentUser) {

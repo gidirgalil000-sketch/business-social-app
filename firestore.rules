@@ -312,18 +312,29 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
+    function superstarTierMinCost(tier) {
+      return tier == 1 ? 500 : (tier == 2 ? 250 : 100);
+    }
+
     function isValidSuperstarSeat(data) {
       return data.keys().hasAll([
         'seatId', 'tier', 'slotIndex', 'userId', 'name', 'avatar',
-        'countryCode', 'countryFlag', 'vipTier', 'frame', 'cost', 'bookedAt'
+        'countryCode', 'countryFlag', 'vipTier', 'frame', 'cost', 'bookedAt', 'expiresAt'
       ]) &&
       data.keys().hasOnly([
         'seatId', 'tier', 'slotIndex', 'userId', 'name', 'avatar',
-        'countryCode', 'countryFlag', 'vipTier', 'frame', 'cost', 'bookedAt'
+        'countryCode', 'countryFlag', 'vipTier', 'frame', 'cost', 'bookedAt', 'expiresAt',
+        'movedFromSeatId'
       ]) &&
       isValidId(data.seatId) &&
       data.tier in [1, 2, 3] &&
-      data.slotIndex is number && data.slotIndex >= 0 && data.slotIndex <= 14 &&
+      data.slotIndex is number &&
+      (
+        (data.tier == 1 && data.slotIndex == 0) ||
+        (data.tier == 2 && data.slotIndex >= 0 && data.slotIndex <= 1) ||
+        (data.tier == 3 && data.slotIndex >= 0 && data.slotIndex <= 14)
+      ) &&
+      data.seatId == ('tier' + string(data.tier) + '_' + string(data.slotIndex)) &&
       isValidId(data.userId) &&
       isValidString(data.name, 1, 60) &&
       isValidString(data.avatar, 0, 500) &&
@@ -331,8 +342,58 @@ service cloud.firestore {
       isValidString(data.countryFlag, 1, 16) &&
       data.vipTier in ['none', 'vip', 'svip', 'ultimate'] &&
       data.frame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip'] &&
-      data.cost is number && data.cost >= 1 && data.cost <= 10000 &&
-      data.bookedAt is timestamp;
+      data.cost is number && data.cost >= 1 && data.cost <= 1000000 &&
+      data.bookedAt is timestamp &&
+      data.expiresAt is timestamp &&
+      data.expiresAt > data.bookedAt &&
+      isValidOptString(data, 'movedFromSeatId', 32);
+    }
+
+    function isSuperstarSeatExpired(seatData) {
+      return !('expiresAt' in seatData) || !(seatData.expiresAt is timestamp) || seatData.expiresAt <= request.time;
+    }
+
+    function isValidSuperstarClaim(seatId) {
+      return incoming().seatId == seatId &&
+        incoming().userId == request.auth.uid &&
+        !('movedFromSeatId' in incoming()) &&
+        incoming().bookedAt == request.time &&
+        incoming().expiresAt > request.time + duration.value(6, 'd') &&
+        incoming().expiresAt <= request.time + duration.value(8, 'd') &&
+        incoming().cost >= superstarTierMinCost(incoming().tier) &&
+        (
+          resource == null ||
+          isSuperstarSeatExpired(existing()) ||
+          existing().userId == request.auth.uid ||
+          incoming().cost >= existing().cost + 50
+        );
+    }
+
+    function isValidSuperstarDemotion(seatId) {
+      return incoming().seatId == seatId &&
+        incoming().userId != request.auth.uid &&
+        'movedFromSeatId' in incoming() &&
+        isValidId(incoming().movedFromSeatId) &&
+        incoming().movedFromSeatId != seatId &&
+        (
+          resource == null ||
+          isSuperstarSeatExpired(existing()) ||
+          existing().userId == request.auth.uid
+        ) &&
+        exists(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)) &&
+        get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.userId == incoming().userId &&
+        get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.bookedAt == incoming().bookedAt &&
+        (
+          (
+            !('expiresAt' in get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data) &&
+            incoming().expiresAt <= get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.bookedAt + duration.value(7, 'd')
+          ) ||
+          get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.expiresAt == incoming().expiresAt
+        ) &&
+        get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.cost == incoming().cost &&
+        get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.tier <= incoming().tier &&
+        existsAfter(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)) &&
+        getAfter(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.userId == request.auth.uid;
     }
 
     function isValidCall(data) {
@@ -736,11 +797,12 @@ service cloud.firestore {
       allow create, update: if isSignedIn() &&
         isValidId(seatId) &&
         isValidSuperstarSeat(incoming()) &&
-        incoming().seatId == seatId &&
-        incoming().userId == request.auth.uid &&
-        incoming().bookedAt == request.time;
-      allow delete: if (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)) &&
-        isValidId(seatId);
+        (isValidSuperstarClaim(seatId) || isValidSuperstarDemotion(seatId));
+      allow delete: if isSignedIn() && isValidId(seatId) && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        isSuperstarSeatExpired(existing())
+      );
     }
 
     // 9. Real-Time Audio & Video Call Signaling (Caller + Receiver Only)

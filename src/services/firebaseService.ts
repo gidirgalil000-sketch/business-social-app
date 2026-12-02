@@ -53,7 +53,13 @@ import {
   VoiceChatRoom,
   VoiceRoomMessage,
 } from '../types/app';
-import { SuperstarSeatUser, SuperstarStageState } from '../components/SuperstarScreen';
+import {
+  SUPERSTAR_BASE_COST,
+  SUPERSTAR_OUTBID_STEP,
+  SUPERSTAR_STAY_MS,
+  SuperstarSeatUser,
+  SuperstarStageState,
+} from '../components/SuperstarScreen';
 import { AVATARS } from '../data/mockData';
 import { buildCallRoomId } from '../config/callsConfig';
 
@@ -2668,12 +2674,47 @@ export async function adminPublishSupportAnnouncement(
 
 // ---------------- SUPERSTAR STAGE SEATS (FIRESTORE) ----------------
 
+export const SUPERSTAR_SEAT_SLOTS: Array<{
+  seatId: string;
+  tier: 1 | 2 | 3;
+  slotIndex: number;
+  rank: number;
+}> = [
+  { seatId: 'tier1_0', tier: 1, slotIndex: 0, rank: 1 },
+  { seatId: 'tier2_0', tier: 2, slotIndex: 0, rank: 2 },
+  { seatId: 'tier2_1', tier: 2, slotIndex: 1, rank: 3 },
+  ...Array.from({ length: 15 }, (_, i) => ({
+    seatId: `tier3_${i}`,
+    tier: 3 as const,
+    slotIndex: i,
+    rank: i + 4,
+  })),
+];
+
 export function emptySuperstarStage(): SuperstarStageState {
   return {
     tier1: null,
     tier2: [null, null],
     tier3: Array.from({ length: 15 }, () => null),
   };
+}
+
+export async function cleanupExpiredSuperstarSeatsInFirestore(seatIds: string[]): Promise<void> {
+  if (!auth.currentUser || seatIds.length === 0) return;
+  const uniqueIds = Array.from(new Set(seatIds)).slice(0, 25);
+  try {
+    const batch = writeBatch(db);
+    uniqueIds.forEach((seatId) => {
+      batch.delete(doc(db, 'superstarSeats', seatId));
+    });
+    await batch.commit();
+  } catch (error) {
+    // Another client may have deleted the expired seat concurrently; ignore not-found / contention
+    const code = (error as { code?: string })?.code;
+    if (code === 'permission-denied') {
+      console.warn('Expired superstar seat cleanup skipped:', error);
+    }
+  }
 }
 
 export function subscribeToSuperstarSeats(
@@ -2684,17 +2725,37 @@ export function subscribeToSuperstarSeats(
   return onSnapshot(
     q,
     (snap) => {
+      const nowMs = Date.now();
       const stage = emptySuperstarStage();
+      const expiredIds: string[] = [];
+
       snap.docs.forEach((d) => {
         const data = d.data() as Record<string, unknown>;
         const tier = Number(data.tier);
         const slotIndex = Number(data.slotIndex);
         const userId = typeof data.userId === 'string' ? data.userId : '';
-        if (!userId) return;
+        if (!userId || ![1, 2, 3].includes(tier)) return;
+
+        const bookedAtMs =
+          data.bookedAt instanceof Timestamp ? data.bookedAt.toMillis() : nowMs;
+        const expiresAtMs =
+          data.expiresAt instanceof Timestamp
+            ? data.expiresAt.toMillis()
+            : bookedAtMs + SUPERSTAR_STAY_MS;
+
+        if (expiresAtMs <= nowMs) {
+          expiredIds.push(d.id);
+          return;
+        }
+
+        const safeTier = tier as 1 | 2 | 3;
         const seatUser: SuperstarSeatUser = {
+          seatId: d.id,
+          tier: safeTier,
+          slotIndex,
           userId,
-          name: typeof data.name === 'string' ? data.name : 'عضو',
-          avatar: typeof data.avatar === 'string' ? data.avatar : AVATARS.kareem,
+          name: typeof data.name === 'string' && data.name.trim() ? data.name : 'عضو',
+          avatar: typeof data.avatar === 'string' ? data.avatar : '',
           countryCode: typeof data.countryCode === 'string' ? data.countryCode : 'SA',
           countryFlag: typeof data.countryFlag === 'string' ? data.countryFlag : '🇸🇦',
           vipTier: ALLOWED_VIPS.includes(data.vipTier as VipTierId)
@@ -2703,62 +2764,271 @@ export function subscribeToSuperstarSeats(
           frame: ALLOWED_FRAMES.includes(data.frame as FrameId)
             ? (data.frame as FrameId)
             : 'none',
+          cost:
+            typeof data.cost === 'number' && data.cost > 0
+              ? data.cost
+              : SUPERSTAR_BASE_COST[safeTier],
+          bookedAtMs,
+          expiresAtMs,
         };
-        if (tier === 1) {
+
+        if (safeTier === 1) {
           stage.tier1 = seatUser;
-        } else if (tier === 2 && slotIndex >= 0 && slotIndex < 2) {
+        } else if (safeTier === 2 && slotIndex >= 0 && slotIndex < 2) {
           stage.tier2[slotIndex] = seatUser;
-        } else if (tier === 3 && slotIndex >= 0 && slotIndex < 15) {
+        } else if (safeTier === 3 && slotIndex >= 0 && slotIndex < 15) {
           stage.tier3[slotIndex] = seatUser;
         }
       });
+
+      if (expiredIds.length > 0) {
+        void cleanupExpiredSuperstarSeatsInFirestore(expiredIds);
+      }
+
       onStage(stage);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
 }
 
+export interface SuperstarBookingResult {
+  nextBalance: number;
+  demotedUserName?: string;
+  demotedToRank?: number;
+}
+
 export async function bookSuperstarSeatInFirestore(
   user: UserProfile,
   tier: 1 | 2 | 3,
   slotIndex: number,
-  cost: number,
-  nextBalance: number
-): Promise<void> {
-  const seatId = `tier${tier}_${slotIndex}`;
-  const path = `superstarSeats/${seatId}`;
+  cost: number
+): Promise<SuperstarBookingResult> {
+  if (!auth.currentUser || auth.currentUser.uid !== user.id) {
+    throw new Error('يجب تسجيل الدخول لحسابك لتأكيد الحجز بالنقاط.');
+  }
+
+  const targetSeatId = `tier${tier}_${slotIndex}`;
+  const targetIndex = SUPERSTAR_SEAT_SLOTS.findIndex((s) => s.seatId === targetSeatId);
+  if (targetIndex < 0) {
+    throw new Error('المقعد المختار غير صالح.');
+  }
+
+  const path = `superstarSeats/${targetSeatId}`;
+  const roundedCost = Math.min(1000000, Math.round(cost));
+
   try {
-    const existingSnap = await getDocs(
-      query(collection(db, 'superstarSeats'), where('tier', 'in', [1, 2, 3]), limit(25))
-    );
-    const batch = writeBatch(db);
-    existingSnap.docs.forEach((docSnap) => {
-      const d = docSnap.data() as { userId?: string };
-      if (d.userId === user.id && docSnap.id !== seatId) {
-        batch.delete(docSnap.ref);
+    return await runTransaction(db, async (tx) => {
+      const userRef = doc(db, 'users', user.id);
+      const seatRefs = SUPERSTAR_SEAT_SLOTS.map((s) => doc(db, 'superstarSeats', s.seatId));
+      const [userSnap, ...seatSnaps] = await Promise.all([
+        tx.get(userRef),
+        ...seatRefs.map((ref) => tx.get(ref)),
+      ]);
+
+      if (!userSnap.exists()) {
+        throw new Error('لم يتم العثور على ملف المستخدم في قاعدة البيانات.');
       }
+
+      const userData = userSnap.data() as Record<string, unknown>;
+      const serverBalance =
+        typeof userData.pointsBalance === 'number' && !isNaN(userData.pointsBalance)
+          ? Math.max(0, Math.round(userData.pointsBalance))
+          : 0;
+
+      const nowMs = Date.now();
+
+      interface ActiveTxSeat {
+        ref: ReturnType<typeof doc>;
+        slot: (typeof SUPERSTAR_SEAT_SLOTS)[number];
+        userId: string;
+        name: string;
+        avatar: string;
+        countryCode: string;
+        countryFlag: string;
+        vipTier: VipTierId;
+        frame: FrameId;
+        cost: number;
+        bookedAtTs: Timestamp;
+        expiresAtTs: Timestamp | null;
+        bookedAtMs: number;
+        expiresAtMs: number;
+      }
+
+      const activeSeatsById = new Map<string, ActiveTxSeat>();
+      const expiredSeatRefs: Array<{ seatId: string; ref: ReturnType<typeof doc> }> = [];
+
+      seatSnaps.forEach((snap, idx) => {
+        if (!snap.exists()) return;
+        const slot = SUPERSTAR_SEAT_SLOTS[idx];
+        const d = snap.data() as Record<string, unknown>;
+        const occupantId = typeof d.userId === 'string' ? d.userId : '';
+        const bookedAtTs =
+          d.bookedAt instanceof Timestamp ? d.bookedAt : Timestamp.fromMillis(nowMs);
+        const bookedAtMs = bookedAtTs.toMillis();
+        const expiresAtTs = d.expiresAt instanceof Timestamp ? d.expiresAt : null;
+        const expiresAtMs = expiresAtTs ? expiresAtTs.toMillis() : bookedAtMs + SUPERSTAR_STAY_MS;
+
+        if (!occupantId || expiresAtMs <= nowMs) {
+          expiredSeatRefs.push({ seatId: slot.seatId, ref: snap.ref });
+          return;
+        }
+
+        const seatCost =
+          typeof d.cost === 'number' && d.cost > 0 ? Math.round(d.cost) : SUPERSTAR_BASE_COST[slot.tier];
+
+        activeSeatsById.set(slot.seatId, {
+          ref: snap.ref,
+          slot,
+          userId: occupantId,
+          name: typeof d.name === 'string' && d.name.trim() ? d.name : 'عضو',
+          avatar: typeof d.avatar === 'string' ? d.avatar : '',
+          countryCode: typeof d.countryCode === 'string' ? d.countryCode : 'SA',
+          countryFlag: typeof d.countryFlag === 'string' ? d.countryFlag : '🇸🇦',
+          vipTier: ALLOWED_VIPS.includes(d.vipTier as VipTierId)
+            ? (d.vipTier as VipTierId)
+            : 'none',
+          frame: ALLOWED_FRAMES.includes(d.frame as FrameId)
+            ? (d.frame as FrameId)
+            : 'none',
+          cost: seatCost,
+          bookedAtTs,
+          expiresAtTs,
+          bookedAtMs,
+          expiresAtMs,
+        });
+      });
+
+      const baseCost = SUPERSTAR_BASE_COST[tier];
+      const targetActive = activeSeatsById.get(targetSeatId) || null;
+      const isReplacingOther = Boolean(targetActive && targetActive.userId !== user.id);
+
+      const minRequiredCost =
+        isReplacingOther && targetActive
+          ? Math.max(baseCost, targetActive.cost + SUPERSTAR_OUTBID_STEP)
+          : baseCost;
+
+      if (roundedCost < minRequiredCost) {
+        throw new Error(
+          isReplacingOther && targetActive
+            ? `المقعد محجوز حالياً بـ ${targetActive.cost}P. يلزم ${minRequiredCost}P على الأقل للمنافسة.`
+            : `الحد الأدنى لهذا المقعد هو ${minRequiredCost}P.`
+        );
+      }
+
+      if (serverBalance < roundedCost) {
+        throw new Error(
+          `رصيدك الفعلي (${serverBalance}P) غير كافٍ، المطلوب ${roundedCost}P.`
+        );
+      }
+
+      // Find any other active seat currently held by the booking user
+      let oldUserSeat: ActiveTxSeat | null = null;
+      for (const entry of activeSeatsById.values()) {
+        if (entry.userId === user.id && entry.slot.seatId !== targetSeatId) {
+          oldUserSeat = entry;
+          break;
+        }
+      }
+
+      // If displacing another user, find a lower available seat so they keep their remaining 7-day stay
+      let demotedTargetSlot: (typeof SUPERSTAR_SEAT_SLOTS)[number] | null = null;
+      if (isReplacingOther && targetActive) {
+        const isSlotAvailableForDemotion = (candidateId: string) =>
+          candidateId !== targetSeatId &&
+          (!activeSeatsById.has(candidateId) ||
+            (oldUserSeat !== null && candidateId === oldUserSeat.slot.seatId));
+
+        for (let i = targetIndex + 1; i < SUPERSTAR_SEAT_SLOTS.length; i++) {
+          if (isSlotAvailableForDemotion(SUPERSTAR_SEAT_SLOTS[i].seatId)) {
+            demotedTargetSlot = SUPERSTAR_SEAT_SLOTS[i];
+            break;
+          }
+        }
+
+        // If target was already in Tier 3 and trailing Tier 3 slots were full, check earlier Tier 3 slots
+        if (!demotedTargetSlot && targetActive.slot.tier === 3) {
+          for (let i = 0; i < targetIndex; i++) {
+            const candidate = SUPERSTAR_SEAT_SLOTS[i];
+            if (candidate.tier === 3 && isSlotAvailableForDemotion(candidate.seatId)) {
+              demotedTargetSlot = candidate;
+              break;
+            }
+          }
+        }
+      }
+
+      // 1. Delete expired seats that aren't being overwritten by this transaction
+      expiredSeatRefs.forEach(({ seatId, ref }) => {
+        if (seatId !== targetSeatId && seatId !== demotedTargetSlot?.seatId) {
+          tx.delete(ref);
+        }
+      });
+
+      // 2. Vacate booking user's previous seat (unless demoted occupant is moved into it)
+      if (oldUserSeat && oldUserSeat.slot.seatId !== demotedTargetSlot?.seatId) {
+        tx.delete(oldUserSeat.ref);
+      }
+
+      // 3. Deduct points atomically from Firestore user document
+      const nextBalance = serverBalance - roundedCost;
+      tx.update(userRef, {
+        pointsBalance: nextBalance,
+        updatedAt: serverTimestamp(),
+      });
+
+      // 4. Write new 7-day reservation for booking user
+      const newExpiresAt = Timestamp.fromMillis(nowMs + SUPERSTAR_STAY_MS);
+      tx.set(doc(db, 'superstarSeats', targetSeatId), {
+        seatId: targetSeatId,
+        tier,
+        slotIndex,
+        userId: user.id,
+        name: clampString(user.name, 60, 'عضو'),
+        avatar: clampString(user.avatar || '', 500, ''),
+        countryCode: clampString(user.countryCode, 4, 'SA'),
+        countryFlag: clampString(user.countryFlag, 16, '🇸🇦'),
+        vipTier: ALLOWED_VIPS.includes(user.vipTier) ? user.vipTier : 'none',
+        frame: tier === 1 ? 'gold-crown' : ALLOWED_FRAMES.includes(user.frame) ? user.frame : 'none',
+        cost: roundedCost,
+        bookedAt: serverTimestamp(),
+        expiresAt: newExpiresAt,
+      });
+
+      // 5. Demote displaced occupant preserving their exact remaining duration (bookedAt & expiresAt)
+      if (isReplacingOther && targetActive && demotedTargetSlot) {
+        tx.set(doc(db, 'superstarSeats', demotedTargetSlot.seatId), {
+          seatId: demotedTargetSlot.seatId,
+          tier: demotedTargetSlot.tier,
+          slotIndex: demotedTargetSlot.slotIndex,
+          userId: targetActive.userId,
+          name: clampString(targetActive.name, 60, 'عضو'),
+          avatar: clampString(targetActive.avatar, 500, ''),
+          countryCode: clampString(targetActive.countryCode, 4, 'SA'),
+          countryFlag: clampString(targetActive.countryFlag, 16, '🇸🇦'),
+          vipTier: targetActive.vipTier,
+          frame: targetActive.frame,
+          cost: targetActive.cost,
+          bookedAt: targetActive.bookedAtTs,
+          expiresAt: targetActive.expiresAtTs ?? Timestamp.fromMillis(targetActive.expiresAtMs),
+          movedFromSeatId: targetSeatId,
+        });
+      }
+
+      return {
+        nextBalance,
+        demotedUserName: demotedTargetSlot && targetActive ? targetActive.name : undefined,
+        demotedToRank: demotedTargetSlot?.rank,
+      };
     });
-    batch.update(doc(db, 'users', user.id), {
-      pointsBalance: Math.max(0, Math.round(nextBalance)),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'superstarSeats', seatId), {
-      seatId,
-      tier,
-      slotIndex,
-      userId: user.id,
-      name: clampString(user.name, 60, 'عضو'),
-      avatar: clampString(user.avatar, 500, AVATARS.kareem),
-      countryCode: clampString(user.countryCode, 4, 'SA'),
-      countryFlag: clampString(user.countryFlag, 16, '🇸🇦'),
-      vipTier: ALLOWED_VIPS.includes(user.vipTier) ? user.vipTier : 'none',
-      frame: tier === 1 ? 'gold-crown' : ALLOWED_FRAMES.includes(user.frame) ? user.frame : 'none',
-      cost: Math.min(10000, Math.max(1, Math.round(cost))),
-      bookedAt: serverTimestamp(),
-    });
-    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    const isPermissionErr =
+      error instanceof Error &&
+      (error.message.includes('Missing or insufficient permissions') ||
+        (error as { code?: string }).code === 'permission-denied');
+    if (isPermissionErr) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+    throw error;
   }
 }
 
