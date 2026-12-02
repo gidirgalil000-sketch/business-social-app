@@ -324,8 +324,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         linkedAccounts: {
           phone: false,
           phoneNumber: '',
-          email: false,
-          verifiedEmail: '',
+          email: authedUser.provider === 'email',
+          verifiedEmail: authedUser.provider === 'email' ? authedUser.email : '',
           google: authedUser.provider === 'google',
           facebook: false,
           facebookHandle: '',
