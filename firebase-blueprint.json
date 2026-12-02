@@ -339,6 +339,143 @@
         "visitorVipTier",
         "visitedAt"
       ]
+    },
+    "BottleUserState": {
+      "title": "BottleUserState",
+      "description": "Per-user daily drift bottle quota (max 10 sent/day, max 20 caught/day), VIP gender preference, and seen bottle history.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dayKey": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "sentCount": { "type": "number" },
+        "caughtCount": { "type": "number" },
+        "genderPreference": { "type": "string", "enum": ["any", "male", "female"] },
+        "seenBottleIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dayKey", "sentCount", "caughtCount", "genderPreference", "seenBottleIds", "updatedAt"]
+    },
+    "DriftBottle": {
+      "title": "DriftBottle",
+      "description": "Public floating wish bottle cast into the sea that can be caught and kept by another user.",
+      "type": "object",
+      "properties": {
+        "bottleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorAvatar": { "type": "string", "maxLength": 500 },
+        "authorFrame": { "type": "string", "enum": ["none", "gold-crown", "pink-rose", "royal-diamond", "emerald-glow", "flame-vip"] },
+        "authorGender": { "type": "string", "enum": ["male", "female"] },
+        "authorAge": { "type": "number" },
+        "authorCountryCode": { "type": "string", "minLength": 2, "maxLength": 4 },
+        "authorCountryFlag": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "authorCity": { "type": "string", "maxLength": 80 },
+        "authorVipTier": { "type": "string", "enum": ["none", "vip", "svip", "ultimate"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "themeColor": { "type": "string", "enum": ["ocean-teal", "sunset-coral", "amber-sand", "lavender-twilight", "mint-breeze"] },
+        "status": { "type": "string", "enum": ["floating", "kept", "lost"] },
+        "keptById": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "keptByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "keptByAvatar": { "type": "string", "maxLength": 500 },
+        "keptAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bottleId",
+        "authorId",
+        "authorName",
+        "authorAvatar",
+        "authorFrame",
+        "authorGender",
+        "authorAge",
+        "authorCountryCode",
+        "authorCountryFlag",
+        "authorCity",
+        "authorVipTier",
+        "message",
+        "themeColor",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BottleChatThread": {
+      "title": "BottleChatThread",
+      "description": "Two-party conversation thread started when a user keeps a caught drift bottle.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bottleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bottleMessage": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "bottleThemeColor": { "type": "string", "enum": ["ocean-teal", "sunset-coral", "amber-sand", "lavender-twilight", "mint-breeze"] },
+        "bottleCreatedAt": { "type": "string", "format": "date-time" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorAvatar": { "type": "string", "maxLength": 500 },
+        "authorFrame": { "type": "string", "enum": ["none", "gold-crown", "pink-rose", "royal-diamond", "emerald-glow", "flame-vip"] },
+        "authorGender": { "type": "string", "enum": ["male", "female"] },
+        "authorAge": { "type": "number" },
+        "authorCountryCode": { "type": "string", "minLength": 2, "maxLength": 4 },
+        "authorCountryFlag": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "authorVipTier": { "type": "string", "enum": ["none", "vip", "svip", "ultimate"] },
+        "catcherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "catcherName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "catcherAvatar": { "type": "string", "maxLength": 500 },
+        "catcherFrame": { "type": "string", "enum": ["none", "gold-crown", "pink-rose", "royal-diamond", "emerald-glow", "flame-vip"] },
+        "catcherGender": { "type": "string", "enum": ["male", "female"] },
+        "catcherAge": { "type": "number" },
+        "catcherCountryCode": { "type": "string", "minLength": 2, "maxLength": 4 },
+        "catcherCountryFlag": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "catcherVipTier": { "type": "string", "enum": ["none", "vip", "svip", "ultimate"] },
+        "participantIds": { "type": "array" },
+        "lastMessagePreview": { "type": "string", "maxLength": 300 },
+        "lastSenderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "chatId",
+        "bottleId",
+        "bottleMessage",
+        "bottleThemeColor",
+        "bottleCreatedAt",
+        "authorId",
+        "authorName",
+        "authorAvatar",
+        "authorFrame",
+        "authorGender",
+        "authorAge",
+        "authorCountryCode",
+        "authorCountryFlag",
+        "authorVipTier",
+        "catcherId",
+        "catcherName",
+        "catcherAvatar",
+        "catcherFrame",
+        "catcherGender",
+        "catcherAge",
+        "catcherCountryCode",
+        "catcherCountryFlag",
+        "catcherVipTier",
+        "participantIds",
+        "lastMessagePreview",
+        "lastSenderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BottleChatMessage": {
+      "title": "BottleChatMessage",
+      "description": "Individual message sent inside a drift bottle conversation.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -353,6 +490,22 @@
     "/users/{userId}/visitors/{visitorId}": {
       "schema": { "$ref": "#/entities/ProfileVisitor" },
       "description": "Recorded visits to a user's profile; writable by authenticated visitors and readable exclusively by the profile owner."
+    },
+    "/users/{userId}/bottleState/{docId}": {
+      "schema": { "$ref": "#/entities/BottleUserState" },
+      "description": "Owner-only daily drift bottle send/catch quota, gender preference, and seen bottles list."
+    },
+    "/driftBottles/{bottleId}": {
+      "schema": { "$ref": "#/entities/DriftBottle" },
+      "description": "Wish bottles floating in the sea, kept by recipients, or marked lost."
+    },
+    "/bottleChats/{chatId}": {
+      "schema": { "$ref": "#/entities/BottleChatThread" },
+      "description": "Private 2-party conversations anchored to a kept drift bottle."
+    },
+    "/bottleChats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/BottleChatMessage" },
+      "description": "Messages inside a drift bottle conversation."
     },
     "/chats/{chatId}": {
       "schema": { "$ref": "#/entities/ChatThread" },

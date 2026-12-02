@@ -506,6 +506,127 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
+    function isValidBottleUserState(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'dayKey', 'sentCount', 'caughtCount', 'genderPreference', 'seenBottleIds', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'dayKey', 'sentCount', 'caughtCount', 'genderPreference', 'seenBottleIds', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == userId &&
+      isValidString(data.dayKey, 8, 16) &&
+      data.sentCount is number && data.sentCount >= 0 && data.sentCount <= 10 &&
+      data.caughtCount is number && data.caughtCount >= 0 && data.caughtCount <= 20 &&
+      data.genderPreference in ['any', 'male', 'female'] &&
+      (
+        data.genderPreference == 'any' ||
+        get(/databases/$(database)/documents/users/$(userId)).data.vipTier in ['vip', 'svip', 'ultimate']
+      ) &&
+      data.seenBottleIds is list &&
+      data.seenBottleIds.size() <= 100 &&
+      (data.seenBottleIds.size() == 0 || data.seenBottleIds[0] is string) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDriftBottle(data) {
+      return data.keys().hasAll([
+        'bottleId', 'authorId', 'authorName', 'authorAvatar', 'authorFrame',
+        'authorGender', 'authorAge', 'authorCountryCode', 'authorCountryFlag',
+        'authorCity', 'authorVipTier', 'message', 'themeColor', 'status',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'bottleId', 'authorId', 'authorName', 'authorAvatar', 'authorFrame',
+        'authorGender', 'authorAge', 'authorCountryCode', 'authorCountryFlag',
+        'authorCity', 'authorVipTier', 'message', 'themeColor', 'status',
+        'keptById', 'keptByName', 'keptByAvatar', 'keptAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.bottleId) &&
+      isValidId(data.authorId) &&
+      isValidString(data.authorName, 1, 60) &&
+      isValidString(data.authorAvatar, 0, 500) &&
+      data.authorFrame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip'] &&
+      data.authorGender in ['male', 'female'] &&
+      data.authorAge is number && data.authorAge >= 18 && data.authorAge <= 120 &&
+      isValidString(data.authorCountryCode, 2, 4) &&
+      isValidString(data.authorCountryFlag, 1, 16) &&
+      isValidString(data.authorCity, 0, 80) &&
+      data.authorVipTier in ['none', 'vip', 'svip', 'ultimate'] &&
+      isValidString(data.message, 1, 500) &&
+      data.themeColor in ['ocean-teal', 'sunset-coral', 'amber-sand', 'lavender-twilight', 'mint-breeze'] &&
+      data.status in ['floating', 'kept', 'lost'] &&
+      (!('keptById' in data) || (isValidId(data.keptById) && data.keptById != data.authorId)) &&
+      (!('keptByName' in data) || isValidString(data.keptByName, 1, 60)) &&
+      isValidOptString(data, 'keptByAvatar', 500) &&
+      (!('keptAt' in data) || data.keptAt is timestamp) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBottleChat(data) {
+      return data.keys().hasAll([
+        'chatId', 'bottleId', 'bottleMessage', 'bottleThemeColor', 'bottleCreatedAt',
+        'authorId', 'authorName', 'authorAvatar', 'authorFrame', 'authorGender',
+        'authorAge', 'authorCountryCode', 'authorCountryFlag', 'authorVipTier',
+        'catcherId', 'catcherName', 'catcherAvatar', 'catcherFrame', 'catcherGender',
+        'catcherAge', 'catcherCountryCode', 'catcherCountryFlag', 'catcherVipTier',
+        'participantIds', 'lastMessagePreview', 'lastSenderId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'chatId', 'bottleId', 'bottleMessage', 'bottleThemeColor', 'bottleCreatedAt',
+        'authorId', 'authorName', 'authorAvatar', 'authorFrame', 'authorGender',
+        'authorAge', 'authorCountryCode', 'authorCountryFlag', 'authorVipTier',
+        'catcherId', 'catcherName', 'catcherAvatar', 'catcherFrame', 'catcherGender',
+        'catcherAge', 'catcherCountryCode', 'catcherCountryFlag', 'catcherVipTier',
+        'participantIds', 'lastMessagePreview', 'lastSenderId', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.chatId) &&
+      isValidId(data.bottleId) &&
+      isValidString(data.bottleMessage, 1, 500) &&
+      data.bottleThemeColor in ['ocean-teal', 'sunset-coral', 'amber-sand', 'lavender-twilight', 'mint-breeze'] &&
+      data.bottleCreatedAt is timestamp &&
+      isValidId(data.authorId) &&
+      isValidString(data.authorName, 1, 60) &&
+      isValidString(data.authorAvatar, 0, 500) &&
+      data.authorFrame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip'] &&
+      data.authorGender in ['male', 'female'] &&
+      data.authorAge is number && data.authorAge >= 18 && data.authorAge <= 120 &&
+      isValidString(data.authorCountryCode, 2, 4) &&
+      isValidString(data.authorCountryFlag, 1, 16) &&
+      data.authorVipTier in ['none', 'vip', 'svip', 'ultimate'] &&
+      isValidId(data.catcherId) &&
+      data.catcherId != data.authorId &&
+      isValidString(data.catcherName, 1, 60) &&
+      isValidString(data.catcherAvatar, 0, 500) &&
+      data.catcherFrame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip'] &&
+      data.catcherGender in ['male', 'female'] &&
+      data.catcherAge is number && data.catcherAge >= 18 && data.catcherAge <= 120 &&
+      isValidString(data.catcherCountryCode, 2, 4) &&
+      isValidString(data.catcherCountryFlag, 1, 16) &&
+      data.catcherVipTier in ['none', 'vip', 'svip', 'ultimate'] &&
+      data.participantIds is list &&
+      data.participantIds.size() == 2 &&
+      isValidId(data.participantIds[0]) &&
+      isValidId(data.participantIds[1]) &&
+      data.participantIds[0] != data.participantIds[1] &&
+      data.authorId in data.participantIds &&
+      data.catcherId in data.participantIds &&
+      isValidString(data.lastMessagePreview, 0, 300) &&
+      isValidId(data.lastSenderId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBottleChatMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'text', 'createdAt']) &&
+      data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt']) &&
+      isValidId(data.senderId) &&
+      isValidString(data.senderName, 1, 60) &&
+      isValidString(data.text, 1, 1000) &&
+      data.createdAt is timestamp;
+    }
+
     // 1. Public User Profiles (No PII; PII lives in /users/{userId}/private/*)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
@@ -675,6 +796,26 @@ service cloud.firestore {
           incoming().visitedUserId == userId &&
           incoming().visitorId == request.auth.uid &&
           incoming().visitedAt == request.time;
+      }
+
+      match /bottleState/{docId} {
+        allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isValidBottleUserState(incoming(), userId) &&
+          incoming().uid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isValidBottleUserState(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'dayKey', 'sentCount', 'caughtCount', 'genderPreference', 'seenBottleIds', 'updatedAt'
+          ]);
       }
     }
 
@@ -948,6 +1089,118 @@ service cloud.firestore {
           incoming().senderId == request.auth.uid &&
           incoming().createdAt == request.time &&
           exists(/databases/$(database)/documents/voiceRooms/$(roomId));
+      }
+    }
+
+    // 11. Drift / Wish Bottles Pool & Kept Bottle Status
+    match /driftBottles/{bottleId} {
+      allow get: if isSignedIn() && isValidId(bottleId);
+      allow list: if isSignedIn() && (
+        resource.data.status == 'floating' ||
+        resource.data.authorId == request.auth.uid ||
+        resource.data.keptById == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        isValidId(bottleId) &&
+        isValidDriftBottle(incoming()) &&
+        incoming().bottleId == bottleId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().status == 'floating' &&
+        !('keptById' in incoming()) &&
+        !('keptByName' in incoming()) &&
+        !('keptByAvatar' in incoming()) &&
+        !('keptAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(bottleId) &&
+        isValidDriftBottle(incoming()) &&
+        incoming().bottleId == existing().bottleId &&
+        incoming().authorId == existing().authorId &&
+        incoming().message == existing().message &&
+        incoming().themeColor == existing().themeColor &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status != 'lost' &&
+        (
+          (
+            existing().status == 'floating' &&
+            existing().authorId != request.auth.uid &&
+            incoming().status == 'kept' &&
+            incoming().keptById == request.auth.uid &&
+            incoming().keptAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'keptById', 'keptByName', 'keptByAvatar', 'keptAt', 'updatedAt'
+            ])
+          ) ||
+          (
+            (
+              isAdmin() ||
+              existing().authorId == request.auth.uid ||
+              (('keptById' in existing()) && existing().keptById == request.auth.uid)
+            ) &&
+            incoming().status == 'lost' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if (isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid)) &&
+        isValidId(bottleId);
+    }
+
+    // 12. Real-Time Drift Bottle Two-Party Conversations
+    match /bottleChats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId) && (
+        resource == null || request.auth.uid in resource.data.participantIds
+      );
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+      allow create: if isSignedIn() &&
+        isValidId(chatId) &&
+        isValidBottleChat(incoming()) &&
+        incoming().chatId == chatId &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().catcherId == request.auth.uid &&
+        incoming().lastSenderId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/driftBottles/$(incoming().bottleId));
+      allow update: if isSignedIn() &&
+        isValidId(chatId) &&
+        isValidBottleChat(incoming()) &&
+        request.auth.uid in existing().participantIds &&
+        incoming().chatId == existing().chatId &&
+        incoming().bottleId == existing().bottleId &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().authorId == existing().authorId &&
+        incoming().catcherId == existing().catcherId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().lastSenderId == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastMessagePreview', 'lastSenderId', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() &&
+        isValidId(chatId) &&
+        request.auth.uid in existing().participantIds;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+          isValidId(chatId) &&
+          isValidId(messageId) &&
+          request.auth.uid in get(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds;
+        allow list: if isSignedIn() &&
+          isValidId(chatId) &&
+          request.auth.uid in get(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds;
+        allow create: if isSignedIn() &&
+          isValidId(chatId) &&
+          isValidId(messageId) &&
+          isValidBottleChatMessage(incoming()) &&
+          request.auth.uid in getAfter(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow delete: if isSignedIn() &&
+          isValidId(chatId) &&
+          isValidId(messageId) &&
+          request.auth.uid in get(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds;
       }
     }
   }

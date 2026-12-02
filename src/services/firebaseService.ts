@@ -35,10 +35,17 @@ import {
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, db, storage, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import {
+  BottleChatMessage,
+  BottleChatThread,
+  BottleGenderPreference,
+  BottleStatus,
+  BottleThemeId,
+  BottleUserQuotaState,
   CallSession,
   CallStatus,
   ChatMessage,
   ChatRoomSeat,
+  DriftBottle,
   FrameId,
   Gender,
   LeaderboardEntry,
@@ -3843,6 +3850,827 @@ export function subscribeToProfileVisitors(
   );
 }
 
+// ============================================================================
+// Drift / Wish Bottles & Bottle Chats (100% Real Firestore Integration)
+// ============================================================================
 
+export const MAX_BOTTLES_SENT_PER_DAY = 10;
+export const MAX_BOTTLES_CAUGHT_PER_DAY = 20;
 
+const ALLOWED_BOTTLE_THEMES: BottleThemeId[] = [
+  'ocean-teal',
+  'sunset-coral',
+  'amber-sand',
+  'lavender-twilight',
+  'mint-breeze',
+];
 
+const ALLOWED_BOTTLE_PREFS: BottleGenderPreference[] = ['any', 'male', 'female'];
+
+export function getTodayBottleDayKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function formatBottleDateTimeArabic(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('ar-SA', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    return formatVisitTimeArabic(ms);
+  }
+}
+
+function sanitizeBottleTheme(theme: unknown): BottleThemeId {
+  return ALLOWED_BOTTLE_THEMES.includes(theme as BottleThemeId)
+    ? (theme as BottleThemeId)
+    : 'ocean-teal';
+}
+
+function sanitizeSafeCountryCode(code: unknown): string {
+  const clean = clampString(code, 4, 'SA').trim();
+  return clean.length >= 2 ? clean : 'SA';
+}
+
+function sanitizeSafeCountryFlag(flag: unknown): string {
+  return clampString(flag, 16, '🇸🇦').trim() || '🇸🇦';
+}
+
+function sanitizeSafeName(name: unknown): string {
+  return clampString(name, 60, 'عضو بزنس').trim() || 'عضو بزنس';
+}
+
+function mapFirestoreDriftBottle(id: string, data: Record<string, unknown>): DriftBottle {
+  const createdAtMs =
+    data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+  const keptAtMs =
+    data.keptAt instanceof Timestamp ? data.keptAt.toMillis() : undefined;
+  const status: BottleStatus =
+    data.status === 'kept' || data.status === 'lost' ? data.status : 'floating';
+
+  return {
+    id,
+    authorId: String(data.authorId || ''),
+    authorName: sanitizeSafeName(data.authorName),
+    authorAvatar: clampString(data.authorAvatar, 500, ''),
+    authorFrame: ALLOWED_FRAMES.includes(data.authorFrame as FrameId)
+      ? (data.authorFrame as FrameId)
+      : 'none',
+    authorGender: data.authorGender === 'female' ? 'female' : 'male',
+    authorAge:
+      typeof data.authorAge === 'number'
+        ? Math.min(120, Math.max(18, Math.round(data.authorAge)))
+        : 22,
+    authorCountryCode: sanitizeSafeCountryCode(data.authorCountryCode),
+    authorFlag: sanitizeSafeCountryFlag(data.authorCountryFlag),
+    city: clampString(data.authorCity, 80, ''),
+    authorVipTier: ALLOWED_VIPS.includes(data.authorVipTier as VipTierId)
+      ? (data.authorVipTier as VipTierId)
+      : 'none',
+    message: clampString(data.message, 500, ''),
+    themeColor: sanitizeBottleTheme(data.themeColor),
+    status,
+    keptById: typeof data.keptById === 'string' ? data.keptById : undefined,
+    keptByName: typeof data.keptByName === 'string' ? data.keptByName : undefined,
+    keptByAvatar: typeof data.keptByAvatar === 'string' ? data.keptByAvatar : undefined,
+    timestamp: formatBottleDateTimeArabic(createdAtMs),
+    createdAtMs,
+    keptAtMs,
+  };
+}
+
+export function subscribeToBottleUserState(
+  uid: string,
+  onState: (state: BottleUserQuotaState) => void
+): Unsubscribe {
+  const todayKey = getTodayBottleDayKey();
+  if (!uid) {
+    onState({
+      dayKey: todayKey,
+      sentCount: 0,
+      caughtCount: 0,
+      genderPreference: 'any',
+      seenBottleIds: [],
+    });
+    return () => {};
+  }
+
+  const ref = doc(db, 'users', uid, 'bottleState', 'daily');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      const currentDayKey = getTodayBottleDayKey();
+      if (!snap.exists()) {
+        onState({
+          dayKey: currentDayKey,
+          sentCount: 0,
+          caughtCount: 0,
+          genderPreference: 'any',
+          seenBottleIds: [],
+        });
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const storedDay = typeof data.dayKey === 'string' ? data.dayKey : currentDayKey;
+      const isSameDay = storedDay === currentDayKey;
+      const pref: BottleGenderPreference = ALLOWED_BOTTLE_PREFS.includes(
+        data.genderPreference as BottleGenderPreference
+      )
+        ? (data.genderPreference as BottleGenderPreference)
+        : 'any';
+      const seenBottleIds = sanitizeStringArray(data.seenBottleIds, 100);
+
+      onState({
+        dayKey: currentDayKey,
+        sentCount: isSameDay && typeof data.sentCount === 'number'
+          ? Math.min(MAX_BOTTLES_SENT_PER_DAY, Math.max(0, Math.round(data.sentCount)))
+          : 0,
+        caughtCount: isSameDay && typeof data.caughtCount === 'number'
+          ? Math.min(MAX_BOTTLES_CAUGHT_PER_DAY, Math.max(0, Math.round(data.caughtCount)))
+          : 0,
+        genderPreference: pref,
+        seenBottleIds,
+      });
+    },
+    (error) => {
+      console.warn('subscribeToBottleUserState warning:', error);
+      onState({
+        dayKey: getTodayBottleDayKey(),
+        sentCount: 0,
+        caughtCount: 0,
+        genderPreference: 'any',
+        seenBottleIds: [],
+      });
+    }
+  );
+}
+
+export async function updateBottleGenderPreferenceInFirestore(
+  uid: string,
+  vipTier: VipTierId,
+  genderPreference: BottleGenderPreference
+): Promise<void> {
+  if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) {
+    throw new Error('يرجى تسجيل الدخول أولاً.');
+  }
+  const isVip = vipTier === 'vip' || vipTier === 'svip' || vipTier === 'ultimate';
+  if (genderPreference !== 'any' && !isVip) {
+    throw new Error('تفضيل الجنس متاح لمشتركي VIP و SVIP و ultimate VIP فقط.');
+  }
+
+  const ref = doc(db, 'users', uid, 'bottleState', 'daily');
+  const todayKey = getTodayBottleDayKey();
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        tx.set(ref, {
+          uid,
+          dayKey: todayKey,
+          sentCount: 0,
+          caughtCount: 0,
+          genderPreference,
+          seenBottleIds: [],
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      }
+      const existingData = snap.data() as Record<string, unknown>;
+      const sameDay = existingData.dayKey === todayKey;
+      tx.update(ref, {
+        dayKey: todayKey,
+        sentCount: sameDay && typeof existingData.sentCount === 'number'
+          ? Math.min(MAX_BOTTLES_SENT_PER_DAY, Math.max(0, Math.round(existingData.sentCount)))
+          : 0,
+        caughtCount: sameDay && typeof existingData.caughtCount === 'number'
+          ? Math.min(MAX_BOTTLES_CAUGHT_PER_DAY, Math.max(0, Math.round(existingData.caughtCount)))
+          : 0,
+        genderPreference,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    const reason = formatFirestoreErrorReason(error);
+    console.error('updateBottleGenderPreferenceInFirestore failed:', reason, error);
+    throw new Error(reason);
+  }
+}
+
+export async function recordBottleCatchAttemptInFirestore(
+  uid: string,
+  vipTier: VipTierId,
+  bottleId: string,
+  incrementCatchQuota: boolean
+): Promise<BottleUserQuotaState> {
+  if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) {
+    throw new Error('يرجى تسجيل الدخول أولاً.');
+  }
+
+  const ref = doc(db, 'users', uid, 'bottleState', 'daily');
+  const todayKey = getTodayBottleDayKey();
+  const isVip = vipTier === 'vip' || vipTier === 'svip' || vipTier === 'ultimate';
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const existingData = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+      const sameDay = existingData?.dayKey === todayKey;
+      const currentSent =
+        sameDay && typeof existingData?.sentCount === 'number'
+          ? Math.min(MAX_BOTTLES_SENT_PER_DAY, Math.max(0, Math.round(existingData.sentCount)))
+          : 0;
+      const currentCaught =
+        sameDay && typeof existingData?.caughtCount === 'number'
+          ? Math.min(MAX_BOTTLES_CAUGHT_PER_DAY, Math.max(0, Math.round(existingData.caughtCount)))
+          : 0;
+
+      if (incrementCatchQuota && currentCaught >= MAX_BOTTLES_CAUGHT_PER_DAY) {
+        throw new Error('LIMIT_REACHED');
+      }
+
+      const rawPref = existingData?.genderPreference;
+      const safePref: BottleGenderPreference =
+        isVip && (rawPref === 'male' || rawPref === 'female') ? rawPref : 'any';
+
+      const existingSeen = sanitizeStringArray(existingData?.seenBottleIds, 100);
+      const cleanId = clampString(bottleId, 128);
+      const nextSeen = cleanId
+        ? [cleanId, ...existingSeen.filter((id) => id !== cleanId)].slice(0, 100)
+        : existingSeen;
+      const nextCaught = incrementCatchQuota ? currentCaught + 1 : currentCaught;
+
+      if (!snap.exists()) {
+        tx.set(ref, {
+          uid,
+          dayKey: todayKey,
+          sentCount: currentSent,
+          caughtCount: nextCaught,
+          genderPreference: safePref,
+          seenBottleIds: nextSeen,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(ref, {
+          dayKey: todayKey,
+          sentCount: currentSent,
+          caughtCount: nextCaught,
+          genderPreference: safePref,
+          seenBottleIds: nextSeen,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return {
+        dayKey: todayKey,
+        sentCount: currentSent,
+        caughtCount: nextCaught,
+        genderPreference: safePref,
+        seenBottleIds: nextSeen,
+      };
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'LIMIT_REACHED') {
+      throw new Error('استهلكت الحد اليومي لالتقاط الزجاجات (20 زجاجة اليوم). عُد غداً!');
+    }
+    const reason = formatFirestoreErrorReason(error);
+    console.error('recordBottleCatchAttemptInFirestore failed:', reason, error);
+    throw new Error(reason);
+  }
+}
+
+export function subscribeToFloatingBottles(
+  onBottles: (bottles: DriftBottle[]) => void
+): Unsubscribe {
+  const path = 'driftBottles';
+  const q = query(collection(db, 'driftBottles'), where('status', '==', 'floating'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapFirestoreDriftBottle(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      onBottles(list);
+    },
+    (error) => {
+      console.warn('subscribeToFloatingBottles warning:', path, error);
+      onBottles([]);
+    }
+  );
+}
+
+export function subscribeToMySentBottles(
+  uid: string,
+  onBottles: (bottles: DriftBottle[]) => void
+): Unsubscribe {
+  if (!uid) {
+    onBottles([]);
+    return () => {};
+  }
+  const path = 'driftBottles(author)';
+  const q = query(collection(db, 'driftBottles'), where('authorId', '==', uid), limit(80));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapFirestoreDriftBottle(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      onBottles(list);
+    },
+    (error) => {
+      console.warn('subscribeToMySentBottles warning:', path, error);
+      onBottles([]);
+    }
+  );
+}
+
+export async function throwDriftBottleInFirestore(
+  author: UserProfile,
+  input: { message: string; themeColor: BottleThemeId }
+): Promise<DriftBottle> {
+  if (!author?.id || !auth.currentUser || auth.currentUser.uid !== author.id) {
+    throw new Error('يرجى تسجيل الدخول أولاً قبل إرسال زجاجة.');
+  }
+
+  const cleanMessage = clampString(input.message.trim(), 500, '');
+  if (!cleanMessage) {
+    throw new Error('يرجى كتابة رسالة أولاً.');
+  }
+
+  const stateRef = doc(db, 'users', author.id, 'bottleState', 'daily');
+  const bottleRef = doc(collection(db, 'driftBottles'));
+  const todayKey = getTodayBottleDayKey();
+  const safeTheme = sanitizeBottleTheme(input.themeColor);
+  const isVip =
+    author.vipTier === 'vip' || author.vipTier === 'svip' || author.vipTier === 'ultimate';
+  const safeName = sanitizeSafeName(author.name);
+  const safeAvatar = clampString(author.avatar, 500, '');
+  const safeFrame: FrameId = ALLOWED_FRAMES.includes(author.frame) ? author.frame : 'none';
+  const safeGender: Gender = author.gender === 'female' ? 'female' : 'male';
+  const safeAge = Math.min(120, Math.max(18, Math.round(Number(author.age) || 20)));
+  const safeCountryCode = sanitizeSafeCountryCode(author.countryCode);
+  const safeCountryFlag = sanitizeSafeCountryFlag(author.countryFlag);
+  const safeCity = clampString(author.city, 80, '');
+  const safeVipTier: VipTierId = ALLOWED_VIPS.includes(author.vipTier) ? author.vipTier : 'none';
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(stateRef);
+      const existingData = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+      const sameDay = existingData?.dayKey === todayKey;
+      const currentSent =
+        sameDay && typeof existingData?.sentCount === 'number'
+          ? Math.min(MAX_BOTTLES_SENT_PER_DAY, Math.max(0, Math.round(existingData.sentCount)))
+          : 0;
+      const currentCaught =
+        sameDay && typeof existingData?.caughtCount === 'number'
+          ? Math.min(MAX_BOTTLES_CAUGHT_PER_DAY, Math.max(0, Math.round(existingData.caughtCount)))
+          : 0;
+
+      if (currentSent >= MAX_BOTTLES_SENT_PER_DAY) {
+        throw new Error('SEND_LIMIT_REACHED');
+      }
+
+      const rawPref = existingData?.genderPreference;
+      const safePref: BottleGenderPreference =
+        isVip && (rawPref === 'male' || rawPref === 'female') ? rawPref : 'any';
+      const existingSeen = sanitizeStringArray(existingData?.seenBottleIds, 100);
+
+      if (!snap.exists()) {
+        tx.set(stateRef, {
+          uid: author.id,
+          dayKey: todayKey,
+          sentCount: currentSent + 1,
+          caughtCount: currentCaught,
+          genderPreference: safePref,
+          seenBottleIds: existingSeen,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(stateRef, {
+          dayKey: todayKey,
+          sentCount: currentSent + 1,
+          caughtCount: currentCaught,
+          genderPreference: safePref,
+          seenBottleIds: existingSeen,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      tx.set(bottleRef, {
+        bottleId: bottleRef.id,
+        authorId: author.id,
+        authorName: safeName,
+        authorAvatar: safeAvatar,
+        authorFrame: safeFrame,
+        authorGender: safeGender,
+        authorAge: safeAge,
+        authorCountryCode: safeCountryCode,
+        authorCountryFlag: safeCountryFlag,
+        authorCity: safeCity,
+        authorVipTier: safeVipTier,
+        message: cleanMessage,
+        themeColor: safeTheme,
+        status: 'floating',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    const nowMs = Date.now();
+    return {
+      id: bottleRef.id,
+      authorId: author.id,
+      authorName: safeName,
+      authorAvatar: safeAvatar,
+      authorFrame: safeFrame,
+      authorGender: safeGender,
+      authorAge: safeAge,
+      authorCountryCode: safeCountryCode,
+      authorFlag: safeCountryFlag,
+      city: safeCity,
+      authorVipTier: safeVipTier,
+      message: cleanMessage,
+      themeColor: safeTheme,
+      status: 'floating',
+      timestamp: formatBottleDateTimeArabic(nowMs),
+      createdAtMs: nowMs,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message === 'SEND_LIMIT_REACHED') {
+      throw new Error('وصلت للحد الأقصى اليومي (10 زجاجات في اليوم). يمكنك الإرسال مجدداً غداً.');
+    }
+    const reason = formatFirestoreErrorReason(error);
+    console.error('throwDriftBottleInFirestore failed:', reason, error);
+    throw new Error(reason);
+  }
+}
+
+export async function keepBottleAndStartChatInFirestore(
+  catcher: UserProfile,
+  bottle: DriftBottle
+): Promise<BottleChatThread> {
+  if (!catcher?.id || !auth.currentUser || auth.currentUser.uid !== catcher.id) {
+    throw new Error('يرجى تسجيل الدخول أولاً.');
+  }
+  if (!bottle.id || bottle.authorId === catcher.id) {
+    throw new Error('لا يمكنك الاحتفاظ بزجاجتك الخاصة.');
+  }
+
+  const bottleRef = doc(db, 'driftBottles', bottle.id);
+  const chatRef = doc(db, 'bottleChats', bottle.id);
+
+  const safeCatcherName = sanitizeSafeName(catcher.name);
+  const safeCatcherAvatar = clampString(catcher.avatar, 500, '');
+  const safeCatcherFrame: FrameId = ALLOWED_FRAMES.includes(catcher.frame) ? catcher.frame : 'none';
+  const safeCatcherGender: Gender = catcher.gender === 'female' ? 'female' : 'male';
+  const safeCatcherAge = Math.min(120, Math.max(18, Math.round(Number(catcher.age) || 20)));
+  const safeCatcherCountryCode = sanitizeSafeCountryCode(catcher.countryCode);
+  const safeCatcherCountryFlag = sanitizeSafeCountryFlag(catcher.countryFlag);
+  const safeCatcherVip: VipTierId = ALLOWED_VIPS.includes(catcher.vipTier) ? catcher.vipTier : 'none';
+
+  const safeAuthorName = sanitizeSafeName(bottle.authorName);
+  const safeAuthorAvatar = clampString(bottle.authorAvatar, 500, '');
+  const safeAuthorFrame: FrameId =
+    bottle.authorFrame && ALLOWED_FRAMES.includes(bottle.authorFrame) ? bottle.authorFrame : 'none';
+  const safeAuthorGender: Gender = bottle.authorGender === 'female' ? 'female' : 'male';
+  const safeAuthorAge = Math.min(120, Math.max(18, Math.round(Number(bottle.authorAge) || 22)));
+  const safeAuthorCountryCode = sanitizeSafeCountryCode(bottle.authorCountryCode);
+  const safeAuthorCountryFlag = sanitizeSafeCountryFlag(bottle.authorFlag);
+  const safeAuthorVip: VipTierId =
+    bottle.authorVipTier && ALLOWED_VIPS.includes(bottle.authorVipTier)
+      ? bottle.authorVipTier
+      : 'none';
+
+  const safeTheme = sanitizeBottleTheme(bottle.themeColor);
+  const safeBottleMsg = clampString(bottle.message, 500, 'رسالة زجاجة');
+  const bottleCreatedMs = bottle.createdAtMs || Date.now();
+  const preview = 'تم الاحتفاظ بالزجاجة وبدأت المحادثة';
+
+  const batch = writeBatch(db);
+  batch.update(bottleRef, {
+    status: 'kept',
+    keptById: catcher.id,
+    keptByName: safeCatcherName,
+    keptByAvatar: safeCatcherAvatar,
+    keptAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(chatRef, {
+    chatId: bottle.id,
+    bottleId: bottle.id,
+    bottleMessage: safeBottleMsg,
+    bottleThemeColor: safeTheme,
+    bottleCreatedAt: Timestamp.fromMillis(bottleCreatedMs),
+    authorId: bottle.authorId,
+    authorName: safeAuthorName,
+    authorAvatar: safeAuthorAvatar,
+    authorFrame: safeAuthorFrame,
+    authorGender: safeAuthorGender,
+    authorAge: safeAuthorAge,
+    authorCountryCode: safeAuthorCountryCode,
+    authorCountryFlag: safeAuthorCountryFlag,
+    authorVipTier: safeAuthorVip,
+    catcherId: catcher.id,
+    catcherName: safeCatcherName,
+    catcherAvatar: safeCatcherAvatar,
+    catcherFrame: safeCatcherFrame,
+    catcherGender: safeCatcherGender,
+    catcherAge: safeCatcherAge,
+    catcherCountryCode: safeCatcherCountryCode,
+    catcherCountryFlag: safeCatcherCountryFlag,
+    catcherVipTier: safeCatcherVip,
+    participantIds: [bottle.authorId, catcher.id],
+    lastMessagePreview: preview,
+    lastSenderId: catcher.id,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: string }).code)
+        : '';
+    if (code === 'permission-denied' || code === 'not-found' || code === 'failed-precondition') {
+      throw new Error('تم التقاط هذه الزجاجة من عضو آخر للتو! التقط زجاجة أخرى من البحر.');
+    }
+    const reason = formatFirestoreErrorReason(error);
+    console.error('keepBottleAndStartChatInFirestore failed:', reason, error);
+    throw new Error(reason);
+  }
+
+  const nowMs = Date.now();
+  return {
+    id: bottle.id,
+    bottleId: bottle.id,
+    bottleMessage: safeBottleMsg,
+    bottleThemeColor: safeTheme,
+    bottleTimestamp: formatBottleDateTimeArabic(bottleCreatedMs),
+    bottleCreatedAtMs: bottleCreatedMs,
+    authorId: bottle.authorId,
+    catcherId: catcher.id,
+    partner: {
+      id: bottle.authorId,
+      numericId: '100000',
+      name: safeAuthorName,
+      avatar: safeAuthorAvatar,
+      frame: safeAuthorFrame,
+      gender: safeAuthorGender,
+      age: safeAuthorAge,
+      countryCode: safeAuthorCountryCode,
+      countryFlag: safeAuthorCountryFlag,
+      countryNameAr: '',
+      city: bottle.city || '',
+      distanceKm: 5,
+      distanceLabel: '5km',
+      online: true,
+      lastActiveMinutes: 0,
+      lastActiveLabel: 'متصل',
+      bio: '',
+      vipTier: safeAuthorVip,
+      photoVerified: false,
+      socialLinks: [],
+      zodiac: 'الميزان',
+      heightCm: 170,
+      relationship: 'صداقة وتعارف',
+      interests: [],
+    },
+    lastMessagePreview: preview,
+    lastSenderId: catcher.id,
+    lastTimestamp: 'الآن',
+    updatedAtMs: nowMs,
+  };
+}
+
+export async function deleteSentBottleInFirestore(bottleId: string): Promise<void> {
+  if (!bottleId) return;
+  try {
+    await deleteDoc(doc(db, 'driftBottles', bottleId));
+  } catch (error) {
+    const reason = formatFirestoreErrorReason(error);
+    console.error('deleteSentBottleInFirestore failed:', reason, error);
+    throw new Error(reason);
+  }
+}
+
+export function subscribeToBottleChats(
+  uid: string,
+  onChats: (chats: BottleChatThread[]) => void
+): Unsubscribe {
+  if (!uid) {
+    onChats([]);
+    return () => {};
+  }
+  const path = 'bottleChats';
+  const q = query(
+    collection(db, 'bottleChats'),
+    where('participantIds', 'array-contains', uid),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const threads: BottleChatThread[] = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const authorId = String(data.authorId || '');
+          const catcherId = String(data.catcherId || '');
+          const isMeAuthor = authorId === uid;
+
+          const partnerId = isMeAuthor ? catcherId : authorId;
+          const partnerName = sanitizeSafeName(isMeAuthor ? data.catcherName : data.authorName);
+          const partnerAvatar = clampString(
+            isMeAuthor ? data.catcherAvatar : data.authorAvatar,
+            500,
+            ''
+          );
+          const rawFrame = isMeAuthor ? data.catcherFrame : data.authorFrame;
+          const partnerFrame: FrameId = ALLOWED_FRAMES.includes(rawFrame as FrameId)
+            ? (rawFrame as FrameId)
+            : 'none';
+          const partnerGender: Gender =
+            (isMeAuthor ? data.catcherGender : data.authorGender) === 'female' ? 'female' : 'male';
+          const rawAge = isMeAuthor ? data.catcherAge : data.authorAge;
+          const partnerAge =
+            typeof rawAge === 'number' ? Math.min(120, Math.max(18, Math.round(rawAge))) : 22;
+          const partnerCountryCode = sanitizeSafeCountryCode(
+            isMeAuthor ? data.catcherCountryCode : data.authorCountryCode
+          );
+          const partnerCountryFlag = sanitizeSafeCountryFlag(
+            isMeAuthor ? data.catcherCountryFlag : data.authorCountryFlag
+          );
+          const rawVip = isMeAuthor ? data.catcherVipTier : data.authorVipTier;
+          const partnerVip: VipTierId = ALLOWED_VIPS.includes(rawVip as VipTierId)
+            ? (rawVip as VipTierId)
+            : 'none';
+
+          const bottleCreatedAtMs =
+            data.bottleCreatedAt instanceof Timestamp
+              ? data.bottleCreatedAt.toMillis()
+              : Date.now();
+          const updatedAtMs =
+            data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : Date.now();
+
+          return {
+            id: d.id,
+            bottleId: String(data.bottleId || d.id),
+            bottleMessage: clampString(data.bottleMessage, 500, ''),
+            bottleThemeColor: sanitizeBottleTheme(data.bottleThemeColor),
+            bottleTimestamp: formatBottleDateTimeArabic(bottleCreatedAtMs),
+            bottleCreatedAtMs,
+            authorId,
+            catcherId,
+            partner: {
+              id: partnerId,
+              numericId: '100000',
+              name: partnerName,
+              avatar: partnerAvatar,
+              frame: partnerFrame,
+              gender: partnerGender,
+              age: partnerAge,
+              countryCode: partnerCountryCode,
+              countryFlag: partnerCountryFlag,
+              countryNameAr: '',
+              city: '',
+              distanceKm: 5,
+              distanceLabel: '5km',
+              online: true,
+              lastActiveMinutes: 0,
+              lastActiveLabel: 'متصل',
+              bio: '',
+              vipTier: partnerVip,
+              photoVerified: false,
+              socialLinks: [],
+              zodiac: 'الميزان',
+              heightCm: 170,
+              relationship: 'صداقة وتعارف',
+              interests: [],
+            },
+            lastMessagePreview: clampString(data.lastMessagePreview, 300, ''),
+            lastSenderId: String(data.lastSenderId || ''),
+            lastTimestamp: formatVisitTimeArabic(updatedAtMs),
+            updatedAtMs,
+          };
+        })
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+      onChats(threads);
+    },
+    (error) => {
+      console.warn('subscribeToBottleChats warning:', path, error);
+      onChats([]);
+    }
+  );
+}
+
+export function subscribeToBottleChatMessages(
+  chatId: string,
+  onMessages: (messages: BottleChatMessage[]) => void
+): Unsubscribe {
+  if (!chatId) {
+    onMessages([]);
+    return () => {};
+  }
+  const path = `bottleChats/${chatId}/messages`;
+  const q = query(
+    collection(db, 'bottleChats', chatId, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const msgs: BottleChatMessage[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const createdAtMs =
+          data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+        return {
+          id: d.id,
+          senderId: String(data.senderId || ''),
+          senderName: sanitizeSafeName(data.senderName),
+          text: clampString(data.text, 1000, ''),
+          timestamp: formatVisitTimeArabic(createdAtMs),
+          createdAtMs,
+        };
+      });
+      onMessages(msgs);
+    },
+    (error) => {
+      console.warn('subscribeToBottleChatMessages warning:', path, error);
+      onMessages([]);
+    }
+  );
+}
+
+export async function sendBottleChatMessageInFirestore(
+  chatId: string,
+  sender: UserProfile,
+  text: string
+): Promise<void> {
+  if (!chatId || !sender?.id || !auth.currentUser || auth.currentUser.uid !== sender.id) {
+    throw new Error('يرجى تسجيل الدخول أولاً.');
+  }
+  const cleanText = clampString(text.trim(), 1000, '');
+  if (!cleanText) return;
+
+  const chatRef = doc(db, 'bottleChats', chatId);
+  const msgRef = doc(collection(db, 'bottleChats', chatId, 'messages'));
+  const safeSenderName = sanitizeSafeName(sender.name);
+  const preview = clampString(cleanText, 300, '');
+
+  const batch = writeBatch(db);
+  batch.set(msgRef, {
+    senderId: sender.id,
+    senderName: safeSenderName,
+    text: cleanText,
+    createdAt: serverTimestamp(),
+  });
+  batch.update(chatRef, {
+    lastMessagePreview: preview,
+    lastSenderId: sender.id,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    const reason = formatFirestoreErrorReason(error);
+    console.error('sendBottleChatMessageInFirestore failed:', reason, error);
+    throw new Error(reason);
+  }
+}
+
+export async function removeBottleChatInFirestore(
+  chatId: string,
+  bottleId: string
+): Promise<void> {
+  if (!chatId) return;
+  try {
+    await deleteDoc(doc(db, 'bottleChats', chatId));
+  } catch (error) {
+    const reason = formatFirestoreErrorReason(error);
+    console.error('removeBottleChatInFirestore failed:', reason, error);
+    throw new Error(reason);
+  }
+
+  if (bottleId) {
+    try {
+      await updateDoc(doc(db, 'driftBottles', bottleId), {
+        status: 'lost',
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Ignore if bottle was already marked lost or deleted by author
+    }
+  }
+}

@@ -114,3 +114,40 @@
   animation: nav-halo-burst 450ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes bottle-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(3deg);
+  }
+}
+
+@keyframes sea-wave-drift {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(-18px);
+  }
+}
+
+.animate-bottle-bob {
+  animation: bottle-bob 3.8s ease-in-out infinite;
+}
+
+.animate-bottle-bob-slow {
+  animation: bottle-bob 4.6s ease-in-out infinite;
+}
+
+.animate-sea-wave {
+  animation: sea-wave-drift 6.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bottle-bob,
+  .animate-bottle-bob-slow,
+  .animate-sea-wave {
+    animation: none;
+  }
+}

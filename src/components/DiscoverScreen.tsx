@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  BottleChatMessage,
+  BottleChatThread,
+  BottleGenderPreference,
+  BottleThemeId,
+  BottleUserQuotaState,
   DriftBottle,
   ProfileVisitor,
   UserProfile,
@@ -11,6 +16,7 @@ import { AgeGenderBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { ActiveVoiceRoomsList } from './ActiveVoiceRoomsList';
 import { RealTimeCallModal } from './RealTimeCallModal';
+import { WishBottleExperience } from './WishBottleExperience';
 import { subscribeToVoiceRoomMessages } from '../services/firebaseService';
 import { useVoiceRoomAudio } from '../hooks/useVoiceRoomAudio';
 import { useRegisterBackHandler } from '../utils/backNavigation';
@@ -21,7 +27,6 @@ import {
   Video,
   Headphones,
   Clock,
-  Sparkles,
   Eye,
   X,
   Send,
@@ -40,8 +45,13 @@ import { buildCallRoomId } from '../config/callsConfig';
 interface DiscoverScreenProps {
   currentUser: UserProfile;
   users: UserProfile[];
+  blockedIds: string[];
   voiceRooms: VoiceChatRoom[];
-  bottles: DriftBottle[];
+  floatingBottles: DriftBottle[];
+  mySentBottles: DriftBottle[];
+  bottleChats: BottleChatThread[];
+  bottleQuotaState: BottleUserQuotaState;
+  demoBottleMessagesByChatId: Record<string, BottleChatMessage[]>;
   visitors: ProfileVisitor[];
   isFirebaseMode?: boolean;
   onCreateVoiceRoom: (name: string, topicTag: string) => Promise<VoiceChatRoom | null>;
@@ -53,12 +63,21 @@ interface DiscoverScreenProps {
     text: string,
     replyTo?: { sender: string; text: string }
   ) => void;
-  onThrowBottle: (message: string) => void;
+  onUpdateBottleGenderPreference: (pref: BottleGenderPreference) => Promise<void>;
+  onSendBottle: (message: string, themeColor: BottleThemeId) => Promise<void>;
+  onCatchBottle: (bottle: DriftBottle) => Promise<void>;
+  onTossBackBottle: (bottle: DriftBottle) => Promise<void>;
+  onKeepBottle: (bottle: DriftBottle) => Promise<BottleChatThread | null>;
+  onDeleteMySentBottle: (bottleId: string) => Promise<void>;
+  onSendBottleChatMessage: (chatId: string, text: string) => Promise<void>;
+  onRemoveBottleChat: (chatId: string, bottleId: string) => Promise<void>;
+  onReportBottleUser: (targetUser: UserProfile, reason: string) => void;
   onSelectUser: (user: UserProfile) => void;
   onStartChat: (user: UserProfile) => void;
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
   onStartCall?: (user: UserProfile, mode: 'voice' | 'video') => void;
   onOpenVipCarousel?: () => void;
+  onToast: (msg: string) => void;
 }
 
 type ActiveModal =
@@ -82,8 +101,13 @@ const ROOM_TOPICS = [
 export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   currentUser,
   users,
+  blockedIds,
   voiceRooms,
-  bottles,
+  floatingBottles,
+  mySentBottles,
+  bottleChats,
+  bottleQuotaState,
+  demoBottleMessagesByChatId,
   visitors,
   isFirebaseMode = false,
   onCreateVoiceRoom,
@@ -91,23 +115,27 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onToggleVoiceMute,
   onLeaveVoiceRoomSeats,
   onSendVoiceRoomMessage,
-  onThrowBottle,
+  onUpdateBottleGenderPreference,
+  onSendBottle,
+  onCatchBottle,
+  onTossBackBottle,
+  onKeepBottle,
+  onDeleteMySentBottle,
+  onSendBottleChatMessage,
+  onRemoveBottleChat,
+  onReportBottleUser,
   onSelectUser,
   onStartChat,
   onRequestCameraMic,
   onStartCall,
   onOpenVipCarousel,
+  onToast,
 }) => {
   const isVipSubscriber =
     currentUser.vipTier === 'vip' ||
     currentUser.vipTier === 'svip' ||
     currentUser.vipTier === 'ultimate';
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
-
-  // Bottle State
-  const [bottleTab, setBottleTab] = useState<'catch' | 'throw'>('catch');
-  const [bottleText, setBottleText] = useState('');
-  const [caughtBottle, setCaughtBottle] = useState<DriftBottle | null>(bottles[0] || null);
 
   // Active Voice Chat Rooms State (real Firestore or newly created)
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
@@ -176,7 +204,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     54
   );
   useRegisterBackHandler(
-    activeModal !== null,
+    activeModal !== null && activeModal !== 'bottle',
     () => {
       if (activeModal === 'chat-room') {
         closeVoiceRoom();
@@ -1010,134 +1038,38 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         </div>
       )}
 
-      {/* 5. Drift Bottle Modal */}
-      {activeModal === 'bottle' && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
-          onClick={() => setActiveModal(null)}
-        >
-          <div
-            className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-              <h3 className="text-base font-extrabold text-teal-600 dark:text-teal-400">
-                زجاجة الأمنيات
-              </h3>
-              <button
-                onClick={() => setActiveModal(null)}
-                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 my-3 bg-neutral-100 dark:bg-[#121212] p-1 rounded-2xl">
-              <button
-                onClick={() => setBottleTab('catch')}
-                className={`py-2 rounded-xl text-xs font-bold ${
-                  bottleTab === 'catch'
-                    ? 'bg-teal-500 text-white'
-                    : 'text-neutral-600 dark:text-neutral-300'
-                }`}
-              >
-                التقط زجاجة
-              </button>
-              <button
-                onClick={() => setBottleTab('throw')}
-                className={`py-2 rounded-xl text-xs font-bold ${
-                  bottleTab === 'throw'
-                    ? 'bg-teal-500 text-white'
-                    : 'text-neutral-600 dark:text-neutral-300'
-                }`}
-              >
-                أرسل زجاجة
-              </button>
-            </div>
-
-            {bottleTab === 'catch' ? (
-              <div className="space-y-4">
-                {caughtBottle ? (
-                  <div className="p-4 rounded-2xl bg-teal-50 dark:bg-teal-950/30 border border-teal-100 dark:border-teal-900">
-                    <div className="flex items-center gap-2.5 mb-2">
-                      <AvatarWithFrame
-                        src={caughtBottle.authorAvatar}
-                        name={caughtBottle.authorName}
-                        size="xs"
-                      />
-                      <div>
-                        <div className="text-xs font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
-                          <span>{caughtBottle.authorName}</span>
-                          <CountryFlag code={caughtBottle.authorFlag === 'SY' ? 'SY' : undefined} flag={caughtBottle.authorFlag} size="xs" />
-                        </div>
-                        <div className="text-[10px] text-neutral-500">
-                          {caughtBottle.city} · {caughtBottle.timestamp}
-                        </div>
-                      </div>
-                    </div>
-                    <p className="text-sm text-neutral-800 dark:text-neutral-100 leading-relaxed">
-                      {caughtBottle.message}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="p-6 rounded-2xl bg-neutral-50 dark:bg-[#121212] text-center text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                    لا توجد زجاجات أمنيات في البحر حالياً، كن أول من يرسل زجاجة!
-                  </div>
-                )}
-                <div className="flex gap-2">
-                  <button
-                    disabled={bottles.length === 0}
-                    onClick={() => {
-                      if (bottles.length === 0) return;
-                      const next = bottles[Math.floor(Math.random() * bottles.length)];
-                      setCaughtBottle(next);
-                    }}
-                    className="flex-1 py-2.5 rounded-2xl bg-teal-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>التقاط زجاجة أخرى</span>
-                  </button>
-                  {caughtBottle && (
-                    <button
-                      onClick={() => {
-                        const target = users.find((u) => u.id === caughtBottle.authorId);
-                        if (target) {
-                          setActiveModal(null);
-                          onStartChat(target);
-                        }
-                      }}
-                      className="px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold"
-                    >
-                      رد في الدردشة
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <textarea
-                  value={bottleText}
-                  onChange={(e) => setBottleText(e.target.value)}
-                  rows={3}
-                  placeholder="اكتب رسالتك أو سؤالك ليلتقطها شخص عشوائي..."
-                  className="w-full p-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white"
-                />
-                <button
-                  onClick={() => {
-                    if (!bottleText.trim()) return;
-                    onThrowBottle(bottleText.trim());
-                    setBottleText('');
-                    setBottleTab('catch');
-                  }}
-                  className="w-full py-3 rounded-2xl bg-teal-500 text-white text-xs font-bold"
-                >
-                  إلقاء الزجاجة في البحر
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* 5. Redesigned Interactive Wish Bottle Experience */}
+      <WishBottleExperience
+        open={activeModal === 'bottle'}
+        currentUser={currentUser}
+        users={users}
+        blockedIds={blockedIds}
+        isFirebaseMode={isFirebaseMode}
+        quotaState={bottleQuotaState}
+        floatingBottles={floatingBottles}
+        mySentBottles={mySentBottles}
+        bottleChats={bottleChats}
+        demoBottleMessagesByChatId={demoBottleMessagesByChatId}
+        onClose={() => setActiveModal(null)}
+        onUpdateGenderPreference={onUpdateBottleGenderPreference}
+        onSendBottle={onSendBottle}
+        onCatchBottle={onCatchBottle}
+        onTossBackBottle={onTossBackBottle}
+        onKeepBottle={onKeepBottle}
+        onDeleteMySentBottle={onDeleteMySentBottle}
+        onSendBottleChatMessage={onSendBottleChatMessage}
+        onRemoveBottleChat={onRemoveBottleChat}
+        onReportBottleUser={onReportBottleUser}
+        onSelectUser={(u) => {
+          setActiveModal(null);
+          onSelectUser(u);
+        }}
+        onOpenVipCarousel={() => {
+          setActiveModal(null);
+          onOpenVipCarousel?.();
+        }}
+        onToast={onToast}
+      />
 
       {/* 6. Profile Visitors Modal */}
       {activeModal === 'visitors' && (

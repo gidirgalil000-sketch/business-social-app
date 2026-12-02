@@ -196,15 +196,71 @@ export interface SearchFilters {
   relationship: string;
 }
 
+export type BottleThemeId =
+  | 'ocean-teal'
+  | 'sunset-coral'
+  | 'amber-sand'
+  | 'lavender-twilight'
+  | 'mint-breeze';
+
+export type BottleGenderPreference = 'any' | 'male' | 'female';
+
+export type BottleStatus = 'floating' | 'kept' | 'lost';
+
 export interface DriftBottle {
   id: string;
   authorName: string;
   authorFlag: string;
   authorAvatar: string;
   authorId: string;
+  authorFrame?: FrameId;
+  authorGender?: Gender;
+  authorAge?: number;
+  authorCountryCode?: string;
+  authorVipTier?: VipTierId;
   message: string;
+  themeColor?: BottleThemeId;
+  status?: BottleStatus;
+  keptById?: string;
+  keptByName?: string;
+  keptByAvatar?: string;
   timestamp: string;
+  createdAtMs?: number;
+  keptAtMs?: number;
   city: string;
+}
+
+export interface BottleUserQuotaState {
+  dayKey: string;
+  sentCount: number;
+  caughtCount: number;
+  genderPreference: BottleGenderPreference;
+  seenBottleIds: string[];
+}
+
+export interface BottleChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  timestamp: string;
+  createdAtMs: number;
+}
+
+export interface BottleChatThread {
+  id: string;
+  bottleId: string;
+  bottleMessage: string;
+  bottleThemeColor: BottleThemeId;
+  bottleTimestamp: string;
+  bottleCreatedAtMs: number;
+  authorId: string;
+  catcherId: string;
+  partner: UserProfile;
+  lastMessagePreview: string;
+  lastSenderId: string;
+  lastTimestamp: string;
+  updatedAtMs: number;
 }
 
 export interface ProfileVisitor {

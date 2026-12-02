@@ -2,6 +2,11 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase';
 import {
+  BottleChatMessage,
+  BottleChatThread,
+  BottleGenderPreference,
+  BottleThemeId,
+  BottleUserQuotaState,
   CallSession,
   CallStatus,
   ChatMessage,
@@ -24,6 +29,7 @@ import {
 import { buildCallRoomId } from './config/callsConfig';
 import {
   INITIAL_CHAT_THREADS,
+  INITIAL_DRIFT_BOTTLES,
   OFFICIAL_SUPPORT_USER,
 } from './data/mockData';
 import { OnboardingFlow, PendingFirebaseAuthUser } from './components/OnboardingFlow';
@@ -70,22 +76,31 @@ import {
   deleteChatMessageFirestore,
   deleteChatThreadFirestore,
   deleteFirebaseAccountCompletely,
+  deleteSentBottleInFirestore,
   emptySuperstarStage,
   ensureFirestoreChatThread,
   fetchUserProfile,
+  formatBottleDateTimeArabic,
   formatVisitTimeArabic,
   getChatDocId,
+  getTodayBottleDayKey,
   GiftTxRecord,
   INVITEE_WELCOME_BONUS_POINTS,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
+  keepBottleAndStartChatInFirestore,
   leaveVoiceRoomSeatsInFirestore,
   markChatMessagesDeliveredFirestore,
   markChatMessagesReadFirestore,
+  MAX_BOTTLES_CAUGHT_PER_DAY,
+  MAX_BOTTLES_SENT_PER_DAY,
   ProfileVisitorRecord,
+  recordBottleCatchAttemptInFirestore,
   recordProfileVisitInFirestore,
   redeemReferralCodeInFirestore,
   ReferralRedeemResult,
+  removeBottleChatInFirestore,
+  sendBottleChatMessageInFirestore,
   sendChatMessageFirestore,
   sendGiftInFirestore,
   sendVoiceRoomMessageFirestore,
@@ -95,12 +110,16 @@ import {
   signOutFirebase,
   submitReportInFirestore,
   subscribeToAllUsersForAdmin,
+  subscribeToBottleChats,
+  subscribeToBottleUserState,
   subscribeToCallDocument,
   subscribeToChatMessages,
   subscribeToCurrentUser,
   subscribeToDiscoverableUsers,
+  subscribeToFloatingBottles,
   subscribeToGiftTransactions,
   subscribeToIncomingCalls,
+  subscribeToMySentBottles,
   subscribeToProfileVisitors,
   subscribeToPublicGroups,
   subscribeToReportsForAdmin,
@@ -110,9 +129,11 @@ import {
   subscribeToUserLikes,
   subscribeToUserPrivate,
   subscribeToVoiceRooms,
+  throwDriftBottleInFirestore,
   toggleMessageReactionFirestore,
   toggleVoiceRoomSeatInFirestore,
   toggleVoiceRoomSeatMuteInFirestore,
+  updateBottleGenderPreferenceInFirestore,
   updateCallStatusInFirestore,
   updateUserOwnFieldsInFirestore,
   updateUserPrivateInFirestore,
@@ -259,7 +280,33 @@ export default function App() {
   const blockedIdsRef = useRef(blockedIds);
   blockedIdsRef.current = blockedIds;
 
-  const [bottles, setBottles] = useState<DriftBottle[]>([]);
+  // Drift / Wish Bottles State (Firebase + Demo Mode)
+  const [realFloatingBottles, setRealFloatingBottles] = useState<DriftBottle[]>([]);
+  const [realMySentBottles, setRealMySentBottles] = useState<DriftBottle[]>([]);
+  const [realBottleChats, setRealBottleChats] = useState<BottleChatThread[]>([]);
+  const [realBottleQuotaState, setRealBottleQuotaState] = useState<BottleUserQuotaState>(() => ({
+    dayKey: getTodayBottleDayKey(),
+    sentCount: 0,
+    caughtCount: 0,
+    genderPreference: 'any',
+    seenBottleIds: [],
+  }));
+
+  const [demoFloatingBottles, setDemoFloatingBottles] = useState<DriftBottle[]>(() =>
+    INITIAL_DRIFT_BOTTLES
+  );
+  const [demoMySentBottles, setDemoMySentBottles] = useState<DriftBottle[]>([]);
+  const [demoBottleChats, setDemoBottleChats] = useState<BottleChatThread[]>([]);
+  const [demoBottleMessagesByChatId, setDemoBottleMessagesByChatId] = useState<
+    Record<string, BottleChatMessage[]>
+  >({});
+  const [demoBottleQuotaState, setDemoBottleQuotaState] = useState<BottleUserQuotaState>(() => ({
+    dayKey: getTodayBottleDayKey(),
+    sentCount: 0,
+    caughtCount: 0,
+    genderPreference: 'any',
+    seenBottleIds: [],
+  }));
 
   // Sound & Notifications Preferences + In-app notification banner
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getSoundSettings());
@@ -422,6 +469,16 @@ export default function App() {
       setRealSupportAnnouncements([]);
       setSuperstarStage(emptySuperstarStage());
       setRealVisitorRecords([]);
+      setRealFloatingBottles([]);
+      setRealMySentBottles([]);
+      setRealBottleChats([]);
+      setRealBottleQuotaState({
+        dayKey: getTodayBottleDayKey(),
+        sentCount: 0,
+        caughtCount: 0,
+        genderPreference: 'any',
+        seenBottleIds: [],
+      });
       setIncomingCall(null);
       setActiveCall(null);
       setLastDailySpinAtMs(null);
@@ -552,6 +609,10 @@ export default function App() {
         setRealSupportAnnouncements(anns);
       }),
       subscribeToSuperstarSeats(setSuperstarStage),
+      subscribeToFloatingBottles(setRealFloatingBottles),
+      subscribeToMySentBottles(firebaseUid, setRealMySentBottles),
+      subscribeToBottleChats(firebaseUid, setRealBottleChats),
+      subscribeToBottleUserState(firebaseUid, setRealBottleQuotaState),
       subscribeToIncomingCalls(firebaseUid, (call) => {
         if (call && activeCallRef.current?.callId === call.id) return;
         setIncomingCall(call);
@@ -2359,8 +2420,15 @@ export default function App() {
             <DiscoverScreen
               currentUser={effectiveCurrentUser}
               users={users.filter((u) => !blockedIds.includes(u.id))}
+              blockedIds={blockedIds}
               voiceRooms={authMode === 'firebase' ? realVoiceRooms : demoVoiceRooms}
-              bottles={bottles}
+              floatingBottles={authMode === 'firebase' ? realFloatingBottles : demoFloatingBottles}
+              mySentBottles={authMode === 'firebase' ? realMySentBottles : demoMySentBottles}
+              bottleChats={authMode === 'firebase' ? realBottleChats : demoBottleChats}
+              bottleQuotaState={
+                authMode === 'firebase' ? realBottleQuotaState : demoBottleQuotaState
+              }
+              demoBottleMessagesByChatId={demoBottleMessagesByChatId}
               visitors={resolvedVisitors}
               isFirebaseMode={authMode === 'firebase'}
               onCreateVoiceRoom={handleCreateVoiceRoom}
@@ -2368,19 +2436,235 @@ export default function App() {
               onToggleVoiceMute={handleToggleVoiceMute}
               onLeaveVoiceRoomSeats={handleLeaveVoiceRoomSeats}
               onSendVoiceRoomMessage={handleSendVoiceRoomMessage}
-              onThrowBottle={(msg) => {
+              onUpdateBottleGenderPreference={async (pref: BottleGenderPreference) => {
+                if (authMode === 'firebase') {
+                  await updateBottleGenderPreferenceInFirestore(
+                    effectiveCurrentUser.id,
+                    effectiveCurrentUser.vipTier,
+                    pref
+                  );
+                  return;
+                }
+                const isVip =
+                  effectiveCurrentUser.vipTier === 'vip' ||
+                  effectiveCurrentUser.vipTier === 'svip' ||
+                  effectiveCurrentUser.vipTier === 'ultimate';
+                if (pref !== 'any' && !isVip) {
+                  throw new Error('تفضيل الجنس متاح لمشتركي VIP و SVIP و ultimate VIP فقط.');
+                }
+                setDemoBottleQuotaState((prev) => ({ ...prev, genderPreference: pref }));
+              }}
+              onSendBottle={async (message: string, themeColor: BottleThemeId) => {
+                if (authMode === 'firebase') {
+                  await throwDriftBottleInFirestore(effectiveCurrentUser, {
+                    message,
+                    themeColor,
+                  });
+                  showToast('تم إلقاء زجاجتك في البحر بنجاح!');
+                  return;
+                }
+                const todayKey = getTodayBottleDayKey();
+                const currentSent =
+                  demoBottleQuotaState.dayKey === todayKey ? demoBottleQuotaState.sentCount : 0;
+                if (currentSent >= MAX_BOTTLES_SENT_PER_DAY) {
+                  throw new Error(
+                    `وصلت للحد الأقصى اليومي (${MAX_BOTTLES_SENT_PER_DAY} زجاجات في اليوم).`
+                  );
+                }
+                const nowMs = Date.now();
                 const nb: DriftBottle = {
-                  id: `b-${Date.now()}`,
+                  id: `b-${nowMs}`,
                   authorName: effectiveCurrentUser.name,
                   authorFlag: effectiveCurrentUser.countryFlag,
+                  authorCountryCode: effectiveCurrentUser.countryCode,
                   authorAvatar: effectiveCurrentUser.avatar,
                   authorId: effectiveCurrentUser.id,
-                  message: msg,
-                  timestamp: 'الآن',
+                  authorFrame: effectiveCurrentUser.frame,
+                  authorGender: effectiveCurrentUser.gender,
+                  authorAge: effectiveCurrentUser.age,
+                  authorVipTier: effectiveCurrentUser.vipTier,
+                  message,
+                  themeColor,
+                  status: 'floating',
+                  timestamp: formatBottleDateTimeArabic(nowMs),
+                  createdAtMs: nowMs,
                   city: effectiveCurrentUser.city,
                 };
-                setBottles((prev) => [nb, ...prev]);
+                setDemoMySentBottles((prev) => [nb, ...prev]);
+                setDemoFloatingBottles((prev) => [nb, ...prev]);
+                setDemoBottleQuotaState((prev) => ({
+                  ...prev,
+                  dayKey: todayKey,
+                  sentCount: (prev.dayKey === todayKey ? prev.sentCount : 0) + 1,
+                }));
                 showToast('تم إلقاء زجاجتك في البحر بنجاح!');
+              }}
+              onCatchBottle={async (bottle: DriftBottle) => {
+                if (authMode === 'firebase') {
+                  await recordBottleCatchAttemptInFirestore(
+                    effectiveCurrentUser.id,
+                    effectiveCurrentUser.vipTier,
+                    bottle.id,
+                    true
+                  );
+                  return;
+                }
+                const todayKey = getTodayBottleDayKey();
+                const currentCaught =
+                  demoBottleQuotaState.dayKey === todayKey ? demoBottleQuotaState.caughtCount : 0;
+                if (currentCaught >= MAX_BOTTLES_CAUGHT_PER_DAY) {
+                  throw new Error(
+                    `استهلكت الحد اليومي لالتقاط الزجاجات (${MAX_BOTTLES_CAUGHT_PER_DAY} زجاجة اليوم).`
+                  );
+                }
+                setDemoBottleQuotaState((prev) => ({
+                  ...prev,
+                  dayKey: todayKey,
+                  caughtCount: (prev.dayKey === todayKey ? prev.caughtCount : 0) + 1,
+                  seenBottleIds: [
+                    bottle.id,
+                    ...prev.seenBottleIds.filter((x) => x !== bottle.id),
+                  ].slice(0, 100),
+                }));
+              }}
+              onTossBackBottle={async (bottle: DriftBottle) => {
+                if (authMode === 'firebase') {
+                  return;
+                }
+                setDemoBottleQuotaState((prev) => ({
+                  ...prev,
+                  seenBottleIds: [
+                    bottle.id,
+                    ...prev.seenBottleIds.filter((x) => x !== bottle.id),
+                  ].slice(0, 100),
+                }));
+              }}
+              onKeepBottle={async (bottle: DriftBottle) => {
+                if (authMode === 'firebase') {
+                  const thread = await keepBottleAndStartChatInFirestore(
+                    effectiveCurrentUser,
+                    bottle
+                  );
+                  showToast('تم الاحتفاظ بالزجاجة وبدء المحادثة!');
+                  return thread;
+                }
+                const nowMs = Date.now();
+                const thread: BottleChatThread = {
+                  id: bottle.id,
+                  bottleId: bottle.id,
+                  bottleMessage: bottle.message,
+                  bottleThemeColor: bottle.themeColor || 'ocean-teal',
+                  bottleTimestamp: bottle.timestamp,
+                  bottleCreatedAtMs: bottle.createdAtMs || nowMs,
+                  authorId: bottle.authorId,
+                  catcherId: effectiveCurrentUser.id,
+                  partner: {
+                    id: bottle.authorId,
+                    numericId: '100000',
+                    name: bottle.authorName,
+                    avatar: bottle.authorAvatar,
+                    frame: bottle.authorFrame || 'none',
+                    gender: bottle.authorGender || 'male',
+                    age: bottle.authorAge || 22,
+                    countryCode: bottle.authorCountryCode || 'SA',
+                    countryFlag: bottle.authorFlag || '🇸🇦',
+                    countryNameAr: '',
+                    city: bottle.city || '',
+                    distanceKm: 5,
+                    distanceLabel: '5km',
+                    online: true,
+                    lastActiveMinutes: 0,
+                    lastActiveLabel: 'متصل',
+                    bio: '',
+                    vipTier: bottle.authorVipTier || 'none',
+                    photoVerified: false,
+                    socialLinks: [],
+                    zodiac: 'الميزان',
+                    heightCm: 170,
+                    relationship: 'صداقة وتعارف',
+                    interests: [],
+                  },
+                  lastMessagePreview: 'تم الاحتفاظ بالزجاجة وبدء المحادثة',
+                  lastSenderId: effectiveCurrentUser.id,
+                  lastTimestamp: 'الآن',
+                  updatedAtMs: nowMs,
+                };
+                setDemoFloatingBottles((prev) =>
+                  prev.map((b) =>
+                    b.id === bottle.id
+                      ? {
+                          ...b,
+                          status: 'kept',
+                          keptById: effectiveCurrentUser.id,
+                          keptByName: effectiveCurrentUser.name,
+                        }
+                      : b
+                  )
+                );
+                setDemoBottleChats((prev) => [
+                  thread,
+                  ...prev.filter((c) => c.id !== thread.id),
+                ]);
+                showToast('تم الاحتفاظ بالزجاجة وبدء المحادثة!');
+                return thread;
+              }}
+              onDeleteMySentBottle={async (bottleId: string) => {
+                if (authMode === 'firebase') {
+                  await deleteSentBottleInFirestore(bottleId);
+                  showToast('تم حذف الزجاجة');
+                  return;
+                }
+                setDemoMySentBottles((prev) => prev.filter((b) => b.id !== bottleId));
+                setDemoFloatingBottles((prev) => prev.filter((b) => b.id !== bottleId));
+                showToast('تم حذف الزجاجة');
+              }}
+              onSendBottleChatMessage={async (chatId: string, text: string) => {
+                if (authMode === 'firebase') {
+                  await sendBottleChatMessageInFirestore(chatId, effectiveCurrentUser, text);
+                  return;
+                }
+                const nowMs = Date.now();
+                const msg: BottleChatMessage = {
+                  id: `bm-${nowMs}`,
+                  senderId: effectiveCurrentUser.id,
+                  senderName: effectiveCurrentUser.name,
+                  text,
+                  timestamp: 'الآن',
+                  createdAtMs: nowMs,
+                };
+                setDemoBottleMessagesByChatId((prev) => ({
+                  ...prev,
+                  [chatId]: [...(prev[chatId] || []), msg],
+                }));
+                setDemoBottleChats((prev) =>
+                  prev.map((c) =>
+                    c.id === chatId
+                      ? {
+                          ...c,
+                          lastMessagePreview: text,
+                          lastSenderId: effectiveCurrentUser.id,
+                          lastTimestamp: 'الآن',
+                          updatedAtMs: nowMs,
+                        }
+                      : c
+                  )
+                );
+              }}
+              onRemoveBottleChat={async (chatId: string, bottleId: string) => {
+                if (authMode === 'firebase') {
+                  await removeBottleChatInFirestore(chatId, bottleId);
+                  return;
+                }
+                setDemoBottleChats((prev) => prev.filter((c) => c.id !== chatId));
+                setDemoMySentBottles((prev) =>
+                  prev.map((b) => (b.id === bottleId ? { ...b, status: 'lost' } : b))
+                );
+                setDemoFloatingBottles((prev) =>
+                  prev.map((b) => (b.id === bottleId ? { ...b, status: 'lost' } : b))
+                );
+              }}
+              onReportBottleUser={(u, reason) => {
+                handleReportSubmission(u, reason);
               }}
               onSelectUser={handleSelectProfileUser}
               onStartChat={handleOpenChatWithUser}
@@ -2390,6 +2674,7 @@ export default function App() {
                 setActiveTab('me');
                 setVipCarouselExternal(true);
               }}
+              onToast={showToast}
             />
           )}
 

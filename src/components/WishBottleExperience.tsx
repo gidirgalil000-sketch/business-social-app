@@ -1,0 +1,1665 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BottleChatMessage,
+  BottleChatThread,
+  BottleGenderPreference,
+  BottleThemeId,
+  BottleUserQuotaState,
+  DriftBottle,
+  UserProfile,
+} from '../types/app';
+import { AvatarWithFrame } from './AvatarWithFrame';
+import { AgeGenderBadge, VipBadge } from './SharedModals';
+import { CountryFlag } from './CountryFlag';
+import { useRegisterBackHandler } from '../utils/backNavigation';
+import {
+  MAX_BOTTLES_CAUGHT_PER_DAY,
+  MAX_BOTTLES_SENT_PER_DAY,
+  subscribeToBottleChatMessages,
+} from '../services/firebaseService';
+import {
+  ArrowRight,
+  Compass,
+  Crown,
+  Edit3,
+  Flag,
+  Lock,
+  Mail,
+  MessageCircle,
+  MoreVertical,
+  RefreshCw,
+  Send,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Waves,
+  X,
+} from 'lucide-react';
+
+type BottleView = 'home' | 'compose' | 'read' | 'mailbox' | 'chat';
+type MailboxTab = 'messages' | 'my-bottles';
+
+interface BottleThemeConfig {
+  id: BottleThemeId;
+  label: string;
+  swatchClass: string;
+  cardBgClass: string;
+  textClass: string;
+  subTextClass: string;
+  borderClass: string;
+}
+
+const BOTTLE_THEMES: BottleThemeConfig[] = [
+  {
+    id: 'ocean-teal',
+    label: 'نسيم البحر',
+    swatchClass: 'bg-cyan-500',
+    cardBgClass:
+      'bg-gradient-to-br from-[#E6FAFC] via-[#F2FDFF] to-[#D9F4F7] dark:from-[#0E2F38] dark:via-[#113944] dark:to-[#0C262E]',
+    textClass: 'text-slate-800 dark:text-cyan-50',
+    subTextClass: 'text-cyan-700 dark:text-cyan-300',
+    borderClass: 'border-cyan-200 dark:border-cyan-800/70',
+  },
+  {
+    id: 'sunset-coral',
+    label: 'غروب دافئ',
+    swatchClass: 'bg-[#FF6B8B]',
+    cardBgClass:
+      'bg-gradient-to-br from-[#FFF0F3] via-[#FFF8F9] to-[#FFE3EA] dark:from-[#3A1924] dark:via-[#431D2A] dark:to-[#2F131D]',
+    textClass: 'text-slate-800 dark:text-rose-50',
+    subTextClass: 'text-rose-700 dark:text-rose-300',
+    borderClass: 'border-rose-200 dark:border-rose-800/70',
+  },
+  {
+    id: 'amber-sand',
+    label: 'ورق الشاطئ',
+    swatchClass: 'bg-amber-400',
+    cardBgClass:
+      'bg-gradient-to-br from-[#FFF8E7] via-[#FFFDF7] to-[#FDEEC9] dark:from-[#342815] dark:via-[#3B2E19] dark:to-[#2B2111]',
+    textClass: 'text-slate-800 dark:text-amber-50',
+    subTextClass: 'text-amber-800 dark:text-amber-300',
+    borderClass: 'border-amber-200 dark:border-amber-800/70',
+  },
+  {
+    id: 'lavender-twilight',
+    label: 'أمواج المساء',
+    swatchClass: 'bg-indigo-400',
+    cardBgClass:
+      'bg-gradient-to-br from-[#F2F1FF] via-[#FAF9FF] to-[#E5E3FF] dark:from-[#211E3F] dark:via-[#28244B] dark:to-[#1B1835]',
+    textClass: 'text-slate-800 dark:text-indigo-50',
+    subTextClass: 'text-indigo-700 dark:text-indigo-300',
+    borderClass: 'border-indigo-200 dark:border-indigo-800/70',
+  },
+  {
+    id: 'mint-breeze',
+    label: 'صفاء الفجر',
+    swatchClass: 'bg-emerald-400',
+    cardBgClass:
+      'bg-gradient-to-br from-[#E9FBF3] via-[#F5FEFA] to-[#D6F5E7] dark:from-[#123328] dark:via-[#173D30] dark:to-[#0E2920]',
+    textClass: 'text-slate-800 dark:text-emerald-50',
+    subTextClass: 'text-emerald-700 dark:text-emerald-300',
+    borderClass: 'border-emerald-200 dark:border-emerald-800/70',
+  },
+];
+
+const BOTTLE_SUGGESTIONS: string[] = [
+  'مرحباً يا غريب! أتمنى أن يصلك هذا السلام مع نسيم البحر، كيف كان يومك اليوم؟',
+  'لو كنت تستطيع السفر الآن إلى أي مدينة عربية، أي مدينة ستختار ولماذا؟',
+  'أرسل هذه الزجاجة لأبحث عن صديق صادق يشاركني الحديث في أوقات الفراغ والقهوة.',
+  'ما هو أجمل هدف تسعى لتحقيقه هذه السنة؟ شاركني أمنيتك!',
+  'أحياناً نحتاج فقط إلى مساحة هادئة وكلمة طيبة من شخص لا يعرفنا... مساؤك خير.',
+  'أهلاً بمن التقط زجاجتي! ما هي الأغنية أو الكتاب الذي لا تمل منه أبداً؟',
+];
+
+const REPORT_REASONS: string[] = [
+  'ألفاظ مسيئة أو غير لائقة',
+  'إزعاج أو تحرش',
+  'روابط مشبوهة أو ترويج تجاري',
+  'انتحال شخصية أو معلومات مضللة',
+];
+
+const MAX_MESSAGE_LENGTH = 300;
+
+function getThemeConfig(id?: BottleThemeId): BottleThemeConfig {
+  return BOTTLE_THEMES.find((t) => t.id === id) || BOTTLE_THEMES[0];
+}
+
+function formatGenderPreferenceLabel(pref: BottleGenderPreference): string {
+  if (pref === 'male') return 'ذكر';
+  if (pref === 'female') return 'أنثى';
+  return 'لا أفضلية';
+}
+
+const BottleArtSvg: React.FC<{ color?: string; className?: string }> = ({
+  color = '#5EEAD4',
+  className = 'w-12 h-12',
+}) => (
+  <svg viewBox="0 0 64 64" className={className} fill="none" aria-hidden="true">
+    <rect x="27" y="6" width="10" height="7" rx="2" fill="#D97706" />
+    <rect x="25" y="12" width="14" height="4" rx="2" fill="#E2E8F0" />
+    <path
+      d="M26 16H38L44 27V50C44 53.314 41.314 56 38 56H26C22.686 56 20 53.314 20 50V27L26 16Z"
+      fill="rgba(255,255,255,0.88)"
+      stroke="rgba(255,255,255,0.95)"
+      strokeWidth="2"
+    />
+    <path
+      d="M22 39C26 37 29 41 33 39C37 37 40 40 42 39V50C42 52.209 40.209 54 38 54H26C23.791 54 22 52.209 22 50V39Z"
+      fill={color}
+      fillOpacity="0.85"
+    />
+    <rect x="27" y="29" width="10" height="14" rx="2" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.2" />
+    <line x1="29.5" y1="33" x2="34.5" y2="33" stroke="#D97706" strokeWidth="1.4" strokeLinecap="round" />
+    <line x1="29.5" y1="36.5" x2="34.5" y2="36.5" stroke="#D97706" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
+
+export interface WishBottleExperienceProps {
+  open: boolean;
+  currentUser: UserProfile;
+  users: UserProfile[];
+  blockedIds: string[];
+  isFirebaseMode: boolean;
+  quotaState: BottleUserQuotaState;
+  floatingBottles: DriftBottle[];
+  mySentBottles: DriftBottle[];
+  bottleChats: BottleChatThread[];
+  demoBottleMessagesByChatId: Record<string, BottleChatMessage[]>;
+  onClose: () => void;
+  onUpdateGenderPreference: (pref: BottleGenderPreference) => Promise<void>;
+  onSendBottle: (message: string, themeColor: BottleThemeId) => Promise<void>;
+  onCatchBottle: (bottle: DriftBottle) => Promise<void>;
+  onTossBackBottle: (bottle: DriftBottle) => Promise<void>;
+  onKeepBottle: (bottle: DriftBottle) => Promise<BottleChatThread | null>;
+  onDeleteMySentBottle: (bottleId: string) => Promise<void>;
+  onSendBottleChatMessage: (chatId: string, text: string) => Promise<void>;
+  onRemoveBottleChat: (chatId: string, bottleId: string) => Promise<void>;
+  onReportBottleUser: (targetUser: UserProfile, reason: string) => void;
+  onSelectUser: (user: UserProfile) => void;
+  onOpenVipCarousel: () => void;
+  onToast: (msg: string) => void;
+}
+
+export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
+  open,
+  currentUser,
+  users,
+  blockedIds,
+  isFirebaseMode,
+  quotaState,
+  floatingBottles,
+  mySentBottles,
+  bottleChats,
+  demoBottleMessagesByChatId,
+  onClose,
+  onUpdateGenderPreference,
+  onSendBottle,
+  onCatchBottle,
+  onTossBackBottle,
+  onKeepBottle,
+  onDeleteMySentBottle,
+  onSendBottleChatMessage,
+  onRemoveBottleChat,
+  onReportBottleUser,
+  onSelectUser,
+  onOpenVipCarousel,
+  onToast,
+}) => {
+  const isVipSubscriber =
+    currentUser.vipTier === 'vip' ||
+    currentUser.vipTier === 'svip' ||
+    currentUser.vipTier === 'ultimate';
+
+  const effectiveGenderPref: BottleGenderPreference = isVipSubscriber
+    ? quotaState.genderPreference
+    : 'any';
+
+  const remainingSendCount = Math.max(0, MAX_BOTTLES_SENT_PER_DAY - quotaState.sentCount);
+  const remainingCatchCount = Math.max(0, MAX_BOTTLES_CAUGHT_PER_DAY - quotaState.caughtCount);
+
+  const [view, setView] = useState<BottleView>('home');
+  const [mailboxTab, setMailboxTab] = useState<MailboxTab>('messages');
+
+  // Gender Preference & VIP prompt modals
+  const [prefSheetOpen, setPrefSheetOpen] = useState(false);
+  const [vipUpgradeModalOpen, setVipUpgradeModalOpen] = useState(false);
+  const [savingPref, setSavingPref] = useState(false);
+
+  // Compose screen state
+  const [composeText, setComposeText] = useState('');
+  const [composeTheme, setComposeTheme] = useState<BottleThemeId>('ocean-teal');
+  const [suggestionIdx, setSuggestionIdx] = useState(0);
+  const [sendingBottle, setSendingBottle] = useState(false);
+
+  // Catch & Read screen state
+  const [isCatchingAnimation, setIsCatchingAnimation] = useState(false);
+  const [caughtBottle, setCaughtBottle] = useState<DriftBottle | null>(null);
+  const [keepingBottle, setKeepingBottle] = useState(false);
+  const [throwingBack, setThrowingBack] = useState(false);
+
+  // Active Bottle Chat state
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [fallbackActiveChat, setFallbackActiveChat] = useState<BottleChatThread | null>(null);
+  const [liveChatMessages, setLiveChatMessages] = useState<BottleChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChatMsg, setSendingChatMsg] = useState(false);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [removingChat, setRemovingChat] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Report modal state (usable from Read Bottle screen or Bottle Chat options)
+  const [reportTarget, setReportTarget] = useState<{
+    user: UserProfile;
+    bottleId?: string;
+    fromReadScreen?: boolean;
+  } | null>(null);
+  const [selectedReportReason, setSelectedReportReason] = useState(REPORT_REASONS[0]);
+
+  const activeChat = useMemo(
+    () =>
+      (activeChatId ? bottleChats.find((c) => c.id === activeChatId) : null) ||
+      (fallbackActiveChat && fallbackActiveChat.id === activeChatId ? fallbackActiveChat : null),
+    [activeChatId, bottleChats, fallbackActiveChat]
+  );
+
+  // Reset sub-view cleanly whenever opened
+  useEffect(() => {
+    if (!open) {
+      setView('home');
+      setCaughtBottle(null);
+      setActiveChatId(null);
+      setFallbackActiveChat(null);
+      setPrefSheetOpen(false);
+      setVipUpgradeModalOpen(false);
+      setChatMenuOpen(false);
+      setConfirmRemoveOpen(false);
+      setReportTarget(null);
+    }
+  }, [open]);
+
+  // Subscribe to real-time messages in active bottle chat (Firebase mode)
+  useEffect(() => {
+    if (!open || view !== 'chat' || !activeChatId || !isFirebaseMode) {
+      if (!isFirebaseMode && activeChatId) {
+        setLiveChatMessages(demoBottleMessagesByChatId[activeChatId] || []);
+      } else {
+        setLiveChatMessages([]);
+      }
+      return;
+    }
+    const unsub = subscribeToBottleChatMessages(activeChatId, setLiveChatMessages);
+    return () => unsub();
+  }, [open, view, activeChatId, isFirebaseMode, demoBottleMessagesByChatId]);
+
+  const displayedChatMessages = useMemo(
+    () =>
+      isFirebaseMode
+        ? liveChatMessages
+        : activeChatId
+        ? demoBottleMessagesByChatId[activeChatId] || []
+        : [],
+    [isFirebaseMode, liveChatMessages, activeChatId, demoBottleMessagesByChatId]
+  );
+
+  useEffect(() => {
+    if (view === 'chat' && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [view, displayedChatMessages.length]);
+
+  // Back button hierarchy inside Wish Bottle
+  useRegisterBackHandler(
+    open && reportTarget !== null,
+    () => setReportTarget(null),
+    72
+  );
+  useRegisterBackHandler(
+    open && confirmRemoveOpen,
+    () => setConfirmRemoveOpen(false),
+    71
+  );
+  useRegisterBackHandler(
+    open && vipUpgradeModalOpen,
+    () => setVipUpgradeModalOpen(false),
+    70
+  );
+  useRegisterBackHandler(
+    open && prefSheetOpen,
+    () => setPrefSheetOpen(false),
+    69
+  );
+  useRegisterBackHandler(
+    open && view !== 'home',
+    () => {
+      if (view === 'chat') {
+        setChatMenuOpen(false);
+        setView('mailbox');
+      } else {
+        setView('home');
+      }
+    },
+    66
+  );
+  useRegisterBackHandler(open && view === 'home', onClose, 62);
+
+  if (!open) return null;
+
+  const resolveBottleAuthorProfile = (bottle: DriftBottle): UserProfile => {
+    const known = users.find((u) => u.id === bottle.authorId);
+    if (known) return known;
+    return {
+      id: bottle.authorId,
+      numericId: '100000',
+      name: bottle.authorName,
+      avatar: bottle.authorAvatar,
+      frame: bottle.authorFrame || 'none',
+      gender: bottle.authorGender || 'male',
+      age: bottle.authorAge || 22,
+      countryCode: bottle.authorCountryCode || 'SA',
+      countryFlag: bottle.authorFlag || '🇸🇦',
+      countryNameAr: '',
+      city: bottle.city || '',
+      distanceKm: 5,
+      distanceLabel: '5km',
+      online: true,
+      lastActiveMinutes: 0,
+      lastActiveLabel: 'نشط',
+      bio: '',
+      vipTier: bottle.authorVipTier || 'none',
+      photoVerified: false,
+      socialLinks: [],
+      zodiac: 'الميزان',
+      heightCm: 170,
+      relationship: 'صداقة وتعارف',
+      interests: [],
+    };
+  };
+
+  const handleSelectPreference = async (pref: BottleGenderPreference) => {
+    if (pref !== 'any' && !isVipSubscriber) {
+      setPrefSheetOpen(false);
+      setVipUpgradeModalOpen(true);
+      return;
+    }
+    if (pref === effectiveGenderPref) {
+      setPrefSheetOpen(false);
+      return;
+    }
+    setSavingPref(true);
+    try {
+      await onUpdateGenderPreference(pref);
+      setPrefSheetOpen(false);
+      onToast(`تم تحديث تفضيل الزجاجات إلى: ${formatGenderPreferenceLabel(pref)}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'تعذّر حفظ التفضيل.');
+    } finally {
+      setSavingPref(false);
+    }
+  };
+
+  const handleTriggerCatch = async () => {
+    if (isCatchingAnimation) return;
+
+    if (remainingCatchCount <= 0) {
+      onToast(`استهلكت الحد اليومي لالتقاط الزجاجات (${MAX_BOTTLES_CAUGHT_PER_DAY} زجاجة اليوم). عُد غداً!`);
+      return;
+    }
+
+    const activeChatBottleIds = new Set(bottleChats.map((c) => c.bottleId));
+    const seenSet = new Set(quotaState.seenBottleIds);
+
+    // Filter eligible floating bottles
+    const baseCandidates = floatingBottles.filter(
+      (b) =>
+        (b.status === undefined || b.status === 'floating') &&
+        b.authorId !== currentUser.id &&
+        !blockedIds.includes(b.authorId) &&
+        !activeChatBottleIds.has(b.id)
+    );
+
+    const genderMatched =
+      effectiveGenderPref === 'any'
+        ? baseCandidates
+        : baseCandidates.filter((b) => (b.authorGender || 'male') === effectiveGenderPref);
+
+    if (genderMatched.length === 0) {
+      if (effectiveGenderPref !== 'any' && baseCandidates.length > 0) {
+        onToast(
+          `لا توجد زجاجات من تفضيل "${formatGenderPreferenceLabel(effectiveGenderPref)}" في البحر الآن، جرّب "لا أفضلية" أو عاود المحاولة لاحقاً.`
+        );
+      } else {
+        onToast('البحر هادئ الآن ولا توجد زجاجات جديدة! أرسل زجاجتك أو حاول بعد قليل.');
+      }
+      return;
+    }
+
+    // Prefer unseen bottles first; if all unseen are exhausted, pick randomly from matched pool
+    const unseenCandidates = genderMatched.filter((b) => !seenSet.has(b.id));
+    const pool = unseenCandidates.length > 0 ? unseenCandidates : genderMatched;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+
+    setIsCatchingAnimation(true);
+    try {
+      await new Promise((r) => setTimeout(r, 420));
+      await onCatchBottle(picked);
+      setCaughtBottle(picked);
+      setView('read');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'تعذّر التقاط الزجاجة الآن.');
+    } finally {
+      setIsCatchingAnimation(false);
+    }
+  };
+
+  const handleSubmitCompose = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sendingBottle) return;
+    if (remainingSendCount <= 0) {
+      onToast(`وصلت للحد الأقصى اليومي (${MAX_BOTTLES_SENT_PER_DAY} زجاجات في اليوم). سيتجدد رصيدك غداً.`);
+      return;
+    }
+    const clean = composeText.trim();
+    if (!clean) {
+      onToast('اكتب رسالة جميلة داخل الزجاجة أولاً.');
+      return;
+    }
+    setSendingBottle(true);
+    try {
+      await onSendBottle(clean, composeTheme);
+      setComposeText('');
+      setView('home');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'تعذّر إرسال الزجاجة في البحر.');
+    } finally {
+      setSendingBottle(false);
+    }
+  };
+
+  const handleKeepCaughtBottle = async () => {
+    if (!caughtBottle || keepingBottle) return;
+    setKeepingBottle(true);
+    try {
+      const createdThread = await onKeepBottle(caughtBottle);
+      if (createdThread) {
+        setFallbackActiveChat(createdThread);
+        setActiveChatId(createdThread.id);
+        setCaughtBottle(null);
+        setView('chat');
+      } else {
+        setCaughtBottle(null);
+        setMailboxTab('messages');
+        setView('mailbox');
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'تعذّر الاحتفاظ بالزجاجة.');
+      setCaughtBottle(null);
+      setView('home');
+    } finally {
+      setKeepingBottle(false);
+    }
+  };
+
+  const handleTossBack = async () => {
+    if (!caughtBottle || throwingBack) return;
+    setThrowingBack(true);
+    try {
+      await onTossBackBottle(caughtBottle);
+      setCaughtBottle(null);
+      setView('home');
+      onToast('أعدت الزجاجة إلى أمواج البحر.');
+    } finally {
+      setThrowingBack(false);
+    }
+  };
+
+  const handleSendChatMsg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeChat || !chatInput.trim() || sendingChatMsg) return;
+    const text = chatInput.trim();
+    setChatInput('');
+    setSendingChatMsg(true);
+    try {
+      await onSendBottleChatMessage(activeChat.id, text);
+    } catch (err) {
+      setChatInput(text);
+      onToast(err instanceof Error ? err.message : 'تعذّر إرسال الرسالة.');
+    } finally {
+      setSendingChatMsg(false);
+    }
+  };
+
+  const handleConfirmRemoveChat = async () => {
+    if (!activeChat || removingChat) return;
+    setRemovingChat(true);
+    try {
+      await onRemoveBottleChat(activeChat.id, activeChat.bottleId);
+      setConfirmRemoveOpen(false);
+      setChatMenuOpen(false);
+      setActiveChatId(null);
+      setFallbackActiveChat(null);
+      setMailboxTab('messages');
+      setView('mailbox');
+      onToast('تمت إزالة محادثة الزجاجة.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'تعذّر إزالة المحادثة.');
+    } finally {
+      setRemovingChat(false);
+    }
+  };
+
+  const handleConfirmReport = async () => {
+    if (!reportTarget) return;
+    onReportBottleUser(reportTarget.user, `بلاغ زجاجة أمنيات: ${selectedReportReason}`);
+    const wasFromRead = reportTarget.fromReadScreen;
+    const bottleRef = caughtBottle;
+    setReportTarget(null);
+    if (wasFromRead && bottleRef) {
+      await onTossBackBottle(bottleRef);
+      setCaughtBottle(null);
+      setView('home');
+    }
+  };
+
+  const cycleSuggestion = () => {
+    const nextIdx = (suggestionIdx + 1) % BOTTLE_SUGGESTIONS.length;
+    setSuggestionIdx(nextIdx);
+    setComposeText(BOTTLE_SUGGESTIONS[nextIdx].slice(0, MAX_MESSAGE_LENGTH));
+  };
+
+  const currentComposeTheme = getThemeConfig(composeTheme);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/50 flex justify-center"
+      dir="rtl"
+    >
+      <div className="relative w-full max-w-[430px] h-[100dvh] flex flex-col overflow-hidden bg-slate-50 dark:bg-[#101820] shadow-2xl">
+        {/* ================================================================
+            VIEW 1: MAIN SEA & FLOATING BOTTLES HOME SCREEN
+        ================================================================= */}
+        {view === 'home' && (
+          <div className="relative flex-1 flex flex-col overflow-hidden bg-gradient-to-b from-[#0C3B57] via-[#0F5D78] to-[#0E7490]">
+            {/* Warm sunlit horizon glow matching app identity */}
+            <div
+              className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[380px] h-[380px] rounded-full opacity-35 blur-3xl"
+              style={{
+                background: 'radial-gradient(circle, #FFD6A5 0%, #FF6B8B 45%, transparent 72%)',
+              }}
+            />
+
+            {/* Top Navigation Bar */}
+            <header className="relative z-20 pt-safe px-4 pt-3.5 pb-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] min-w-[44px] rounded-2xl bg-white/15 backdrop-blur-md text-white flex items-center justify-center hover:bg-white/25 transition-colors shrink-0"
+                aria-label="العودة لاكتشاف"
+              >
+                <ArrowRight className="w-5 h-5" />
+              </button>
+
+              <div className="text-center min-w-0">
+                <h2 className="text-base font-extrabold text-white tracking-wide truncate">
+                  زجاجة الأمنيات
+                </h2>
+                <p className="text-[11px] text-cyan-100/85 truncate">
+                  أرسل أمنية · التقط صدفة من البحر
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMailboxTab('messages');
+                  setView('mailbox');
+                }}
+                className="relative min-h-[44px] px-3 rounded-2xl bg-white/15 backdrop-blur-md text-white flex items-center gap-1.5 hover:bg-white/25 transition-colors shrink-0"
+                aria-label="الرسائل وزجاجاتي"
+              >
+                <Mail className="w-4 h-4" />
+                <span className="text-xs font-extrabold whitespace-nowrap">رسائلي</span>
+                {bottleChats.length > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6B8B] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                    {bottleChats.length}
+                  </span>
+                )}
+              </button>
+            </header>
+
+            {/* Gender Preference Filter Bar + Daily Quotas Summary */}
+            <div className="relative z-20 px-4 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setPrefSheetOpen(true)}
+                className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 text-white text-xs font-bold flex items-center gap-2 hover:bg-white/25 transition-colors"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                <span className="whitespace-nowrap">
+                  الرغبة في التعرف على: <strong className="text-amber-200">{formatGenderPreferenceLabel(effectiveGenderPref)}</strong>
+                </span>
+                {!isVipSubscriber && (
+                  <Lock className="w-3 h-3 text-amber-200/90 shrink-0" />
+                )}
+              </button>
+
+              <div className="text-[11px] font-bold text-cyan-100/90 tabular-nums whitespace-nowrap">
+                في البحر: {floatingBottles.filter((b) => b.authorId !== currentUser.id).length}
+              </div>
+            </div>
+
+            {/* Interactive Ocean Canvas with Bobbing Bottles */}
+            <div className="relative flex-1 flex flex-col items-center justify-center overflow-hidden px-4">
+              {/* Horizon Sun / Moon Orb */}
+              <div className="pointer-events-none absolute top-8 w-24 h-24 rounded-full bg-gradient-to-b from-amber-200/80 to-rose-300/35 blur-[1px]" />
+
+              {/* Layered Animated Sea Waves */}
+              <svg
+                viewBox="0 0 460 120"
+                className="pointer-events-none absolute bottom-24 left-0 w-[112%] text-[#14B8A6]/25 animate-sea-wave"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d="M0,45 C75,15 150,75 230,45 C310,15 385,75 460,45 L460,120 L0,120 Z"
+                  fill="currentColor"
+                />
+              </svg>
+              <svg
+                viewBox="0 0 460 120"
+                className="pointer-events-none absolute bottom-10 right-0 w-[112%] text-[#06B6D4]/25 animate-sea-wave"
+                preserveAspectRatio="none"
+                style={{ animationDelay: '-2.2s' }}
+              >
+                <path
+                  d="M0,55 C85,85 160,25 245,55 C330,85 395,30 460,55 L460,120 L0,120 Z"
+                  fill="currentColor"
+                />
+              </svg>
+              <svg
+                viewBox="0 0 460 120"
+                className="pointer-events-none absolute bottom-0 left-0 w-[112%] text-[#083344]/35 animate-sea-wave"
+                preserveAspectRatio="none"
+                style={{ animationDelay: '-4s' }}
+              >
+                <path
+                  d="M0,50 C90,20 175,80 265,50 C355,20 405,75 460,50 L460,120 L0,120 Z"
+                  fill="currentColor"
+                />
+              </svg>
+
+              {/* Floating Interactive Bottles on the Water */}
+              <div className="relative z-10 w-full max-w-[340px] h-64 flex items-center justify-center">
+                {/* Secondary left bobbing bottle */}
+                <button
+                  type="button"
+                  onClick={handleTriggerCatch}
+                  disabled={isCatchingAnimation}
+                  className="absolute left-3 top-6 p-2 rounded-3xl hover:bg-white/10 active:scale-95 transition-transform animate-bottle-bob-slow"
+                  aria-label="التقاط زجاجة عائمة"
+                  style={{ animationDelay: '-1.4s' }}
+                >
+                  <BottleArtSvg color="#FDA4AF" className="w-16 h-16 drop-shadow-lg opacity-90" />
+                </button>
+
+                {/* Primary Center Floating Bottle */}
+                <button
+                  type="button"
+                  onClick={handleTriggerCatch}
+                  disabled={isCatchingAnimation}
+                  className={`group relative p-5 rounded-full bg-white/10 border border-white/20 backdrop-blur-xs shadow-xl active:scale-95 transition-transform ${
+                    isCatchingAnimation ? 'scale-110 opacity-75' : 'animate-bottle-bob'
+                  }`}
+                  aria-label="التقاط زجاجة عشوائية من البحر"
+                >
+                  <BottleArtSvg color="#5EEAD4" className="w-24 h-24 drop-shadow-xl" />
+                  <span className="mt-1 block text-xs font-extrabold text-white">
+                    {isCatchingAnimation ? 'جارٍ سحب الزجاجة...' : 'اضغط لالتقاط زجاجة'}
+                  </span>
+                </button>
+
+                {/* Secondary right bobbing bottle */}
+                <button
+                  type="button"
+                  onClick={handleTriggerCatch}
+                  disabled={isCatchingAnimation}
+                  className="absolute right-4 bottom-8 p-2 rounded-3xl hover:bg-white/10 active:scale-95 transition-transform animate-bottle-bob-slow"
+                  aria-label="التقاط زجاجة عائمة"
+                  style={{ animationDelay: '-2.7s' }}
+                >
+                  <BottleArtSvg color="#FDE68A" className="w-14 h-14 drop-shadow-lg opacity-90" />
+                </button>
+              </div>
+            </div>
+
+            {/* Bottom Thumb-Zone Action Deck */}
+            <div className="relative z-20 pb-safe px-4 pb-5 pt-3 bg-gradient-to-t from-[#062436] via-[#062436]/90 to-transparent space-y-2.5">
+              {/* Two Main CTAs: Catch Random Bottle & Write a Bottle */}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={handleTriggerCatch}
+                  disabled={isCatchingAnimation}
+                  className="min-h-[58px] rounded-2xl bg-white text-[#0C4A6E] px-3 py-2.5 shadow-lg flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform disabled:opacity-60"
+                >
+                  <Compass className="w-5 h-5 text-teal-600 shrink-0" />
+                  <div className="text-right">
+                    <div className="text-xs font-extrabold whitespace-nowrap">
+                      التقاط زجاجة
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-500 tabular-nums whitespace-nowrap">
+                      المتبقي: {remainingCatchCount} / {MAX_BOTTLES_CAUGHT_PER_DAY}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setView('compose')}
+                  className="min-h-[58px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white px-3 py-2.5 shadow-lg flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform"
+                >
+                  <Edit3 className="w-5 h-5 text-white shrink-0" />
+                  <div className="text-right">
+                    <div className="text-xs font-extrabold whitespace-nowrap">
+                      كتابة زجاجة
+                    </div>
+                    <div className="text-[10px] font-bold text-rose-100 tabular-nums whitespace-nowrap">
+                      المتبقي: {remainingSendCount} / {MAX_BOTTLES_SENT_PER_DAY}
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {/* Shortcut to Messages & My Bottles */}
+              <button
+                type="button"
+                onClick={() => {
+                  setMailboxTab('messages');
+                  setView('mailbox');
+                }}
+                className="w-full min-h-[46px] rounded-2xl bg-white/12 hover:bg-white/20 border border-white/15 text-white text-xs font-extrabold flex items-center justify-between px-4 transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <Waves className="w-4 h-4 text-cyan-200" />
+                  <span>قائمة الرسائل وزجاجاتي</span>
+                </span>
+                <span className="text-[11px] text-cyan-100 tabular-nums">
+                  {bottleChats.length} محادثة · {mySentBottles.length} مرسلة
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            VIEW 2: COMPOSE WISH BOTTLE SCREEN (MAX 10/DAY)
+        ================================================================= */}
+        {view === 'compose' && (
+          <div className="flex-1 flex flex-col bg-[#FAFAFA] dark:bg-[#121212] overflow-hidden">
+            <header className="pt-safe px-4 py-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setView('home')}
+                className="min-h-[44px] min-w-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 flex items-center justify-center"
+                aria-label="رجوع"
+              >
+                <ArrowRight className="w-5 h-5" />
+              </button>
+              <div className="text-center">
+                <h2 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                  كتابة زجاجة أمنيات
+                </h2>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+                  المتبقي اليوم: {remainingSendCount} من {MAX_BOTTLES_SENT_PER_DAY} زجاجات
+                </p>
+              </div>
+              <div className="w-[44px]" />
+            </header>
+
+            <form
+              onSubmit={handleSubmitCompose}
+              className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4"
+            >
+              {/* Color Theme Selector */}
+              <div>
+                <div className="text-xs font-extrabold text-neutral-700 dark:text-neutral-200 mb-2">
+                  اختر لون ورقة الرسالة
+                </div>
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {BOTTLE_THEMES.map((theme) => {
+                    const selected = composeTheme === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => setComposeTheme(theme.id)}
+                        className={`min-h-[40px] px-3 py-1.5 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 transition-all ${
+                          selected
+                            ? 'bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-neutral-900 dark:border-white shadow-sm'
+                            : 'bg-white dark:bg-[#1E1E1E] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
+                        }`}
+                      >
+                        <span className={`w-3.5 h-3.5 rounded-full ${theme.swatchClass}`} />
+                        <span className="whitespace-nowrap">{theme.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Colorful Eye-Friendly Stationery Card */}
+              <div
+                className={`rounded-3xl p-4 border shadow-xs transition-colors ${currentComposeTheme.cardBgClass} ${currentComposeTheme.borderClass}`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className={`text-xs font-extrabold ${currentComposeTheme.subTextClass}`}>
+                    رسالتك إلى البحر
+                  </span>
+                  <span
+                    className={`text-xs font-bold tabular-nums ${
+                      composeText.length >= MAX_MESSAGE_LENGTH
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : currentComposeTheme.subTextClass
+                    }`}
+                  >
+                    {composeText.length} / {MAX_MESSAGE_LENGTH}
+                  </span>
+                </div>
+
+                <textarea
+                  value={composeText}
+                  onChange={(e) =>
+                    setComposeText(e.target.value.slice(0, MAX_MESSAGE_LENGTH))
+                  }
+                  rows={6}
+                  disabled={remainingSendCount <= 0}
+                  placeholder="اكتب أمنيتك، سؤالاً لطيفاً، أو بداية حديث دافئ ليلتقطه شخص ما..."
+                  className={`w-full bg-transparent resize-none text-sm leading-relaxed focus:outline-none placeholder:opacity-55 ${currentComposeTheme.textClass}`}
+                />
+
+                <div className="mt-3 pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
+                  <div className={`text-[11px] font-semibold ${currentComposeTheme.subTextClass}`}>
+                    المرسل: {currentUser.name} {currentUser.countryFlag}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={cycleSuggestion}
+                    disabled={remainingSendCount <= 0}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/80 dark:bg-black/30 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center gap-1.5 shadow-2xs hover:bg-white transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[#FF6B8B]" />
+                    <span className="whitespace-nowrap">اقتراح رسالة جاهزة</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Daily Limit Warning if 10/10 reached */}
+              {remainingSendCount <= 0 && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold leading-relaxed">
+                  وصلت للحد الأقصى اليومي للإرسال ({MAX_BOTTLES_SENT_PER_DAY} رسائل في اليوم). لا يمكن إرسال المزيد الآن، وسيتجدد رصيدك تلقائياً غداً.
+                </div>
+              )}
+
+              {/* Quick Suggestions List */}
+              <div className="space-y-2">
+                <div className="text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400">
+                  أو اختر فكرة سريعة:
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  {BOTTLE_SUGGESTIONS.slice(0, 3).map((sug, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={remainingSendCount <= 0}
+                      onClick={() => setComposeText(sug.slice(0, MAX_MESSAGE_LENGTH))}
+                      className="text-right p-3 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 text-xs text-neutral-700 dark:text-neutral-300 hover:border-[#FF6B8B]/50 transition-colors disabled:opacity-50"
+                    >
+                      {sug}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-auto pb-safe pt-2">
+                <button
+                  type="submit"
+                  disabled={remainingSendCount <= 0 || !composeText.trim() || sendingBottle}
+                  className="w-full min-h-[50px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>
+                    {sendingBottle
+                      ? 'جارٍ إلقاء الزجاجة في البحر...'
+                      : remainingSendCount <= 0
+                      ? 'انتهى الحد اليومي للإرسال (10/10)'
+                      : 'إرسال الزجاجة في البحر'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ================================================================
+            VIEW 3: READ CAUGHT BOTTLE SCREEN (MAX 20/DAY)
+        ================================================================= */}
+        {view === 'read' && caughtBottle && (() => {
+          const theme = getThemeConfig(caughtBottle.themeColor);
+          const authorProfile = resolveBottleAuthorProfile(caughtBottle);
+          return (
+            <div className="flex-1 flex flex-col bg-gradient-to-b from-[#0E566E] via-[#0B3C50] to-[#082433] overflow-hidden">
+              <header className="pt-safe px-4 py-3 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setView('home')}
+                  className="min-h-[44px] min-w-[44px] rounded-2xl bg-white/15 text-white flex items-center justify-center"
+                  aria-label="رجوع للبحر"
+                >
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+
+                <div className="text-center">
+                  <h2 className="text-sm font-extrabold text-white">زجاجة من البحر</h2>
+                  <p className="text-[11px] text-cyan-100/85 tabular-nums">
+                    التقاط اليوم: {quotaState.caughtCount} / {MAX_BOTTLES_CAUGHT_PER_DAY} (المتبقي {remainingCatchCount})
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReportTarget({
+                      user: authorProfile,
+                      bottleId: caughtBottle.id,
+                      fromReadScreen: true,
+                    })
+                  }
+                  className="min-h-[44px] px-3 rounded-2xl bg-rose-500/25 border border-rose-300/30 text-rose-100 text-xs font-extrabold flex items-center gap-1.5"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>تقرير</span>
+                </button>
+              </header>
+
+              <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col justify-center">
+                <div
+                  className={`rounded-3xl p-5 border shadow-2xl ${theme.cardBgClass} ${theme.borderClass}`}
+                >
+                  {/* Sender Header */}
+                  <div className="flex items-center justify-between gap-2 pb-4 border-b border-black/8 dark:border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => onSelectUser(authorProfile)}
+                      className="flex items-center gap-3 text-right min-w-0"
+                    >
+                      <AvatarWithFrame
+                        src={caughtBottle.authorAvatar}
+                        name={caughtBottle.authorName}
+                        frame={caughtBottle.authorFrame || 'none'}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`text-sm font-extrabold truncate ${theme.textClass}`}>
+                            {caughtBottle.authorName}
+                          </span>
+                          <VipBadge tier={caughtBottle.authorVipTier || 'none'} compact />
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          <CountryFlag
+                            code={caughtBottle.authorCountryCode}
+                            flag={caughtBottle.authorFlag}
+                            size="xs"
+                          />
+                          <AgeGenderBadge
+                            gender={caughtBottle.authorGender || 'male'}
+                            age={caughtBottle.authorAge || 22}
+                          />
+                          {caughtBottle.city && (
+                            <span className={`text-[11px] font-semibold ${theme.subTextClass}`}>
+                              · {caughtBottle.city}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* Bottle Message Body */}
+                  <div className="py-5">
+                    <p
+                      className={`text-base font-medium leading-loose whitespace-pre-wrap break-words ${theme.textClass}`}
+                    >
+                      {caughtBottle.message}
+                    </p>
+                  </div>
+
+                  {/* Date & Time */}
+                  <div className="pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between text-[11px] font-bold tabular-nums">
+                    <span className={theme.subTextClass}>تاريخ الإرسال: {caughtBottle.timestamp}</span>
+                    <Sparkles className={`w-4 h-4 ${theme.subTextClass}`} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Keep vs Throw Back Actions */}
+              <div className="pb-safe px-4 pb-5 pt-2 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={handleTossBack}
+                  disabled={throwingBack || keepingBottle}
+                  className="min-h-[50px] rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                >
+                  <Waves className="w-4 h-4" />
+                  <span>{throwingBack ? 'جارٍ الإرجاع...' : 'ارمي الزجاجة'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleKeepCaughtBottle}
+                  disabled={keepingBottle || throwingBack}
+                  className="min-h-[50px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shadow-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{keepingBottle ? 'جارٍ الحفظ...' : 'احتفظ بالزجاجة'}</span>
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================================================================
+            VIEW 4: MAILBOX ("رسائل" & "زجاجاتي")
+        ================================================================= */}
+        {view === 'mailbox' && (
+          <div className="flex-1 flex flex-col bg-[#FAFAFA] dark:bg-[#121212] overflow-hidden">
+            <header className="pt-safe px-4 py-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setView('home')}
+                className="min-h-[44px] px-3 rounded-2xl bg-cyan-50 dark:bg-cyan-950/50 text-cyan-800 dark:text-cyan-200 text-xs font-extrabold flex items-center gap-1.5"
+              >
+                <ArrowRight className="w-4 h-4" />
+                <span>العودة للبحر</span>
+              </button>
+              <h2 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                صندوق الزجاجات
+              </h2>
+              <button
+                type="button"
+                onClick={() => setView('compose')}
+                className="min-h-[44px] px-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center gap-1"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>جديدة</span>
+              </button>
+            </header>
+
+            {/* Two Clear Tabs: Messages / My Bottles */}
+            <div className="px-4 pt-3 pb-2 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-neutral-100 dark:bg-[#121212]">
+                <button
+                  type="button"
+                  onClick={() => setMailboxTab('messages')}
+                  className={`min-h-[40px] rounded-xl text-xs font-extrabold transition-all ${
+                    mailboxTab === 'messages'
+                      ? 'bg-white dark:bg-[#242424] text-[#FF6B8B] shadow-xs'
+                      : 'text-neutral-600 dark:text-neutral-400'
+                  }`}
+                >
+                  رسائل ({bottleChats.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMailboxTab('my-bottles')}
+                  className={`min-h-[40px] rounded-xl text-xs font-extrabold transition-all ${
+                    mailboxTab === 'my-bottles'
+                      ? 'bg-white dark:bg-[#242424] text-cyan-700 dark:text-cyan-300 shadow-xs'
+                      : 'text-neutral-600 dark:text-neutral-400'
+                  }`}
+                >
+                  زجاجاتي ({mySentBottles.length})
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-3 pb-safe space-y-2.5">
+              {mailboxTab === 'messages' ? (
+                bottleChats.length === 0 ? (
+                  <div className="py-16 text-center space-y-3">
+                    <div className="w-16 h-16 rounded-full bg-cyan-50 dark:bg-cyan-950/40 mx-auto flex items-center justify-center">
+                      <Mail className="w-7 h-7 text-cyan-600 dark:text-cyan-400" />
+                    </div>
+                    <p className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
+                      لا توجد محادثات زجاجات حالياً
+                    </p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-[260px] mx-auto">
+                      التقط زجاجة من البحر واضغط على &quot;احتفظ بالزجاجة&quot; لبدء المحادثة هنا.
+                    </p>
+                  </div>
+                ) : (
+                  bottleChats.map((thread) => (
+                    <button
+                      key={thread.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveChatId(thread.id);
+                        setFallbackActiveChat(thread);
+                        setChatMenuOpen(false);
+                        setView('chat');
+                      }}
+                      className="w-full p-3.5 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 flex items-center gap-3 text-right hover:border-[#FF6B8B]/40 transition-colors"
+                    >
+                      <AvatarWithFrame
+                        src={thread.partner.avatar}
+                        name={thread.partner.name}
+                        frame={thread.partner.frame}
+                        size="sm"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-sm font-extrabold text-neutral-900 dark:text-white truncate">
+                              {thread.partner.name}
+                            </span>
+                            <CountryFlag
+                              code={thread.partner.countryCode}
+                              flag={thread.partner.countryFlag}
+                              size="xs"
+                            />
+                          </div>
+                          <span className="text-[10px] text-neutral-400 tabular-nums shrink-0">
+                            {thread.lastTimestamp}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-cyan-700 dark:text-cyan-300 truncate mt-0.5">
+                          الزجاجة: {thread.bottleMessage}
+                        </div>
+                        <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                          {thread.lastMessagePreview}
+                        </div>
+                      </div>
+                    </button>
+                  ))
+                )
+              ) : mySentBottles.length === 0 ? (
+                <div className="py-16 text-center space-y-3">
+                  <div className="w-16 h-16 rounded-full bg-rose-50 dark:bg-rose-950/30 mx-auto flex items-center justify-center">
+                    <BottleArtSvg color="#FF6B8B" className="w-10 h-10" />
+                  </div>
+                  <p className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
+                    لم ترسل أي زجاجة أمنيات بعد
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setView('compose')}
+                    className="px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
+                  >
+                    اكتب أول زجاجة الآن
+                  </button>
+                </div>
+              ) : (
+                mySentBottles.map((bottle) => {
+                  const isKept = bottle.status === 'kept';
+                  const relatedChat = bottleChats.find((c) => c.bottleId === bottle.id);
+                  const theme = getThemeConfig(bottle.themeColor);
+                  return (
+                    <div
+                      key={bottle.id}
+                      className={`p-4 rounded-2xl border space-y-2.5 ${theme.cardBgClass} ${theme.borderClass}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-xs font-extrabold ${
+                            isKept
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          الحالة: {isKept ? 'محفوظ' : 'مفقود'}
+                        </span>
+                        <span className={`text-[11px] tabular-nums ${theme.subTextClass}`}>
+                          {bottle.timestamp}
+                        </span>
+                      </div>
+
+                      <p className={`text-sm leading-relaxed ${theme.textClass}`}>
+                        {bottle.message}
+                      </p>
+
+                      <div className="pt-2 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
+                        {isKept ? (
+                          <>
+                            <span className={`text-[11px] font-bold ${theme.subTextClass}`}>
+                              احتفظ بها: {bottle.keptByName || 'عضو'}
+                            </span>
+                            {relatedChat && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveChatId(relatedChat.id);
+                                  setFallbackActiveChat(relatedChat);
+                                  setView('chat');
+                                }}
+                                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center gap-1"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                <span>فتح المحادثة</span>
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <span className={`text-[11px] ${theme.subTextClass}`}>
+                              {bottle.status === 'lost'
+                                ? 'أُزيلت أو فُقدت في البحر'
+                                : 'تطفو في البحر ولم تُحفظ بعد'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void onDeleteMySentBottle(bottle.id)}
+                              className="min-h-[36px] px-2.5 py-1 rounded-xl bg-white/70 dark:bg-black/25 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>حذف</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            VIEW 5: BOTTLE CHAT SCREEN (PINNED BOTTLE + MENU: REPORT / REMOVE)
+        ================================================================= */}
+        {view === 'chat' && activeChat && (() => {
+          const bottleTheme = getThemeConfig(activeChat.bottleThemeColor);
+          return (
+            <div className="flex-1 flex flex-col bg-[#FAFAFA] dark:bg-[#121212] overflow-hidden">
+              {/* Top Bar with Options Menu (Report & Remove) */}
+              <header className="relative z-30 pt-safe px-4 py-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChatMenuOpen(false);
+                      setView('mailbox');
+                    }}
+                    className="min-h-[44px] min-w-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 flex items-center justify-center shrink-0"
+                    aria-label="الرجوع لقائمة الرسائل"
+                  >
+                    <ArrowRight className="w-5 h-5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectUser(activeChat.partner)}
+                    className="flex items-center gap-2.5 text-right min-w-0"
+                  >
+                    <AvatarWithFrame
+                      src={activeChat.partner.avatar}
+                      name={activeChat.partner.name}
+                      frame={activeChat.partner.frame}
+                      size="xs"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-extrabold text-neutral-900 dark:text-white truncate">
+                          {activeChat.partner.name}
+                        </span>
+                        <CountryFlag
+                          code={activeChat.partner.countryCode}
+                          flag={activeChat.partner.countryFlag}
+                          size="xs"
+                        />
+                      </div>
+                      <div className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                        محادثة زجاجة أمنيات
+                      </div>
+                    </div>
+                  </button>
+                </div>
+
+                {/* Top Options Menu Button */}
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setChatMenuOpen((v) => !v)}
+                    className="min-h-[44px] min-w-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 flex items-center justify-center"
+                    aria-label="خيارات المحادثة"
+                  >
+                    <MoreVertical className="w-5 h-5" />
+                  </button>
+
+                  {chatMenuOpen && (
+                    <div className="absolute left-0 top-12 w-40 rounded-2xl bg-white dark:bg-[#222] border border-neutral-200 dark:border-neutral-700 shadow-xl overflow-hidden z-40">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatMenuOpen(false);
+                          setReportTarget({
+                            user: activeChat.partner,
+                            bottleId: activeChat.bottleId,
+                            fromReadScreen: false,
+                          });
+                        }}
+                        className="w-full min-h-[44px] px-3.5 text-right text-xs font-extrabold text-amber-600 dark:text-amber-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center gap-2"
+                      >
+                        <Flag className="w-4 h-4" />
+                        <span>تقرير</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatMenuOpen(false);
+                          setConfirmRemoveOpen(true);
+                        }}
+                        className="w-full min-h-[44px] px-3.5 text-right text-xs font-extrabold text-rose-600 dark:text-rose-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 border-t border-neutral-100 dark:border-neutral-800 flex items-center gap-2"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>إزالة</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </header>
+
+              {/* Pinned Original Bottle Card at the Top */}
+              <div className="px-4 pt-3 pb-2 bg-white/80 dark:bg-[#161616] border-b border-neutral-100 dark:border-neutral-800">
+                <div
+                  className={`rounded-2xl p-3.5 border ${bottleTheme.cardBgClass} ${bottleTheme.borderClass}`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className={`text-[11px] font-extrabold ${bottleTheme.subTextClass}`}>
+                      رسالة الزجاجة الأصلية
+                    </span>
+                    <span className={`text-[10px] tabular-nums ${bottleTheme.subTextClass}`}>
+                      {activeChat.bottleTimestamp}
+                    </span>
+                  </div>
+                  <p className={`text-xs font-semibold leading-relaxed ${bottleTheme.textClass}`}>
+                    {activeChat.bottleMessage}
+                  </p>
+                </div>
+              </div>
+
+              {/* Conversation Messages */}
+              <div
+                ref={chatScrollRef}
+                onClick={() => chatMenuOpen && setChatMenuOpen(false)}
+                className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5"
+              >
+                {displayedChatMessages.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                    تم حفظ الزجاجة! ابدأ المحادثة بإرسال أول رسالة الآن 👋
+                  </div>
+                ) : (
+                  displayedChatMessages.map((msg) => {
+                    const isMine = msg.senderId === currentUser.id;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex flex-col ${isMine ? 'items-start' : 'items-end'}`}
+                      >
+                        <div
+                          className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                            isMine
+                              ? 'bg-[#FF6B8B] text-white rounded-tr-xs'
+                              : 'bg-white dark:bg-[#222] text-neutral-900 dark:text-neutral-100 border border-neutral-100 dark:border-neutral-800 rounded-tl-xs'
+                          }`}
+                        >
+                          <p className="break-words">{msg.text}</p>
+                        </div>
+                        <span className="mt-1 px-1 text-[10px] text-neutral-400 tabular-nums">
+                          {msg.timestamp}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Chat Input Composer */}
+              <form
+                onSubmit={handleSendChatMsg}
+                className="p-3 pb-safe bg-white dark:bg-[#1A1A1A] border-t border-neutral-100 dark:border-neutral-800 flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  maxLength={900}
+                  placeholder="اكتب ردك على الزجاجة..."
+                  className="flex-1 min-h-[44px] px-4 rounded-2xl bg-neutral-100 dark:bg-[#262626] text-neutral-900 dark:text-white text-xs focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!chatInput.trim() || sendingChatMsg}
+                  className="min-h-[44px] min-w-[44px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white flex items-center justify-center shrink-0 transition-colors"
+                  aria-label="إرسال"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          );
+        })()}
+
+        {/* ================================================================
+            SUB-MODAL A: GENDER PREFERENCE SELECTOR SHEET
+        ================================================================= */}
+        {prefSheetOpen && (
+          <div
+            className="absolute inset-0 z-40 bg-black/55 backdrop-blur-xs flex items-end justify-center"
+            onClick={() => setPrefSheetOpen(false)}
+          >
+            <div
+              className="w-full bg-white dark:bg-[#1E1E1E] rounded-t-3xl p-5 pb-safe space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
+                <div>
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                    الرغبة في التعرف على
+                  </h3>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    خيار &quot;لا أفضلية&quot; متاح للجميع، وتحديد الجنس لمشتركي VIP
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPrefSheetOpen(false)}
+                  className="min-h-[40px] min-w-[40px] rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {(
+                [
+                  { id: 'any' as const, label: 'لا أفضلية (الجميع)', vipOnly: false },
+                  { id: 'male' as const, label: 'ذكر', vipOnly: true },
+                  { id: 'female' as const, label: 'أنثى', vipOnly: true },
+                ] as const
+              ).map((option) => {
+                const selected = effectiveGenderPref === option.id;
+                const locked = option.vipOnly && !isVipSubscriber;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    disabled={savingPref}
+                    onClick={() => void handleSelectPreference(option.id)}
+                    className={`w-full min-h-[52px] px-4 rounded-2xl border flex items-center justify-between transition-colors ${
+                      selected
+                        ? 'bg-rose-50 dark:bg-rose-950/30 border-[#FF6B8B] text-[#FF6B8B]'
+                        : 'bg-neutral-50 dark:bg-[#141414] border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-100'
+                    }`}
+                  >
+                    <span className="text-xs font-extrabold">{option.label}</span>
+                    {locked ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>VIP / SVIP</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs font-bold">
+                        {selected ? 'مفعّل' : 'اختيار'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            SUB-MODAL B: VIP SUBSCRIPTION GATE FOR GENDER PREFERENCE
+        ================================================================= */}
+        {vipUpgradeModalOpen && (
+          <div
+            className="absolute inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-5"
+            onClick={() => setVipUpgradeModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-[360px] rounded-3xl bg-white dark:bg-[#1E1E1E] p-5 text-center space-y-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white mx-auto flex items-center justify-center shadow-lg">
+                <Crown className="w-8 h-8" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-extrabold text-neutral-900 dark:text-white">
+                  تفضيل الجنس مخصص للمشتركين
+                </h3>
+                <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                  اختيار التقاط زجاجات &quot;ذكر&quot; أو &quot;أنثى&quot; متاح حصرياً لمشتركي باقات{' '}
+                  <strong>VIP</strong> و <strong>SVIP</strong> و <strong>ultimate VIP</strong>. خيار &quot;لا أفضلية&quot; متاح دائماً مجاناً للجميع.
+                </p>
+              </div>
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVipUpgradeModalOpen(false);
+                    onClose();
+                    onOpenVipCarousel();
+                  }}
+                  className="w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-1.5"
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>فتح صفحة الاشتراكات</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVipUpgradeModalOpen(false)}
+                  className="w-full min-h-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                >
+                  الاستمرار بخيار لا أفضلية
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            SUB-MODAL C: ABUSE REPORT DIALOG
+        ================================================================= */}
+        {reportTarget && (
+          <div
+            className="absolute inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+            onClick={() => setReportTarget(null)}
+          >
+            <div
+              className="w-full max-w-[370px] rounded-3xl bg-white dark:bg-[#1E1E1E] p-5 space-y-3.5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
+                  <Flag className="w-4 h-4 text-rose-500" />
+                  <span>الإبلاغ عن محتوى مسيء</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setReportTarget(null)}
+                  className="min-h-[36px] min-w-[36px] rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {REPORT_REASONS.map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => setSelectedReportReason(reason)}
+                    className={`w-full min-h-[44px] px-3.5 rounded-2xl border text-right text-xs font-bold transition-colors ${
+                      selectedReportReason === reason
+                        ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-500 text-rose-700 dark:text-rose-300'
+                        : 'bg-neutral-50 dark:bg-[#141414] border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300'
+                    }`}
+                  >
+                    {reason}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleConfirmReport()}
+                className="w-full min-h-[46px] rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold"
+              >
+                إرسال البلاغ الآن
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            SUB-MODAL D: CONFIRM REMOVE BOTTLE CHAT
+        ================================================================= */}
+        {confirmRemoveOpen && (
+          <div
+            className="absolute inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-5"
+            onClick={() => setConfirmRemoveOpen(false)}
+          >
+            <div
+              className="w-full max-w-[340px] rounded-3xl bg-white dark:bg-[#1E1E1E] p-5 text-center space-y-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="text-base font-extrabold text-neutral-900 dark:text-white">
+                إزالة محادثة الزجاجة؟
+              </h3>
+              <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                سيتم حذف هذه المحادثة نهائياً وتتحول الزجاجة إلى حالة &quot;مفقود&quot;.
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemoveOpen(false)}
+                  className="min-h-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  disabled={removingChat}
+                  onClick={() => void handleConfirmRemoveChat()}
+                  className="min-h-[44px] rounded-2xl bg-rose-500 text-white text-xs font-extrabold disabled:opacity-50"
+                >
+                  {removingChat ? 'جارٍ الإزالة...' : 'تأكيد الإزالة'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
