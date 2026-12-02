@@ -646,9 +646,8 @@ export const VIP_FEATURE_ROWS: {
   { label: 'اسم متلألئ ملون في القوائم', vip: false, svip: true, ultimate: true },
   { label: 'بحث متقدم مجاني 100%', vip: false, svip: true, ultimate: true },
   { label: 'عدد أصدقاء وقائمة حظر غير محدودة', vip: false, svip: false, ultimate: true },
-  { label: 'صورة شخصية متحركة وإطار ملكي', vip: false, svip: false, ultimate: true },
+  { label: 'إطار ملكي للصورة الشخصية', vip: false, svip: false, ultimate: true },
   { label: 'وضع التصفح المتخفي (Incognito)', vip: false, svip: false, ultimate: true },
-  { label: 'مايك مجاني في غرف الدردشة الصوتية', vip: false, svip: false, ultimate: true },
 ];
 
 export const INITIAL_VOICE_CHAT_ROOMS: import('../types/app').VoiceChatRoom[] = [];

@@ -54,7 +54,6 @@ interface MeScreenProps {
   superstarStage: SuperstarStageState;
   ownedFrames: FrameId[];
   claimedTaskIds: string[];
-  monthlyChatPackActive: boolean;
   vipCarouselOpenExternal: boolean;
   walletModalOpenExternal: boolean;
   editInfoOpenExternal?: boolean;
@@ -67,7 +66,6 @@ interface MeScreenProps {
   ) => Promise<void> | void;
   onBuyOrEquipFrame: (frame: FrameId, cost: number, label: string) => void;
   onPurchaseVip: (tier: Exclude<VipTierId, 'none'>) => void;
-  onPurchaseMonthlyChatPack: () => void;
   onClaimTask: (taskId: string, points: number, label: string) => void;
   onTopUpPoints: (amount: number) => void;
   onBookSuperstarSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => Promise<boolean>;
@@ -101,7 +99,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   superstarStage,
   ownedFrames,
   claimedTaskIds,
-  monthlyChatPackActive,
   vipCarouselOpenExternal,
   walletModalOpenExternal,
   editInfoOpenExternal = false,
@@ -111,7 +108,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onUpdateProfile,
   onBuyOrEquipFrame,
   onPurchaseVip,
-  onPurchaseMonthlyChatPack,
   onClaimTask,
   onTopUpPoints,
   onBookSuperstarSeat,
@@ -789,7 +785,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           pointsBalance={pointsBalance}
           ownedFrames={ownedFrames}
           claimedTaskIds={claimedTaskIds}
-          monthlyChatPackActive={monthlyChatPackActive}
           initialTab={walletModalOpenExternal ? 'store' : storeInitialTab}
           onBack={() => {
             setSubScreen(null);
@@ -800,7 +795,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             onOpenLeaderboard();
           }}
           onOpenVipCarousel={() => setVipModalOpen(true)}
-          onPurchaseMonthlyChatPack={onPurchaseMonthlyChatPack}
           onTopUpPoints={onTopUpPoints}
           onClaimTask={onClaimTask}
           onBuyOrEquipFrame={onBuyOrEquipFrame}

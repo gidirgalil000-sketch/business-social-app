@@ -186,7 +186,6 @@ export default function App() {
   const [pointsBalance, setPointsBalance] = useState<number>(0);
   const [ownedFrames, setOwnedFrames] = useState<FrameId[]>(['none']);
   const [claimedTaskIds, setClaimedTaskIds] = useState<string[]>([]);
-  const [monthlyChatPackActive, setMonthlyChatPackActive] = useState(false);
   const [lastDailySpinAtMs, setLastDailySpinAtMs] = useState<number | null>(null);
 
   // Permissions state
@@ -438,7 +437,6 @@ export default function App() {
       subscribeToUserPrivate(firebaseUid, (priv) => {
         setOwnedFrames(priv.ownedFrames.length > 0 ? priv.ownedFrames : ['none']);
         setClaimedTaskIds(priv.claimedTaskIds);
-        setMonthlyChatPackActive(priv.monthlyChatPackActive);
         setBlockedIds(priv.blockedIds);
       }),
       subscribeToDiscoverableUsers(firebaseUid, setRealUsers),
@@ -2324,7 +2322,6 @@ export default function App() {
               superstarStage={superstarStage}
               ownedFrames={ownedFrames}
               claimedTaskIds={claimedTaskIds}
-              monthlyChatPackActive={monthlyChatPackActive}
               vipCarouselOpenExternal={vipCarouselExternal}
               walletModalOpenExternal={walletModalExternal}
               editInfoOpenExternal={editInfoExternal}
@@ -2395,19 +2392,6 @@ export default function App() {
                 showToast(`تم شراء وتفعيل ${label}!`);
               }}
               onPurchaseVip={handlePurchaseVip}
-              onPurchaseMonthlyChatPack={() => {
-                if (monthlyChatPackActive) {
-                  showToast('باقة الدردشة الشهرية مفعّلة لديك بالفعل');
-                  return;
-                }
-                setMonthlyChatPackActive(true);
-                if (authMode === 'firebase') {
-                  void updateUserPrivateInFirestore(effectiveCurrentUser.id, {
-                    monthlyChatPackActive: true,
-                  });
-                }
-                showToast('تم تفعيل باقة الدردشة الشهرية (HOT!) بنجاح');
-              }}
               onClaimTask={(taskId, points, label) => {
                 if (taskId === 'invite-friends') return;
                 const nextClaimed = claimedTaskIds.includes(taskId)

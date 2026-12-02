@@ -19,7 +19,6 @@ import {
   Share2,
   Check,
   Sparkles,
-  Flame,
   Copy,
   Link2,
   Loader2,
@@ -33,12 +32,10 @@ interface PointsStoreScreenProps {
   pointsBalance: number;
   ownedFrames: FrameId[];
   claimedTaskIds: string[];
-  monthlyChatPackActive: boolean;
   initialTab?: StoreTab;
   onBack: () => void;
   onOpenLeaderboard: () => void;
   onOpenVipCarousel: () => void;
-  onPurchaseMonthlyChatPack: () => void;
   onTopUpPoints: (amount: number) => void;
   onClaimTask: (taskId: string, points: number, label: string) => void;
   onBuyOrEquipFrame: (frameId: FrameId, cost: number, label: string) => void;
@@ -127,12 +124,10 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   pointsBalance,
   ownedFrames,
   claimedTaskIds,
-  monthlyChatPackActive,
   initialTab = 'store',
   onBack,
   onOpenLeaderboard,
   onOpenVipCarousel,
-  onPurchaseMonthlyChatPack,
   onTopUpPoints,
   onClaimTask,
   onBuyOrEquipFrame,
@@ -329,28 +324,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
               </div>
             </button>
 
-            {/* 2. Monthly Chat Package Row */}
-            <button
-              onClick={onPurchaseMonthlyChatPack}
-              className="w-full px-5 py-4 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors"
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-base font-bold text-neutral-900 dark:text-white">
-                  باقة الدردشة الشهرية
-                </span>
-                {monthlyChatPackActive && (
-                  <span className="text-[11px] font-bold text-emerald-600">مفعّلة ✓</span>
-                )}
-              </div>
-              <div className="flex flex-col items-center">
-                <span className="px-2 py-0.5 rounded-full bg-[#FF4D4F] text-white text-[10px] font-black leading-none mb-1">
-                  HOT!
-                </span>
-                <Flame className="w-6 h-6 text-[#FF4D4F] fill-[#FF4D4F]" />
-              </div>
-            </button>
-
-            {/* 3–7. Points Packages (15000, 6600, 1200, 550, 100) */}
+            {/* 2–6. Points Packages (15000, 6600, 1200, 550, 100) */}
             {POINTS_PACKAGES.map((pack) => (
               <button
                 key={pack.points}
