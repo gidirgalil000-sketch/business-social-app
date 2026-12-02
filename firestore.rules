@@ -158,6 +158,16 @@ service cloud.firestore {
           );
     }
 
+    function isValidDailySpinRewardWrite(inc, ext) {
+      return inc.diff(ext).affectedKeys().hasOnly(['pointsBalance', 'lastDailySpinAt', 'updatedAt']) &&
+        inc.updatedAt == request.time &&
+        inc.pointsBalance is number &&
+        inc.pointsBalance > (('pointsBalance' in ext && ext.pointsBalance is number) ? ext.pointsBalance : 0) &&
+        inc.pointsBalance <= (('pointsBalance' in ext && ext.pointsBalance is number) ? ext.pointsBalance : 0) + 100 &&
+        inc.pointsBalance <= 10000000 &&
+        isValidDailySpinUpdate(inc, ext);
+    }
+
     function isValidChatThread(data) {
       return data.keys().hasAll([
         'participantIds', 'lastMessagePreview', 'lastMessageType',
@@ -488,110 +498,118 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
       allow update: if isSignedIn() &&
         isValidId(userId) &&
-        isValidUserProfile(incoming()) &&
         incoming().updatedAt == request.time &&
         (
           (
             isOwner(userId) &&
-            incoming().uid == request.auth.uid &&
-            (!('uid' in existing()) || incoming().uid == existing().uid) &&
-            (
-              !('numericId' in existing()) ||
-              !(existing().numericId is string) ||
-              !existing().numericId.matches('^[0-9]{4,16}$') ||
-              incoming().numericId == existing().numericId
-            ) &&
-            (
-              (
-                ('createdAt' in existing()) &&
-                existing().createdAt is timestamp &&
-                incoming().createdAt == existing().createdAt
-              ) ||
-              (
-                (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
-                incoming().createdAt == request.time
-              )
-            ) &&
-            (
-              (!('isBanned' in existing()) && !('isBanned' in incoming())) ||
-              (('isBanned' in existing()) && ('isBanned' in incoming()) && incoming().isBanned == existing().isBanned)
-            ) &&
-            (
-              !('inviteCode' in existing()) ||
-              !(existing().inviteCode is string) ||
-              existing().inviteCode.size() < 4 ||
-              incoming().inviteCode == existing().inviteCode
-            ) &&
-            (
-              !('invitesCount' in existing())
-                ? (!('invitesCount' in incoming()) || incoming().invitesCount == 0)
-                : (('invitesCount' in incoming()) && incoming().invitesCount == existing().invitesCount)
-            ) &&
-            (
-              !('invitedBy' in existing())
-                ? (!('invitedBy' in incoming()) || (incoming().invitedBy != request.auth.uid && isValidId(incoming().invitedBy)))
-                : (('invitedBy' in incoming()) && incoming().invitedBy == existing().invitedBy)
-            ) &&
-            (
-              !('usedInviteCode' in existing())
-                ? true
-                : (('usedInviteCode' in incoming()) && incoming().usedInviteCode == existing().usedInviteCode)
-            ) &&
-            isValidDailySpinUpdate(incoming(), existing()) &&
-            incoming().diff(existing()).addedKeys().hasOnly([
-              'uid', 'numericId', 'createdAt',
-              'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
-              'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
-              'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
-              'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
-              'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
-              'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
-              'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
-              'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
-              'diet', 'education', 'personalityType', 'personalityTraits',
-              'styleType', 'privacySettings', 'linkedAccounts',
-              'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
-              'lastDailySpinAt', 'updatedAt'
-            ]) &&
-            incoming().diff(existing()).changedKeys().hasOnly([
-              'numericId', 'inviteCode',
-              'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
-              'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
-              'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
-              'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
-              'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
-              'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
-              'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
-              'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
-              'diet', 'education', 'personalityType', 'personalityTraits',
-              'styleType', 'privacySettings', 'linkedAccounts',
-              'lastDailySpinAt', 'updatedAt'
-            ])
+            isValidDailySpinRewardWrite(incoming(), existing())
           ) ||
           (
-            isAdmin() &&
-            incoming().uid == existing().uid &&
-            incoming().numericId == existing().numericId &&
-            incoming().createdAt == existing().createdAt &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'pointsBalance', 'vipTier', 'frame', 'photoVerified', 'isBanned', 'updatedAt'
-            ])
-          ) ||
-          (
-            request.auth.uid != userId &&
-            incoming().uid == existing().uid &&
-            incoming().numericId == existing().numericId &&
-            incoming().createdAt == existing().createdAt &&
+            isValidUserProfile(incoming()) &&
             (
               (
-                incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'updatedAt']) &&
-                incoming().pointsBalance > existing().pointsBalance &&
-                incoming().pointsBalance <= existing().pointsBalance + 100000
+                isOwner(userId) &&
+                incoming().uid == request.auth.uid &&
+                (!('uid' in existing()) || incoming().uid == existing().uid) &&
+                (
+                  !('numericId' in existing()) ||
+                  !(existing().numericId is string) ||
+                  !existing().numericId.matches('^[0-9]{4,16}$') ||
+                  incoming().numericId == existing().numericId
+                ) &&
+                (
+                  (
+                    ('createdAt' in existing()) &&
+                    existing().createdAt is timestamp &&
+                    incoming().createdAt == existing().createdAt
+                  ) ||
+                  (
+                    (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
+                    incoming().createdAt == request.time
+                  )
+                ) &&
+                (
+                  (!('isBanned' in existing()) && !('isBanned' in incoming())) ||
+                  (('isBanned' in existing()) && ('isBanned' in incoming()) && incoming().isBanned == existing().isBanned)
+                ) &&
+                (
+                  !('inviteCode' in existing()) ||
+                  !(existing().inviteCode is string) ||
+                  existing().inviteCode.size() < 4 ||
+                  incoming().inviteCode == existing().inviteCode
+                ) &&
+                (
+                  !('invitesCount' in existing())
+                    ? (!('invitesCount' in incoming()) || incoming().invitesCount == 0)
+                    : (('invitesCount' in incoming()) && incoming().invitesCount == existing().invitesCount)
+                ) &&
+                (
+                  !('invitedBy' in existing())
+                    ? (!('invitedBy' in incoming()) || (incoming().invitedBy != request.auth.uid && isValidId(incoming().invitedBy)))
+                    : (('invitedBy' in incoming()) && incoming().invitedBy == existing().invitedBy)
+                ) &&
+                (
+                  !('usedInviteCode' in existing())
+                    ? true
+                    : (('usedInviteCode' in incoming()) && incoming().usedInviteCode == existing().usedInviteCode)
+                ) &&
+                isValidDailySpinUpdate(incoming(), existing()) &&
+                incoming().diff(existing()).addedKeys().hasOnly([
+                  'uid', 'numericId', 'createdAt',
+                  'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
+                  'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
+                  'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+                  'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
+                  'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
+                  'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
+                  'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
+                  'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
+                  'diet', 'education', 'personalityType', 'personalityTraits',
+                  'styleType', 'privacySettings', 'linkedAccounts',
+                  'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
+                  'lastDailySpinAt', 'updatedAt'
+                ]) &&
+                incoming().diff(existing()).changedKeys().hasOnly([
+                  'numericId', 'inviteCode',
+                  'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
+                  'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
+                  'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+                  'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
+                  'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
+                  'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
+                  'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
+                  'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
+                  'diet', 'education', 'personalityType', 'personalityTraits',
+                  'styleType', 'privacySettings', 'linkedAccounts',
+                  'lastDailySpinAt', 'updatedAt'
+                ])
               ) ||
               (
-                incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'invitesCount', 'updatedAt']) &&
-                incoming().pointsBalance == existing().pointsBalance + 200 &&
-                incoming().invitesCount == (('invitesCount' in existing() && existing().invitesCount is number) ? existing().invitesCount : 0) + 1
+                isAdmin() &&
+                incoming().uid == existing().uid &&
+                incoming().numericId == existing().numericId &&
+                incoming().createdAt == existing().createdAt &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'pointsBalance', 'vipTier', 'frame', 'photoVerified', 'isBanned', 'updatedAt'
+                ])
+              ) ||
+              (
+                request.auth.uid != userId &&
+                incoming().uid == existing().uid &&
+                incoming().numericId == existing().numericId &&
+                incoming().createdAt == existing().createdAt &&
+                (
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'updatedAt']) &&
+                    incoming().pointsBalance > existing().pointsBalance &&
+                    incoming().pointsBalance <= existing().pointsBalance + 100000
+                  ) ||
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'invitesCount', 'updatedAt']) &&
+                    incoming().pointsBalance == existing().pointsBalance + 200 &&
+                    incoming().invitesCount == (('invitesCount' in existing() && existing().invitesCount is number) ? existing().invitesCount : 0) + 1
+                  )
+                )
               )
             )
           )

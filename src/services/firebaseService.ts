@@ -1086,13 +1086,13 @@ export async function claimDailySpinRewardInFirestore(
         uid,
         numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
         inviteCode:
-          typeof existingData.inviteCode === 'string' && existingData.inviteCode.trim().length >= 4
-            ? existingData.inviteCode.trim()
+          typeof existingData.inviteCode === 'string' && existingData.inviteCode.length >= 4 && existingData.inviteCode.length <= 32
+            ? existingData.inviteCode
             : hasValidNumericId
             ? existingData.numericId
             : payload.numericId,
         invitesCount:
-          typeof existingData.invitesCount === 'number' && existingData.invitesCount >= 0
+          'invitesCount' in existingData
             ? existingData.invitesCount
             : 0,
         pointsBalance: nextPoints,
@@ -1101,13 +1101,13 @@ export async function claimDailySpinRewardInFirestore(
         createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
-        normalizedDoc.invitedBy = existingData.invitedBy.trim();
+      if ('invitedBy' in existingData) {
+        normalizedDoc.invitedBy = existingData.invitedBy;
       }
-      if (typeof existingData.usedInviteCode === 'string' && existingData.usedInviteCode.trim().length > 0) {
-        normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+      if ('usedInviteCode' in existingData) {
+        normalizedDoc.usedInviteCode = existingData.usedInviteCode;
       }
-      if (typeof existingData.isBanned === 'boolean') {
+      if ('isBanned' in existingData) {
         normalizedDoc.isBanned = existingData.isBanned;
       }
 
