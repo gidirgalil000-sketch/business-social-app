@@ -31,6 +31,8 @@ import {
   Phone,
   Reply,
   LogOut,
+  Crown,
+  Lock,
 } from 'lucide-react';
 
 import { buildCallRoomId } from '../config/callsConfig';
@@ -56,6 +58,7 @@ interface DiscoverScreenProps {
   onStartChat: (user: UserProfile) => void;
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
   onStartCall?: (user: UserProfile, mode: 'voice' | 'video') => void;
+  onOpenVipCarousel?: () => void;
 }
 
 type ActiveModal =
@@ -93,7 +96,12 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onStartChat,
   onRequestCameraMic,
   onStartCall,
+  onOpenVipCarousel,
 }) => {
+  const isVipSubscriber =
+    currentUser.vipTier === 'vip' ||
+    currentUser.vipTier === 'svip' ||
+    currentUser.vipTier === 'ultimate';
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
 
   // Bottle State
@@ -417,10 +425,15 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     {
       id: 'visitors' as const,
       title: 'من زار صفحتي الشخصية',
-      subtitle: `${visitors.length} زيارات حديثة`,
+      subtitle: isVipSubscriber
+        ? visitors.length > 0
+          ? `${visitors.length} زيارات حديثة`
+          : 'لا توجد زيارات حديثة'
+        : 'ميزة حصرية لمشتركي VIP',
       bg: '#ED8936',
       icon: <Eye className="w-9 h-9 text-white" />,
       hasClock: false,
+      hasLock: !isVipSubscriber,
     },
   ];
 
@@ -450,6 +463,14 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                   title="سجل المكالمات العشوائية"
                 >
                   <Clock className="w-4 h-4 text-white" />
+                </span>
+              )}
+              {'hasLock' in card && card.hasLock && (
+                <span
+                  className="absolute top-3 left-3 w-7 h-7 rounded-full bg-white/25 flex items-center justify-center"
+                  title="مخصصة لمشتركي VIP و SVIP و ultimate VIP"
+                >
+                  <Lock className="w-3.5 h-3.5 text-white" />
                 </span>
               )}
 
@@ -1143,7 +1164,41 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 mt-2">
-              {visitors.length === 0 ? (
+              {!isVipSubscriber ? (
+                <div className="py-6 px-3 text-center space-y-4">
+                  <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-amber-400 via-orange-400 to-[#FF6B8B] text-white flex items-center justify-center shadow-lg">
+                    <Crown className="w-8 h-8 fill-white/25" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h4 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                      ميزة مخصصة لمشتركي VIP
+                    </h4>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed max-w-[290px] mx-auto">
+                      عرض قائمة من زار صفحتك الشخصية متاح فقط لمشتركي باقات VIP و SVIP و ultimate VIP.
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveModal(null);
+                        onOpenVipCarousel?.();
+                      }}
+                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FF6B8B] to-amber-500 hover:brightness-105 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                    >
+                      <Crown className="w-4 h-4 fill-white/20" />
+                      <span>فتح صفحة الاشتراكات</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="w-full py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold"
+                    >
+                      إغلاق
+                    </button>
+                  </div>
+                </div>
+              ) : visitors.length === 0 ? (
                 <div className="py-12 text-center text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                   لا توجد زيارات مسجلة لملفك حتى الآن
                 </div>
@@ -1155,32 +1210,33 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                       setActiveModal(null);
                       onSelectUser(v.user);
                     }}
-                  className="w-full py-3 flex items-center justify-between text-right"
-                >
-                  <div className="flex items-center gap-3">
-                    <AvatarWithFrame
-                      src={v.user.avatar}
-                      name={v.user.name}
-                      frame={v.user.frame}
-                      size="sm"
-                      online={v.user.isOnline === true}
-                      showOfflineDot
-                    />
-                    <div>
-                      <div className="text-sm font-bold text-neutral-900 dark:text-white">
-                        {v.user.name}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                        <CountryFlag code={v.user.countryCode} flag={v.user.countryFlag} size="xs" />
-                        <AgeGenderBadge gender={v.user.gender} age={v.user.age} />
-                      </div>
-                      <div className="text-[11px] text-neutral-500 mt-0.5">
-                        زار ملفك {v.visitedAt} · {v.user.distanceLabel}
+                    className="w-full py-3 flex items-center justify-between text-right"
+                  >
+                    <div className="flex items-center gap-3">
+                      <AvatarWithFrame
+                        src={v.user.avatar}
+                        name={v.user.name}
+                        frame={v.user.frame}
+                        size="sm"
+                        online={v.user.isOnline === true}
+                        showOfflineDot
+                      />
+                      <div>
+                        <div className="text-sm font-bold text-neutral-900 dark:text-white">
+                          {v.user.name}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <CountryFlag code={v.user.countryCode} flag={v.user.countryFlag} size="xs" />
+                          <AgeGenderBadge gender={v.user.gender} age={v.user.age} />
+                        </div>
+                        <div className="text-[11px] text-neutral-500 mt-0.5">
+                          زار ملفك {v.visitedAt}
+                          {v.user.distanceLabel ? ` · ${v.user.distanceLabel}` : ''}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <span className="text-xs font-bold text-[#FF6B8B]">عرض</span>
-                </button>
+                    <span className="text-xs font-bold text-[#FF6B8B]">عرض</span>
+                  </button>
                 ))
               )}
             </div>

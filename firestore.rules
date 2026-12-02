@@ -168,6 +168,32 @@ service cloud.firestore {
         isValidDailySpinUpdate(inc, ext);
     }
 
+    function isValidProfileVisitor(data) {
+      return data.keys().hasAll([
+        'visitedUserId', 'visitorId', 'visitorName', 'visitorAvatar',
+        'visitorFrame', 'visitorGender', 'visitorAge', 'visitorCountryCode',
+        'visitorCountryFlag', 'visitorCity', 'visitorVipTier', 'visitedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'visitedUserId', 'visitorId', 'visitorName', 'visitorAvatar',
+        'visitorFrame', 'visitorGender', 'visitorAge', 'visitorCountryCode',
+        'visitorCountryFlag', 'visitorCity', 'visitorVipTier', 'visitedAt'
+      ]) &&
+      isValidId(data.visitedUserId) &&
+      isValidId(data.visitorId) &&
+      data.visitedUserId != data.visitorId &&
+      isValidString(data.visitorName, 1, 60) &&
+      isValidString(data.visitorAvatar, 0, 500) &&
+      data.visitorFrame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip'] &&
+      data.visitorGender in ['male', 'female'] &&
+      data.visitorAge is number && data.visitorAge >= 18 && data.visitorAge <= 120 &&
+      isValidString(data.visitorCountryCode, 2, 4) &&
+      isValidString(data.visitorCountryFlag, 1, 16) &&
+      isValidString(data.visitorCity, 0, 80) &&
+      data.visitorVipTier in ['none', 'vip', 'svip', 'ultimate'] &&
+      data.visitedAt is timestamp;
+    }
+
     function isValidChatThread(data) {
       return data.keys().hasAll([
         'participantIds', 'lastMessagePreview', 'lastMessageType',
@@ -635,6 +661,20 @@ service cloud.firestore {
             'email', 'ownedFrames', 'claimedTaskIds',
             'monthlyChatPackActive', 'blockedIds', 'updatedAt'
           ]);
+      }
+
+      match /visitors/{visitorId} {
+        allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(visitorId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.visitedUserId == request.auth.uid;
+        allow create, update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(visitorId) &&
+          visitorId == request.auth.uid &&
+          userId != request.auth.uid &&
+          isValidProfileVisitor(incoming()) &&
+          incoming().visitedUserId == userId &&
+          incoming().visitorId == request.auth.uid &&
+          incoming().visitedAt == request.time;
       }
     }
 

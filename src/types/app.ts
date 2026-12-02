@@ -211,6 +211,7 @@ export interface ProfileVisitor {
   id: string;
   user: UserProfile;
   visitedAt: string;
+  visitedAtMs?: number;
 }
 
 export interface ChatRoomSeat {

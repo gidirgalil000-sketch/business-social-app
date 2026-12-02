@@ -3712,5 +3712,137 @@ export async function sendVoiceRoomMessageFirestore(
   }
 }
 
+export interface ProfileVisitorRecord {
+  id: string;
+  visitedUserId: string;
+  visitorId: string;
+  visitorName: string;
+  visitorAvatar: string;
+  visitorFrame: FrameId;
+  visitorGender: Gender;
+  visitorAge: number;
+  visitorCountryCode: string;
+  visitorCountryFlag: string;
+  visitorCity: string;
+  visitorVipTier: VipTierId;
+  visitedAtMs: number;
+}
+
+export function formatVisitTimeArabic(visitedAtMs: number): string {
+  const diffMs = Math.max(0, Date.now() - visitedAtMs);
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return 'الآن';
+  if (diffMin === 1) return 'منذ دقيقة';
+  if (diffMin === 2) return 'منذ دقيقتين';
+  if (diffMin <= 10) return `منذ ${diffMin} دقائق`;
+  if (diffMin < 60) return `منذ ${diffMin} دقيقة`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours === 1) return 'منذ ساعة';
+  if (diffHours === 2) return 'منذ ساعتين';
+  if (diffHours <= 10) return `منذ ${diffHours} ساعات`;
+  if (diffHours < 24) return `منذ ${diffHours} ساعة`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return 'منذ يوم';
+  if (diffDays === 2) return 'منذ يومين';
+  return `منذ ${diffDays} أيام`;
+}
+
+export async function recordProfileVisitInFirestore(
+  visitor: UserProfile,
+  visitedUserId: string
+): Promise<void> {
+  if (!visitedUserId || !visitor?.id || visitedUserId === visitor.id) return;
+  if (!auth.currentUser || auth.currentUser.uid !== visitor.id) return;
+
+  const cleanVisitedId = clampString(visitedUserId, 128);
+  const cleanVisitorId = clampString(visitor.id, 128);
+  if (!/^[a-zA-Z0-9_-]+$/.test(cleanVisitedId) || !/^[a-zA-Z0-9_-]+$/.test(cleanVisitorId)) {
+    return;
+  }
+
+  const safeAge = Math.min(120, Math.max(18, Math.round(Number(visitor.age) || 18)));
+  const safeFrame: FrameId = ALLOWED_FRAMES.includes(visitor.frame) ? visitor.frame : 'none';
+  const safeVipTier: VipTierId = ALLOWED_VIPS.includes(visitor.vipTier) ? visitor.vipTier : 'none';
+  const safeGender: Gender = visitor.gender === 'female' ? 'female' : 'male';
+  const rawCountryCode = clampString(visitor.countryCode, 4, 'SA').trim();
+  const safeCountryCode = rawCountryCode.length >= 2 ? rawCountryCode : 'SA';
+  const safeCountryFlag = clampString(visitor.countryFlag, 16, '🇸🇦').trim() || '🇸🇦';
+  const safeName = clampString(visitor.name, 60, 'عضو بزنس').trim() || 'عضو بزنس';
+
+  const visitRef = doc(db, 'users', cleanVisitedId, 'visitors', cleanVisitorId);
+  try {
+    await setDoc(visitRef, {
+      visitedUserId: cleanVisitedId,
+      visitorId: cleanVisitorId,
+      visitorName: safeName,
+      visitorAvatar: clampString(visitor.avatar, 500, ''),
+      visitorFrame: safeFrame,
+      visitorGender: safeGender,
+      visitorAge: safeAge,
+      visitorCountryCode: safeCountryCode,
+      visitorCountryFlag: safeCountryFlag,
+      visitorCity: clampString(visitor.city, 80, ''),
+      visitorVipTier: safeVipTier,
+      visitedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('recordProfileVisitInFirestore skipped:', err);
+  }
+}
+
+export function subscribeToProfileVisitors(
+  uid: string,
+  onVisitors: (visitors: ProfileVisitorRecord[]) => void
+): Unsubscribe {
+  if (!uid) {
+    onVisitors([]);
+    return () => {};
+  }
+  const path = `users/${uid}/visitors`;
+  const q = query(
+    collection(db, 'users', uid, 'visitors'),
+    where('visitedUserId', '==', uid),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: ProfileVisitorRecord[] = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const visitedAtMs =
+            data.visitedAt instanceof Timestamp ? data.visitedAt.toMillis() : Date.now();
+          return {
+            id: d.id,
+            visitedUserId: String(data.visitedUserId || uid),
+            visitorId: String(data.visitorId || d.id),
+            visitorName: String(data.visitorName || 'عضو بزنس'),
+            visitorAvatar: String(data.visitorAvatar || ''),
+            visitorFrame: ALLOWED_FRAMES.includes(data.visitorFrame as FrameId)
+              ? (data.visitorFrame as FrameId)
+              : 'none',
+            visitorGender: (data.visitorGender === 'female' ? 'female' : 'male') as Gender,
+            visitorAge: typeof data.visitorAge === 'number' ? data.visitorAge : 20,
+            visitorCountryCode: String(data.visitorCountryCode || 'SA'),
+            visitorCountryFlag: String(data.visitorCountryFlag || '🇸🇦'),
+            visitorCity: String(data.visitorCity || ''),
+            visitorVipTier: ALLOWED_VIPS.includes(data.visitorVipTier as VipTierId)
+              ? (data.visitorVipTier as VipTierId)
+              : 'none',
+            visitedAtMs,
+          };
+        })
+        .filter((item) => item.visitorId !== uid)
+        .sort((a, b) => b.visitedAtMs - a.visitedAtMs);
+      onVisitors(list);
+    },
+    (error) => {
+      console.warn('subscribeToProfileVisitors warning:', path, error);
+      onVisitors([]);
+    }
+  );
+}
+
+
 
 

@@ -306,6 +306,39 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "sender", "text", "createdAt"]
+    },
+    "ProfileVisitor": {
+      "title": "ProfileVisitor",
+      "description": "Recorded profile visit stored in the visited user's visitors subcollection.",
+      "type": "object",
+      "properties": {
+        "visitedUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visitorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "visitorAvatar": { "type": "string", "maxLength": 500 },
+        "visitorFrame": { "type": "string", "enum": ["none", "gold-crown", "pink-rose", "royal-diamond", "emerald-glow", "flame-vip"] },
+        "visitorGender": { "type": "string", "enum": ["male", "female"] },
+        "visitorAge": { "type": "number" },
+        "visitorCountryCode": { "type": "string", "minLength": 2, "maxLength": 4 },
+        "visitorCountryFlag": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "visitorCity": { "type": "string", "maxLength": 80 },
+        "visitorVipTier": { "type": "string", "enum": ["none", "vip", "svip", "ultimate"] },
+        "visitedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitedUserId",
+        "visitorId",
+        "visitorName",
+        "visitorAvatar",
+        "visitorFrame",
+        "visitorGender",
+        "visitorAge",
+        "visitorCountryCode",
+        "visitorCountryFlag",
+        "visitorCity",
+        "visitorVipTier",
+        "visitedAt"
+      ]
     }
   },
   "firestore": {
@@ -316,6 +349,10 @@
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/UserPrivateAccount" },
       "description": "Private PII and personal account settings accessible only by the owner."
+    },
+    "/users/{userId}/visitors/{visitorId}": {
+      "schema": { "$ref": "#/entities/ProfileVisitor" },
+      "description": "Recorded visits to a user's profile; writable by authenticated visitors and readable exclusively by the profile owner."
     },
     "/chats/{chatId}": {
       "schema": { "$ref": "#/entities/ChatThread" },

@@ -13,6 +13,7 @@ import {
   MessageStatus,
   NearbyGroup,
   PermissionState,
+  ProfileVisitor,
   SupportAnnouncement,
   UserProfile,
   UserReport,
@@ -72,6 +73,7 @@ import {
   emptySuperstarStage,
   ensureFirestoreChatThread,
   fetchUserProfile,
+  formatVisitTimeArabic,
   getChatDocId,
   GiftTxRecord,
   INVITEE_WELCOME_BONUS_POINTS,
@@ -80,6 +82,8 @@ import {
   leaveVoiceRoomSeatsInFirestore,
   markChatMessagesDeliveredFirestore,
   markChatMessagesReadFirestore,
+  ProfileVisitorRecord,
+  recordProfileVisitInFirestore,
   redeemReferralCodeInFirestore,
   ReferralRedeemResult,
   sendChatMessageFirestore,
@@ -97,6 +101,7 @@ import {
   subscribeToDiscoverableUsers,
   subscribeToGiftTransactions,
   subscribeToIncomingCalls,
+  subscribeToProfileVisitors,
   subscribeToPublicGroups,
   subscribeToReportsForAdmin,
   subscribeToSuperstarSeats,
@@ -228,6 +233,9 @@ export default function App() {
   const [realLikedIds, setRealLikedIds] = useState<string[]>([]);
   const [giftTxs, setGiftTxs] = useState<GiftTxRecord[]>([]);
   const [demoGiftTxs, setDemoGiftTxs] = useState<GiftTxRecord[]>([]);
+  const [realVisitorRecords, setRealVisitorRecords] = useState<ProfileVisitorRecord[]>([]);
+  const [demoVisitors, setDemoVisitors] = useState<ProfileVisitor[]>([]);
+  const lastRecordedVisitRef = useRef<Record<string, number>>({});
 
   // Local / Demo social data state (no mock users/conversations seeded)
   const [localGroups, setLocalGroups] = useState<NearbyGroup[]>([]);
@@ -413,6 +421,7 @@ export default function App() {
       setGiftTxs([]);
       setRealSupportAnnouncements([]);
       setSuperstarStage(emptySuperstarStage());
+      setRealVisitorRecords([]);
       setIncomingCall(null);
       setActiveCall(null);
       setLastDailySpinAtMs(null);
@@ -660,6 +669,17 @@ export default function App() {
       unsubs.forEach((u) => u());
     };
   }, [firebaseUid, isRealAdmin]);
+
+  // Subscribe to profile visitors ONLY for paid VIP / SVIP / ultimate VIP subscribers
+  const currentUserVipTier = currentUser?.vipTier ?? 'none';
+  useEffect(() => {
+    if (!firebaseUid || currentUserVipTier === 'none') {
+      setRealVisitorRecords([]);
+      return;
+    }
+    const unsub = subscribeToProfileVisitors(firebaseUid, setRealVisitorRecords);
+    return () => unsub();
+  }, [firebaseUid, currentUserVipTier]);
 
   // Subscribe to messages of the currently open real Firestore chat thread
   const isActiveRealChat = Boolean(
@@ -1121,6 +1141,33 @@ export default function App() {
     setPendingCameraMicAction(() => onAllowed || null);
     setPendingPermissionModal('cameraMic');
     return false;
+  };
+
+  const handleSelectProfileUser = (target: UserProfile) => {
+    setSelectedProfileUser(target);
+    if (!currentUser || !target.id || target.id === currentUser.id || target.isOfficialSupport) {
+      return;
+    }
+    const nowMs = Date.now();
+    const lastSentMs = lastRecordedVisitRef.current[target.id] || 0;
+    if (nowMs - lastSentMs < 60000) {
+      return;
+    }
+    lastRecordedVisitRef.current[target.id] = nowMs;
+
+    if (authMode === 'firebase') {
+      void recordProfileVisitInFirestore(currentUser, target.id);
+    } else {
+      setDemoVisitors((prev) => [
+        {
+          id: target.id,
+          user: target,
+          visitedAt: 'الآن',
+          visitedAtMs: nowMs,
+        },
+        ...prev.filter((item) => item.id !== target.id),
+      ]);
+    }
   };
 
   const handleOpenChatWithUser = (user: UserProfile) => {
@@ -2126,6 +2173,57 @@ export default function App() {
   );
   const blockedUsers = users.filter((u) => blockedIds.includes(u.id));
 
+  const isCurrentUserVipSubscriber =
+    effectiveCurrentUser.vipTier === 'vip' ||
+    effectiveCurrentUser.vipTier === 'svip' ||
+    effectiveCurrentUser.vipTier === 'ultimate';
+
+  const resolvedVisitors: ProfileVisitor[] = !isCurrentUserVipSubscriber
+    ? []
+    : authMode === 'firebase'
+    ? realVisitorRecords.map((rec) => {
+        const liveUser =
+          users.find((u) => u.id === rec.visitorId) ||
+          adminRealUsers.find((u) => u.id === rec.visitorId);
+        const fallbackUser: UserProfile = {
+          id: rec.visitorId,
+          numericId: '000000',
+          name: rec.visitorName,
+          avatar: rec.visitorAvatar,
+          frame: rec.visitorFrame,
+          gender: rec.visitorGender,
+          age: rec.visitorAge,
+          countryCode: rec.visitorCountryCode,
+          countryFlag: rec.visitorCountryFlag,
+          countryNameAr: '',
+          city: rec.visitorCity,
+          distanceKm: 0,
+          distanceLabel: '',
+          online: false,
+          isOnline: false,
+          lastActiveMinutes: 15,
+          lastActiveLabel: 'مستخدم مسجل',
+          bio: '',
+          vipTier: rec.visitorVipTier,
+          photoVerified: false,
+          socialLinks: [],
+          zodiac: 'الميزان',
+          heightCm: 170,
+          relationship: 'صداقة وتعارف',
+          interests: [],
+        };
+        return {
+          id: rec.id,
+          user: liveUser || fallbackUser,
+          visitedAt: formatVisitTimeArabic(rec.visitedAtMs),
+          visitedAtMs: rec.visitedAtMs,
+        };
+      })
+    : demoVisitors.map((v) => ({
+        ...v,
+        visitedAt: v.visitedAtMs ? formatVisitTimeArabic(v.visitedAtMs) : v.visitedAt,
+      }));
+
   // Bottom Navigation Items ordered strictly Right to Left
   const navItems: {
     id: MainTab;
@@ -2178,7 +2276,7 @@ export default function App() {
               groups={groups}
               blockedIds={blockedIds}
               currentUserTier={effectiveCurrentUser.vipTier}
-              onSelectUser={(u) => setSelectedProfileUser(u)}
+              onSelectUser={handleSelectProfileUser}
               onCreateGroup={handleCreateGroup}
               onJoinGroup={handleJoinGroup}
               onOpenVipCarousel={() => {
@@ -2206,7 +2304,7 @@ export default function App() {
                 setActiveTab('me');
                 setWalletModalExternal(true);
               }}
-              onSelectUser={(u) => setSelectedProfileUser(u)}
+              onSelectUser={handleSelectProfileUser}
               onLikeFromDeck={(u) => {
                 setDeckHistory((h) => [u, ...h]);
                 setForYouDeck((d) => d.slice(1));
@@ -2263,7 +2361,7 @@ export default function App() {
               users={users.filter((u) => !blockedIds.includes(u.id))}
               voiceRooms={authMode === 'firebase' ? realVoiceRooms : demoVoiceRooms}
               bottles={bottles}
-              visitors={[]}
+              visitors={resolvedVisitors}
               isFirebaseMode={authMode === 'firebase'}
               onCreateVoiceRoom={handleCreateVoiceRoom}
               onToggleVoiceSeat={handleToggleVoiceSeat}
@@ -2284,10 +2382,14 @@ export default function App() {
                 setBottles((prev) => [nb, ...prev]);
                 showToast('تم إلقاء زجاجتك في البحر بنجاح!');
               }}
-              onSelectUser={(u) => setSelectedProfileUser(u)}
+              onSelectUser={handleSelectProfileUser}
               onStartChat={handleOpenChatWithUser}
               onRequestCameraMic={ensureCameraMicPermission}
               onStartCall={handleStartCall}
+              onOpenVipCarousel={() => {
+                setActiveTab('me');
+                setVipCarouselExternal(true);
+              }}
             />
           )}
 
@@ -2296,7 +2398,7 @@ export default function App() {
               friends={friendUsers}
               groups={groups}
               blockedUsers={blockedUsers}
-              onSelectUser={(u) => setSelectedProfileUser(u)}
+              onSelectUser={handleSelectProfileUser}
               onStartChat={handleOpenChatWithUser}
               onJoinGroup={handleJoinGroup}
               onInviteFriends={() => setPendingPermissionModal('contacts')}
@@ -2435,13 +2537,13 @@ export default function App() {
                 }
                 const found = allKnownUsers.find((u) => u.id === uid);
                 if (found) {
-                  setSelectedProfileUser(found);
+                  handleSelectProfileUser(found);
                   return;
                 }
                 if (authMode === 'firebase') {
                   void fetchUserProfile(uid)
                     .then((res) => {
-                      if (res) setSelectedProfileUser(res.user);
+                      if (res) handleSelectProfileUser(res.user);
                       else showToast('ملف هذا العضو غير متاح حالياً');
                     })
                     .catch(() => showToast('تعذّر تحميل ملف العضو'));
@@ -2582,7 +2684,7 @@ export default function App() {
             onBack={() => setLeaderboardOpen(false)}
             onSelectUserById={(uid) => {
               const found = allKnownUsers.find((u) => u.id === uid);
-              if (found) setSelectedProfileUser(found);
+              if (found) handleSelectProfileUser(found);
               else showToast('ملف هذا العضو خاص');
             }}
           />
