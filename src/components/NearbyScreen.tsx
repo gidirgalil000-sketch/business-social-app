@@ -99,7 +99,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
   // Create group state
   const [newGroupName, setNewGroupName] = useState('');
-  const [newGroupCity, setNewGroupCity] = useState('محافظة دمشق - 10km');
   const [newGroupDesc, setNewGroupDesc] = useState('');
   const [createGroupError, setCreateGroupError] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
@@ -347,14 +346,18 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       return;
     }
     if (cleanDesc.length < 6) {
-      setCreateGroupError('يرجى كتابة وصف واضح يوضح نشاط المجموعة وموقعها القريب.');
+      setCreateGroupError('يرجى كتابة وصف واضح يوضح فكرة ونشاط المجموعة.');
       return;
     }
+
+    const fallbackRegion = currentUser.city
+      ? `${currentUser.city} - ${currentUser.countryNameAr}`
+      : currentUser.countryNameAr || 'المجموعات القريبة';
 
     setCreateGroupError('');
     setCreatingGroup(true);
     try {
-      const result = await onCreateGroup(cleanName, newGroupCity, cleanDesc);
+      const result = await onCreateGroup(cleanName, fallbackRegion, cleanDesc);
       if (!result.ok) {
         if (result.reason === 'limit_reached') {
           const allowed = result.maxAllowed ?? maxGroupsAllowed;
@@ -1354,7 +1357,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 الحد المسموح: مجموعة واحدة للمستخدم العادي، مجموعتان لـ VIP، و3 مجموعات لـ SVIP و ultimate VIP.
               </p>
               <p className="text-neutral-500 dark:text-neutral-400">
-                يُشترط أن يكون اسم المجموعة ووصفها واضحين ومرتبطين بالمنطقة القريبة.
+                يُرجى كتابة اسم ووصف واضحين يعكسان فكرة ونشاط المجموعة.
               </p>
             </div>
 
@@ -1401,27 +1404,12 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     setNewGroupName(e.target.value);
                     if (createGroupError) setCreateGroupError('');
                   }}
-                  placeholder="مثال: رواد الأعمال - دمشق"
+                  placeholder="مثال: عشاق القهوة واللقاءات"
                   maxLength={80}
                   disabled={isAtGroupLimit || creatingGroup}
                   required
                   className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white disabled:opacity-50"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                  المنطقة
-                </label>
-                <select
-                  value={newGroupCity}
-                  onChange={(e) => setNewGroupCity(e.target.value)}
-                  disabled={isAtGroupLimit || creatingGroup}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white disabled:opacity-50"
-                >
-                  <option value="محافظة دمشق - 10km">محافظة دمشق - 10km</option>
-                  <option value="الرياض والمنطقة الوسطى - 18km">الرياض والمنطقة الوسطى - 18km</option>
-                  <option value="دبي والساحل - 25km">دبي والساحل - 25km</option>
-                </select>
               </div>
               <div>
                 <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
@@ -1437,7 +1425,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   maxLength={400}
                   disabled={isAtGroupLimit || creatingGroup}
                   required
-                  placeholder="اكتب نبذة واضحة عن نشاط المجموعة وعلاقتها بالمنطقة..."
+                  placeholder="اكتب نبذة واضحة عن فكرة ونشاط المجموعة..."
                   className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white disabled:opacity-50"
                 />
               </div>
