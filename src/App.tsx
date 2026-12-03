@@ -151,7 +151,7 @@ import {
 import {
   MapPin,
   MessageCircle,
-  Globe,
+  LayoutGrid,
   Users,
   IdCard,
   Loader2,
@@ -2299,7 +2299,7 @@ export default function App() {
       icon: <MessageCircle className="w-5 h-5" />,
       badge: totalUnreadCount,
     },
-    { id: 'discover', label: 'اكتشاف', icon: <Globe className="w-5 h-5" /> },
+    { id: 'discover', label: 'مزايا', icon: <LayoutGrid className="w-5 h-5" /> },
     { id: 'contacts', label: 'الاتصالات', icon: <Users className="w-5 h-5" /> },
     { id: 'me', label: 'أنا', icon: <IdCard className="w-5 h-5" /> },
   ];
@@ -2419,9 +2419,11 @@ export default function App() {
           {activeTab === 'discover' && (
             <DiscoverScreen
               currentUser={effectiveCurrentUser}
+              pointsBalance={pointsBalance}
               users={users.filter((u) => !blockedIds.includes(u.id))}
               blockedIds={blockedIds}
               voiceRooms={authMode === 'firebase' ? realVoiceRooms : demoVoiceRooms}
+              superstarStage={superstarStage}
               floatingBottles={authMode === 'firebase' ? realFloatingBottles : demoFloatingBottles}
               mySentBottles={authMode === 'firebase' ? realMySentBottles : demoMySentBottles}
               bottleChats={authMode === 'firebase' ? realBottleChats : demoBottleChats}
@@ -2666,13 +2668,42 @@ export default function App() {
               onReportBottleUser={(u, reason) => {
                 handleReportSubmission(u, reason);
               }}
+              onBookSuperstarSeat={handleBookSuperstarSeat}
+              onCleanupExpiredSuperstarSeats={(seatIds) => {
+                if (authMode === 'firebase') {
+                  void cleanupExpiredSuperstarSeatsInFirestore(seatIds);
+                }
+              }}
               onSelectUser={handleSelectProfileUser}
-              onStartChat={handleOpenChatWithUser}
+              onSelectUserById={(uid) => {
+                if (uid === effectiveCurrentUser.id) {
+                  setSelectedProfileUser({ ...effectiveCurrentUser, pointsBalance });
+                  return;
+                }
+                const found = allKnownUsers.find((u) => u.id === uid);
+                if (found) {
+                  handleSelectProfileUser(found);
+                  return;
+                }
+                if (authMode === 'firebase') {
+                  void fetchUserProfile(uid)
+                    .then((res) => {
+                      if (res) handleSelectProfileUser(res.user);
+                      else showToast('ملف هذا العضو غير متاح حالياً');
+                    })
+                    .catch(() => showToast('تعذّر تحميل ملف العضو'));
+                } else {
+                  showToast('ملف هذا العضو خاص');
+                }
+              }}
               onRequestCameraMic={ensureCameraMicPermission}
-              onStartCall={handleStartCall}
               onOpenVipCarousel={() => {
                 setActiveTab('me');
                 setVipCarouselExternal(true);
+              }}
+              onOpenStore={() => {
+                setActiveTab('me');
+                setWalletModalExternal(true);
               }}
               onToast={showToast}
             />

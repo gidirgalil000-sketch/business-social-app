@@ -15,7 +15,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { ActiveVoiceRoomsList } from './ActiveVoiceRoomsList';
-import { RealTimeCallModal } from './RealTimeCallModal';
+import { SuperstarScreen, SuperstarStageState } from './SuperstarScreen';
 import { WishBottleExperience } from './WishBottleExperience';
 import { subscribeToVoiceRoomMessages } from '../services/firebaseService';
 import { useVoiceRoomAudio } from '../hooks/useVoiceRoomAudio';
@@ -23,30 +23,26 @@ import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   Mic,
   MicOff,
-  MessagesSquare,
-  Video,
-  Headphones,
-  Clock,
   Eye,
   X,
   Send,
-  Volume2,
   Users,
   MapPin,
-  Phone,
   Reply,
   LogOut,
   Crown,
   Lock,
+  Trophy,
+  ChevronLeft,
 } from 'lucide-react';
-
-import { buildCallRoomId } from '../config/callsConfig';
 
 interface DiscoverScreenProps {
   currentUser: UserProfile;
+  pointsBalance: number;
   users: UserProfile[];
   blockedIds: string[];
   voiceRooms: VoiceChatRoom[];
+  superstarStage: SuperstarStageState;
   floatingBottles: DriftBottle[];
   mySentBottles: DriftBottle[];
   bottleChats: BottleChatThread[];
@@ -72,23 +68,17 @@ interface DiscoverScreenProps {
   onSendBottleChatMessage: (chatId: string, text: string) => Promise<void>;
   onRemoveBottleChat: (chatId: string, bottleId: string) => Promise<void>;
   onReportBottleUser: (targetUser: UserProfile, reason: string) => void;
+  onBookSuperstarSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => Promise<boolean>;
+  onCleanupExpiredSuperstarSeats?: (seatIds: string[]) => void;
   onSelectUser: (user: UserProfile) => void;
-  onStartChat: (user: UserProfile) => void;
+  onSelectUserById: (userId: string) => void;
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
-  onStartCall?: (user: UserProfile, mode: 'voice' | 'video') => void;
   onOpenVipCarousel?: () => void;
+  onOpenStore: () => void;
   onToast: (msg: string) => void;
 }
 
-type ActiveModal =
-  | null
-  | 'voice-mate'
-  | 'chat-room'
-  | 'create-room'
-  | 'random-video'
-  | 'random-voice'
-  | 'bottle'
-  | 'visitors';
+type ActiveModal = null | 'superstar' | 'chat-room' | 'create-room' | 'bottle' | 'visitors';
 
 const ROOM_TOPICS = [
   'دردشة عامة',
@@ -100,9 +90,11 @@ const ROOM_TOPICS = [
 
 export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   currentUser,
+  pointsBalance,
   users,
   blockedIds,
   voiceRooms,
+  superstarStage,
   floatingBottles,
   mySentBottles,
   bottleChats,
@@ -124,11 +116,13 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onSendBottleChatMessage,
   onRemoveBottleChat,
   onReportBottleUser,
+  onBookSuperstarSeat,
+  onCleanupExpiredSuperstarSeats,
   onSelectUser,
-  onStartChat,
+  onSelectUserById,
   onRequestCameraMic,
-  onStartCall,
   onOpenVipCarousel,
+  onOpenStore,
   onToast,
 }) => {
   const isVipSubscriber =
@@ -151,16 +145,6 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   const [newRoomName, setNewRoomName] = useState('');
   const [newRoomTopic, setNewRoomTopic] = useState(ROOM_TOPICS[0]);
   const [creatingRoom, setCreatingRoom] = useState(false);
-
-  // Random Video/Voice Match State
-  const [matchingState, setMatchingState] = useState<'idle' | 'searching' | 'connected'>('idle');
-  const [matchedUser, setMatchedUser] = useState<UserProfile | null>(null);
-  const [randomHistory, setRandomHistory] = useState<UserProfile[]>([]);
-  const [showRandomHistory, setShowRandomHistory] = useState(false);
-
-  // Voice Mate preview & direct audio call state
-  const [playingVoiceMateId, setPlayingVoiceMateId] = useState<string | null>(null);
-  const [voiceMateCallUser, setVoiceMateCallUser] = useState<UserProfile | null>(null);
 
   const activeRoom =
     (activeRoomId ? voiceRooms.find((r) => r.id === activeRoomId) : null) || localRoomSnapshot;
@@ -191,13 +175,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     setActiveModal(null);
   };
 
-  // Android Back Button handlers for Discover modals
-  useRegisterBackHandler(
-    voiceMateCallUser !== null,
-    () => setVoiceMateCallUser(null),
-    58
-  );
-  useRegisterBackHandler(showRandomHistory, () => setShowRandomHistory(false), 56);
+  // Android Back Button handlers for Features modals
   useRegisterBackHandler(
     activeModal === 'chat-room' && roomReplyTarget !== null,
     () => setRoomReplyTarget(null),
@@ -221,21 +199,6 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     return () => unsub();
   }, [activeModal, activeRoomId, isFirebaseMode]);
 
-  useEffect(() => {
-    if (matchingState !== 'searching') return;
-    if (users.length === 0) {
-      setMatchingState('idle');
-      return;
-    }
-    const t = setTimeout(() => {
-      const candidate = users[Math.floor(Math.random() * users.length)];
-      setMatchedUser(candidate);
-      setMatchingState('connected');
-      setRandomHistory((prev) => [candidate, ...prev.filter((p) => p.id !== candidate.id)]);
-    }, 1400);
-    return () => clearTimeout(t);
-  }, [matchingState, users]);
-
   const handleJoinVoiceRoom = (room: VoiceChatRoom) => {
     setActiveRoomId(room.id);
     setLocalRoomSnapshot(room);
@@ -251,28 +214,6 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
       ]);
     }
     setActiveModal('chat-room');
-  };
-
-  const openModal = (modal: ActiveModal) => {
-    if (modal === 'chat-room') {
-      if (voiceRooms.length > 0) {
-        handleJoinVoiceRoom(voiceRooms[0]);
-      } else {
-        setNewRoomName('');
-        setNewRoomTopic(ROOM_TOPICS[0]);
-        setActiveModal('create-room');
-      }
-      return;
-    }
-    if (modal === 'random-video' || modal === 'random-voice') {
-      onRequestCameraMic(() => {
-        setMatchingState('idle');
-        setShowRandomHistory(false);
-        setActiveModal(modal);
-      });
-      return;
-    }
-    setActiveModal(modal);
   };
 
   const handleCreateRoomSubmit = async (e: React.FormEvent) => {
@@ -401,56 +342,6 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
   const cards = [
     {
-      id: 'voice-mate' as const,
-      title: 'زميل الصوت',
-      subtitle: 'استمع لأصوات قريبة',
-      bg: '#A83232',
-      icon: <Headphones className="w-9 h-9 text-white" />,
-      hasClock: false,
-    },
-    {
-      id: 'chat-room' as const,
-      title: 'غرفة الدردشة',
-      subtitle: 'غرف صوتية جماعية',
-      bg: '#4A5568',
-      icon: <MessagesSquare className="w-9 h-9 text-white" />,
-      hasClock: false,
-    },
-    {
-      id: 'random-video' as const,
-      title: 'دردشة الفيديو العشوائية',
-      subtitle: 'مكالمة فيديو فورية',
-      bg: '#D9829B',
-      icon: <Video className="w-9 h-9 text-white" />,
-      hasClock: true,
-    },
-    {
-      id: 'random-voice' as const,
-      title: 'دردشة صوتية عشوائية',
-      subtitle: 'مكالمة صوتية سريعة',
-      bg: '#B88A68',
-      icon: <Mic className="w-9 h-9 text-white" />,
-      hasClock: true,
-    },
-    {
-      id: 'bottle' as const,
-      title: 'زجاجة',
-      subtitle: 'ارمِ رسالة والتقط أخرى',
-      bg: '#4FD1C5',
-      icon: (
-        <svg viewBox="0 0 48 48" className="w-9 h-9" fill="none">
-          <rect x="20" y="6" width="8" height="6" rx="1.5" fill="#FDE68A" />
-          <path
-            d="M19 12H29L33 20V38C33 40.2 31.2 42 29 42H19C16.8 42 15 40.2 15 38V20L19 12Z"
-            fill="#FFFFFF"
-            fillOpacity="0.9"
-          />
-          <rect x="19" y="24" width="10" height="11" rx="2" fill="#2DD4BF" />
-        </svg>
-      ),
-      hasClock: false,
-    },
-    {
       id: 'visitors' as const,
       title: 'من زار صفحتي الشخصية',
       subtitle: isVipSubscriber
@@ -458,57 +349,108 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           ? `${visitors.length} زيارات حديثة`
           : 'لا توجد زيارات حديثة'
         : 'ميزة حصرية لمشتركي VIP',
-      bg: '#ED8936',
-      icon: <Eye className="w-9 h-9 text-white" />,
-      hasClock: false,
+      gradient: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)',
+      icon: <Eye className="w-7 h-7 text-white" />,
       hasLock: !isVipSubscriber,
+    },
+    {
+      id: 'bottle' as const,
+      title: 'زجاجة',
+      subtitle: 'ارمِ رسالة والتقط أخرى',
+      gradient: 'linear-gradient(135deg, #2DD4BF 0%, #0E7490 100%)',
+      icon: (
+        <svg viewBox="0 0 48 48" className="w-8 h-8" fill="none" aria-hidden="true">
+          <rect x="20" y="6" width="8" height="6" rx="1.5" fill="#FDE68A" />
+          <path
+            d="M19 12H29L33 20V38C33 40.2 31.2 42 29 42H19C16.8 42 15 40.2 15 38V20L19 12Z"
+            fill="#FFFFFF"
+            fillOpacity="0.92"
+          />
+          <rect x="19" y="24" width="10" height="11" rx="2" fill="#2DD4BF" />
+        </svg>
+      ),
+      hasLock: false,
     },
   ];
 
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
-      {/* Direct Clean Header on White Background (No Top Tabs as specified) */}
-      <header className="pt-safe px-5 pt-4 pb-2 bg-white dark:bg-[#121212] border-b border-neutral-100 dark:border-neutral-800/70">
-        <h1 className="text-xl font-extrabold text-neutral-900 dark:text-white">اكتشاف</h1>
+      {/* Direct Clean Header */}
+      <header className="pt-safe px-5 pt-4 pb-2.5 bg-white dark:bg-[#121212] border-b border-neutral-100 dark:border-neutral-800/70">
+        <h1 className="text-xl font-extrabold text-neutral-900 dark:text-white">مزايا</h1>
         <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-          تجارب تفاعلية للتعارف الفوري
+          أدوات ومزايا تفاعلية مميزة
         </p>
       </header>
 
-      {/* 2x3 Colorful Rounded Feature Grid + Active Voice Chat Rooms List */}
-      <div className="flex-1 overflow-y-auto px-4 pt-3.5 pb-24">
-        <div className="grid grid-cols-2 gap-3.5">
+      {/* Featured Superstar Banner Card + Balanced 2-Column Cards Grid + Active Voice Chat Rooms List */}
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-24">
+        <div className="grid grid-cols-2 gap-3.5 items-stretch">
+          {/* 1. First Card in List: Superstar */}
+          <button
+            type="button"
+            onClick={() => setActiveModal('superstar')}
+            style={{
+              backgroundImage: 'linear-gradient(135deg, #FF6B8B 0%, #E8436E 58%, #F59E0B 100%)',
+            }}
+            className="col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 text-right shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-10 -left-8 w-36 h-36 rounded-full bg-white/15"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-10 right-16 w-24 h-24 rounded-full bg-amber-200/20"
+            />
+
+            <div className="relative flex items-center gap-3.5 min-w-0">
+              <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-xs">
+                <Trophy className="w-8 h-8 text-amber-200" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold leading-snug">سوبر ستار</h2>
+                <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
+                  منصة النجوم الذهبية · احجز مقعدك المميز لمدة 7 أيام
+                </p>
+              </div>
+            </div>
+
+            <div className="relative w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+              <ChevronLeft className="w-5 h-5 text-white" />
+            </div>
+          </button>
+
           {cards.map((card) => (
             <button
               key={card.id}
-              onClick={() => openModal(card.id)}
-              style={{ backgroundColor: card.bg }}
-              className="relative rounded-3xl p-4 h-40 text-white flex flex-col justify-between text-right shadow-md hover:opacity-95 active:scale-[0.98] transition-all"
+              type="button"
+              onClick={() => setActiveModal(card.id)}
+              style={{ backgroundImage: card.gradient }}
+              className="relative rounded-3xl p-4 min-h-[164px] text-white flex flex-col justify-between text-right shadow-md hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden"
             >
-              {card.hasClock && (
-                <span
-                  className="absolute top-3 left-3 w-7 h-7 rounded-full bg-white/20 flex items-center justify-center"
-                  title="سجل المكالمات العشوائية"
-                >
-                  <Clock className="w-4 h-4 text-white" />
-                </span>
-              )}
-              {'hasLock' in card && card.hasLock && (
-                <span
-                  className="absolute top-3 left-3 w-7 h-7 rounded-full bg-white/25 flex items-center justify-center"
-                  title="مخصصة لمشتركي VIP و SVIP و ultimate VIP"
-                >
-                  <Lock className="w-3.5 h-3.5 text-white" />
-                </span>
-              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-6 -left-6 w-24 h-24 rounded-full bg-white/15"
+              />
 
-              <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center">
-                {card.icon}
+              <div className="relative flex items-start justify-between gap-2 w-full">
+                <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
+                  {card.icon}
+                </div>
+                {card.hasLock && (
+                  <span
+                    className="w-8 h-8 rounded-full bg-white/25 flex items-center justify-center shrink-0"
+                    title="مخصصة لمشتركي VIP و SVIP و ultimate VIP"
+                  >
+                    <Lock className="w-4 h-4 text-white" />
+                  </span>
+                )}
               </div>
 
-              <div>
+              <div className="relative pt-3">
                 <h2 className="text-sm font-extrabold leading-snug">{card.title}</h2>
-                <p className="text-[11px] text-white/85 mt-0.5">{card.subtitle}</p>
+                <p className="text-[11px] text-white/90 mt-1 leading-relaxed">{card.subtitle}</p>
               </div>
             </button>
           ))}
@@ -525,117 +467,6 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           }}
         />
       </div>
-
-      {/* 1. Voice Mate Modal */}
-      {activeModal === 'voice-mate' && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
-          onClick={() => setActiveModal(null)}
-        >
-          <div
-            className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl p-5 max-h-[85dvh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-              <div className="flex items-center gap-2">
-                <Headphones className="w-5 h-5 text-[#A83232]" />
-                <h3 className="text-base font-extrabold text-neutral-900 dark:text-white">
-                  زميل الصوت
-                </h3>
-              </div>
-              <button
-                onClick={() => setActiveModal(null)}
-                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 mt-2">
-              {users.length === 0 ? (
-                <div className="py-12 text-center text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                  لا يوجد أعضاء مسجلون متاحون حالياً
-                </div>
-              ) : (
-                users.slice(0, 6).map((u) => {
-                  const isPlaying = playingVoiceMateId === u.id;
-                  return (
-                  <div key={u.id} className="py-3 flex items-center justify-between gap-3">
-                    <button
-                      onClick={() => {
-                        setActiveModal(null);
-                        onSelectUser(u);
-                      }}
-                      className="flex items-center gap-3 text-right min-w-0"
-                    >
-                      <AvatarWithFrame
-                        src={u.avatar}
-                        name={u.name}
-                        frame={u.frame}
-                        size="sm"
-                        online={u.isOnline === true}
-                        showOfflineDot
-                      />
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-neutral-900 dark:text-white truncate">
-                          {u.name}
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                          <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
-                          <AgeGenderBadge gender={u.gender} age={u.age} />
-                        </div>
-                        <div className="text-[11px] text-neutral-500 truncate mt-0.5">
-                          مقطع تعريفي · 0:15 ثانية
-                        </div>
-                      </div>
-                    </button>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => setPlayingVoiceMateId(isPlaying ? null : u.id)}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 ${
-                          isPlaying
-                            ? 'bg-[#A83232] text-white'
-                            : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200'
-                        }`}
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>{isPlaying ? 'يشتغل' : 'استماع'}</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onRequestCameraMic(() => {
-                            setPlayingVoiceMateId(null);
-                            if (onStartCall) {
-                              setActiveModal(null);
-                              onStartCall(u, 'voice');
-                            } else {
-                              setVoiceMateCallUser(u);
-                            }
-                          });
-                        }}
-                        className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0"
-                        aria-label={`اتصال صوتي مع ${u.name}`}
-                        title="مكالمة صوتية مباشرة"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => {
-                          setActiveModal(null);
-                          onStartChat(u);
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
-                      >
-                        تواصل
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Create Voice Room Modal */}
       {activeModal === 'create-room' && (
@@ -711,7 +542,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         </div>
       )}
 
-      {/* 2. Chat Room Modal */}
+      {/* Voice Chat Room Modal */}
       {activeModal === 'chat-room' && activeRoom && (
         <div className="fixed inset-0 z-50 bg-neutral-900 text-white flex flex-col max-w-[430px] mx-auto">
           <div className="pt-safe px-4 py-3 bg-[#4A5568] flex items-center justify-between gap-2">
@@ -919,126 +750,24 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         </div>
       )}
 
-      {/* 3 & 4. Random Video / Voice Chat Modal */}
-      {(activeModal === 'random-video' || activeModal === 'random-voice') && (
-        <div className="fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col max-w-[430px] mx-auto">
-          <div
-            className="pt-safe px-4 py-3 flex items-center justify-between"
-            style={{ backgroundColor: activeModal === 'random-video' ? '#D9829B' : '#B88A68' }}
-          >
-            <h3 className="text-sm font-extrabold">
-              {activeModal === 'random-video' ? 'دردشة الفيديو العشوائية' : 'دردشة صوتية عشوائية'}
-            </h3>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setShowRandomHistory((v) => !v)}
-                className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center"
-                title="السجل"
-              >
-                <Clock className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setActiveModal(null)}
-                className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {showRandomHistory ? (
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
-              <h4 className="text-xs font-bold text-neutral-400 mb-2">المكالمات العشوائية الأخيرة</h4>
-              {randomHistory.length === 0 ? (
-                <div className="py-12 text-center text-xs text-neutral-400">
-                  لا توجد مكالمات عشوائية سابقة بعد
-                </div>
-              ) : (
-                randomHistory.map((u) => (
-                  <div
-                    key={u.id}
-                    className="p-3 rounded-2xl bg-neutral-900 flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-3">
-                      <AvatarWithFrame src={u.avatar} name={u.name} size="sm" />
-                      <div>
-                        <div className="text-sm font-bold">{u.name}</div>
-                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                          <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
-                          <AgeGenderBadge gender={u.gender} age={u.age} />
-                        </div>
-                        <div className="text-[11px] text-neutral-400 mt-0.5">{u.city}</div>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setActiveModal(null);
-                        onStartChat(u);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-xs font-bold"
-                    >
-                      مراسلة
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-              {matchingState === 'idle' && (
-                <>
-                  <div className="w-24 h-24 rounded-full bg-white/10 flex items-center justify-center mb-5">
-                    {activeModal === 'random-video' ? (
-                      <Video className="w-10 h-10 text-[#D9829B]" />
-                    ) : (
-                      <Mic className="w-10 h-10 text-[#B88A68]" />
-                    )}
-                  </div>
-                  <h4 className="text-lg font-extrabold">ابدأ مطابقة عشوائية الآن</h4>
-                  <p className="text-xs text-neutral-400 mt-2 max-w-[260px]">
-                    تواصل فوراً بالصوت أو الفيديو مع أعضاء متصلين الآن حول العالم العربي.
-                  </p>
-                  <button
-                    onClick={() => setMatchingState('searching')}
-                    className="mt-6 px-8 py-3.5 rounded-2xl bg-[#FF6B8B] text-white font-bold text-sm shadow-lg"
-                  >
-                    ابحث عن شريك عشوائي
-                  </button>
-                </>
-              )}
-
-              {(matchingState === 'searching' || matchingState === 'connected') && (
-                <RealTimeCallModal
-                  open
-                  mode={activeModal === 'random-video' ? 'video' : 'voice'}
-                  remoteUser={matchedUser}
-                  localUserId={currentUser.id}
-                  localUserName={currentUser.name}
-                  roomId={
-                    matchedUser ? buildCallRoomId(currentUser.id, matchedUser.id) : undefined
-                  }
-                  callStatus={matchingState === 'connected' ? 'accepted' : 'ringing'}
-                  isSearching={matchingState === 'searching'}
-                  onNextMatch={() => setMatchingState('searching')}
-                  onOpenTextChat={
-                    matchedUser
-                      ? () => {
-                          const target = matchedUser;
-                          setMatchingState('idle');
-                          setActiveModal(null);
-                          onStartChat(target);
-                        }
-                      : undefined
-                  }
-                  onEndCall={() => setMatchingState('idle')}
-                />
-              )}
-            </div>
-          )}
-        </div>
+      {/* Superstar Stage Sub-screen */}
+      {activeModal === 'superstar' && (
+        <SuperstarScreen
+          currentUser={currentUser}
+          pointsBalance={pointsBalance}
+          stageState={superstarStage}
+          onBack={() => setActiveModal(null)}
+          onOpenStore={() => {
+            setActiveModal(null);
+            onOpenStore();
+          }}
+          onSelectUserById={onSelectUserById}
+          onBookSeat={onBookSuperstarSeat}
+          onCleanupExpiredSeats={onCleanupExpiredSuperstarSeats}
+        />
       )}
 
-      {/* 5. Redesigned Interactive Wish Bottle Experience */}
+      {/* Interactive Wish Bottle Experience */}
       <WishBottleExperience
         open={activeModal === 'bottle'}
         currentUser={currentUser}
@@ -1071,7 +800,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         onToast={onToast}
       />
 
-      {/* 6. Profile Visitors Modal */}
+      {/* Profile Visitors Modal */}
       {activeModal === 'visitors' && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
@@ -1175,30 +904,6 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           </div>
         </div>
       )}
-
-      {/* Voice Mate Real-Time Audio Call Modal */}
-      <RealTimeCallModal
-        open={Boolean(voiceMateCallUser)}
-        mode="voice"
-        remoteUser={voiceMateCallUser}
-        localUserId={currentUser.id}
-        localUserName={currentUser.name}
-        roomId={
-          voiceMateCallUser ? buildCallRoomId(currentUser.id, voiceMateCallUser.id) : undefined
-        }
-        callStatus="accepted"
-        onOpenTextChat={
-          voiceMateCallUser
-            ? () => {
-                const target = voiceMateCallUser;
-                setVoiceMateCallUser(null);
-                setActiveModal(null);
-                onStartChat(target);
-              }
-            : undefined
-        }
-        onEndCall={() => setVoiceMateCallUser(null)}
-      />
     </div>
   );
 };

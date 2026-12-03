@@ -594,7 +594,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 type="button"
                 onClick={onClose}
                 className="min-h-[44px] min-w-[44px] rounded-2xl bg-white/15 backdrop-blur-md text-white flex items-center justify-center hover:bg-white/25 transition-colors shrink-0"
-                aria-label="العودة لاكتشاف"
+                aria-label="العودة إلى مزايا"
               >
                 <ArrowRight className="w-5 h-5" />
               </button>
