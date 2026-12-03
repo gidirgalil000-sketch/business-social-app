@@ -187,13 +187,19 @@ export interface LeaderboardEntry {
 
 export interface SearchFilters {
   gender: 'all' | Gender;
+  minAge: number | null;
+  maxAge: number | null;
   maxDistanceKm: number | null;
   lastActiveHours: number | null;
   photoVerifiedOnly: boolean;
+  locationScope: 'all' | 'same-city' | 'same-country';
   countryCode: string;
+  city: string;
   zodiac: string;
   minHeight: number | null;
   relationship: string;
+  education: string;
+  jobQuery: string;
 }
 
 export type BottleThemeId =

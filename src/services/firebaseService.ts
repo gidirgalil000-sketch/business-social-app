@@ -660,6 +660,52 @@ export async function updateUserOwnFieldsInFirestore(
   }
 }
 
+export async function deductPointsForAdvancedSearchInFirestore(
+  uid: string,
+  cost: number
+): Promise<{ newBalance: number }> {
+  const safeCost = Math.max(0, Math.round(cost));
+  if (safeCost === 0) {
+    return { newBalance: 0 };
+  }
+  const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+
+  try {
+    const newBalance = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        throw new Error('تعذّر العثور على حسابك في قاعدة البيانات.');
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const currentBalance =
+        typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
+          ? Math.max(0, Math.round(data.pointsBalance))
+          : 0;
+
+      if (currentBalance < safeCost) {
+        throw new Error(
+          `رصيدك غير كافٍ للبحث المتقدم (تحتاج ${safeCost} نقطة ورصيدك الحالي ${currentBalance} نقطة).`
+        );
+      }
+
+      const nextBalance = currentBalance - safeCost;
+      tx.update(userRef, {
+        pointsBalance: nextBalance,
+        updatedAt: serverTimestamp(),
+      });
+      return nextBalance;
+    });
+
+    return { newBalance };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('رصيدك غير كافٍ')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function updateLinkedAccountsInFirestore(
   uid: string,
   linkedAccounts: NonNullable<UserProfile['linkedAccounts']>

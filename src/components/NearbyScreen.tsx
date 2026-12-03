@@ -24,11 +24,13 @@ import {
   Share2,
   Crown,
   Delete,
-  Sparkles,
   Users,
+  AlertCircle,
 } from 'lucide-react';
 
 interface NearbyScreenProps {
+  currentUser: UserProfile;
+  pointsBalance: number;
   users: UserProfile[];
   groups: NearbyGroup[];
   blockedIds: string[];
@@ -37,9 +39,37 @@ interface NearbyScreenProps {
   onCreateGroup: (name: string, regionHeader: string, description: string) => void;
   onJoinGroup: (group: NearbyGroup) => void;
   onOpenVipCarousel: () => void;
+  onDeductAdvancedSearchPoints: (cost: number) => Promise<boolean>;
 }
 
+const EDUCATION_OPTIONS = [
+  'الثانوية العليا',
+  'دبلوم',
+  'بكالوريوس',
+  'ماجستير',
+  'دكتوراه',
+];
+
+const DEFAULT_FILTERS: SearchFilters = {
+  gender: 'all',
+  minAge: null,
+  maxAge: null,
+  maxDistanceKm: null,
+  lastActiveHours: null,
+  photoVerifiedOnly: false,
+  locationScope: 'all',
+  countryCode: '',
+  city: '',
+  zodiac: '',
+  minHeight: null,
+  relationship: '',
+  education: '',
+  jobQuery: '',
+};
+
 export const NearbyScreen: React.FC<NearbyScreenProps> = ({
+  currentUser,
+  pointsBalance,
   users,
   groups,
   blockedIds,
@@ -48,6 +78,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   onCreateGroup,
   onJoinGroup,
   onOpenVipCarousel,
+  onDeductAdvancedSearchPoints,
 }) => {
   const [subTab, setSubTab] = useState<'people' | 'groups' | 'vip'>('people');
   const [showSearchModal, setShowSearchModal] = useState(false);
@@ -63,48 +94,133 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const [newGroupDesc, setNewGroupDesc] = useState('');
 
   // Search filters
-  const [filters, setFilters] = useState<SearchFilters>({
-    gender: 'all',
-    maxDistanceKm: null,
-    lastActiveHours: null,
-    photoVerifiedOnly: false,
-    countryCode: '',
-    zodiac: '',
-    minHeight: null,
-    relationship: '',
-  });
-  const [appliedFilters, setAppliedFilters] = useState<SearchFilters>(filters);
+  const [filters, setFilters] = useState<SearchFilters>(DEFAULT_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState<SearchFilters>(DEFAULT_FILTERS);
+  const [advancedError, setAdvancedError] = useState('');
+  const [applyingAdvanced, setApplyingAdvanced] = useState(false);
   const [idQuery, setIdQuery] = useState('');
   const [idError, setIdError] = useState('');
 
+  const advancedSearchCost =
+    currentUserTier === 'svip' || currentUserTier === 'ultimate'
+      ? 0
+      : currentUserTier === 'vip'
+      ? 1
+      : 2;
+
+  const availableCities = useMemo(() => {
+    const citySet = new Set<string>();
+    if (filters.countryCode) {
+      const selectedCountry = COUNTRIES.find((c) => c.code === filters.countryCode);
+      selectedCountry?.cities.forEach((city) => citySet.add(city));
+      users
+        .filter((u) => u.countryCode === filters.countryCode && u.city)
+        .forEach((u) => citySet.add(u.city.trim()));
+      if (currentUser.countryCode === filters.countryCode && currentUser.city) {
+        citySet.add(currentUser.city.trim());
+      }
+    } else {
+      if (currentUser.city) citySet.add(currentUser.city.trim());
+      users.forEach((u) => {
+        if (u.city) citySet.add(u.city.trim());
+      });
+    }
+    return Array.from(citySet).filter(Boolean);
+  }, [filters.countryCode, users, currentUser.countryCode, currentUser.city]);
+
   const filteredUsers = useMemo(() => {
+    const nowMs = Date.now();
     return users
       .filter((u) => !blockedIds.includes(u.id))
       .filter((u) => {
         if (appliedFilters.gender !== 'all' && u.gender !== appliedFilters.gender) return false;
+
+        if (appliedFilters.minAge !== null && u.age < appliedFilters.minAge) return false;
+        if (appliedFilters.maxAge !== null && u.age > appliedFilters.maxAge) return false;
+
         if (
           appliedFilters.maxDistanceKm !== null &&
           u.distanceKm > appliedFilters.maxDistanceKm
-        )
+        ) {
           return false;
-        if (
-          appliedFilters.lastActiveHours !== null &&
-          u.lastActiveMinutes > appliedFilters.lastActiveHours * 60
-        )
-          return false;
-        if (appliedFilters.countryCode && u.countryCode !== appliedFilters.countryCode)
-          return false;
+        }
+
+        if (appliedFilters.lastActiveHours !== null) {
+          if (appliedFilters.lastActiveHours <= 0.25) {
+            const isRecentOnline =
+              u.isOnline === true ||
+              (typeof u.lastSeenMs === 'number' && nowMs - u.lastSeenMs <= 15 * 60 * 1000) ||
+              (u.lastSeenMs == null && u.lastActiveMinutes <= 15);
+            if (!isRecentOnline) return false;
+          } else {
+            const maxAgeMs = appliedFilters.lastActiveHours * 60 * 60 * 1000;
+            const isWithinWindow =
+              u.isOnline === true ||
+              (typeof u.lastSeenMs === 'number' && nowMs - u.lastSeenMs <= maxAgeMs) ||
+              (u.lastSeenMs == null && u.lastActiveMinutes <= appliedFilters.lastActiveHours * 60);
+            if (!isWithinWindow) return false;
+          }
+        }
+
+        if (appliedFilters.locationScope === 'same-city') {
+          const targetCity = currentUser.city.trim();
+          const userCity = (u.city || '').trim();
+          if (
+            (currentUser.countryCode && u.countryCode !== currentUser.countryCode) ||
+            (targetCity && userCity !== targetCity)
+          ) {
+            return false;
+          }
+        } else if (appliedFilters.locationScope === 'same-country') {
+          if (currentUser.countryCode && u.countryCode !== currentUser.countryCode) {
+            return false;
+          }
+        } else {
+          if (appliedFilters.countryCode && u.countryCode !== appliedFilters.countryCode) {
+            return false;
+          }
+          if (
+            appliedFilters.city &&
+            (u.city || '').trim() !== appliedFilters.city.trim()
+          ) {
+            return false;
+          }
+        }
+
         if (appliedFilters.zodiac && u.zodiac !== appliedFilters.zodiac) return false;
-        if (appliedFilters.minHeight && u.heightCm < appliedFilters.minHeight) return false;
+
+        if (
+          appliedFilters.minHeight !== null &&
+          (u.heightCm <= 0 || u.heightCm < appliedFilters.minHeight)
+        ) {
+          return false;
+        }
+
         if (
           appliedFilters.relationship &&
           appliedFilters.relationship !== 'لا أفضلية' &&
           u.relationship !== appliedFilters.relationship
-        )
+        ) {
           return false;
+        }
+
+        if (appliedFilters.education) {
+          const edu = (u.education || '').trim().toLowerCase();
+          if (!edu.includes(appliedFilters.education.trim().toLowerCase())) {
+            return false;
+          }
+        }
+
+        if (appliedFilters.jobQuery.trim()) {
+          const job = (u.jobTitle || '').trim().toLowerCase();
+          if (!job.includes(appliedFilters.jobQuery.trim().toLowerCase())) {
+            return false;
+          }
+        }
+
         return true;
       });
-  }, [users, blockedIds, appliedFilters]);
+  }, [users, blockedIds, appliedFilters, currentUser.city, currentUser.countryCode]);
 
   const vipUsers = useMemo(() => {
     const tierOrder: Record<VipTierId, number> = {
@@ -127,25 +243,48 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
     return Object.entries(map);
   }, [groups]);
 
-  const handleApplyFilters = () => {
+  const handleApplyBasicFilters = () => {
     setAppliedFilters(filters);
     setShowSearchModal(false);
     setSubTab('people');
   };
 
+  const handleApplyAdvancedFilters = async () => {
+    if (applyingAdvanced) return;
+    setAdvancedError('');
+
+    if (advancedSearchCost > 0 && pointsBalance < advancedSearchCost) {
+      setAdvancedError(
+        `رصيدك غير كافٍ للبحث المتقدم (تحتاج ${advancedSearchCost} نقطة ورصيدك الحالي ${pointsBalance} نقطة). اشحن رصيدك أو قم بالترقية.`
+      );
+      return;
+    }
+
+    setApplyingAdvanced(true);
+    try {
+      const ok = await onDeductAdvancedSearchPoints(advancedSearchCost);
+      if (!ok) {
+        setAdvancedError(
+          `تعذّر إتمام خصم نقاط البحث المتقدم (${advancedSearchCost} نقطة). تأكد من توفر الرصيد الكافي.`
+        );
+        return;
+      }
+      setAppliedFilters(filters);
+      setShowSearchModal(false);
+      setSubTab('people');
+    } catch (err) {
+      setAdvancedError(
+        err instanceof Error ? err.message : 'تعذّر تنفيذ البحث المتقدم الآن.'
+      );
+    } finally {
+      setApplyingAdvanced(false);
+    }
+  };
+
   const handleResetFilters = () => {
-    const clean: SearchFilters = {
-      gender: 'all',
-      maxDistanceKm: null,
-      lastActiveHours: null,
-      photoVerifiedOnly: false,
-      countryCode: '',
-      zodiac: '',
-      minHeight: null,
-      relationship: '',
-    };
-    setFilters(clean);
-    setAppliedFilters(clean);
+    setAdvancedError('');
+    setFilters(DEFAULT_FILTERS);
+    setAppliedFilters(DEFAULT_FILTERS);
   };
 
   const handleKeypadPress = (key: string) => {
@@ -185,8 +324,18 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
   const hasActiveFilters =
     appliedFilters.gender !== 'all' ||
+    appliedFilters.minAge !== null ||
+    appliedFilters.maxAge !== null ||
     appliedFilters.maxDistanceKm !== null ||
-    Boolean(appliedFilters.countryCode);
+    appliedFilters.lastActiveHours !== null ||
+    appliedFilters.locationScope !== 'all' ||
+    Boolean(appliedFilters.countryCode) ||
+    Boolean(appliedFilters.city) ||
+    Boolean(appliedFilters.zodiac) ||
+    appliedFilters.minHeight !== null ||
+    Boolean(appliedFilters.relationship) ||
+    Boolean(appliedFilters.education) ||
+    Boolean(appliedFilters.jobQuery.trim());
 
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
@@ -528,7 +677,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               </div>
             </div>
 
-            <div className="p-4">
+            <div className="p-4 max-h-[76dvh] overflow-y-auto">
               {searchTab === 'basic' && (
                 <div className="space-y-4">
                   <div>
@@ -543,6 +692,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       ].map((opt) => (
                         <button
                           key={opt.id}
+                          type="button"
                           onClick={() =>
                             setFilters((f) => ({
                               ...f,
@@ -575,7 +725,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       }
                       className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                     >
-                      <option value="">لا افضلية</option>
+                      <option value="">لا أفضلية</option>
                       <option value="0.2">200 m</option>
                       <option value="2">2 km</option>
                       <option value="5">5 km</option>
@@ -599,7 +749,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       }
                       className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                     >
-                      <option value="">أي وقت</option>
+                      <option value="">لا أفضلية</option>
                       <option value="0.25">على الإنترنت الآن</option>
                       <option value="1">خلال ساعة</option>
                       <option value="24">خلال 24 ساعة</option>
@@ -608,12 +758,14 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
                   <div className="flex gap-2 pt-2">
                     <button
-                      onClick={handleApplyFilters}
-                      className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold"
+                      type="button"
+                      onClick={handleApplyBasicFilters}
+                      className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-bold transition-colors"
                     >
                       تطبيق البحث
                     </button>
                     <button
+                      type="button"
                       onClick={handleResetFilters}
                       className="px-4 py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold"
                     >
@@ -624,46 +776,317 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               )}
 
               {searchTab === 'advanced' && (
-                <div className="space-y-3">
-                  <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between text-[11px]">
-                    <span className="text-amber-800 dark:text-amber-300 font-bold flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {currentUserTier === 'svip' || currentUserTier === 'ultimate'
-                        ? 'مفتوح مجاناً لعضويتك المميزة!'
-                        : 'خصم 50% لـ VIP — مجاني لـ SVIP و ultimate VIP'}
-                    </span>
-                    {currentUserTier === 'none' && (
-                      <button
-                        onClick={() => {
-                          setShowSearchModal(false);
-                          onOpenVipCarousel();
-                        }}
-                        className="text-[#FF6B8B] font-extrabold underline shrink-0"
-                      >
-                        ترقية
-                      </button>
-                    )}
+                <div className="space-y-4">
+                  {/* 1. Membership Pricing & Upgrade Banner */}
+                  <div className="p-3 rounded-2xl bg-[#FF6B8B]/10 dark:bg-[#FF6B8B]/15 border border-[#FF6B8B]/30 flex items-center justify-between gap-2.5">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-[11px] font-extrabold text-neutral-900 dark:text-white leading-relaxed">
+                        2 نقطة للمستخدم العادي — 1 نقطة لـ VIP — مجاناً لـ SVIP و Ultimate VIP
+                      </p>
+                      <p className="text-[11px] font-bold text-[#FF6B8B] tabular-nums">
+                        رصيدك: {pointsBalance}P · تكلفة التنفيذ:{' '}
+                        {advancedSearchCost === 0 ? 'مجاناً' : `${advancedSearchCost} نقطة`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSearchModal(false);
+                        onOpenVipCarousel();
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shrink-0 transition-colors"
+                    >
+                      ترقية
+                    </button>
                   </div>
 
+                  {advancedError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-bold flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{advancedError}</span>
+                    </div>
+                  )}
+
+                  {/* 2A. Gender */}
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1.5">
+                      الجنس
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: 'female', label: 'أنثى' },
+                        { id: 'male', label: 'ذكر' },
+                        { id: 'all', label: 'لا أفضلية' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setFilters((f) => ({
+                              ...f,
+                              gender: opt.id as SearchFilters['gender'],
+                            }))
+                          }
+                          className={`py-2 rounded-xl text-xs font-bold border transition-colors ${
+                            filters.gender === opt.id
+                              ? 'border-[#FF6B8B] bg-[#FF6B8B]/10 text-[#FF6B8B]'
+                              : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 2B. Age Slider with "لا أفضلية" */}
+                  <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-[#161616] border border-neutral-100 dark:border-neutral-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
+                        العمر
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
+                          {filters.minAge === null && filters.maxAge === null
+                            ? 'لا أفضلية'
+                            : `من ${filters.minAge ?? 18} إلى ${filters.maxAge ?? 65} سنة`}
+                        </span>
+                        {(filters.minAge !== null || filters.maxAge !== null) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFilters((f) => ({ ...f, minAge: null, maxAge: null }))
+                            }
+                            className="px-2 py-0.5 rounded-lg bg-neutral-200/80 dark:bg-neutral-800 text-[10px] font-bold text-neutral-700 dark:text-neutral-300"
+                          >
+                            لا أفضلية
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400 mb-1 tabular-nums">
+                          <span>من عمر</span>
+                          <span>{filters.minAge ?? 18}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={18}
+                          max={65}
+                          value={filters.minAge ?? 18}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setFilters((f) => ({
+                              ...f,
+                              minAge: val,
+                              maxAge: Math.max(val, f.maxAge ?? 65),
+                            }));
+                          }}
+                          className="w-full accent-[#FF6B8B] cursor-pointer"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400 mb-1 tabular-nums">
+                          <span>إلى عمر</span>
+                          <span>{filters.maxAge ?? 65}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={18}
+                          max={65}
+                          value={filters.maxAge ?? 65}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setFilters((f) => ({
+                              ...f,
+                              minAge: Math.min(val, f.minAge ?? 18),
+                              maxAge: val,
+                            }));
+                          }}
+                          className="w-full accent-[#FF6B8B] cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2C. Location: Quick Options + Country + City */}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300">
+                      الموقع (الدولة / المدينة)
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: 'all' as const, label: 'لا أفضلية' },
+                        { id: 'same-city' as const, label: 'نفس المدينة' },
+                        { id: 'same-country' as const, label: 'نفس البلد' },
+                      ].map((locOpt) => {
+                        const active = filters.locationScope === locOpt.id;
+                        return (
+                          <button
+                            key={locOpt.id}
+                            type="button"
+                            onClick={() => {
+                              if (locOpt.id === 'same-city') {
+                                setFilters((f) => ({
+                                  ...f,
+                                  locationScope: 'same-city',
+                                  countryCode: currentUser.countryCode || '',
+                                  city: currentUser.city || '',
+                                }));
+                              } else if (locOpt.id === 'same-country') {
+                                setFilters((f) => ({
+                                  ...f,
+                                  locationScope: 'same-country',
+                                  countryCode: currentUser.countryCode || '',
+                                  city: '',
+                                }));
+                              } else {
+                                setFilters((f) => ({
+                                  ...f,
+                                  locationScope: 'all',
+                                  countryCode: '',
+                                  city: '',
+                                }));
+                              }
+                            }}
+                            className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-colors ${
+                              active
+                                ? 'border-[#FF6B8B] bg-[#FF6B8B]/10 text-[#FF6B8B]'
+                                : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
+                            }`}
+                          >
+                            {locOpt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={filters.countryCode}
+                        onChange={(e) =>
+                          setFilters((f) => ({
+                            ...f,
+                            locationScope: 'all',
+                            countryCode: e.target.value,
+                            city: '',
+                          }))
+                        }
+                        className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
+                      >
+                        <option value="">جميع الدول</option>
+                        {COUNTRIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.code === 'SY' ? c.nameAr : `${c.flag} ${c.nameAr}`}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        value={filters.city}
+                        onChange={(e) =>
+                          setFilters((f) => ({
+                            ...f,
+                            locationScope: 'all',
+                            city: e.target.value,
+                          }))
+                        }
+                        className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
+                      >
+                        <option value="">لا أفضلية</option>
+                        {availableCities.map((city) => (
+                          <option key={city} value={city}>
+                            {city}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* 2D. Last Active */}
                   <div>
                     <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                      الدولة / المدينة
+                      آخر نشاط
                     </label>
                     <select
-                      value={filters.countryCode}
-                      onChange={(e) => setFilters((f) => ({ ...f, countryCode: e.target.value }))}
+                      value={filters.lastActiveHours ?? ''}
+                      onChange={(e) =>
+                        setFilters((f) => ({
+                          ...f,
+                          lastActiveHours: e.target.value ? Number(e.target.value) : null,
+                        }))
+                      }
                       className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                     >
-                      <option value="">جميع الدول</option>
-                      {COUNTRIES.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.code === 'SY' ? c.nameAr : `${c.flag} ${c.nameAr}`}
-                        </option>
-                      ))}
+                      <option value="">لا أفضلية</option>
+                      <option value="0.25">على الإنترنت الآن</option>
+                      <option value="1">خلال ساعة</option>
+                      <option value="24">خلال 24 ساعة</option>
+                      <option value="168">خلال أسبوع</option>
                     </select>
                   </div>
 
+                  {/* 3A. Minimum Height Slider */}
+                  <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-[#161616] border border-neutral-100 dark:border-neutral-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
+                        الحد الأدنى للطول
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
+                          {filters.minHeight === null ? 'لا أفضلية' : `${filters.minHeight}+ سم`}
+                        </span>
+                        {filters.minHeight !== null && (
+                          <button
+                            type="button"
+                            onClick={() => setFilters((f) => ({ ...f, minHeight: null }))}
+                            className="px-2 py-0.5 rounded-lg bg-neutral-200/80 dark:bg-neutral-800 text-[10px] font-bold text-neutral-700 dark:text-neutral-300"
+                          >
+                            لا أفضلية
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={140}
+                      max={210}
+                      step={1}
+                      value={filters.minHeight ?? 140}
+                      onChange={(e) =>
+                        setFilters((f) => ({
+                          ...f,
+                          minHeight: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full accent-[#FF6B8B] cursor-pointer"
+                    />
+                  </div>
+
+                  {/* 3B & 3C. Relationship & Zodiac */}
                   <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                        هدف التواصل / الارتباط
+                      </label>
+                      <select
+                        value={filters.relationship}
+                        onChange={(e) =>
+                          setFilters((f) => ({ ...f, relationship: e.target.value }))
+                        }
+                        className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
+                      >
+                        <option value="">لا أفضلية</option>
+                        {RELATIONSHIP_OPTIONS.filter((r) => r !== 'لا أفضلية').map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
                     <div>
                       <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
                         البرج
@@ -673,7 +1096,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         onChange={(e) => setFilters((f) => ({ ...f, zodiac: e.target.value }))}
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                       >
-                        <option value="">الكل</option>
+                        <option value="">لا أفضلية</option>
                         {ZODIAC_SIGNS.map((z) => (
                           <option key={z} value={z}>
                             {z}
@@ -681,52 +1104,70 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         ))}
                       </select>
                     </div>
+                  </div>
+
+                  {/* 3D. Education & Job Title */}
+                  <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                        الحد الأدنى للطول
+                        المؤهل العلمي
                       </label>
                       <select
-                        value={filters.minHeight ?? ''}
+                        value={filters.education}
                         onChange={(e) =>
-                          setFilters((f) => ({
-                            ...f,
-                            minHeight: e.target.value ? Number(e.target.value) : null,
-                          }))
+                          setFilters((f) => ({ ...f, education: e.target.value }))
                         }
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                       >
-                        <option value="">أي طول</option>
-                        <option value="160">160+ سم</option>
-                        <option value="170">170+ سم</option>
-                        <option value="180">180+ سم</option>
+                        <option value="">لا أفضلية</option>
+                        {EDUCATION_OPTIONS.map((edu) => (
+                          <option key={edu} value={edu}>
+                            {edu}
+                          </option>
+                        ))}
                       </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                        الوظيفة
+                      </label>
+                      <input
+                        type="text"
+                        value={filters.jobQuery}
+                        onChange={(e) =>
+                          setFilters((f) => ({ ...f, jobQuery: e.target.value }))
+                        }
+                        placeholder="لا أفضلية"
+                        maxLength={60}
+                        className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-none focus:border-[#FF6B8B]"
+                      />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                      هدف التواصل / العلاقة
-                    </label>
-                    <select
-                      value={filters.relationship}
-                      onChange={(e) => setFilters((f) => ({ ...f, relationship: e.target.value }))}
-                      className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
+                  {/* 4. Bottom Action Bar: Apply & Clear */}
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      type="button"
+                      disabled={applyingAdvanced}
+                      onClick={() => void handleApplyAdvancedFilters()}
+                      className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold transition-colors"
                     >
-                      <option value="">لا أفضلية</option>
-                      {RELATIONSHIP_OPTIONS.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
+                      {applyingAdvanced
+                        ? 'جارٍ تنفيذ البحث...'
+                        : advancedSearchCost === 0
+                        ? 'تطبيق البحث (مجاناً)'
+                        : `تطبيق البحث (${advancedSearchCost}P)`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={applyingAdvanced}
+                      onClick={handleResetFilters}
+                      className="px-4 py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold disabled:opacity-50"
+                    >
+                      مسح
+                    </button>
                   </div>
-
-                  <button
-                    onClick={handleApplyFilters}
-                    className="w-full py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold mt-2"
-                  >
-                    بحث متقدم
-                  </button>
                 </div>
               )}
 

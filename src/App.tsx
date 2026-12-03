@@ -73,6 +73,7 @@ import {
   createVoiceRoomInFirestore,
   DAILY_SPIN_COOLDOWN_MS,
   DailySpinClaimResult,
+  deductPointsForAdvancedSearchInFirestore,
   deleteChatMessageFirestore,
   deleteChatThreadFirestore,
   deleteFirebaseAccountCompletely,
@@ -2333,6 +2334,8 @@ export default function App() {
         <main className="flex-1 overflow-hidden relative">
           {activeTab === 'nearby' && (
             <NearbyScreen
+              currentUser={effectiveCurrentUser}
+              pointsBalance={pointsBalance}
               users={users}
               groups={groups}
               blockedIds={blockedIds}
@@ -2343,6 +2346,34 @@ export default function App() {
               onOpenVipCarousel={() => {
                 setActiveTab('me');
                 setVipCarouselExternal(true);
+              }}
+              onDeductAdvancedSearchPoints={async (cost: number) => {
+                if (cost <= 0) return true;
+                if (pointsBalance < cost) {
+                  showToast(
+                    `رصيدك غير كافٍ للبحث المتقدم (تحتاج ${cost} نقطة ورصيدك الحالي ${pointsBalance} نقطة)`
+                  );
+                  return false;
+                }
+                if (authMode === 'firebase') {
+                  const res = await deductPointsForAdvancedSearchInFirestore(
+                    effectiveCurrentUser.id,
+                    cost
+                  );
+                  setPointsBalance(res.newBalance);
+                  setCurrentUser((prev) =>
+                    prev ? { ...prev, pointsBalance: res.newBalance } : prev
+                  );
+                  showToast(`تم خصم ${cost} نقطة وتطبيق البحث المتقدم`);
+                  return true;
+                }
+                const nextBalance = Math.max(0, pointsBalance - cost);
+                setPointsBalance(nextBalance);
+                setCurrentUser((prev) =>
+                  prev ? { ...prev, pointsBalance: nextBalance } : prev
+                );
+                showToast(`تم خصم ${cost} نقطة وتطبيق البحث المتقدم`);
+                return true;
               }}
             />
           )}
