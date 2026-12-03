@@ -70,6 +70,7 @@ import {
   computeUserGiftStats,
   createCallInviteInFirestore,
   createGroupInFirestore,
+  CreateGroupResult,
   createVoiceRoomInFirestore,
   DAILY_SPIN_COOLDOWN_MS,
   DailySpinClaimResult,
@@ -84,6 +85,7 @@ import {
   formatBottleDateTimeArabic,
   formatVisitTimeArabic,
   getChatDocId,
+  getMaxNearbyGroupsForTier,
   getTodayBottleDayKey,
   GiftTxRecord,
   INVITEE_WELCOME_BONUS_POINTS,
@@ -1885,12 +1887,46 @@ export default function App() {
     return true;
   };
 
-  const handleCreateGroup = (name: string, regionHeader: string, description: string) => {
-    if (!currentUser) return;
+  const handleCreateGroup = async (
+    name: string,
+    regionHeader: string,
+    description: string
+  ): Promise<CreateGroupResult> => {
+    if (!currentUser) return { ok: false, reason: 'error' };
+    const maxAllowed = getMaxNearbyGroupsForTier(currentUser.vipTier);
+
     if (authMode === 'firebase') {
-      void createGroupInFirestore(currentUser, name, regionHeader, description);
+      const res = await createGroupInFirestore(currentUser, name, regionHeader, description);
+      if (!res.ok) {
+        if (res.reason === 'limit_reached') {
+          const allowed = res.maxAllowed ?? maxAllowed;
+          showToast(
+            `وصلت إلى الحد الأقصى المسموح به (${
+              allowed === 1 ? 'مجموعة واحدة فقط' : `${allowed} مجموعات`
+            }) لعضويتك الحالية`
+          );
+        }
+        return res;
+      }
       showToast(`تم إنشاء مجموعة "${name}" بنجاح`);
-      return;
+      return res;
+    }
+
+    const myDemoCount = localGroups.filter(
+      (g) => !g.creatorId || g.creatorId === currentUser.id
+    ).length;
+    if (myDemoCount >= maxAllowed) {
+      showToast(
+        `وصلت إلى الحد الأقصى المسموح به (${
+          maxAllowed === 1 ? 'مجموعة واحدة فقط' : `${maxAllowed} مجموعات`
+        }) لعضويتك الحالية`
+      );
+      return {
+        ok: false,
+        reason: 'limit_reached',
+        maxAllowed,
+        currentCount: myDemoCount,
+      };
     }
 
     const newGroup: NearbyGroup = {
@@ -1902,10 +1938,12 @@ export default function App() {
       memberCount: 1,
       maxMembers: 50,
       description,
+      creatorId: currentUser.id,
       joined: true,
     };
     setLocalGroups((prev) => [newGroup, ...prev]);
     showToast(`تم إنشاء مجموعة "${name}" بنجاح`);
+    return { ok: true };
   };
 
   const handleJoinGroup = (group: NearbyGroup) => {

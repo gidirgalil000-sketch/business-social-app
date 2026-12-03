@@ -908,7 +908,7 @@ service cloud.firestore {
     // 3. Public Groups & Subcollection Membership
     match /groups/{groupId} {
       allow get: if isSignedIn() && isValidId(groupId);
-      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow list: if isSignedIn() && (resource.data.isPublic == true || resource.data.creatorId == request.auth.uid);
       allow create: if isSignedIn() &&
         isValidId(groupId) &&
         isValidGroup(incoming()) &&

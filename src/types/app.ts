@@ -116,6 +116,7 @@ export interface NearbyGroup {
   memberCount: number;
   maxMembers: number;
   description: string;
+  creatorId?: string;
   joined?: boolean;
 }
 

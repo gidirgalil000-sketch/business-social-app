@@ -10,7 +10,12 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
-import { formatSmartLastSeen, isOnlineStatusHidden } from '../services/firebaseService';
+import {
+  CreateGroupResult,
+  formatSmartLastSeen,
+  getMaxNearbyGroupsForTier,
+  isOnlineStatusHidden,
+} from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { NativeFeedAdCard } from './NativeFeedAdCard';
 import {
@@ -36,7 +41,11 @@ interface NearbyScreenProps {
   blockedIds: string[];
   currentUserTier: VipTierId;
   onSelectUser: (user: UserProfile) => void;
-  onCreateGroup: (name: string, regionHeader: string, description: string) => void;
+  onCreateGroup: (
+    name: string,
+    regionHeader: string,
+    description: string
+  ) => Promise<CreateGroupResult>;
   onJoinGroup: (group: NearbyGroup) => void;
   onOpenVipCarousel: () => void;
   onDeductAdvancedSearchPoints: (cost: number) => Promise<boolean>;
@@ -92,6 +101,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupCity, setNewGroupCity] = useState('محافظة دمشق - 10km');
   const [newGroupDesc, setNewGroupDesc] = useState('');
+  const [createGroupError, setCreateGroupError] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
 
   // Search filters
   const [filters, setFilters] = useState<SearchFilters>(DEFAULT_FILTERS);
@@ -107,6 +118,14 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       : currentUserTier === 'vip'
       ? 1
       : 2;
+
+  const maxGroupsAllowed = getMaxNearbyGroupsForTier(currentUserTier);
+  const createdGroupsCount = useMemo(
+    () => groups.filter((g) => g.creatorId === currentUser.id).length,
+    [groups, currentUser.id]
+  );
+  const isAtGroupLimit = createdGroupsCount >= maxGroupsAllowed;
+  const canUpgradeGroupLimit = currentUserTier === 'none' || currentUserTier === 'vip';
 
   const availableCities = useMemo(() => {
     const citySet = new Set<string>();
@@ -311,17 +330,51 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
     }
   };
 
-  const handleCreateGroupSubmit = (e: React.FormEvent) => {
+  const handleCreateGroupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newGroupName.trim()) return;
-    onCreateGroup(
-      newGroupName.trim(),
-      newGroupCity,
-      newGroupDesc.trim() || 'مجموعة جديدة للتعارف وتبادل الآراء.'
-    );
-    setNewGroupName('');
-    setNewGroupDesc('');
-    setShowCreateGroupModal(false);
+    if (isAtGroupLimit) {
+      setCreateGroupError(
+        `وصلت إلى الحد الأقصى المسموح به (${
+          maxGroupsAllowed === 1 ? 'مجموعة واحدة فقط' : `${maxGroupsAllowed} مجموعات`
+        }) لعضويتك الحالية.`
+      );
+      return;
+    }
+    const cleanName = newGroupName.trim();
+    const cleanDesc = newGroupDesc.trim();
+    if (cleanName.length < 3) {
+      setCreateGroupError('يرجى كتابة اسم واضح للمجموعة لا يقل عن 3 أحرف.');
+      return;
+    }
+    if (cleanDesc.length < 6) {
+      setCreateGroupError('يرجى كتابة وصف واضح يوضح نشاط المجموعة وموقعها القريب.');
+      return;
+    }
+
+    setCreateGroupError('');
+    setCreatingGroup(true);
+    try {
+      const result = await onCreateGroup(cleanName, newGroupCity, cleanDesc);
+      if (!result.ok) {
+        if (result.reason === 'limit_reached') {
+          const allowed = result.maxAllowed ?? maxGroupsAllowed;
+          setCreateGroupError(
+            `وصلت إلى الحد الأقصى المسموح به (${
+              allowed === 1 ? 'مجموعة واحدة فقط' : `${allowed} مجموعات`
+            }) لعضويتك الحالية.`
+          );
+        } else {
+          setCreateGroupError('تعذر إنشاء المجموعة حالياً، يرجى المحاولة مرة أخرى.');
+        }
+        return;
+      }
+      setNewGroupName('');
+      setNewGroupDesc('');
+      setCreateGroupError('');
+      setShowCreateGroupModal(false);
+    } finally {
+      setCreatingGroup(false);
+    }
   };
 
   const hasActiveFilters =
@@ -517,6 +570,33 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
         {subTab === 'groups' && (
           <div className="relative min-h-full pb-16 flex flex-col">
+            {/* Created Groups Quota Bar */}
+            <div className="px-4 py-2.5 bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-neutral-600 dark:text-neutral-300 tabular-nums">
+                مجموعاتك المنشأة:{' '}
+                <span className="text-[#FF6B8B] font-extrabold">{createdGroupsCount}</span> /{' '}
+                {maxGroupsAllowed}
+              </span>
+              {isAtGroupLimit && canUpgradeGroupLimit ? (
+                <button
+                  type="button"
+                  onClick={onOpenVipCarousel}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold hover:bg-amber-500/25 transition-colors"
+                >
+                  <Crown className="w-3 h-3" />
+                  <span>ترقية لإنشاء المزيد</span>
+                </button>
+              ) : (
+                <span className="text-neutral-400 dark:text-neutral-500 font-semibold">
+                  {currentUserTier === 'none'
+                    ? 'مجموعة واحدة للعادي · حتى 3 للمشتركين'
+                    : currentUserTier === 'vip'
+                    ? 'حد VIP: مجموعتان'
+                    : `حد ${currentUserTier === 'ultimate' ? 'ultimate VIP' : 'SVIP'}: 3 مجموعات`}
+                </span>
+              )}
+            </div>
+
             {groupedByRegion.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center px-6 py-16 text-center">
                 <div className="w-14 h-14 rounded-2xl bg-[#FF6B8B]/10 text-[#FF6B8B] flex items-center justify-center mb-3">
@@ -563,7 +643,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
             {/* Floating Action Button (+) at bottom-left */}
             <button
-              onClick={() => setShowCreateGroupModal(true)}
+              onClick={() => {
+                setCreateGroupError('');
+                setShowCreateGroupModal(true);
+              }}
               className="fixed bottom-[150px] left-5 sm:absolute sm:bottom-5 sm:left-5 z-20 w-13 h-13 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white shadow-lg shadow-[#FF6B8B]/35 flex items-center justify-center transition-transform active:scale-95"
               aria-label="إنشاء مجموعة جديدة"
             >
@@ -1243,21 +1326,70 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
           onClick={() => setShowCreateGroupModal(false)}
         >
           <div
-            className="w-full max-w-[370px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl"
+            className="w-full max-w-[370px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl max-h-[90dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-3">
               <h3 className="text-base font-bold text-neutral-900 dark:text-white">
                 إنشاء مجموعة قريبة جديدة
               </h3>
               <button
+                type="button"
                 onClick={() => setShowCreateGroupModal(false)}
                 className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleCreateGroupSubmit} className="space-y-3">
+
+            {/* Short Guideline & Group Quota Info */}
+            <div className="mb-3 p-3 rounded-2xl bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border border-[#FF6B8B]/20 text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-200 space-y-1">
+              <div className="flex items-center justify-between gap-2 font-extrabold text-[#FF6B8B]">
+                <span>إرشادات وحد المجموعات</span>
+                <span className="tabular-nums">
+                  {createdGroupsCount} / {maxGroupsAllowed} مستخدمة
+                </span>
+              </div>
+              <p>
+                الحد المسموح: مجموعة واحدة للمستخدم العادي، مجموعتان لـ VIP، و3 مجموعات لـ SVIP و ultimate VIP.
+              </p>
+              <p className="text-neutral-500 dark:text-neutral-400">
+                يُشترط أن يكون اسم المجموعة ووصفها واضحين ومرتبطين بالمنطقة القريبة.
+              </p>
+            </div>
+
+            {(isAtGroupLimit || createGroupError) && (
+              <div className="mb-3 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-2.5">
+                <div className="flex items-start gap-2 text-xs font-bold text-amber-800 dark:text-amber-200 leading-relaxed">
+                  <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <span>
+                    {createGroupError ||
+                      (currentUserTier === 'none'
+                        ? 'وصلت إلى الحد الأقصى المسموح به (مجموعة واحدة فقط للمستخدم العادي). قم بالترقية لإنشاء المزيد من المجموعات.'
+                        : currentUserTier === 'vip'
+                        ? 'وصلت إلى الحد الأقصى المسموح به (مجموعتان لعضوية VIP). قم بالترقية إلى SVIP أو ultimate VIP لإنشاء حتى 3 مجموعات.'
+                        : `وصلت إلى الحد الأقصى المسموح به حالياً (3 مجموعات لعضوية ${
+                            currentUserTier === 'ultimate' ? 'ultimate VIP' : 'SVIP'
+                          }).`)}
+                  </span>
+                </div>
+                {canUpgradeGroupLimit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCreateGroupModal(false);
+                      onOpenVipCarousel();
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity"
+                  >
+                    <Crown className="w-4 h-4 fill-amber-200 text-amber-100" />
+                    <span>ترقية الاشتراك لإنشاء المزيد</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleCreateGroupSubmit(e)} className="space-y-3">
               <div>
                 <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
                   اسم المجموعة
@@ -1265,10 +1397,15 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 <input
                   type="text"
                   value={newGroupName}
-                  onChange={(e) => setNewGroupName(e.target.value)}
+                  onChange={(e) => {
+                    setNewGroupName(e.target.value);
+                    if (createGroupError) setCreateGroupError('');
+                  }}
                   placeholder="مثال: رواد الأعمال - دمشق"
+                  maxLength={80}
+                  disabled={isAtGroupLimit || creatingGroup}
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white disabled:opacity-50"
                 />
               </div>
               <div>
@@ -1278,7 +1415,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 <select
                   value={newGroupCity}
                   onChange={(e) => setNewGroupCity(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white"
+                  disabled={isAtGroupLimit || creatingGroup}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white disabled:opacity-50"
                 >
                   <option value="محافظة دمشق - 10km">محافظة دمشق - 10km</option>
                   <option value="الرياض والمنطقة الوسطى - 18km">الرياض والمنطقة الوسطى - 18km</option>
@@ -1291,17 +1429,32 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 </label>
                 <textarea
                   value={newGroupDesc}
-                  onChange={(e) => setNewGroupDesc(e.target.value)}
+                  onChange={(e) => {
+                    setNewGroupDesc(e.target.value);
+                    if (createGroupError) setCreateGroupError('');
+                  }}
                   rows={2}
-                  placeholder="اكتب نبذة قصيرة عن نشاط المجموعة..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white"
+                  maxLength={400}
+                  disabled={isAtGroupLimit || creatingGroup}
+                  required
+                  placeholder="اكتب نبذة واضحة عن نشاط المجموعة وعلاقتها بالمنطقة..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white disabled:opacity-50"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white font-bold text-sm"
+                disabled={creatingGroup}
+                className={`w-full py-3 rounded-2xl font-bold text-sm transition-colors ${
+                  isAtGroupLimit
+                    ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
+                    : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
+                } disabled:opacity-60`}
               >
-                إنشاء المجموعة
+                {creatingGroup
+                  ? 'جاري إنشاء المجموعة...'
+                  : isAtGroupLimit
+                  ? 'تم بلوغ الحد الأقصى للمجموعات'
+                  : 'إنشاء المجموعة'}
               </button>
             </form>
           </div>

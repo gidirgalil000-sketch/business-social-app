@@ -2091,19 +2091,33 @@ export async function deleteChatThreadFirestore(chatId: string): Promise<void> {
   }
 }
 
+export interface CreateGroupResult {
+  ok: boolean;
+  reason?: 'limit_reached' | 'error';
+  maxAllowed?: number;
+  currentCount?: number;
+}
+
+export function getMaxNearbyGroupsForTier(tier?: VipTierId): number {
+  if (tier === 'ultimate' || tier === 'svip') return 3;
+  if (tier === 'vip') return 2;
+  return 1;
+}
+
 export function subscribeToPublicGroups(
   currentUid: string,
   onGroups: (groups: NearbyGroup[]) => void
 ): Unsubscribe {
   const path = 'groups';
-  const q = query(collection(db, 'groups'), where('isPublic', '==', true), limit(50));
+  const q = query(collection(db, 'groups'), where('isPublic', '==', true), limit(100));
   return onSnapshot(
     q,
     async (snap) => {
       const list = await Promise.all(
         snap.docs.map(async (d) => {
           const data = d.data() as Record<string, unknown>;
-          let joined = String(data.creatorId || '') === currentUid;
+          const creatorId = String(data.creatorId || '');
+          let joined = creatorId === currentUid;
           if (!joined) {
             try {
               const memberSnap = await getDoc(doc(db, 'groups', d.id, 'members', currentUid));
@@ -2121,6 +2135,7 @@ export function subscribeToPublicGroups(
             memberCount: typeof data.memberCount === 'number' ? data.memberCount : 1,
             maxMembers: typeof data.maxMembers === 'number' ? data.maxMembers : 50,
             description: String(data.description || ''),
+            creatorId,
             joined,
           } satisfies NearbyGroup;
         })
@@ -2136,7 +2151,25 @@ export async function createGroupInFirestore(
   name: string,
   regionHeader: string,
   description: string
-): Promise<void> {
+): Promise<CreateGroupResult> {
+  const maxAllowed = getMaxNearbyGroupsForTier(creator.vipTier);
+  try {
+    const existingSnap = await getDocs(
+      query(collection(db, 'groups'), where('creatorId', '==', creator.id))
+    );
+    if (existingSnap.size >= maxAllowed) {
+      return {
+        ok: false,
+        reason: 'limit_reached',
+        maxAllowed,
+        currentCount: existingSnap.size,
+      };
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'groups');
+    return { ok: false, reason: 'error' };
+  }
+
   const groupRef = doc(collection(db, 'groups'));
   const memberRef = doc(db, 'groups', groupRef.id, 'members', creator.id);
   const batch = writeBatch(db);
@@ -2160,8 +2193,10 @@ export async function createGroupInFirestore(
 
   try {
     await batch.commit();
+    return { ok: true };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `groups/${groupRef.id}`);
+    return { ok: false, reason: 'error' };
   }
 }
 
