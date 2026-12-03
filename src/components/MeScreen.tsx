@@ -39,6 +39,7 @@ import {
   BellRing,
   Gift,
   Flame,
+  ChevronLeft,
 } from 'lucide-react';
 import {
   DailySpinClaimResult,
@@ -139,12 +140,24 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const [activeVipSlide, setActiveVipSlide] = useState<0 | 1 | 2>(0);
   const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [draftPrivacy, setDraftPrivacy] = useState<{
+    showOnline: boolean;
+    showDistance: boolean;
+    showAge: boolean;
+  }>(() => ({
+    showOnline: currentUser.privacySettings?.showOnline ?? true,
+    showDistance: currentUser.privacySettings?.showDistance ?? true,
+    showAge: currentUser.privacySettings?.showAge ?? true,
+  }));
 
   const isVipOpen = vipModalOpen || vipCarouselOpenExternal;
   const isStoreOpen = subScreen === 'store' || walletModalOpenExternal;
   const isEditOpen = subScreen === 'edit' || editInfoOpenExternal;
 
   // Android Back Button handlers for Me modals and sub-screens
+  useRegisterBackHandler(privacyModalOpen, () => setPrivacyModalOpen(false), 55);
   useRegisterBackHandler(confirmDelete, () => setConfirmDelete(false), 54);
   useRegisterBackHandler(legalDoc !== null, () => setLegalDoc(null), 53);
   useRegisterBackHandler(
@@ -323,6 +336,47 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             )}
           </div>
 
+          {/* Privacy Settings ("ضبط الخصوصية") */}
+          {(() => {
+            const activePrivacyCount = [
+              currentUser.privacySettings?.showOnline ?? true,
+              currentUser.privacySettings?.showDistance ?? true,
+              currentUser.privacySettings?.showAge ?? true,
+            ].filter(Boolean).length;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftPrivacy({
+                    showOnline: currentUser.privacySettings?.showOnline ?? true,
+                    showDistance: currentUser.privacySettings?.showDistance ?? true,
+                    showAge: currentUser.privacySettings?.showAge ?? true,
+                  });
+                  setPrivacyModalOpen(true);
+                }}
+                className="w-full bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:scale-[0.99] transition-all text-right"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Lock className="w-5 h-5 text-[#FF6B8B] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-neutral-900 dark:text-white">
+                      ضبط الخصوصية
+                    </div>
+                    <div className="text-xs text-neutral-500">
+                      حالة الاتصال، المسافة التقريبية، والعمر
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#FF6B8B]/12 text-[#FF6B8B] text-[11px] font-extrabold tabular-nums">
+                    {activePrivacyCount}/3 مفعل
+                  </span>
+                  <ChevronLeft className="w-4 h-4 text-neutral-400" />
+                </div>
+              </button>
+            );
+          })()}
+
           {/* PWA App Install Card (Visible when installable or on iOS Safari) */}
           <PWAInstallButton onInstalledToast={onToast} />
 
@@ -445,6 +499,88 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         )}
 
         <LegalDocModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
+
+        {privacyModalOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => {
+              if (!savingPrivacy) setPrivacyModalOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+                <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                  ضبط الخصوصية
+                </h3>
+                <button
+                  type="button"
+                  disabled={savingPrivacy}
+                  onClick={() => setPrivacyModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="py-4 space-y-3">
+                {[
+                  { key: 'showOnline' as const, label: 'إظهار حالة الاتصال (متصل الآن)' },
+                  { key: 'showDistance' as const, label: 'إظهار المسافة التقريبية' },
+                  { key: 'showAge' as const, label: 'إظهار العمر في البطاقات' },
+                ].map((item) => {
+                  const active = Boolean(draftPrivacy[item.key]);
+                  return (
+                    <div key={item.key} className="flex items-center justify-between py-1 gap-3">
+                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                        {item.label}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={savingPrivacy}
+                        onClick={() =>
+                          setDraftPrivacy((prev) => ({
+                            ...prev,
+                            [item.key]: !prev[item.key],
+                          }))
+                        }
+                        className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                          active ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
+                        }`}
+                        aria-label={item.label}
+                      >
+                        <span className="w-5 h-5 rounded-full bg-white shadow" />
+                      </button>
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  disabled={savingPrivacy}
+                  onClick={async () => {
+                    try {
+                      setSavingPrivacy(true);
+                      await onUpdateProfile({
+                        ...currentUser,
+                        privacySettings: draftPrivacy,
+                      });
+                      setPrivacyModalOpen(false);
+                    } catch {
+                      // Error toast already shown by onUpdateProfile
+                    } finally {
+                      setSavingPrivacy(false);
+                    }
+                  }}
+                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold mt-2 transition-colors"
+                >
+                  {savingPrivacy ? 'جاري الحفظ...' : 'حفظ الخصوصية'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

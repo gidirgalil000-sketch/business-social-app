@@ -38,7 +38,6 @@ type FieldEditorKind =
   | { type: 'select'; key: keyof UserProfile; title: string; options: string[] }
   | { type: 'country' }
   | { type: 'city' }
-  | { type: 'privacy' }
   | { type: 'voice' }
   | { type: 'school' }
   | { type: 'dob' }
@@ -235,12 +234,6 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
     setEditor({ type: 'select', key, title, options });
   };
 
-  const privacyBadgeCount = [
-    form.privacySettings?.showOnline,
-    form.privacySettings?.showDistance,
-    form.privacySettings?.showAge,
-  ].filter(Boolean).length;
-
   const FieldRow: React.FC<{
     label: string;
     value?: React.ReactNode;
@@ -382,20 +375,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             onClick={() => setEditor({ type: 'country' })}
           />
 
-          {/* 4. ضبط الخصوصية */}
-          <FieldRow
-            label="ضبط الخصوصية"
-            value={
-              <span className="inline-flex items-center gap-1">
-                <span className="px-2 py-0.5 rounded-full bg-[#FF6B8B]/12 text-[#FF6B8B] text-[10px] font-extrabold tabular-nums">
-                  {privacyBadgeCount}/3 مفعّل
-                </span>
-              </span>
-            }
-            onClick={() => setEditor({ type: 'privacy' })}
-          />
-
-          {/* 5. الحالة النصية */}
+          {/* 4. الحالة النصية */}
           <FieldRow
             label="الحالة النصية"
             value={form.statusText || 'مع ذكر لا شيء'}
@@ -1066,62 +1046,6 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-sm font-extrabold"
                   >
                     حفظ
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* Privacy Settings */}
-            {editor.type === 'privacy' && (
-              <>
-                <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    ضبط الخصوصية
-                  </h3>
-                  <button onClick={() => setEditor(null)}>
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="py-4 space-y-3">
-                  {[
-                    { key: 'showOnline' as const, label: 'إظهار حالة الاتصال (متصل الآن)' },
-                    { key: 'showDistance' as const, label: 'إظهار المسافة التقريبية' },
-                    { key: 'showAge' as const, label: 'إظهار العمر في البطاقات' },
-                  ].map((item) => {
-                    const active = Boolean(form.privacySettings?.[item.key]);
-                    return (
-                      <div key={item.key} className="flex items-center justify-between py-1">
-                        <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-                          {item.label}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setForm((f) => ({
-                              ...f,
-                              privacySettings: {
-                                showOnline: f.privacySettings?.showOnline ?? true,
-                                showDistance: f.privacySettings?.showDistance ?? true,
-                                showAge: f.privacySettings?.showAge ?? true,
-                                [item.key]: !active,
-                              },
-                            }))
-                          }
-                          className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                            active ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
-                          }`}
-                        >
-                          <span className="w-5 h-5 rounded-full bg-white shadow" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setEditor(null)}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold mt-2"
-                  >
-                    حفظ الخصوصية
                   </button>
                 </div>
               </>
