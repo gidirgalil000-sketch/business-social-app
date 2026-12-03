@@ -47,6 +47,7 @@ interface NearbyScreenProps {
     description: string
   ) => Promise<CreateGroupResult>;
   onJoinGroup: (group: NearbyGroup) => void;
+  onOpenGroup?: (group: NearbyGroup) => void;
   onOpenVipCarousel: () => void;
   onDeductAdvancedSearchPoints: (cost: number) => Promise<boolean>;
 }
@@ -86,6 +87,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   onSelectUser,
   onCreateGroup,
   onJoinGroup,
+  onOpenGroup,
   onOpenVipCarousel,
   onDeductAdvancedSearchPoints,
 }) => {
@@ -618,9 +620,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
                     {items.map((grp) => (
                       <button
+                        type="button"
                         key={grp.id}
-                        onClick={() => onJoinGroup(grp)}
-                        className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right"
+                        onClick={() => (onOpenGroup ? onOpenGroup(grp) : onJoinGroup(grp))}
+                        className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer"
                       >
                         <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
                         <div className="flex-1 min-w-0">

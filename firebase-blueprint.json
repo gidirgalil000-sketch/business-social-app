@@ -168,6 +168,19 @@
       },
       "required": ["userId", "joinedAt"]
     },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Text message posted inside a nearby group chat room.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "senderAvatar": { "type": "string", "maxLength": 500 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "senderAvatar", "text", "createdAt"]
+    },
     "UserLike": {
       "title": "UserLike",
       "description": "Like or match interaction between two users.",
@@ -523,6 +536,10 @@
     "/groups/{groupId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/GroupMember" },
       "description": "Subcollection of group members."
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GroupMessage" },
+      "description": "Real-time messages inside a nearby group chat."
     },
     "/likes/{likeId}": {
       "schema": { "$ref": "#/entities/UserLike" },

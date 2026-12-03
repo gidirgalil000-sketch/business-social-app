@@ -52,6 +52,7 @@ import {
   PermissionModal,
 } from './components/SharedModals';
 import { UserProfileScreen } from './components/UserProfileScreen';
+import { GroupRoomModal } from './components/GroupRoomModal';
 import { IncomingCallModal } from './components/IncomingCallModal';
 import { RealTimeCallModal } from './components/RealTimeCallModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
@@ -88,6 +89,7 @@ import {
   getMaxNearbyGroupsForTier,
   getTodayBottleDayKey,
   GiftTxRecord,
+  GroupChatMessage,
   INVITEE_WELCOME_BONUS_POINTS,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
@@ -263,6 +265,10 @@ export default function App() {
 
   // Local / Demo social data state (no mock users/conversations seeded)
   const [localGroups, setLocalGroups] = useState<NearbyGroup[]>([]);
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [demoGroupMessages, setDemoGroupMessages] = useState<
+    Record<string, GroupChatMessage[]>
+  >({});
   const [demoVoiceRooms, setDemoVoiceRooms] = useState<VoiceChatRoom[]>([]);
   const [localThreads, setLocalThreads] = useState<ChatThread[]>([INITIAL_CHAT_THREADS[0]]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
@@ -853,6 +859,11 @@ export default function App() {
   const groups = useMemo(
     () => (authMode === 'firebase' ? realGroups : localGroups),
     [authMode, realGroups, localGroups]
+  );
+
+  const activeGroup = useMemo(
+    () => (activeGroupId ? groups.find((g) => g.id === activeGroupId) ?? null : null),
+    [activeGroupId, groups]
   );
 
   // Merge Official Support thread + Support broadcast announcements + Real Firestore chat threads ONLY
@@ -1946,17 +1957,40 @@ export default function App() {
     return { ok: true };
   };
 
-  const handleJoinGroup = (group: NearbyGroup) => {
+  const handleOpenGroup = (group: NearbyGroup) => {
+    setActiveGroupId(group.id);
+  };
+
+  const handleSendDemoGroupMessage = (groupId: string, text: string) => {
+    if (!currentUser) return;
+    const nowLabel = new Date().toLocaleTimeString('ar-SA', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const newMsg: GroupChatMessage = {
+      id: `gm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      senderId: currentUser.id,
+      senderName: currentUser.name,
+      senderAvatar: currentUser.avatar,
+      text,
+      timestamp: nowLabel,
+    };
+    setDemoGroupMessages((prev) => ({
+      ...prev,
+      [groupId]: [...(prev[groupId] || []), newMsg],
+    }));
+  };
+
+  const handleJoinGroup = async (group: NearbyGroup) => {
     if (authMode === 'firebase' && currentUser && realGroups.some((g) => g.id === group.id)) {
       if (group.joined) {
-        showToast(`أنت عضو بالفعل في "${group.name}"`);
+        setActiveGroupId(group.id);
         return;
       }
-      void joinGroupInFirestore(group.id, currentUser.id).then((joined) => {
-        showToast(
-          joined ? `انضممت إلى "${group.name}" بنجاح` : `أنت عضو بالفعل أو المجموعة ممتلئة`
-        );
-      });
+      const joined = await joinGroupInFirestore(group.id, currentUser.id);
+      showToast(
+        joined ? `انضممت إلى "${group.name}" بنجاح` : `أنت عضو بالفعل أو المجموعة ممتلئة`
+      );
       return;
     }
 
@@ -1973,11 +2007,9 @@ export default function App() {
           : g
       )
     );
-    showToast(
-      group.joined
-        ? `أنت عضو بالفعل في "${group.name}"`
-        : `انضممت إلى "${group.name}" بنجاح`
-    );
+    if (!group.joined) {
+      showToast(`انضممت إلى "${group.name}" بنجاح`);
+    }
   };
 
   const handlePurchaseVip = (tier: Exclude<VipTierId, 'none'>) => {
@@ -2445,6 +2477,7 @@ export default function App() {
               onSelectUser={handleSelectProfileUser}
               onCreateGroup={handleCreateGroup}
               onJoinGroup={handleJoinGroup}
+              onOpenGroup={handleOpenGroup}
               onOpenVipCarousel={() => {
                 setActiveTab('me');
                 setVipCarouselExternal(true);
@@ -2851,6 +2884,7 @@ export default function App() {
               onSelectUser={handleSelectProfileUser}
               onStartChat={handleOpenChatWithUser}
               onJoinGroup={handleJoinGroup}
+              onOpenGroup={handleOpenGroup}
               onInviteFriends={() => setPendingPermissionModal('contacts')}
               onUnblockUser={(id) => {
                 const nextBlocked = blockedIds.filter((x) => x !== id);
@@ -3142,6 +3176,31 @@ export default function App() {
             }}
           />
         )}
+
+        {/* Group Chat & Details Room */}
+        <GroupRoomModal
+          group={activeGroup}
+          currentUser={effectiveCurrentUser}
+          isFirebaseMode={authMode === 'firebase'}
+          demoMessages={activeGroup ? demoGroupMessages[activeGroup.id] || [] : []}
+          onClose={() => setActiveGroupId(null)}
+          onJoinGroup={handleJoinGroup}
+          onSendDemoMessage={handleSendDemoGroupMessage}
+          onSelectUserById={(uid) => {
+            if (uid === effectiveCurrentUser.id) {
+              handleSelectProfileUser(effectiveCurrentUser);
+              return;
+            }
+            const found = users.find((u) => u.id === uid);
+            if (found) {
+              handleSelectProfileUser(found);
+            } else if (authMode === 'firebase') {
+              void fetchUserProfile(uid).then((profile) => {
+                if (profile) handleSelectProfileUser(profile.user);
+              });
+            }
+          }}
+        />
 
         {/* Full-Screen User Personal Profile (Details + Photos) */}
         <UserProfileScreen

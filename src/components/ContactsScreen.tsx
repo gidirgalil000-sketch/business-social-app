@@ -22,6 +22,7 @@ interface ContactsScreenProps {
   onSelectUser: (user: UserProfile) => void;
   onStartChat: (user: UserProfile) => void;
   onJoinGroup: (group: NearbyGroup) => void;
+  onOpenGroup?: (group: NearbyGroup) => void;
   onInviteFriends: () => void;
   onUnblockUser: (userId: string) => void;
 }
@@ -33,6 +34,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
   onSelectUser,
   onStartChat,
   onJoinGroup,
+  onOpenGroup,
   onInviteFriends,
   onUnblockUser,
 }) => {
@@ -241,9 +243,10 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
             ) : (
               joinedGroups.map((grp) => (
                 <button
+                  type="button"
                   key={grp.id}
-                  onClick={() => onJoinGroup(grp)}
-                  className="w-full px-4 py-3.5 flex items-center gap-3 text-right hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
+                  onClick={() => (onOpenGroup ? onOpenGroup(grp) : onJoinGroup(grp))}
+                  className="w-full px-4 py-3.5 flex items-center gap-3 text-right hover:bg-neutral-50 dark:hover:bg-neutral-800/40 cursor-pointer"
                 >
                   <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
                   <div className="flex-1 min-w-0">

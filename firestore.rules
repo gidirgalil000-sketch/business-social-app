@@ -292,6 +292,16 @@ service cloud.firestore {
       data.joinedAt is timestamp;
     }
 
+    function isValidGroupMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'senderAvatar', 'text', 'createdAt']) &&
+      data.keys().hasOnly(['senderId', 'senderName', 'senderAvatar', 'text', 'createdAt']) &&
+      isValidId(data.senderId) &&
+      isValidString(data.senderName, 1, 60) &&
+      isValidString(data.senderAvatar, 0, 500) &&
+      isValidString(data.text, 1, 500) &&
+      data.createdAt is timestamp;
+    }
+
     function isValidLike(data) {
       return data.keys().hasAll(['fromUserId', 'toUserId', 'type', 'createdAt']) &&
       data.keys().hasOnly(['fromUserId', 'toUserId', 'type', 'createdAt']) &&
@@ -938,6 +948,35 @@ service cloud.firestore {
           incoming().userId == request.auth.uid &&
           incoming().joinedAt == request.time &&
           existsAfter(/databases/$(database)/documents/groups/$(groupId));
+      }
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+          isValidId(groupId) &&
+          isValidId(messageId) &&
+          exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          (
+            get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
+            exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+          );
+        allow list: if isSignedIn() &&
+          isValidId(groupId) &&
+          exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          (
+            get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
+            exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+          );
+        allow create: if isSignedIn() &&
+          isValidId(groupId) &&
+          isValidId(messageId) &&
+          isValidGroupMessage(incoming()) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          (
+            get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
+            exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+          );
       }
     }
 

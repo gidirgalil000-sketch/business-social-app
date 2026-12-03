@@ -2200,6 +2200,66 @@ export async function createGroupInFirestore(
   }
 }
 
+export interface GroupChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  text: string;
+  timestamp: string;
+}
+
+export function subscribeToGroupMessages(
+  groupId: string,
+  onMessages: (messages: GroupChatMessage[]) => void
+): Unsubscribe {
+  const path = `groups/${groupId}/messages`;
+  const q = query(
+    collection(db, 'groups', groupId, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const msgs: GroupChatMessage[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          senderId: String(data.senderId || ''),
+          senderName: String(data.senderName || 'عضو'),
+          senderAvatar: String(data.senderAvatar || AVATARS.kareem),
+          text: String(data.text || ''),
+          timestamp: formatFirestoreTimestamp(data.createdAt),
+        };
+      });
+      onMessages(msgs);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function sendGroupMessageFirestore(
+  groupId: string,
+  sender: UserProfile,
+  text: string
+): Promise<void> {
+  const cleanText = clampString(text, 500, '');
+  if (!cleanText) return;
+  const msgRef = doc(collection(db, 'groups', groupId, 'messages'));
+  try {
+    await setDoc(msgRef, {
+      senderId: clampString(sender.id, 128),
+      senderName: clampString(sender.name, 60, 'عضو'),
+      senderAvatar: clampString(sender.avatar, 500, AVATARS.kareem),
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `groups/${groupId}/messages/${msgRef.id}`);
+  }
+}
+
 export async function joinGroupInFirestore(groupId: string, uid: string): Promise<boolean> {
   const groupRef = doc(db, 'groups', groupId);
   const memberRef = doc(db, 'groups', groupId, 'members', uid);
