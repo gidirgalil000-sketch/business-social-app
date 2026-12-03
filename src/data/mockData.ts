@@ -652,7 +652,7 @@ export const VIP_PRODUCTS: GooglePlayBillingProduct[] = [
     tierId: 'ultimate',
     title: 'ultimate VIP',
     subtitle: 'فتح 100% من جميع المزايا بلا حدود',
-    priceDisplay: 'ابتداءً من 4,449.99 TRY',
+    priceDisplay: 'ابتداءً من TRY 1,999.99',
     periodLabel: 'العضوية الملكية الشاملة',
   },
 ];
