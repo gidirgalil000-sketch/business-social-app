@@ -155,19 +155,23 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const isVipOpen = vipModalOpen || vipCarouselOpenExternal;
   const isStoreOpen = subScreen === 'store' || walletModalOpenExternal;
   const isEditOpen = subScreen === 'edit' || editInfoOpenExternal;
+  const isVipSubscriber =
+    currentUser.vipTier === 'vip' ||
+    currentUser.vipTier === 'svip' ||
+    currentUser.vipTier === 'ultimate';
 
   // Android Back Button handlers for Me modals and sub-screens
-  useRegisterBackHandler(privacyModalOpen, () => setPrivacyModalOpen(false), 55);
-  useRegisterBackHandler(confirmDelete, () => setConfirmDelete(false), 54);
-  useRegisterBackHandler(legalDoc !== null, () => setLegalDoc(null), 53);
   useRegisterBackHandler(
     isVipOpen,
     () => {
       setVipModalOpen(false);
       onCloseVipCarouselExternal();
     },
-    52
+    58
   );
+  useRegisterBackHandler(privacyModalOpen, () => setPrivacyModalOpen(false), 55);
+  useRegisterBackHandler(confirmDelete, () => setConfirmDelete(false), 54);
+  useRegisterBackHandler(legalDoc !== null, () => setLegalDoc(null), 53);
   useRegisterBackHandler(
     subScreen !== null || walletModalOpenExternal || editInfoOpenExternal,
     () => {
@@ -184,6 +188,148 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     onToast(`تم نسخ رقم المعرف ${currentUser.numericId}`);
     setTimeout(() => setCopiedId(false), 1800);
   };
+
+  const activeTier = VIP_PRODUCTS[activeVipSlide];
+
+  const renderVipCarouselModal = () =>
+    isVipOpen ? (
+      <div
+        className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+        onClick={() => {
+          setVipModalOpen(false);
+          onCloseVipCarouselExternal();
+        }}
+      >
+        <div
+          className="w-full max-w-[390px] bg-white dark:bg-[#1E1E1E] rounded-3xl overflow-hidden shadow-2xl max-h-[88dvh] flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Top 3 Pagination Dots + Close */}
+          <div className="px-4 pt-3.5 pb-2 flex items-center justify-between">
+            <div className="w-8" />
+            <div className="flex items-center gap-2">
+              {[0, 1, 2].map((idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
+                  className={`h-2 rounded-full transition-all ${
+                    activeVipSlide === idx
+                      ? 'w-6 bg-[#FF6B8B]'
+                      : 'w-2 bg-neutral-300 dark:bg-neutral-700'
+                  }`}
+                  aria-label={`الباقة ${idx + 1}`}
+                />
+              ))}
+            </div>
+            <button
+              onClick={() => {
+                setVipModalOpen(false);
+                onCloseVipCarouselExternal();
+              }}
+              className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Tier Switcher Pills */}
+          <div className="px-4 pb-3 grid grid-cols-3 gap-1.5">
+            {VIP_PRODUCTS.map((p, idx) => (
+              <button
+                key={p.sku}
+                onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
+                className={`py-1.5 rounded-xl text-[11px] font-extrabold transition-colors ${
+                  activeVipSlide === idx
+                    ? 'bg-[#FF6B8B] text-white'
+                    : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
+                }`}
+              >
+                {p.title}
+              </button>
+            ))}
+          </div>
+
+          {/* Active Tier Card */}
+          <div className="px-4 pb-4 overflow-y-auto flex-1">
+            <div
+              className={`rounded-3xl p-5 text-white shadow-lg ${
+                activeVipSlide === 0
+                  ? 'bg-gradient-to-br from-lime-400 via-emerald-500 to-teal-600'
+                  : activeVipSlide === 1
+                  ? 'bg-gradient-to-br from-orange-400 via-rose-500 to-red-600'
+                  : 'bg-gradient-to-br from-neutral-900 via-amber-800 to-amber-500'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-2xl font-black tracking-tight">{activeTier.title}</h3>
+                  <p className="text-xs text-white/90 mt-0.5">{activeTier.subtitle}</p>
+                </div>
+                <div
+                  className={`w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center ${
+                    activeVipSlide === 0
+                      ? 'text-sky-200'
+                      : activeVipSlide === 1
+                      ? 'text-red-200'
+                      : 'text-amber-300'
+                  }`}
+                >
+                  <Gem className="w-7 h-7 fill-current" />
+                </div>
+              </div>
+              <div className="mt-3 text-[11px] text-white/80">{activeTier.periodLabel}</div>
+            </div>
+
+            {/* Feature Checklist */}
+            <div className="mt-4 space-y-2">
+              {VIP_FEATURE_ROWS.map((row) => {
+                const unlocked =
+                  activeVipSlide === 0
+                    ? row.vip
+                    : activeVipSlide === 1
+                    ? row.svip
+                    : row.ultimate;
+                return (
+                  <div
+                    key={row.label}
+                    className="flex items-center justify-between py-1.5 px-2 rounded-xl bg-neutral-50 dark:bg-[#121212] text-xs"
+                  >
+                    <span
+                      className={`font-semibold ${
+                        unlocked
+                          ? 'text-neutral-900 dark:text-white'
+                          : 'text-neutral-400 dark:text-neutral-500'
+                      }`}
+                    >
+                      {row.label}
+                    </span>
+                    {unlocked ? (
+                      <Check className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={3} />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Purchase CTA Button (Google Play Billing Ready) */}
+          <div className="p-4 border-t border-neutral-100 dark:border-neutral-800">
+            <button
+              onClick={() => {
+                onPurchaseVip(activeTier.tierId);
+                setVipModalOpen(false);
+                onCloseVipCarouselExternal();
+              }}
+              className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums"
+            >
+              {activeTier.priceDisplay}
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
 
   // SUB-SCREEN 1: SUPERSTAR STAGE ("منصة سوبر ستار")
   if (subScreen === 'superstar') {
@@ -527,25 +673,43 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               </div>
               <div className="py-4 space-y-3">
                 {[
-                  { key: 'showOnline' as const, label: 'إظهار حالة الاتصال (متصل الآن)' },
-                  { key: 'showDistance' as const, label: 'إظهار المسافة التقريبية' },
-                  { key: 'showAge' as const, label: 'إظهار العمر في البطاقات' },
+                  {
+                    key: 'showOnline' as const,
+                    label: 'إظهار حالة الاتصال (متصل الآن)',
+                    vipOnly: true,
+                  },
+                  { key: 'showDistance' as const, label: 'إظهار المسافة التقريبية', vipOnly: false },
+                  { key: 'showAge' as const, label: 'إظهار العمر في البطاقات', vipOnly: false },
                 ].map((item) => {
                   const active = Boolean(draftPrivacy[item.key]);
+                  const lockedForNonVip = item.vipOnly && !isVipSubscriber;
                   return (
                     <div key={item.key} className="flex items-center justify-between py-1 gap-3">
-                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-                        {item.label}
-                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                          {item.label}
+                        </span>
+                        {lockedForNonVip && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-extrabold shrink-0">
+                            <Crown className="w-2.5 h-2.5" />
+                            <span>VIP</span>
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         disabled={savingPrivacy}
-                        onClick={() =>
+                        onClick={() => {
+                          if (lockedForNonVip) {
+                            setActiveVipSlide(0);
+                            setVipModalOpen(true);
+                            return;
+                          }
                           setDraftPrivacy((prev) => ({
                             ...prev,
                             [item.key]: !prev[item.key],
-                          }))
-                        }
+                          }));
+                        }}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
                           active ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
                         }`}
@@ -562,9 +726,15 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   onClick={async () => {
                     try {
                       setSavingPrivacy(true);
+                      const nextPrivacy = isVipSubscriber
+                        ? draftPrivacy
+                        : {
+                            ...draftPrivacy,
+                            showOnline: currentUser.privacySettings?.showOnline ?? true,
+                          };
                       await onUpdateProfile({
                         ...currentUser,
-                        privacySettings: draftPrivacy,
+                        privacySettings: nextPrivacy,
                       });
                       setPrivacyModalOpen(false);
                     } catch {
@@ -581,6 +751,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             </div>
           </div>
         )}
+
+        {renderVipCarouselModal()}
       </div>
     );
   }
@@ -614,8 +786,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       onClick: () => setSubScreen('settings'),
     },
   ];
-
-  const activeTier = VIP_PRODUCTS[activeVipSlide];
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-[#121212] overflow-y-auto pb-24">
@@ -777,142 +947,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       </div>
 
       {/* VIP 3-Tier Subscription Carousel Modal */}
-      {isVipOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => {
-            setVipModalOpen(false);
-            onCloseVipCarouselExternal();
-          }}
-        >
-          <div
-            className="w-full max-w-[390px] bg-white dark:bg-[#1E1E1E] rounded-3xl overflow-hidden shadow-2xl max-h-[88dvh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Top 3 Pagination Dots + Close */}
-            <div className="px-4 pt-3.5 pb-2 flex items-center justify-between">
-              <div className="w-8" />
-              <div className="flex items-center gap-2">
-                {[0, 1, 2].map((idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
-                    className={`h-2 rounded-full transition-all ${
-                      activeVipSlide === idx ? 'w-6 bg-[#FF6B8B]' : 'w-2 bg-neutral-300 dark:bg-neutral-700'
-                    }`}
-                    aria-label={`الباقة ${idx + 1}`}
-                  />
-                ))}
-              </div>
-              <button
-                onClick={() => {
-                  setVipModalOpen(false);
-                  onCloseVipCarouselExternal();
-                }}
-                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Tier Switcher Pills */}
-            <div className="px-4 pb-3 grid grid-cols-3 gap-1.5">
-              {VIP_PRODUCTS.map((p, idx) => (
-                <button
-                  key={p.sku}
-                  onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
-                  className={`py-1.5 rounded-xl text-[11px] font-extrabold transition-colors ${
-                    activeVipSlide === idx
-                      ? 'bg-[#FF6B8B] text-white'
-                      : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
-                  }`}
-                >
-                  {p.title}
-                </button>
-              ))}
-            </div>
-
-            {/* Active Tier Card */}
-            <div className="px-4 pb-4 overflow-y-auto flex-1">
-              <div
-                className={`rounded-3xl p-5 text-white shadow-lg ${
-                  activeVipSlide === 0
-                    ? 'bg-gradient-to-br from-lime-400 via-emerald-500 to-teal-600'
-                    : activeVipSlide === 1
-                    ? 'bg-gradient-to-br from-orange-400 via-rose-500 to-red-600'
-                    : 'bg-gradient-to-br from-neutral-900 via-amber-800 to-amber-500'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-2xl font-black tracking-tight">{activeTier.title}</h3>
-                    <p className="text-xs text-white/90 mt-0.5">{activeTier.subtitle}</p>
-                  </div>
-                  <div
-                    className={`w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center ${
-                      activeVipSlide === 0
-                        ? 'text-sky-200'
-                        : activeVipSlide === 1
-                        ? 'text-red-200'
-                        : 'text-amber-300'
-                    }`}
-                  >
-                    <Gem className="w-7 h-7 fill-current" />
-                  </div>
-                </div>
-                <div className="mt-3 text-[11px] text-white/80">{activeTier.periodLabel}</div>
-              </div>
-
-              {/* Feature Checklist */}
-              <div className="mt-4 space-y-2">
-                {VIP_FEATURE_ROWS.map((row) => {
-                  const unlocked =
-                    activeVipSlide === 0
-                      ? row.vip
-                      : activeVipSlide === 1
-                      ? row.svip
-                      : row.ultimate;
-                  return (
-                    <div
-                      key={row.label}
-                      className="flex items-center justify-between py-1.5 px-2 rounded-xl bg-neutral-50 dark:bg-[#121212] text-xs"
-                    >
-                      <span
-                        className={`font-semibold ${
-                          unlocked
-                            ? 'text-neutral-900 dark:text-white'
-                            : 'text-neutral-400 dark:text-neutral-500'
-                        }`}
-                      >
-                        {row.label}
-                      </span>
-                      {unlocked ? (
-                        <Check className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={3} />
-                      ) : (
-                        <Lock className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Purchase CTA Button (Google Play Billing Ready) */}
-            <div className="p-4 border-t border-neutral-100 dark:border-neutral-800">
-              <button
-                onClick={() => {
-                  onPurchaseVip(activeTier.tierId);
-                  setVipModalOpen(false);
-                  onCloseVipCarouselExternal();
-                }}
-                className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums"
-              >
-                {activeTier.priceDisplay}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {renderVipCarouselModal()}
 
       {/* Full-Page Points & Store Screen ("النقاط والمتجر") */}
       {isStoreOpen && (

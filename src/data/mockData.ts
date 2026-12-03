@@ -665,13 +665,13 @@ export const VIP_FEATURE_ROWS: {
 }[] = [
   { label: 'شارة VIP المميزة بجانب الاسم', vip: true, svip: true, ultimate: true },
   { label: 'رؤية من زار ملفك الشخصي', vip: true, svip: true, ultimate: true },
+  { label: 'التحكم بحالة الاتصال وإخفاء الظهور', vip: true, svip: true, ultimate: true },
   { label: 'خصم 50% على البحث المتقدم', vip: true, svip: true, ultimate: true },
   { label: 'أولوية ظهور رسائلك في الدردشة', vip: false, svip: true, ultimate: true },
   { label: 'اسم متلألئ ملون في القوائم', vip: false, svip: true, ultimate: true },
   { label: 'بحث متقدم مجاني 100%', vip: false, svip: true, ultimate: true },
   { label: 'عدد أصدقاء وقائمة حظر غير محدودة', vip: false, svip: false, ultimate: true },
   { label: 'إطار ملكي للصورة الشخصية', vip: false, svip: false, ultimate: true },
-  { label: 'وضع التصفح المتخفي (Incognito)', vip: false, svip: false, ultimate: true },
 ];
 
 export const INITIAL_VOICE_CHAT_ROOMS: import('../types/app').VoiceChatRoom[] = [];
