@@ -44,6 +44,7 @@ import {
 import {
   DailySpinClaimResult,
   formatSmartLastSeen,
+  isOnlineStatusHidden,
   ReferralRedeemResult,
 } from '../services/firebaseService';
 
@@ -684,7 +685,18 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   const active = Boolean(draftPrivacy[item.key]);
                   const lockedForNonVip = item.vipOnly && !isVipSubscriber;
                   return (
-                    <div key={item.key} className="flex items-center justify-between py-1 gap-3">
+                    <div
+                      key={item.key}
+                      onClick={() => {
+                        if (lockedForNonVip) {
+                          setActiveVipSlide(0);
+                          setVipModalOpen(true);
+                        }
+                      }}
+                      className={`flex items-center justify-between py-1 gap-3 ${
+                        lockedForNonVip ? 'cursor-pointer' : ''
+                      }`}
+                    >
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
                           {item.label}
@@ -699,7 +711,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       <button
                         type="button"
                         disabled={savingPrivacy}
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           if (lockedForNonVip) {
                             setActiveVipSlide(0);
                             setVipModalOpen(true);
@@ -819,14 +832,20 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           aria-label="عرض ملفي الشخصي"
           title="عرض البروفايل والصور"
         >
-          <AvatarWithFrame
-            src={currentUser.avatar}
-            name={currentUser.name}
-            frame={currentUser.frame}
-            size="xl"
-            online={currentUser.isOnline === true}
-            showOfflineDot
-          />
+          {(() => {
+            const hideOwnOnline = isOnlineStatusHidden(currentUser);
+            const ownVisibleOnline = !hideOwnOnline && currentUser.isOnline === true;
+            return (
+              <AvatarWithFrame
+                src={currentUser.avatar}
+                name={currentUser.name}
+                frame={currentUser.frame}
+                size="xl"
+                online={ownVisibleOnline}
+                showOfflineDot
+              />
+            );
+          })()}
         </button>
         <div className="mt-3 flex flex-col items-center gap-1.5">
           <h2 className="text-xl font-extrabold text-neutral-900 dark:text-white">
@@ -839,20 +858,28 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           </div>
         </div>
         <div className="mt-1 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400 flex-wrap justify-center">
-          <span
-            className={`inline-flex items-center gap-1 font-bold ${
-              currentUser.isOnline === true
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-neutral-400'
-            }`}
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                currentUser.isOnline === true ? 'bg-emerald-500' : 'bg-neutral-400'
-              }`}
-            />
-            {formatSmartLastSeen(currentUser.isOnline, currentUser.lastSeenMs)}
-          </span>
+          {(() => {
+            const hideOwnOnline = isOnlineStatusHidden(currentUser);
+            const ownVisibleOnline = !hideOwnOnline && currentUser.isOnline === true;
+            return (
+              <span
+                className={`inline-flex items-center gap-1 font-bold ${
+                  ownVisibleOnline
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-neutral-400'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    ownVisibleOnline ? 'bg-emerald-500' : 'bg-neutral-400'
+                  }`}
+                />
+                {hideOwnOnline
+                  ? 'غير متصل · إخفاء الظهور مفعّل'
+                  : formatSmartLastSeen(currentUser.isOnline, currentUser.lastSeenMs)}
+              </span>
+            );
+          })()}
           <span>·</span>
           <span>
             {currentUser.city}، {currentUser.countryNameAr}

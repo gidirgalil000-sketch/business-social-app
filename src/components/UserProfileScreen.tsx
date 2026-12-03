@@ -4,7 +4,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
-import { formatSmartLastSeen } from '../services/firebaseService';
+import { formatSmartLastSeen, isOnlineStatusHidden } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   ArrowRight,
@@ -90,7 +90,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   const safeHeroIndex =
     galleryPhotos.length > 0 ? Math.min(heroIndex, galleryPhotos.length - 1) : 0;
   const currentHeroPhoto = galleryPhotos[safeHeroIndex] || null;
-  const showOnline = user.privacySettings?.showOnline ?? true;
+  const hideOnline = isOnlineStatusHidden(user);
+  const visibleOnline = Boolean(user.isOfficialSupport || (!hideOnline && user.isOnline === true));
   const showDistance = user.privacySettings?.showDistance ?? true;
   const showAge = user.privacySettings?.showAge ?? true;
 
@@ -269,8 +270,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   name={user.name}
                   frame={user.frame}
                   size="xl"
-                  online={Boolean(user.isOfficialSupport || (showOnline && user.isOnline === true))}
-                  showOfflineDot={!user.isOfficialSupport && showOnline}
+                  online={visibleOnline}
+                  showOfflineDot={!user.isOfficialSupport}
                   isOfficialSupport={user.isOfficialSupport}
                 />
               </button>
@@ -321,28 +322,24 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 </div>
 
                 <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                  {(showOnline || user.isOfficialSupport) && (
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                      visibleOnline
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-neutral-400 dark:text-neutral-500'
+                    }`}
+                  >
                     <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                        user.isOfficialSupport || user.isOnline === true
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-neutral-400 dark:text-neutral-500'
+                      className={`w-2 h-2 rounded-full ${
+                        visibleOnline ? 'bg-emerald-500' : 'bg-neutral-400'
                       }`}
-                    >
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          user.isOfficialSupport || user.isOnline === true
-                            ? 'bg-emerald-500'
-                            : 'bg-neutral-400'
-                        }`}
-                      />
-                      <span>
-                        {user.isOfficialSupport || user.isOnline === true
-                          ? 'على الإنترنت الآن'
-                          : formatSmartLastSeen(user.isOnline, user.lastSeenMs)}
-                      </span>
+                    />
+                    <span>
+                      {visibleOnline
+                        ? 'على الإنترنت الآن'
+                        : formatSmartLastSeen(user.isOnline, user.lastSeenMs, hideOnline)}
                     </span>
-                  )}
+                  </span>
                   {user.statusText && user.statusText !== 'على الإنترنت' && (
                     <span className="px-2 py-0.5 rounded-full bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-[10px] font-bold">
                       {user.statusText}

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { UserProfile, VipTierId } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
+import { isOnlineStatusHidden } from '../services/firebaseService';
 import {
   X,
   MessageCircle,
@@ -137,7 +138,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               name={user.name}
               frame={user.frame}
               size="xl"
-              online={user.online}
+              online={
+                !isOnlineStatusHidden(user) &&
+                Boolean(user.isOfficialSupport || user.isOnline === true || user.online)
+              }
               isOfficialSupport={user.isOfficialSupport}
             />
             <div className="mt-3 flex flex-col items-center gap-1.5">

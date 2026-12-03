@@ -17,7 +17,10 @@ import { CountryFlag } from './CountryFlag';
 import { ActiveVoiceRoomsList } from './ActiveVoiceRoomsList';
 import { SuperstarScreen, SuperstarStageState } from './SuperstarScreen';
 import { WishBottleExperience } from './WishBottleExperience';
-import { subscribeToVoiceRoomMessages } from '../services/firebaseService';
+import {
+  isOnlineStatusHidden,
+  subscribeToVoiceRoomMessages,
+} from '../services/firebaseService';
 import { useVoiceRoomAudio } from '../hooks/useVoiceRoomAudio';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
@@ -879,7 +882,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         name={v.user.name}
                         frame={v.user.frame}
                         size="sm"
-                        online={v.user.isOnline === true}
+                        online={!isOnlineStatusHidden(v.user) && v.user.isOnline === true}
                         showOfflineDot
                       />
                       <div>

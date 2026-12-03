@@ -4,6 +4,7 @@ import { OFFICIAL_SUPPORT_USER } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
+import { isOnlineStatusHidden } from '../services/firebaseService';
 import {
   MoreVertical,
   UserPlus,
@@ -201,7 +202,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                       name={friend.name}
                       frame={friend.frame}
                       size="md"
-                      online={friend.isOnline === true}
+                      online={!isOnlineStatusHidden(friend) && friend.isOnline === true}
                       showOfflineDot
                     />
                     <div className="min-w-0 flex-1">

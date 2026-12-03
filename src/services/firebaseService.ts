@@ -277,11 +277,29 @@ export function mapFirestoreDocToUserProfile(
     typeof data.avatar === 'string' && data.avatar.length > 0
       ? data.avatar
       : photos[0] || (typeof data.avatar === 'string' ? '' : AVATARS.kareem);
-  const isOnline = data.isOnline === true;
-  const lastSeenMs =
+  const vipTier: VipTierId = ALLOWED_VIPS.includes(data.vipTier as VipTierId)
+    ? (data.vipTier as VipTierId)
+    : 'none';
+  const privacySettings =
+    typeof data.privacySettings === 'object' && data.privacySettings !== null
+      ? {
+          showOnline: Boolean((data.privacySettings as { showOnline?: boolean }).showOnline ?? true),
+          showDistance: Boolean((data.privacySettings as { showDistance?: boolean }).showDistance ?? true),
+          showAge: Boolean((data.privacySettings as { showAge?: boolean }).showAge ?? true),
+        }
+      : { showOnline: true, showDistance: true, showAge: true };
+
+  const rawIsOnline = data.isOnline === true;
+  const rawLastSeenMs =
     data.lastSeen instanceof Timestamp ? data.lastSeen.toMillis() : null;
-  const lastSeenLabel = formatSmartLastSeen(isOnline, lastSeenMs);
-  const lastActiveMinutes = isOnline
+  const hideForViewer =
+    !isCurrentUser && isOnlineStatusHidden({ vipTier, privacySettings });
+  const isOnline = hideForViewer ? false : rawIsOnline;
+  const lastSeenMs = hideForViewer ? null : rawLastSeenMs;
+  const lastSeenLabel = formatSmartLastSeen(isOnline, lastSeenMs, hideForViewer);
+  const lastActiveMinutes = hideForViewer
+    ? 9999
+    : isOnline
     ? 0
     : lastSeenMs
     ? Math.max(1, Math.floor(Math.max(0, Date.now() - lastSeenMs) / 60000))
@@ -347,9 +365,7 @@ export function mapFirestoreDocToUserProfile(
     lastSeenLabel,
     lastActiveLabel: lastSeenLabel,
     bio: typeof data.bio === 'string' ? data.bio : '',
-    vipTier: ALLOWED_VIPS.includes(data.vipTier as VipTierId)
-      ? (data.vipTier as VipTierId)
-      : 'none',
+    vipTier,
     photoVerified: Boolean(data.photoVerified),
     emailVerified: Boolean((data.linkedAccounts as { email?: boolean } | undefined)?.email),
     socialLinks: [],
@@ -364,14 +380,7 @@ export function mapFirestoreDocToUserProfile(
       data.interestedIn === 'ذكر' || data.interestedIn === 'أنثى'
         ? data.interestedIn
         : 'لا أفضلية',
-    privacySettings:
-      typeof data.privacySettings === 'object' && data.privacySettings !== null
-        ? {
-            showOnline: Boolean((data.privacySettings as { showOnline?: boolean }).showOnline ?? true),
-            showDistance: Boolean((data.privacySettings as { showDistance?: boolean }).showDistance ?? true),
-            showAge: Boolean((data.privacySettings as { showAge?: boolean }).showAge ?? true),
-          }
-        : { showOnline: true, showDistance: true, showAge: true },
+    privacySettings,
     statusText: typeof data.statusText === 'string' ? data.statusText : 'على الإنترنت',
     school: typeof data.school === 'string' ? data.school : '',
     schoolVerified: Boolean(data.schoolVerified),
@@ -1376,10 +1385,25 @@ export function subscribeToDiscoverableUsers(
   );
 }
 
+export function isOnlineStatusHidden(
+  user?: {
+    vipTier?: VipTierId;
+    privacySettings?: { showOnline?: boolean };
+    isOfficialSupport?: boolean;
+  } | null
+): boolean {
+  if (!user || user.isOfficialSupport) return false;
+  const isSubscriber =
+    user.vipTier === 'vip' || user.vipTier === 'svip' || user.vipTier === 'ultimate';
+  return isSubscriber && user.privacySettings?.showOnline === false;
+}
+
 export function formatSmartLastSeen(
   isOnline?: boolean,
-  lastSeenMs?: number | null
+  lastSeenMs?: number | null,
+  hideOnlineStatus = false
 ): string {
+  if (hideOnlineStatus) return 'غير متصل';
   if (isOnline === true) return 'على الإنترنت الآن';
   if (typeof lastSeenMs === 'number' && !isNaN(lastSeenMs)) {
     const diffMs = Math.max(0, Date.now() - lastSeenMs);

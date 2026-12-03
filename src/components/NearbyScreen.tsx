@@ -10,7 +10,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
-import { formatSmartLastSeen } from '../services/firebaseService';
+import { formatSmartLastSeen, isOnlineStatusHidden } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { NativeFeedAdCard } from './NativeFeedAdCard';
 import {
@@ -146,6 +146,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
         }
 
         if (appliedFilters.lastActiveHours !== null) {
+          const hideOnline = isOnlineStatusHidden(u);
+          if (hideOnline) return false;
           if (appliedFilters.lastActiveHours <= 0.25) {
             const isRecentOnline =
               u.isOnline === true ||
@@ -441,31 +443,36 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     onClick={() => onSelectUser(user)}
                     className="w-full px-4 py-3.5 flex items-start gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right"
                   >
-                    <AvatarWithFrame
-                      src={user.avatar}
-                      name={user.name}
-                      frame={user.frame}
-                      size="md"
-                      online={user.isOnline === true}
-                      showOfflineDot
-                    />
+                    {(() => {
+                      const hideOnline = isOnlineStatusHidden(user);
+                      const visibleOnline = !hideOnline && user.isOnline === true;
+                      return (
+                        <>
+                          <AvatarWithFrame
+                            src={user.avatar}
+                            name={user.name}
+                            frame={user.frame}
+                            size="md"
+                            online={visibleOnline}
+                            showOfflineDot
+                          />
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
-                          {user.name}
-                        </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
+                                {user.name}
+                              </span>
 
-                        <span
-                          className={`text-[11px] whitespace-nowrap shrink-0 tabular-nums font-semibold ${
-                            user.isOnline === true
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-neutral-400 dark:text-neutral-500'
-                          }`}
-                        >
-                          {formatSmartLastSeen(user.isOnline, user.lastSeenMs)} • {user.distanceLabel}
-                        </span>
-                      </div>
+                              <span
+                                className={`text-[11px] whitespace-nowrap shrink-0 tabular-nums font-semibold ${
+                                  visibleOnline
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-neutral-400 dark:text-neutral-500'
+                                }`}
+                              >
+                                {formatSmartLastSeen(user.isOnline, user.lastSeenMs, hideOnline)} • {user.distanceLabel}
+                              </span>
+                            </div>
 
                       <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                         <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
@@ -494,7 +501,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-300 line-clamp-1">
                         {user.bio}
                       </p>
-                    </div>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </button>
                   {index === 2 && (
                     <NativeFeedAdCard onInternalCtaClick={onOpenVipCarousel} />
@@ -597,7 +607,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       name={user.name}
                       frame={user.frame}
                       size="sm"
-                      online={user.isOnline === true}
+                      online={!isOnlineStatusHidden(user) && user.isOnline === true}
                       showOfflineDot
                     />
 

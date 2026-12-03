@@ -16,6 +16,7 @@ import { RealTimeCallModal } from './RealTimeCallModal';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   formatSmartLastSeen,
+  isOnlineStatusHidden,
   subscribeToChatDocumentTyping,
   uploadChatImageToStorage,
   uploadVoiceMessageAudio,
@@ -770,6 +771,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   // INSIDE ACTIVE CHAT VIEW
   if (activeThread) {
     const partner = activeThread.user;
+    const partnerHideOnline = isOnlineStatusHidden(partner);
+    const partnerVisibleOnline = Boolean(
+      partner.isOfficialSupport || (!partnerHideOnline && partner.isOnline === true)
+    );
     const threadOptimisticVoices = optimisticVoiceMsgs[activeThread.id] || [];
     const displayedMessages = [...activeThread.messages, ...threadOptimisticVoices];
     return (
@@ -794,7 +799,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   name={partner.name}
                   frame={partner.frame}
                   size="xs"
-                  online={Boolean(partner.isOfficialSupport || partner.isOnline === true)}
+                  online={partnerVisibleOnline}
                   showOfflineDot={!partner.isOfficialSupport}
                   isOfficialSupport={partner.isOfficialSupport}
                 />
@@ -806,7 +811,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     <CountryFlag code={partner.countryCode} flag={partner.countryFlag} size="xs" />
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        partnerIsTyping || partner.isOfficialSupport || partner.isOnline === true
+                        partnerIsTyping || partnerVisibleOnline
                           ? 'bg-emerald-300'
                           : 'bg-neutral-300/80'
                       }`}
@@ -814,9 +819,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     <span>
                       {partnerIsTyping
                         ? 'جاري الكتابة...'
-                        : partner.isOfficialSupport || partner.isOnline === true
+                        : partnerVisibleOnline
                         ? 'على الإنترنت الآن'
-                        : formatSmartLastSeen(partner.isOnline, partner.lastSeenMs)}
+                        : formatSmartLastSeen(
+                            partner.isOnline,
+                            partner.lastSeenMs,
+                            partnerHideOnline
+                          )}
                     </span>
                   </div>
                 </div>
@@ -1816,7 +1825,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     frame={thread.user.frame}
                     size="md"
                     online={Boolean(
-                      thread.user.isOfficialSupport || thread.user.isOnline === true
+                      thread.user.isOfficialSupport ||
+                        (!isOnlineStatusHidden(thread.user) && thread.user.isOnline === true)
                     )}
                     showOfflineDot={!thread.user.isOfficialSupport}
                     isOfficialSupport={thread.user.isOfficialSupport}
@@ -1876,17 +1886,21 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           : thread.lastMessagePreview}
                       </p>
                     </div>
-                    {!thread.user.isOfficialSupport && (
-                      <span
-                        className={`text-[10px] shrink-0 font-semibold ${
-                          thread.user.isOnline === true
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-neutral-400'
-                        }`}
-                      >
-                        {formatSmartLastSeen(thread.user.isOnline, thread.user.lastSeenMs)}
-                      </span>
-                    )}
+                    {!thread.user.isOfficialSupport && (() => {
+                      const hideOnline = isOnlineStatusHidden(thread.user);
+                      const visibleOnline = !hideOnline && thread.user.isOnline === true;
+                      return (
+                        <span
+                          className={`text-[10px] shrink-0 font-semibold ${
+                            visibleOnline
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-neutral-400'
+                          }`}
+                        >
+                          {formatSmartLastSeen(thread.user.isOnline, thread.user.lastSeenMs, hideOnline)}
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -2030,7 +2044,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     className="w-full p-2.5 rounded-2xl hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center justify-between text-right"
                   >
                     <div className="flex items-center gap-3">
-                      <AvatarWithFrame src={u.avatar} name={u.name} size="sm" online={u.online} />
+                      <AvatarWithFrame
+                        src={u.avatar}
+                        name={u.name}
+                        size="sm"
+                        online={!isOnlineStatusHidden(u) && (u.isOnline === true || u.online)}
+                      />
                       <div className="text-right">
                         <div className="text-xs font-bold text-neutral-900 dark:text-white">
                           {u.name}
