@@ -96,6 +96,7 @@
         "claimedTaskIds": { "type": "array" },
         "monthlyChatPackActive": { "type": "boolean" },
         "blockedIds": { "type": "array" },
+        "friendIds": { "type": "array" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "updatedAt"]

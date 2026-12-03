@@ -46,12 +46,17 @@ interface PointsStoreScreenProps {
   onToast?: (msg: string) => void;
 }
 
-const POINTS_PACKAGES = [
-  { points: 15000, priceTry: 'TRY 669.99', discount: '75% OFF' },
-  { points: 6600, priceTry: 'TRY 334.99', discount: '70% OFF' },
-  { points: 1200, priceTry: 'TRY 68.99', discount: '70% OFF' },
-  { points: 550, priceTry: 'TRY 109.99', discount: null },
-  { points: 100, priceTry: 'TRY 16.99', discount: null },
+const POINTS_PACKAGES: {
+  points: number;
+  priceTry: string;
+  discount: string | null;
+  bestValue?: boolean;
+}[] = [
+  { points: 100, priceTry: 'TRY 59.99', discount: null },
+  { points: 550, priceTry: 'TRY 199.99', discount: '39% OFF' },
+  { points: 1200, priceTry: 'TRY 299.99', discount: '58% OFF', bestValue: true },
+  { points: 6600, priceTry: 'TRY 999.99', discount: '75% OFF' },
+  { points: 15000, priceTry: 'TRY 1799.99', discount: '80% OFF' },
 ];
 
 const FREE_EARN_TASKS = [
@@ -324,16 +329,28 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
               </div>
             </button>
 
-            {/* 2–6. Points Packages (15000, 6600, 1200, 550, 100) */}
+            {/* 2–6. Points Packages (100, 550, 1200 Best Value, 6600, 15000) */}
             {POINTS_PACKAGES.map((pack) => (
               <button
                 key={pack.points}
+                type="button"
                 onClick={() => onTopUpPoints(pack.points)}
-                className="w-full px-5 py-4 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors"
+                className={`w-full px-5 py-4 flex items-center justify-between transition-colors ${
+                  pack.bestValue
+                    ? 'bg-gradient-to-l from-[#FF6B8B]/12 via-[#FF6B8B]/5 to-transparent dark:from-[#FF6B8B]/18 dark:via-[#FF6B8B]/8 ring-1 ring-inset ring-[#FF6B8B]/30 hover:bg-[#FF6B8B]/15 active:bg-[#FF6B8B]/20'
+                    : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:bg-neutral-100 dark:active:bg-neutral-800'
+                }`}
               >
-                <span className="text-base font-bold text-neutral-900 dark:text-white tabular-nums">
-                  {pack.points} نقاط
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-base font-bold text-neutral-900 dark:text-white tabular-nums">
+                    {pack.points} نقطة
+                  </span>
+                  {pack.bestValue && (
+                    <span className="px-2 py-0.5 rounded-lg bg-[#FF6B8B] text-white text-[10px] font-extrabold leading-tight">
+                      أفضل قيمة
+                    </span>
+                  )}
+                </div>
 
                 <div className="flex flex-col items-end">
                   {pack.discount && (

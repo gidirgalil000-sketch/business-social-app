@@ -33,7 +33,6 @@ import {
   MoreVertical,
   ArrowRight,
   Mic,
-  Image as ImageIcon,
   Send,
   Play,
   Pause,
@@ -44,7 +43,6 @@ import {
   Ban,
   Check,
   CheckCheck,
-  Trophy,
   Loader2,
   Reply,
   Copy,
@@ -53,6 +51,9 @@ import {
   Camera,
   ImagePlus,
   AlertCircle,
+  UserPlus,
+  UserCheck,
+  Plus,
 } from 'lucide-react';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
@@ -158,9 +159,10 @@ interface ChatScreenProps {
   onReportUser: (user: UserProfile, reason: string) => void;
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
   onStartCall?: (user: UserProfile, mode: 'voice' | 'video') => void;
-  onOpenLeaderboard: () => void;
   isActiveRealChat?: boolean;
   onTypingChange?: (threadId: string, isTyping: boolean) => void;
+  friendIds?: string[];
+  onToggleFriend?: (user: UserProfile) => void;
 }
 
 export const ChatScreen: React.FC<ChatScreenProps> = ({
@@ -191,9 +193,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   onReportUser,
   onRequestCameraMic,
   onStartCall,
-  onOpenLeaderboard,
   isActiveRealChat = false,
   onTypingChange,
+  friendIds = [],
+  onToggleFriend,
 }) => {
   const [subTab, setSubTab] = useState<'messages' | 'foryou'>('messages');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -214,11 +217,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [voiceProgress, setVoiceProgress] = useState(0);
   const [voiceElapsedSec, setVoiceElapsedSec] = useState(0);
   const [showChatMenu, setShowChatMenu] = useState(false);
-  const [showImagePicker, setShowImagePicker] = useState(false);
+  const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const chatGalleryInputRef = useRef<HTMLInputElement | null>(null);
   const chatCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const plusMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Message quick actions, quoted reply & clear/delete confirmation states
   const [actionMenuMsgId, setActionMenuMsgId] = useState<string | null>(null);
@@ -286,10 +290,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   );
   useRegisterBackHandler(showMatchesModal, () => setShowMatchesModal(false), 69);
   useRegisterBackHandler(
-    showChatMenu || showImagePicker || actionMenuMsgId !== null,
+    showChatMenu || showPlusMenu || actionMenuMsgId !== null,
     () => {
       setShowChatMenu(false);
-      setShowImagePicker(false);
+      setShowPlusMenu(false);
       setActionMenuMsgId(null);
     },
     68
@@ -299,6 +303,18 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     () => onSetActiveThreadId(null),
     60
   );
+
+  // Close bottom-left (+) menu automatically when tapping/clicking anywhere outside it
+  useEffect(() => {
+    if (!showPlusMenu) return;
+    const handleOutsidePointerDown = (ev: PointerEvent) => {
+      if (plusMenuRef.current && !plusMenuRef.current.contains(ev.target as Node)) {
+        setShowPlusMenu(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [showPlusMenu]);
 
   // Listen directly to `isTyping` on the active real-time Firestore chat document
   useEffect(() => {
@@ -355,7 +371,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setActionMenuMsgId(null);
       setReplyTarget(null);
       setShowChatMenu(false);
-      setShowImagePicker(false);
+      setShowPlusMenu(false);
       setImageUploadError(null);
     };
   }, [activeThreadId, onTypingChange]);
@@ -648,7 +664,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         replyTo: replySnapshot,
       });
       setReplyTarget(null);
-      setShowImagePicker(false);
+      setShowPlusMenu(false);
     } catch (err) {
       const reason =
         err instanceof Error && err.message.trim()
@@ -783,7 +799,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   isOfficialSupport={partner.isOfficialSupport}
                 />
                 <div className="min-w-0">
-                  <div className="font-bold text-sm truncate max-w-[145px]">
+                  <div className="font-bold text-sm truncate max-w-[215px]">
                     {partner.name}
                   </div>
                   <div className="mt-0.5 text-[10px] text-white/90 flex items-center gap-1.5">
@@ -807,36 +823,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                onClick={() => handleTriggerCall('voice')}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20"
-                aria-label="مكالمة صوتية"
-              >
-                <Phone className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => handleTriggerCall('video')}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20"
-                aria-label="مكالمة فيديو"
-              >
-                <Video className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setLocalGiftTarget(partner)}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20"
-                aria-label="إرسال هدية"
-              >
-                <Gift className="w-4 h-4" />
-              </button>
-              <button
-                onClick={onOpenLeaderboard}
-                className="w-9 h-9 rounded-full bg-amber-400/25 border border-amber-200/75 text-amber-100 flex items-center justify-center hover:bg-amber-400/40 transition-colors"
-                aria-label="ترتيب إرسال الهدايا"
-                title="ترتيب إرسال الهدايا"
-              >
-                <Trophy className="w-4 h-4 text-amber-200 fill-amber-300/30" />
-              </button>
+            <div className="flex items-center shrink-0">
               <button
                 onClick={() => setShowChatMenu((v) => !v)}
                 className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20"
@@ -847,7 +834,35 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             </div>
 
             {showChatMenu && (
-              <div className="absolute left-3 top-14 w-52 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100">
+              <div className="absolute left-3 top-14 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100">
+                {!partner.isOfficialSupport && (
+                  <>
+                    <button
+                      onClick={() => {
+                        setShowChatMenu(false);
+                        onToggleFriend?.(partner);
+                      }}
+                      className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${
+                        friendIds.includes(partner.id)
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : ''
+                      }`}
+                    >
+                      {friendIds.includes(partner.id) ? (
+                        <>
+                          <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                          <span>إزالة من قائمة الأصدقاء</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="w-4 h-4 text-emerald-500 shrink-0" />
+                          <span>إضافة إلى قائمة الأصدقاء</span>
+                        </>
+                      )}
+                    </button>
+                    <div className="my-1 border-t border-neutral-100 dark:border-neutral-800" />
+                  </>
+                )}
                 <button
                   onClick={() => {
                     setShowChatMenu(false);
@@ -1294,66 +1309,33 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           onChange={handleChatImageFileChange}
         />
 
-        {/* Image Attachment Picker Drawer (Device Album & Camera only) */}
-        {showImagePicker && (
-          <div className="px-4 py-3 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
-                اختر صورة لإرسالها
-              </span>
-              <button
-                type="button"
-                disabled={uploadingImage}
-                onClick={() => {
-                  setShowImagePicker(false);
-                  setImageUploadError(null);
-                }}
-                className="disabled:opacity-40"
-                aria-label="إغلاق"
-              >
-                <X className="w-4 h-4 text-neutral-400" />
-              </button>
-            </div>
-
-            {imageUploadError && (
+        {/* Image Upload Status / Error Banner */}
+        {(uploadingImage || imageUploadError) && (
+          <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2">
+            {uploadingImage ? (
+              <div className="flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>جاري إرسال الصورة...</span>
+              </div>
+            ) : (
               <div
                 role="alert"
-                className="mb-2.5 p-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-[#FF4D4F] flex items-center gap-1.5"
+                className="flex-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#FF4D4F]"
               >
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{imageUploadError}</span>
               </div>
             )}
-
-            <div className="grid grid-cols-2 gap-2.5">
+            {!uploadingImage && (
               <button
                 type="button"
-                disabled={uploadingImage}
-                onClick={() => chatGalleryInputRef.current?.click()}
-                className="py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex flex-col items-center justify-center gap-1.5 shadow-xs transition-all active:scale-[0.98]"
+                onClick={() => setImageUploadError(null)}
+                aria-label="إغلاق"
+                className="text-neutral-400 hover:text-neutral-600"
               >
-                {uploadingImage ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <ImagePlus className="w-5 h-5" />
-                )}
-                <span>{uploadingImage ? 'جاري الإرسال...' : 'ألبوم الصور / الاستوديو'}</span>
+                <X className="w-4 h-4" />
               </button>
-
-              <button
-                type="button"
-                disabled={uploadingImage}
-                onClick={() => chatCameraInputRef.current?.click()}
-                className="py-3.5 px-3 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-60 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex flex-col items-center justify-center gap-1.5 border border-neutral-200 dark:border-neutral-700 transition-all active:scale-[0.98]"
-              >
-                {uploadingImage ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <Camera className="w-5 h-5 text-[#FF6B8B]" />
-                )}
-                <span>{uploadingImage ? 'جاري الإرسال...' : 'التقاط بالكاميرا'}</span>
-              </button>
-            </div>
+            )}
           </div>
         )}
 
@@ -1424,36 +1406,15 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             }
             handleSendText(e);
           }}
-          className="px-3 py-2.5 pb-safe bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 flex items-center gap-2 shrink-0"
+          className="relative px-3 py-2.5 pb-safe bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 flex items-center gap-2 shrink-0"
         >
           <button
-            type="button"
-            disabled={isRecording || uploadingImage}
-            onClick={() => {
-              setImageUploadError(null);
-              setShowImagePicker((v) => !v);
-            }}
-            className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 disabled:opacity-40 flex items-center justify-center shrink-0"
-            aria-label="إرفاق صورة"
+            type="submit"
+            disabled={!isRecording && !msgInput.trim()}
+            className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors"
+            aria-label={isRecording ? 'إرسال التسجيل الصوتي' : 'إرسال'}
           >
-            {uploadingImage ? (
-              <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
-            ) : (
-              <ImageIcon className="w-4 h-4" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleVoiceToggle}
-            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-              isRecording
-                ? 'bg-[#FF4D4F] text-white animate-pulse'
-                : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
-            }`}
-            aria-label={isRecording ? 'إيقاف وإرسال التسجيل الصوتي' : 'تسجيل رسالة صوتية'}
-          >
-            <Mic className="w-4 h-4" />
+            <Send className="w-4 h-4" />
           </button>
 
           {isRecording ? (
@@ -1481,18 +1442,138 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               value={msgInput}
               onChange={(e) => handleInputChange(e.target.value)}
               placeholder="اكتب رسالتك..."
-              className="flex-1 px-4 py-2.5 rounded-full bg-neutral-100 dark:bg-[#121212] text-sm text-neutral-900 dark:text-white focus:outline-none"
+              className="flex-1 min-w-0 px-4 py-2.5 rounded-full bg-neutral-100 dark:bg-[#121212] text-sm text-neutral-900 dark:text-white focus:outline-none"
             />
           )}
 
           <button
-            type="submit"
-            disabled={!isRecording && !msgInput.trim()}
-            className="w-10 h-10 rounded-full bg-[#FF6B8B] disabled:opacity-40 text-white flex items-center justify-center shrink-0"
-            aria-label={isRecording ? 'إرسال التسجيل الصوتي' : 'إرسال'}
+            type="button"
+            onClick={handleVoiceToggle}
+            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              isRecording
+                ? 'bg-[#FF4D4F] text-white animate-pulse'
+                : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:text-[#FF6B8B]'
+            }`}
+            aria-label={isRecording ? 'إيقاف وإرسال التسجيل الصوتي' : 'تسجيل رسالة صوتية'}
           >
-            <Send className="w-4 h-4" />
+            <Mic className="w-4 h-4" />
           </button>
+
+          {/* Bottom-Left (+) Action Menu Trigger & Popover */}
+          <div ref={plusMenuRef} className="relative shrink-0">
+            {showPlusMenu && (
+              <div
+                className="absolute left-0 bottom-full mb-3 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-2xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100 origin-bottom-left"
+                role="menu"
+                aria-label="خيارات الإرفاق والتواصل"
+              >
+                <button
+                  type="button"
+                  disabled={uploadingImage}
+                  onClick={() => {
+                    setShowPlusMenu(false);
+                    setImageUploadError(null);
+                    chatCameraInputRef.current?.click();
+                  }}
+                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
+                  role="menuitem"
+                >
+                  <span className="w-7 h-7 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
+                    <Camera className="w-4 h-4" />
+                  </span>
+                  <span>الكاميرا</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPlusMenu(false);
+                    handleTriggerCall('voice');
+                  }}
+                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  role="menuitem"
+                >
+                  <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <Phone className="w-4 h-4" />
+                  </span>
+                  <span>اتصال صوتي</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPlusMenu(false);
+                    handleTriggerCall('video');
+                  }}
+                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  role="menuitem"
+                >
+                  <span className="w-7 h-7 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                    <Video className="w-4 h-4" />
+                  </span>
+                  <span>اتصال فيديو</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPlusMenu(false);
+                    setLocalGiftTarget(partner);
+                  }}
+                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  role="menuitem"
+                >
+                  <span className="w-7 h-7 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <Gift className="w-4 h-4" />
+                  </span>
+                  <span>الهدايا</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={uploadingImage}
+                  onClick={() => {
+                    setShowPlusMenu(false);
+                    setImageUploadError(null);
+                    chatGalleryInputRef.current?.click();
+                  }}
+                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
+                  role="menuitem"
+                >
+                  <span className="w-7 h-7 rounded-xl bg-purple-500/12 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                    <ImagePlus className="w-4 h-4" />
+                  </span>
+                  <span>ألبوم الصور</span>
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={isRecording || uploadingImage}
+              onClick={() => {
+                setImageUploadError(null);
+                setShowPlusMenu((v) => !v);
+              }}
+              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all disabled:opacity-40 ${
+                showPlusMenu
+                  ? 'bg-[#FF6B8B] text-white shadow-sm shadow-[#FF6B8B]/30'
+                  : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-[#FF6B8B]/12 hover:text-[#FF6B8B]'
+              }`}
+              aria-label="المزيد من الخيارات"
+              aria-expanded={showPlusMenu}
+            >
+              {uploadingImage ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
+              ) : (
+                <Plus
+                  className={`w-5 h-5 transition-transform duration-200 ${
+                    showPlusMenu ? 'rotate-45' : ''
+                  }`}
+                />
+              )}
+            </button>
+          </div>
         </form>
 
         {/* Fallback Local Real-Time Audio & Video Call Screen */}

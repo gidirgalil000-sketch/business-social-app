@@ -276,6 +276,8 @@ export default function App() {
   const [matches, setMatches] = useState<UserProfile[]>([]);
 
   const [friendIds, setFriendIds] = useState<string[]>([]);
+  const friendIdsRef = useRef(friendIds);
+  friendIdsRef.current = friendIds;
   const [localLikedIds, setLocalLikedIds] = useState<string[]>([]);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const blockedIdsRef = useRef(blockedIds);
@@ -483,6 +485,7 @@ export default function App() {
       setIncomingCall(null);
       setActiveCall(null);
       setLastDailySpinAtMs(null);
+      setFriendIds([]);
       prevChatTimestampsRef.current = {};
       return;
     }
@@ -505,6 +508,7 @@ export default function App() {
         setOwnedFrames(priv.ownedFrames.length > 0 ? priv.ownedFrames : ['none']);
         setClaimedTaskIds(priv.claimedTaskIds);
         setBlockedIds(priv.blockedIds);
+        setFriendIds(priv.friendIds);
       }),
       subscribeToDiscoverableUsers(firebaseUid, setRealUsers),
       subscribeToUserChats(firebaseUid, (items) => {
@@ -2102,6 +2106,43 @@ export default function App() {
     );
   };
 
+  const handleToggleFriend = useCallback(
+    (target: UserProfile | string) => {
+      const uid = typeof target === 'string' ? target : target.id;
+      if (!uid || uid === OFFICIAL_SUPPORT_USER.id || uid === effectiveCurrentUser?.id) {
+        return;
+      }
+      const targetUserObj =
+        typeof target === 'string'
+          ? users.find((u) => u.id === uid) ||
+            threads.find((t) => t.userId === uid)?.user ||
+            adminRealUsers.find((u) => u.id === uid) ||
+            null
+          : target;
+      const displayName = targetUserObj?.name || 'المستخدم';
+      const currentFriends = Array.from(new Set(friendIdsRef.current));
+      const exists = currentFriends.includes(uid);
+      const nextFriends = exists
+        ? currentFriends.filter((x) => x !== uid)
+        : Array.from(new Set([...currentFriends, uid]));
+
+      friendIdsRef.current = nextFriends;
+      setFriendIds(nextFriends);
+
+      if (authMode === 'firebase' && currentUser) {
+        void updateUserPrivateInFirestore(currentUser.id, {
+          friendIds: nextFriends,
+        });
+      }
+      showToast(
+        exists
+          ? `تمت إزالة ${displayName} من قائمة الأصدقاء`
+          : `تمت إضافة ${displayName} إلى قائمة الأصدقاء`
+      );
+    },
+    [authMode, currentUser, effectiveCurrentUser?.id, users, threads, adminRealUsers, showToast]
+  );
+
   const handleReportSubmission = (reportedUser: UserProfile, reason: string) => {
     if (!effectiveCurrentUser) return;
     if (authMode === 'firebase') {
@@ -2228,11 +2269,34 @@ export default function App() {
           };
         })()
     : null;
-  const friendUsers = users.filter(
-    (u) =>
-      (friendIds.includes(u.id) || realUserIds.has(u.id)) &&
-      !blockedIds.includes(u.id)
-  );
+  const friendCandidateMap = new Map<string, UserProfile>();
+  users.forEach((u) => {
+    if (!u.isBanned) friendCandidateMap.set(u.id, u);
+  });
+  threads.forEach((t) => {
+    if (
+      t.user &&
+      !t.user.isOfficialSupport &&
+      !t.user.isBanned &&
+      !friendCandidateMap.has(t.user.id)
+    ) {
+      friendCandidateMap.set(t.user.id, t.user);
+    }
+  });
+  adminRealUsers.forEach((u) => {
+    if (!u.isBanned && !friendCandidateMap.has(u.id)) {
+      friendCandidateMap.set(u.id, u);
+    }
+  });
+  const friendUsers: UserProfile[] = Array.from(new Set(friendIds))
+    .filter(
+      (fid) =>
+        fid !== OFFICIAL_SUPPORT_USER.id &&
+        fid !== effectiveCurrentUser.id &&
+        !blockedIds.includes(fid)
+    )
+    .map((fid) => friendCandidateMap.get(fid))
+    .filter((u): u is UserProfile => Boolean(u));
   const blockedUsers = users.filter((u) => blockedIds.includes(u.id));
 
   const isCurrentUserVipSubscriber =
@@ -2436,7 +2500,6 @@ export default function App() {
               }}
               onRequestCameraMic={ensureCameraMicPermission}
               onStartCall={handleStartCall}
-              onOpenLeaderboard={() => setLeaderboardOpen(true)}
               isActiveRealChat={isActiveRealChat}
               onTypingChange={handleTypingChange}
               onToggleReaction={handleToggleReaction}
@@ -2444,6 +2507,8 @@ export default function App() {
               onClearChatHistory={handleClearChatHistory}
               onDeleteChat={handleDeleteChat}
               onToast={showToast}
+              friendIds={friendIds}
+              onToggleFriend={handleToggleFriend}
             />
           )}
 
@@ -2862,6 +2927,9 @@ export default function App() {
               onTopUpPoints={(amount) => {
                 const nextBalance = pointsBalance + amount;
                 setPointsBalance(nextBalance);
+                setCurrentUser((prev) =>
+                  prev ? { ...prev, pointsBalance: nextBalance } : prev
+                );
                 if (authMode === 'firebase') {
                   void updateUserOwnFieldsInFirestore(effectiveCurrentUser.id, {
                     pointsBalance: nextBalance,
@@ -3063,11 +3131,7 @@ export default function App() {
             handleOpenChatWithUser(u);
             setGiftModalUser(u);
           }}
-          onToggleFriend={(uid) => {
-            setFriendIds((prev) =>
-              prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
-            );
-          }}
+          onToggleFriend={handleToggleFriend}
           onToggleLike={(uid) => handleToggleLike(uid, 'like')}
           onToggleBlock={(uid) => {
             const nextBlocked = blockedIds.includes(uid)

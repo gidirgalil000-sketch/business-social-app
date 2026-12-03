@@ -83,6 +83,7 @@ export interface PrivateAccountData {
   claimedTaskIds: string[];
   monthlyChatPackActive: boolean;
   blockedIds: string[];
+  friendIds: string[];
 }
 
 export function getFirebaseAuthErrorMessage(err: unknown): string {
@@ -498,6 +499,7 @@ export async function createUserProfileInFirestore(
     claimedTaskIds: [],
     monthlyChatPackActive: false,
     blockedIds: [],
+    friendIds: [],
     updatedAt: serverTimestamp(),
   });
 
@@ -1273,7 +1275,10 @@ export async function updateUserPrivateInFirestore(
     cleanPatch.monthlyChatPackActive = patch.monthlyChatPackActive;
   }
   if (Array.isArray(patch.blockedIds)) {
-    cleanPatch.blockedIds = sanitizeStringArray(patch.blockedIds, 200);
+    cleanPatch.blockedIds = Array.from(new Set(sanitizeStringArray(patch.blockedIds, 200)));
+  }
+  if (Array.isArray(patch.friendIds)) {
+    cleanPatch.friendIds = Array.from(new Set(sanitizeStringArray(patch.friendIds, 500)));
   }
 
   try {
@@ -1286,6 +1291,7 @@ export async function updateUserPrivateInFirestore(
         claimedTaskIds: [],
         monthlyChatPackActive: false,
         blockedIds: [],
+        friendIds: [],
         ...cleanPatch,
       });
     } else {
@@ -1334,7 +1340,10 @@ export function subscribeToUserPrivate(
           : [],
         monthlyChatPackActive: Boolean(d.monthlyChatPackActive),
         blockedIds: Array.isArray(d.blockedIds)
-          ? d.blockedIds.filter((x): x is string => typeof x === 'string')
+          ? Array.from(new Set(d.blockedIds.filter((x): x is string => typeof x === 'string')))
+          : [],
+        friendIds: Array.isArray(d.friendIds)
+          ? Array.from(new Set(d.friendIds.filter((x): x is string => typeof x === 'string')))
           : [],
       });
     },
@@ -2396,6 +2405,7 @@ export async function sendGiftInFirestore(
             claimedTaskIds: [],
             monthlyChatPackActive: false,
             blockedIds: [],
+            friendIds: [],
             updatedAt: serverTimestamp(),
           });
         } else {
