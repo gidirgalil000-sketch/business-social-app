@@ -143,6 +143,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const [musicState, setMusicState] = useState<MusicPlayerState>(INITIAL_MUSIC_PLAYER_STATE);
   const [draftMusicCategory, setDraftMusicCategory] = useState<MusicCategoryId>('dynamic');
   const [draftTrackId, setDraftTrackId] = useState<string | null>(PRESET_MUSIC_TRACKS[0].id);
+  const [localTracks, setLocalTracks] = useState<
+    Array<{ id: string; title: string; url: string; durationLabel?: string }>
+  >([]);
+  const [draftLocalTrackId, setDraftLocalTrackId] = useState<string | null>(null);
   const [draftLocalUrl, setDraftLocalUrl] = useState<string | null>(null);
   const [draftLocalTitle, setDraftLocalTitle] = useState<string>('');
   const [draftCustomUrl, setDraftCustomUrl] = useState<string>('');
@@ -152,8 +156,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const [loadingAudio, setLoadingAudio] = useState(false);
 
   const musicEngineRef = useRef<VoiceRoomMusicEngine | null>(null);
-  const localFileInputRef = useRef<HTMLInputElement>(null);
   const activeBlobUrlsRef = useRef<string[]>([]);
+  const localPlaylistEndRef = useRef<HTMLDivElement>(null);
 
   const [resolvedProfiles, setResolvedProfiles] = useState<Record<string, UserProfile>>({});
 
@@ -541,6 +545,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     if (musicState.sourceType === 'local' && musicState.audioUrl) {
       setDraftLocalUrl(musicState.audioUrl);
       setDraftLocalTitle(musicState.trackTitle);
+      const matchedLocal = localTracks.find((t) => t.url === musicState.audioUrl);
+      if (matchedLocal) setDraftLocalTrackId(matchedLocal.id);
     }
     if (musicState.sourceType === 'url' && musicState.audioUrl) {
       setDraftCustomUrl(musicState.audioUrl);
@@ -552,18 +558,51 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('audio/')) {
+    if (!mySeatedSeat) {
+      setShowMusicModal(false);
+      onToast('يجب أن تجلس على أحد المقاعد الصوتية العشرة أولاً لتشغيل الموسيقى 🎙️');
+      return;
+    }
+    const isAudioMime = file.type.startsWith('audio/');
+    const isAudioExt = /\.(mp3|wav|m4a|aac|ogg|opus|flac|webm|3gp|amr)$/i.test(file.name);
+    if (!isAudioMime && !isAudioExt) {
       onToast('يرجى اختيار ملف صوتي صالح من الجهاز');
       return;
     }
+
     const objUrl = URL.createObjectURL(file);
     activeBlobUrlsRef.current.push(objUrl);
-    const cleanTitle = file.name.replace(/\.[^/.]+$/, '') || 'موسيقى محلية';
+    const cleanTitle = file.name.replace(/\.[^/.]+$/, '').trim() || 'موسيقى الهاتف';
+    const newId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    setLocalTracks((prev) => [{ id: newId, title: cleanTitle, url: objUrl }, ...prev]);
+    setDraftLocalTrackId(newId);
     setDraftLocalUrl(objUrl);
     setDraftLocalTitle(cleanTitle);
     setDraftSourceType('local');
     setDraftTrackId(null);
-    onToast(`تم اختيار: ${cleanTitle}`);
+    onToast(`تمت إضافة وتحديد: ${cleanTitle} — اضغط OK للتشغيل`);
+
+    // Probe audio duration asynchronously without blocking UI
+    try {
+      const probe = new Audio(objUrl);
+      probe.onloadedmetadata = () => {
+        if (Number.isFinite(probe.duration) && probe.duration > 0) {
+          const mins = Math.floor(probe.duration / 60);
+          const secs = Math.floor(probe.duration % 60);
+          const label = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+          setLocalTracks((prev) =>
+            prev.map((item) => (item.id === newId ? { ...item, durationLabel: label } : item))
+          );
+        }
+      };
+    } catch {
+      // ignore duration probe errors
+    }
+
+    setTimeout(() => {
+      localPlaylistEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
   };
 
   const handleConfirmMusicOk = async () => {
@@ -1161,14 +1200,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         </div>
       </div>
 
-      {/* Hidden Phone Audio File Input */}
-      <input
-        ref={localFileInputRef}
-        type="file"
-        accept="audio/*"
-        className="hidden"
-        onChange={handlePickLocalAudioFile}
-      />
+      {/* Note: Audio file picker input is mounted directly inside the Music Modal button label */}
 
       {/* 1. Edit Room Name Modal (Host only) */}
       {showEditNameModal && (
@@ -1521,27 +1553,75 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 </p>
               </div>
 
-              {/* Local Audio File Selection */}
-              {draftSourceType === 'local' && draftLocalTitle && (
-                <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/50 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-bold text-emerald-300">ملف صوتي من الهاتف</div>
-                    <div className="text-xs font-extrabold text-white truncate">
-                      {draftLocalTitle}
-                    </div>
+              {/* Local Phone Playlist Tracks */}
+              {localTracks.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div ref={localPlaylistEndRef} className="text-[10px] font-extrabold text-emerald-300 px-1">
+                    الموسيقى المختارة من الهاتف ({localTracks.length})
                   </div>
-                  <Check className="w-4 h-4 text-emerald-300 shrink-0" />
+                  {localTracks.map((item) => {
+                    const selected =
+                      draftSourceType === 'local' &&
+                      (draftLocalTrackId === item.id || draftLocalUrl === item.url);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setDraftSourceType('local');
+                          setDraftLocalTrackId(item.id);
+                          setDraftLocalUrl(item.url);
+                          setDraftLocalTitle(item.title);
+                          setDraftTrackId(null);
+                        }}
+                        className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-right transition-all ${
+                          selected
+                            ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                            : 'bg-white/5 border-white/10 text-neutral-200 hover:bg-white/10'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-extrabold truncate">{item.title}</div>
+                          <div className="text-[10px] text-emerald-300/90 mt-0.5">
+                            ملف صوتي من الجهاز
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {item.durationLabel && (
+                            <span className="text-[10px] font-bold text-neutral-400 tabular-nums">
+                              {item.durationLabel}
+                            </span>
+                          )}
+                          <div
+                            className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                              selected
+                                ? 'bg-emerald-400 text-neutral-950'
+                                : 'bg-white/10 text-neutral-400'
+                            }`}
+                          >
+                            {selected ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <Music className="w-3 h-3" />
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => localFileInputRef.current?.click()}
-                className="w-full py-2.5 px-3 rounded-2xl bg-white/8 hover:bg-white/15 border border-dashed border-white/25 text-xs font-extrabold text-neutral-100 flex items-center justify-center gap-2 transition-colors"
-              >
+              <label className="w-full py-2.5 px-3 rounded-2xl bg-white/8 hover:bg-white/15 border border-dashed border-white/25 text-xs font-extrabold text-neutral-100 flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.99] transition-all">
+                <input
+                  type="file"
+                  accept="audio/*"
+                  className="sr-only"
+                  onChange={handlePickLocalAudioFile}
+                />
                 <FolderOpen className="w-4 h-4 text-amber-300" />
                 <span>الموسيقى المتواجدة على الهاتف</span>
-              </button>
+              </label>
             </div>
 
             {/* Footer Controls: اغلق الموسيقى + OK */}
