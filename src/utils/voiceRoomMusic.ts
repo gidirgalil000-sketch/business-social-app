@@ -6,27 +6,27 @@ export interface MusicPresetTrack {
   title: string;
   subtitle: string;
   durationLabel: string;
-  bpm: number;
-  notesHz: number[];
-  waveform: OscillatorType;
+  audioUrl: string;
 }
 
 export interface MusicPlayerState {
+  hasTrack: boolean;
   isPlaying: boolean;
-  sourceType: 'preset' | 'local' | null;
+  sourceType: 'preset' | 'local' | 'url' | null;
   category: MusicCategoryId;
   trackId: string | null;
   trackTitle: string;
-  localUrl: string | null;
+  audioUrl: string | null;
 }
 
 export const INITIAL_MUSIC_PLAYER_STATE: MusicPlayerState = {
+  hasTrack: false,
   isPlaying: false,
   sourceType: null,
   category: 'dynamic',
   trackId: null,
   trackTitle: '',
-  localUrl: null,
+  audioUrl: null,
 };
 
 export const MUSIC_CATEGORIES: { id: MusicCategoryId; label: string }[] = [
@@ -38,200 +38,186 @@ export const MUSIC_CATEGORIES: { id: MusicCategoryId; label: string }[] = [
 export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   // ديناميكي
   {
-    id: 'dyn-pulse',
+    id: 'dyn-1',
     category: 'dynamic',
     title: 'نبض السهرة الإيقاعي',
-    subtitle: 'إيقاع حماس خفيف مناسب للجلسات الجماعية',
-    durationLabel: 'مستمر',
-    bpm: 118,
-    notesHz: [220, 261.63, 329.63, 392, 329.63, 293.66],
-    waveform: 'triangle',
+    subtitle: 'موسيقى إلكترونية حماسية للجلسات الجماعية',
+    durationLabel: '06:12',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
   },
   {
-    id: 'dyn-night',
+    id: 'dyn-2',
     category: 'dynamic',
-    title: 'إضاءة نيون',
-    subtitle: 'نغمة إلكترونية ناعمة متجددة',
-    durationLabel: 'مستمر',
-    bpm: 124,
-    notesHz: [246.94, 293.66, 369.99, 440, 369.99, 329.63],
-    waveform: 'sawtooth',
+    title: 'إضاءة نيون ليلية',
+    subtitle: 'إيقاع متجدد وأجواء سهرة حيوية',
+    durationLabel: '05:02',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3',
   },
   {
-    id: 'dyn-groove',
+    id: 'dyn-3',
     category: 'dynamic',
     title: 'طاقة الأصدقاء',
-    subtitle: 'بيس خفيف ونغمات متصاعدة',
-    durationLabel: 'مستمر',
-    bpm: 110,
-    notesHz: [196, 246.94, 293.66, 392, 329.63, 246.94],
-    waveform: 'triangle',
+    subtitle: 'إيقاعات حديثة ونبض متواصل',
+    durationLabel: '07:00',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3',
   },
   // سعيد
   {
-    id: 'hap-sun',
+    id: 'hap-1',
     category: 'happy',
-    title: 'صباح مشرق',
-    subtitle: 'أوتار مبهجة ولحن دافئ',
-    durationLabel: 'مستمر',
-    bpm: 104,
-    notesHz: [261.63, 329.63, 392, 523.25, 392, 329.63],
-    waveform: 'sine',
+    title: 'صباح مشرق ومبهج',
+    subtitle: 'ألحان مشرقة ومليئة بالحيوية',
+    durationLabel: '07:05',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
   },
   {
-    id: 'hap-smile',
+    id: 'hap-2',
     category: 'happy',
     title: 'ضحكة القهوة',
-    subtitle: 'نغمة خفيفة ترفع المزاج العام',
-    durationLabel: 'مستمر',
-    bpm: 108,
-    notesHz: [293.66, 369.99, 440, 587.33, 440, 369.99],
-    waveform: 'triangle',
+    subtitle: 'نغمات خفيفة ترفع المزاج العام',
+    durationLabel: '05:54',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3',
   },
   {
-    id: 'hap-party',
+    id: 'hap-3',
     category: 'happy',
     title: 'أجواء احتفالية',
-    subtitle: 'إيقاع لطيف للترحيب والهدايا',
-    durationLabel: 'مستمر',
-    bpm: 114,
-    notesHz: [329.63, 392, 493.88, 659.25, 493.88, 392],
-    waveform: 'sine',
+    subtitle: 'مقطوعة مرحة للترحيب والهدايا',
+    durationLabel: '05:25',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3',
   },
   // مريح
   {
-    id: 'rel-rain',
+    id: 'rel-1',
     category: 'relaxing',
     title: 'هدوء المساء',
-    subtitle: 'ترددات دافئة وهادئة للدردشة',
-    durationLabel: 'مستمر',
-    bpm: 64,
-    notesHz: [196, 246.94, 293.66, 349.23, 293.66, 246.94],
-    waveform: 'sine',
+    subtitle: 'مقطوعة هادئة ومريحة للأذن أثناء الحديث',
+    durationLabel: '05:44',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
   },
   {
-    id: 'rel-waves',
+    id: 'rel-2',
     category: 'relaxing',
-    title: 'نسيم البحر',
-    subtitle: 'خلفية صوتية هادئة ومريحة للأذن',
-    durationLabel: 'مستمر',
-    bpm: 58,
-    notesHz: [174.61, 220, 261.63, 329.63, 261.63, 220],
-    waveform: 'sine',
+    title: 'نسيم البحر الدافئ',
+    subtitle: 'ألحان ناعمة للنقاشات الهادئة والسمر',
+    durationLabel: '04:39',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3',
   },
   {
-    id: 'rel-lofi',
+    id: 'rel-3',
     category: 'relaxing',
-    title: 'جلسة لو فاي هادئة',
-    subtitle: 'نغمات ناعمة للنقاشات الهادئة',
-    durationLabel: 'مستمر',
-    bpm: 70,
-    notesHz: [220, 261.63, 329.63, 440, 329.63, 261.63],
-    waveform: 'sine',
+    title: 'جلسة استرخاء صافية',
+    subtitle: 'موسيقى لطيفة للاستماع المتواصل',
+    durationLabel: '06:29',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3',
   },
 ];
 
+export function validateDirectAudioUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function extractAudioTitleFromUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const segment = parsed.pathname.split('/').filter(Boolean).pop() || '';
+    const decoded = decodeURIComponent(segment).replace(/\.[^/.]+$/, '').trim();
+    if (decoded.length >= 2) {
+      return decoded.slice(0, 60);
+    }
+    return parsed.hostname || 'أغنية عبر الرابط';
+  } catch {
+    return 'أغنية عبر الرابط';
+  }
+}
+
 export class VoiceRoomMusicEngine {
-  private audioCtx: AudioContext | null = null;
-  private loopTimerId: number | null = null;
   private htmlAudio: HTMLAudioElement | null = null;
-  private stepIdx = 0;
+  private playGeneration = 0;
 
   stop(): void {
-    if (this.loopTimerId !== null) {
-      window.clearInterval(this.loopTimerId);
-      this.loopTimerId = null;
-    }
-    if (this.audioCtx) {
-      this.audioCtx.close().catch(() => {});
-      this.audioCtx = null;
-    }
+    this.playGeneration += 1;
     if (this.htmlAudio) {
-      this.htmlAudio.pause();
-      this.htmlAudio.src = '';
+      this.htmlAudio.onended = null;
+      this.htmlAudio.onerror = null;
+      try {
+        this.htmlAudio.pause();
+        this.htmlAudio.currentTime = 0;
+        this.htmlAudio.removeAttribute('src');
+        this.htmlAudio.load();
+      } catch {
+        // ignore audio teardown errors
+      }
       this.htmlAudio = null;
     }
-    this.stepIdx = 0;
   }
 
-  playPreset(track: MusicPresetTrack): void {
-    this.stop();
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-
-    const ctx = new AudioCtx();
-    this.audioCtx = ctx;
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
-    }
-
-    const master = ctx.createGain();
-    master.gain.value = track.category === 'relaxing' ? 0.08 : 0.095;
-    master.connect(ctx.destination);
-
-    const stepMs = Math.max(220, Math.round((60 / track.bpm) * 1000));
-
-    const playStep = () => {
-      if (!this.audioCtx || this.audioCtx !== ctx) return;
-      const now = ctx.currentTime;
-      const freq = track.notesHz[this.stepIdx % track.notesHz.length];
-      this.stepIdx += 1;
-
-      const osc = ctx.createOscillator();
-      const noteGain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-
-      osc.type = track.waveform;
-      osc.frequency.setValueAtTime(freq, now);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(track.category === 'relaxing' ? 900 : 1800, now);
-
-      const durSec = Math.max(0.28, (stepMs / 1000) * (track.category === 'relaxing' ? 1.45 : 0.9));
-      noteGain.gain.setValueAtTime(0.001, now);
-      noteGain.gain.exponentialRampToValueAtTime(0.85, now + 0.04);
-      noteGain.gain.exponentialRampToValueAtTime(0.001, now + durSec);
-
-      osc.connect(filter);
-      filter.connect(noteGain);
-      noteGain.connect(master);
-
-      osc.start(now);
-      osc.stop(now + durSec + 0.02);
-
-      // Add soft harmonic bass pad every 2 steps for dynamic/happy depth
-      if (this.stepIdx % 2 === 1) {
-        const sub = ctx.createOscillator();
-        const subGain = ctx.createGain();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(freq / 2, now);
-        subGain.gain.setValueAtTime(0.001, now);
-        subGain.gain.exponentialRampToValueAtTime(0.45, now + 0.06);
-        subGain.gain.exponentialRampToValueAtTime(0.001, now + durSec * 1.3);
-        sub.connect(subGain);
-        subGain.connect(master);
-        sub.start(now);
-        sub.stop(now + durSec * 1.3 + 0.02);
-      }
-    };
-
-    playStep();
-    this.loopTimerId = window.setInterval(playStep, stepMs);
-  }
-
-  async playLocalUrl(url: string): Promise<boolean> {
-    this.stop();
+  pause(): boolean {
+    if (!this.htmlAudio) return false;
     try {
-      const audio = new Audio(url);
-      audio.loop = true;
-      audio.volume = 0.65;
-      this.htmlAudio = audio;
-      await audio.play();
+      this.htmlAudio.pause();
       return true;
     } catch {
-      this.stop();
+      return false;
+    }
+  }
+
+  async resume(): Promise<boolean> {
+    if (!this.htmlAudio) return false;
+    try {
+      await this.htmlAudio.play();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async playUrl(
+    url: string,
+    options?: { volume?: number; loop?: boolean; onError?: () => void }
+  ): Promise<boolean> {
+    this.stop();
+    const currentGen = this.playGeneration;
+
+    try {
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.loop = options?.loop ?? true;
+      audio.volume = options?.volume ?? 0.72;
+      audio.src = url;
+      audio.onerror = () => {
+        if (this.playGeneration === currentGen) {
+          options?.onError?.();
+        }
+      };
+
+      this.htmlAudio = audio;
+      await audio.play();
+
+      if (this.playGeneration !== currentGen) {
+        try {
+          audio.pause();
+        } catch {
+          // ignore
+        }
+        return false;
+      }
+
+      return true;
+    } catch {
+      if (this.playGeneration === currentGen) {
+        this.stop();
+      }
       return false;
     }
   }

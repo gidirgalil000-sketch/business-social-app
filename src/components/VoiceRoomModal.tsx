@@ -10,11 +10,13 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { GiftIllustration } from './GiftArt';
 import { fetchUserProfile, subscribeToVoiceRoomMessages } from '../services/firebaseService';
 import {
+  extractAudioTitleFromUrl,
   INITIAL_MUSIC_PLAYER_STATE,
   MUSIC_CATEGORIES,
   MusicCategoryId,
   MusicPlayerState,
   PRESET_MUSIC_TRACKS,
+  validateDirectAudioUrl,
   VoiceRoomMusicEngine,
 } from '../utils/voiceRoomMusic';
 import { useRegisterBackHandler } from '../utils/backNavigation';
@@ -24,13 +26,17 @@ import {
   FolderOpen,
   Gift,
   Heart,
+  Link2,
+  Loader2,
   Lock,
   LogOut,
   MapPin,
   Mic,
   MicOff,
   Music,
+  Pause,
   Pencil,
+  Play,
   Radio,
   Reply,
   Send,
@@ -139,7 +145,11 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const [draftTrackId, setDraftTrackId] = useState<string | null>(PRESET_MUSIC_TRACKS[0].id);
   const [draftLocalUrl, setDraftLocalUrl] = useState<string | null>(null);
   const [draftLocalTitle, setDraftLocalTitle] = useState<string>('');
-  const [draftSourceType, setDraftSourceType] = useState<'preset' | 'local' | null>('preset');
+  const [draftCustomUrl, setDraftCustomUrl] = useState<string>('');
+  const [draftSourceType, setDraftSourceType] = useState<'preset' | 'local' | 'url' | null>(
+    'preset'
+  );
+  const [loadingAudio, setLoadingAudio] = useState(false);
 
   const musicEngineRef = useRef<VoiceRoomMusicEngine | null>(null);
   const localFileInputRef = useRef<HTMLInputElement>(null);
@@ -243,6 +253,26 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   }, [room?.seats]);
 
   const messages = isFirebaseMode ? firestoreMessages : demoMessages;
+
+  // Derived seat status (safe when room is null)
+  const isSeatedNow = Boolean(
+    room &&
+      seats.some(
+        (s) =>
+          Boolean(s.userName) &&
+          ((s.userId && s.userId === currentUser.id) || s.userName === currentUser.name)
+      )
+  );
+
+  // Stop music automatically if the user leaves or loses their seat while music is loaded
+  useEffect(() => {
+    if (!room) return;
+    if (!isSeatedNow && musicState.hasTrack) {
+      stopAndCleanupMusic();
+      setShowMusicModal(false);
+      onToast('تم إيقاف الموسيقى تلقائياً لمغادرة المقعد الصوتي');
+    }
+  }, [room, isSeatedNow, musicState.hasTrack]);
 
   useEffect(() => {
     if (!room) return;
@@ -497,6 +527,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   };
 
   const handleOpenMusicPicker = () => {
+    if (!mySeatedSeat) {
+      onToast('يجب أن تجلس على أحد المقاعد الصوتية العشرة أولاً لتشغيل الموسيقى 🎙️');
+      return;
+    }
     setDraftMusicCategory(musicState.category || 'dynamic');
     setDraftSourceType(musicState.sourceType || 'preset');
     setDraftTrackId(
@@ -504,8 +538,13 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         PRESET_MUSIC_TRACKS.find((t) => t.category === (musicState.category || 'dynamic'))?.id ||
         PRESET_MUSIC_TRACKS[0].id
     );
-    setDraftLocalUrl(musicState.localUrl);
-    setDraftLocalTitle(musicState.sourceType === 'local' ? musicState.trackTitle : '');
+    if (musicState.sourceType === 'local' && musicState.audioUrl) {
+      setDraftLocalUrl(musicState.audioUrl);
+      setDraftLocalTitle(musicState.trackTitle);
+    }
+    if (musicState.sourceType === 'url' && musicState.audioUrl) {
+      setDraftCustomUrl(musicState.audioUrl);
+    }
     setShowMusicModal(true);
   };
 
@@ -528,52 +567,137 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   };
 
   const handleConfirmMusicOk = async () => {
+    if (!mySeatedSeat) {
+      setShowMusicModal(false);
+      onToast('يجب أن تجلس على أحد المقاعد الصوتية العشرة أولاً لتشغيل الموسيقى 🎙️');
+      return;
+    }
+    if (loadingAudio) return;
     if (!musicEngineRef.current) {
       musicEngineRef.current = new VoiceRoomMusicEngine();
     }
-    if (draftSourceType === 'local' && draftLocalUrl) {
-      const ok = await musicEngineRef.current.playLocalUrl(draftLocalUrl);
+
+    const onPlaybackError = () => {
+      stopAndCleanupMusic();
+      onToast('تعذر تحميل أو تشغيل الملف الصوتي');
+    };
+
+    setLoadingAudio(true);
+    try {
+      if (draftSourceType === 'url') {
+        const validUrl = validateDirectAudioUrl(draftCustomUrl);
+        if (!validUrl) {
+          onToast('يرجى إدخال رابط صوتي مباشر صحيح يبدأ بـ https:// أو http://');
+          return;
+        }
+        const ok = await musicEngineRef.current.playUrl(validUrl, {
+          onError: onPlaybackError,
+        });
+        if (!ok) {
+          onToast('تعذر تشغيل الرابط الصوتي، تأكد أنه رابط صوتي مباشر متاح');
+          return;
+        }
+        const title = extractAudioTitleFromUrl(validUrl);
+        setMusicState({
+          hasTrack: true,
+          isPlaying: true,
+          sourceType: 'url',
+          category: draftMusicCategory,
+          trackId: null,
+          trackTitle: title,
+          audioUrl: validUrl,
+        });
+        setShowMusicModal(false);
+        onToast(`جاري تشغيل: ${title} 🎵`);
+        return;
+      }
+
+      if (draftSourceType === 'local' && draftLocalUrl) {
+        const ok = await musicEngineRef.current.playUrl(draftLocalUrl, {
+          onError: onPlaybackError,
+        });
+        if (!ok) {
+          onToast('تعذر تشغيل هذا الملف الصوتي في المتصفح');
+          return;
+        }
+        setMusicState({
+          hasTrack: true,
+          isPlaying: true,
+          sourceType: 'local',
+          category: draftMusicCategory,
+          trackId: null,
+          trackTitle: draftLocalTitle || 'موسيقى الهاتف',
+          audioUrl: draftLocalUrl,
+        });
+        setShowMusicModal(false);
+        onToast(`جاري تشغيل: ${draftLocalTitle || 'موسيقى الهاتف'} 🎵`);
+        return;
+      }
+
+      const chosenTrack =
+        PRESET_MUSIC_TRACKS.find((t) => t.id === draftTrackId) ||
+        PRESET_MUSIC_TRACKS.find((t) => t.category === draftMusicCategory) ||
+        PRESET_MUSIC_TRACKS[0];
+
+      const ok = await musicEngineRef.current.playUrl(chosenTrack.audioUrl, {
+        onError: onPlaybackError,
+      });
       if (!ok) {
-        onToast('تعذر تشغيل هذا الملف الصوتي في المتصفح');
+        onToast('تعذر تشغيل المقطوعة حالياً، تحقق من الاتصال وحاول مجدداً');
         return;
       }
       setMusicState({
+        hasTrack: true,
         isPlaying: true,
-        sourceType: 'local',
-        category: draftMusicCategory,
-        trackId: null,
-        trackTitle: draftLocalTitle || 'موسيقى الهاتف',
-        localUrl: draftLocalUrl,
+        sourceType: 'preset',
+        category: chosenTrack.category,
+        trackId: chosenTrack.id,
+        trackTitle: chosenTrack.title,
+        audioUrl: chosenTrack.audioUrl,
       });
       setShowMusicModal(false);
-      onToast(`جاري تشغيل: ${draftLocalTitle || 'موسيقى الهاتف'} 🎵`);
+      onToast(`جاري تشغيل: ${chosenTrack.title} 🎵`);
+    } finally {
+      setLoadingAudio(false);
+    }
+  };
+
+  const handleTogglePlayPauseMusic = async () => {
+    if (!musicState.hasTrack) return;
+    if (musicState.isPlaying) {
+      musicEngineRef.current?.pause();
+      setMusicState((prev) => ({ ...prev, isPlaying: false }));
       return;
     }
-
-    const chosenTrack =
-      PRESET_MUSIC_TRACKS.find((t) => t.id === draftTrackId) ||
-      PRESET_MUSIC_TRACKS.find((t) => t.category === draftMusicCategory) ||
-      PRESET_MUSIC_TRACKS[0];
-
-    musicEngineRef.current.playPreset(chosenTrack);
-    setMusicState({
-      isPlaying: true,
-      sourceType: 'preset',
-      category: chosenTrack.category,
-      trackId: chosenTrack.id,
-      trackTitle: chosenTrack.title,
-      localUrl: null,
-    });
-    setShowMusicModal(false);
-    onToast(`جاري تشغيل: ${chosenTrack.title} 🎵`);
+    if (!mySeatedSeat) {
+      stopAndCleanupMusic();
+      onToast('يجب أن تجلس على أحد المقاعد الصوتية العشرة أولاً لتشغيل الموسيقى 🎙️');
+      return;
+    }
+    if (!musicEngineRef.current) {
+      musicEngineRef.current = new VoiceRoomMusicEngine();
+    }
+    let resumed = await musicEngineRef.current.resume();
+    if (!resumed && musicState.audioUrl) {
+      resumed = await musicEngineRef.current.playUrl(musicState.audioUrl);
+    }
+    if (resumed) {
+      setMusicState((prev) => ({ ...prev, isPlaying: true }));
+    } else {
+      onToast('تعذر استئناف تشغيل الأغنية');
+    }
   };
 
   const handleCloseMusicClick = () => {
     stopAndCleanupMusic();
-    setDraftSourceType(null);
-    setDraftTrackId(null);
+    setDraftSourceType('preset');
+    setDraftTrackId(
+      PRESET_MUSIC_TRACKS.find((t) => t.category === draftMusicCategory)?.id ||
+        PRESET_MUSIC_TRACKS[0].id
+    );
     setDraftLocalUrl(null);
     setDraftLocalTitle('');
+    setDraftCustomUrl('');
     setShowMusicModal(false);
     onToast('تم إغلاق الموسيقى');
   };
@@ -785,25 +909,55 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         </p>
       </div>
 
-      {/* Now Playing Music Strip (if active) */}
-      {musicState.isPlaying && (
-        <div className="px-3.5 py-1.5 bg-gradient-to-r from-[#FF6B8B]/20 via-amber-500/10 to-[#FF6B8B]/15 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-6 h-6 rounded-full bg-[#FF6B8B] text-white flex items-center justify-center shrink-0 animate-pulse">
-              <Music className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-[11px] font-bold text-white truncate">
-              قيد التشغيل: {musicState.trackTitle}
-            </span>
-          </div>
+      {/* Mini Music Control Bar (when active or paused) */}
+      {musicState.hasTrack && (
+        <div className="px-3.5 py-2 bg-gradient-to-r from-[#FF6B8B]/20 via-amber-500/10 to-[#FF6B8B]/15 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleCloseMusicClick}
-            className="px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-bold text-white flex items-center gap-1 shrink-0"
+            onClick={handleOpenMusicPicker}
+            className="flex items-center gap-2 min-w-0 flex-1 text-right"
           >
-            <VolumeX className="w-3 h-3" />
-            <span>إيقاف</span>
+            <span
+              className={`w-7 h-7 rounded-full bg-[#FF6B8B] text-white flex items-center justify-center shrink-0 ${
+                musicState.isPlaying ? 'animate-pulse' : 'opacity-75'
+              }`}
+            >
+              <Music className="w-3.5 h-3.5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-extrabold text-white truncate">
+                {musicState.trackTitle}
+              </div>
+              <div className="text-[9px] font-bold text-rose-200/85">
+                {musicState.isPlaying ? 'جاري التشغيل الآن' : 'متوقف مؤقتاً'}
+              </div>
+            </div>
           </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleTogglePlayPauseMusic()}
+              className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+              aria-label={musicState.isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
+              title={musicState.isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
+            >
+              {musicState.isPlaying ? (
+                <Pause className="w-3.5 h-3.5" />
+              ) : (
+                <Play className="w-3.5 h-3.5 fill-current" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseMusicClick}
+              className="px-2 py-1 rounded-full bg-rose-500/25 hover:bg-rose-500/40 text-rose-100 text-[10px] font-extrabold flex items-center gap-1 transition-colors"
+              aria-label="إغلاق الموسيقى"
+            >
+              <X className="w-3 h-3" />
+              <span>إغلاق</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -972,8 +1126,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             type="button"
             onClick={handleOpenMusicPicker}
             className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
-              musicState.isPlaying
+              musicState.hasTrack
                 ? 'bg-[#FF6B8B]/20 text-[#FF8CA4]'
+                : !mySeatedSeat
+                ? 'opacity-65 hover:bg-white/5 text-neutral-300'
                 : 'hover:bg-white/10 text-neutral-200'
             }`}
           >
@@ -1273,8 +1429,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               })}
             </div>
 
-            {/* Track List */}
-            <div className="flex-1 overflow-y-auto py-3 space-y-2">
+            {/* Track List + Direct Song Link + Local File */}
+            <div className="flex-1 overflow-y-auto py-3 space-y-2.5">
               {categoryTracks.map((track) => {
                 const selected = draftSourceType === 'preset' && draftTrackId === track.id;
                 return (
@@ -1291,22 +1447,79 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         : 'bg-white/5 border-white/10 text-neutral-200 hover:bg-white/10'
                     }`}
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-xs font-extrabold truncate">{track.title}</div>
                       <div className="text-[10px] text-neutral-400 mt-0.5 truncate">
                         {track.subtitle}
                       </div>
                     </div>
-                    <div
-                      className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                        selected ? 'bg-[#FF6B8B] text-white' : 'bg-white/10 text-neutral-400'
-                      }`}
-                    >
-                      {selected ? <Check className="w-3.5 h-3.5" /> : <Music className="w-3 h-3" />}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] font-bold text-neutral-400 tabular-nums">
+                        {track.durationLabel}
+                      </span>
+                      <div
+                        className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                          selected ? 'bg-[#FF6B8B] text-white' : 'bg-white/10 text-neutral-400'
+                        }`}
+                      >
+                        {selected ? <Check className="w-3.5 h-3.5" /> : <Music className="w-3 h-3" />}
+                      </div>
                     </div>
                   </button>
                 );
               })}
+
+              {/* Direct Song Link Option */}
+              <div
+                onClick={() => setDraftSourceType('url')}
+                className={`p-3 rounded-2xl border transition-all space-y-2 ${
+                  draftSourceType === 'url'
+                    ? 'bg-[#FF6B8B]/15 border-[#FF6B8B]'
+                    : 'bg-white/5 border-white/10'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-white">
+                    <Link2 className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                    <span>إضافة رابط أغنية</span>
+                  </div>
+                  {draftSourceType === 'url' && (
+                    <span className="w-5 h-5 rounded-full bg-[#FF6B8B] text-white flex items-center justify-center shrink-0">
+                      <Check className="w-3 h-3" />
+                    </span>
+                  )}
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={draftCustomUrl}
+                    onFocus={() => setDraftSourceType('url')}
+                    onChange={(e) => {
+                      setDraftCustomUrl(e.target.value);
+                      setDraftSourceType('url');
+                    }}
+                    placeholder="https://example.com/song.mp3"
+                    className="w-full px-3 py-2 pl-8 rounded-xl bg-black/35 border border-white/15 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF6B8B]"
+                  />
+                  {draftCustomUrl && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDraftCustomUrl('');
+                      }}
+                      className="absolute left-2 w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 text-neutral-300 flex items-center justify-center"
+                      aria-label="مسح الرابط"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <p className="text-[10px] text-neutral-400 leading-relaxed">
+                  أدخل رابطاً صوتياً مباشراً (MP3 / OGG / WAV / M4A) واضغط OK للتشغيل.
+                </p>
+              </div>
 
               {/* Local Audio File Selection */}
               {draftSourceType === 'local' && draftLocalTitle && (
@@ -1343,10 +1556,18 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               </button>
               <button
                 type="button"
+                disabled={loadingAudio}
                 onClick={() => void handleConfirmMusicOk()}
-                className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shadow-md transition-colors"
+                className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-1.5 transition-colors"
               >
-                OK
+                {loadingAudio ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>جارٍ التشغيل...</span>
+                  </>
+                ) : (
+                  <span>OK</span>
+                )}
               </button>
             </div>
           </div>
