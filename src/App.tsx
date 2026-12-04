@@ -63,6 +63,7 @@ import {
   adminUpdateUserInFirestore,
   awardVideoAdRewardInFirestore,
   bookSuperstarSeatInFirestore,
+  buildDefaultVoiceSeats,
   buildLeaderboardWithGifts,
   captureReferralFromUrl,
   claimDailySpinRewardInFirestore,
@@ -79,6 +80,7 @@ import {
   deleteChatMessageFirestore,
   deleteChatThreadFirestore,
   deleteFirebaseAccountCompletely,
+  deleteGroupInFirestore,
   deleteSentBottleInFirestore,
   emptySuperstarStage,
   ensureFirestoreChatThread,
@@ -90,10 +92,13 @@ import {
   getTodayBottleDayKey,
   GiftTxRecord,
   GroupChatMessage,
+  GroupMessagePayload,
   INVITEE_WELCOME_BONUS_POINTS,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
   keepBottleAndStartChatInFirestore,
+  kickGroupMemberInFirestore,
+  leaveGroupInFirestore,
   leaveVoiceRoomSeatsInFirestore,
   markChatMessagesDeliveredFirestore,
   markChatMessagesReadFirestore,
@@ -135,15 +140,24 @@ import {
   subscribeToUserPrivate,
   subscribeToVoiceRooms,
   throwDriftBottleInFirestore,
+  toggleGroupModeratorInFirestore,
   toggleMessageReactionFirestore,
+  toggleVoiceRoomFollowInFirestore,
   toggleVoiceRoomSeatInFirestore,
+  toggleVoiceRoomSeatLockInFirestore,
   toggleVoiceRoomSeatMuteInFirestore,
   updateBottleGenderPreferenceInFirestore,
   updateCallStatusInFirestore,
+  updateGroupPrivacyInFirestore,
   updateUserOwnFieldsInFirestore,
   updateUserPrivateInFirestore,
   updateUserProfileInFirestore,
+  updateVoiceRoomNameInFirestore,
 } from './services/firebaseService';
+import type {
+  VoiceRoomGiftMeta,
+  VoiceRoomSeatToggleOptions,
+} from './components/VoiceRoomModal';
 import {
   getBrowserNotificationPermission,
   getSoundSettings,
@@ -1537,26 +1551,12 @@ export default function App() {
       activeCount: 1,
       topicTag,
       isHot: true,
-      seats: Array.from({ length: 6 }, (_, idx) =>
-        idx === 0
-          ? {
-              seatIndex: 0,
-              userName: effectiveCurrentUser.name,
-              avatar: effectiveCurrentUser.avatar,
-              isMuted: false,
-              isSpeaking: true,
-            }
-          : {
-              seatIndex: idx,
-              userName: null,
-              avatar: null,
-              isMuted: false,
-              isSpeaking: false,
-            }
-      ),
+      followerIds: [],
+      seats: buildDefaultVoiceSeats(effectiveCurrentUser),
       initialMessages: [
         {
           id: `vrm-${Date.now()}`,
+          senderId: effectiveCurrentUser.id,
           sender: effectiveCurrentUser.name,
           text: `مرحباً بكم في غرفة "${name}" 🎙️`,
         },
@@ -1567,20 +1567,61 @@ export default function App() {
     return demoRoom;
   };
 
-  const handleToggleVoiceSeat = (roomId: string, seatIndex: number) => {
-    if (!effectiveCurrentUser) return;
+  const handleToggleVoiceSeat = async (
+    roomId: string,
+    seatIndex: number,
+    options?: VoiceRoomSeatToggleOptions
+  ): Promise<boolean> => {
+    if (!effectiveCurrentUser) return false;
     if (authMode === 'firebase') {
-      void toggleVoiceRoomSeatInFirestore(roomId, seatIndex, effectiveCurrentUser);
-      return;
+      const res = await toggleVoiceRoomSeatInFirestore(
+        roomId,
+        seatIndex,
+        effectiveCurrentUser,
+        options
+      );
+      if (typeof res.newPointsBalance === 'number') {
+        setPointsBalance(res.newPointsBalance);
+        setCurrentUser((prev) =>
+          prev ? { ...prev, pointsBalance: res.newPointsBalance } : prev
+        );
+      }
+      if (!res.ok && res.reason) {
+        showToast(res.reason);
+      }
+      return res.ok;
     }
+
+    const room = demoVoiceRooms.find((r) => r.id === roomId);
+    if (!room) return false;
+    const target = room.seats.find((s) => s.seatIndex === seatIndex);
+    if (!target) return false;
+
+    if (!target.userName && target.isLocked) {
+      showToast('هذا المقعد مغلق من قِبل مضيف الغرفة');
+      return false;
+    }
+
+    const entryCost = options?.emptyOwnerlessCost ?? 0;
+    const hasAnyOccupant = room.seats.some((s) => Boolean(s.userName));
+    if (!target.userName && entryCost > 0 && !hasAnyOccupant && room.hostId !== effectiveCurrentUser.id) {
+      if (pointsBalance < entryCost) {
+        showToast(`رصيدك غير كافٍ (تحتاج ${entryCost}P لأخذ المايك)`);
+        return false;
+      }
+      const nextBalance = pointsBalance - entryCost;
+      setPointsBalance(nextBalance);
+      setCurrentUser((prev) => (prev ? { ...prev, pointsBalance: nextBalance } : prev));
+    }
+
     setDemoVoiceRooms((prev) =>
-      prev.map((room) => {
-        if (room.id !== roomId) return room;
-        const target = room.seats.find((s) => s.seatIndex === seatIndex);
-        if (!target) return room;
-        let nextSeats = room.seats;
-        if (!target.userName) {
-          nextSeats = room.seats.map((s) => {
+      prev.map((r) => {
+        if (r.id !== roomId) return r;
+        const t = r.seats.find((s) => s.seatIndex === seatIndex);
+        if (!t) return r;
+        let nextSeats = r.seats;
+        if (!t.userName) {
+          nextSeats = r.seats.map((s) => {
             if (s.seatIndex === seatIndex) {
               return {
                 ...s,
@@ -1589,6 +1630,7 @@ export default function App() {
                 avatar: effectiveCurrentUser.avatar,
                 isMuted: false,
                 isSpeaking: true,
+                isLocked: false,
               };
             }
             if (
@@ -1607,10 +1649,10 @@ export default function App() {
             return s;
           });
         } else if (
-          (target.userId && target.userId === effectiveCurrentUser.id) ||
-          target.userName === effectiveCurrentUser.name
+          (t.userId && t.userId === effectiveCurrentUser.id) ||
+          t.userName === effectiveCurrentUser.name
         ) {
-          nextSeats = room.seats.map((s) =>
+          nextSeats = r.seats.map((s) =>
             s.seatIndex === seatIndex
               ? {
                   ...s,
@@ -1624,12 +1666,92 @@ export default function App() {
           );
         }
         return {
-          ...room,
+          ...r,
           seats: nextSeats,
-          activeCount: Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length),
+          activeCount: nextSeats.filter((s) => Boolean(s.userName)).length,
         };
       })
     );
+    return true;
+  };
+
+  const handleToggleVoiceSeatLock = async (roomId: string, seatIndex: number): Promise<void> => {
+    if (!effectiveCurrentUser) return;
+    if (authMode === 'firebase') {
+      const ok = await toggleVoiceRoomSeatLockInFirestore(
+        roomId,
+        seatIndex,
+        effectiveCurrentUser.id
+      );
+      if (!ok) {
+        showToast('فقط مضيف الغرفة يمكنه قفل أو فتح المقاعد');
+      }
+      return;
+    }
+    setDemoVoiceRooms((prev) =>
+      prev.map((room) => {
+        if (room.id !== roomId || room.hostId !== effectiveCurrentUser.id) return room;
+        const nextSeats = room.seats.map((s) => {
+          if (s.seatIndex !== seatIndex) return s;
+          const nextLocked = !s.isLocked;
+          return nextLocked
+            ? {
+                ...s,
+                isLocked: true,
+                userId: null,
+                userName: null,
+                avatar: null,
+                isMuted: false,
+                isSpeaking: false,
+              }
+            : { ...s, isLocked: false };
+        });
+        return {
+          ...room,
+          seats: nextSeats,
+          activeCount: nextSeats.filter((s) => Boolean(s.userName)).length,
+        };
+      })
+    );
+  };
+
+  const handleUpdateVoiceRoomName = async (roomId: string, newName: string): Promise<void> => {
+    if (!effectiveCurrentUser || !newName.trim()) return;
+    if (authMode === 'firebase') {
+      await updateVoiceRoomNameInFirestore(roomId, newName.trim());
+      return;
+    }
+    setDemoVoiceRooms((prev) =>
+      prev.map((r) => (r.id === roomId ? { ...r, name: newName.trim() } : r))
+    );
+  };
+
+  const handleToggleVoiceRoomFollow = async (roomId: string): Promise<void> => {
+    if (!effectiveCurrentUser) return;
+    if (authMode === 'firebase') {
+      const nowFollowing = await toggleVoiceRoomFollowInFirestore(
+        roomId,
+        effectiveCurrentUser.id
+      );
+      showToast(nowFollowing ? 'تمت متابعة الغرفة بنجاح ❤️' : 'تم إلغاء متابعة الغرفة');
+      return;
+    }
+    let followedNow = false;
+    setDemoVoiceRooms((prev) =>
+      prev.map((r) => {
+        if (r.id !== roomId) return r;
+        const curr = r.followerIds || [];
+        const exists = curr.includes(effectiveCurrentUser.id);
+        followedNow = !exists;
+        return {
+          ...r,
+          followerIds: exists
+            ? curr.filter((id) => id !== effectiveCurrentUser.id)
+            : [...curr, effectiveCurrentUser.id],
+        };
+      })
+    );
+    showToast(followedNow ? 'تمت متابعة الغرفة بنجاح ❤️' : 'تم إلغاء متابعة الغرفة');
   };
 
   const handleToggleVoiceMute = (roomId: string) => {
@@ -1677,20 +1799,21 @@ export default function App() {
         return {
           ...room,
           seats: nextSeats,
-          activeCount: Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length),
+          activeCount: nextSeats.filter((s) => Boolean(s.userName)).length,
         };
       })
     );
   };
 
-  const handleSendVoiceRoomMessage = (
+  const handleSendVoiceRoomMessage = async (
     roomId: string,
     text: string,
-    replyTo?: { sender: string; text: string }
-  ) => {
+    replyTo?: { sender: string; text: string },
+    giftMeta?: VoiceRoomGiftMeta
+  ): Promise<void> => {
     if (!effectiveCurrentUser || !text.trim()) return;
     if (authMode === 'firebase') {
-      void sendVoiceRoomMessageFirestore(roomId, effectiveCurrentUser, text, replyTo);
+      await sendVoiceRoomMessageFirestore(roomId, effectiveCurrentUser, text, replyTo, giftMeta);
       return;
     }
     setDemoVoiceRooms((prev) =>
@@ -1701,10 +1824,16 @@ export default function App() {
               initialMessages: [
                 ...r.initialMessages,
                 {
-                  id: `vrm-${Date.now()}`,
+                  id: `vrm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                   senderId: effectiveCurrentUser.id,
                   sender: effectiveCurrentUser.name,
                   text,
+                  type: giftMeta?.type || 'text',
+                  giftId: giftMeta?.giftId,
+                  giftName: giftMeta?.giftName,
+                  giftCost: giftMeta?.giftCost,
+                  recipientId: giftMeta?.recipientId,
+                  recipientName: giftMeta?.recipientName,
                   replyTo,
                 },
               ],
@@ -1901,13 +2030,20 @@ export default function App() {
   const handleCreateGroup = async (
     name: string,
     regionHeader: string,
-    description: string
+    description: string,
+    isPublic = true
   ): Promise<CreateGroupResult> => {
     if (!currentUser) return { ok: false, reason: 'error' };
     const maxAllowed = getMaxNearbyGroupsForTier(currentUser.vipTier);
 
     if (authMode === 'firebase') {
-      const res = await createGroupInFirestore(currentUser, name, regionHeader, description);
+      const res = await createGroupInFirestore(
+        currentUser,
+        name,
+        regionHeader,
+        description,
+        isPublic
+      );
       if (!res.ok) {
         if (res.reason === 'limit_reached') {
           const allowed = res.maxAllowed ?? maxAllowed;
@@ -1950,6 +2086,9 @@ export default function App() {
       maxMembers: 50,
       description,
       creatorId: currentUser.id,
+      isPublic,
+      adminIds: [],
+      memberIds: [currentUser.id],
       joined: true,
     };
     setLocalGroups((prev) => [newGroup, ...prev]);
@@ -1961,7 +2100,7 @@ export default function App() {
     setActiveGroupId(group.id);
   };
 
-  const handleSendDemoGroupMessage = (groupId: string, text: string) => {
+  const handleSendDemoGroupMessage = (groupId: string, payload: GroupMessagePayload) => {
     if (!currentUser) return;
     const nowLabel = new Date().toLocaleTimeString('ar-SA', {
       hour: '2-digit',
@@ -1972,13 +2111,136 @@ export default function App() {
       senderId: currentUser.id,
       senderName: currentUser.name,
       senderAvatar: currentUser.avatar,
-      text,
+      type: payload.type || 'text',
+      text: payload.text || '',
+      imageUrl: payload.imageUrl,
+      voiceUrl: payload.voiceUrl,
+      voiceDurationSec: payload.voiceDurationSec,
+      giftId: payload.giftId,
+      giftName: payload.giftName,
+      giftCost: payload.giftCost,
+      recipientId: payload.recipientId,
+      recipientName: payload.recipientName,
+      replyTo: payload.replyTo,
       timestamp: nowLabel,
     };
     setDemoGroupMessages((prev) => ({
       ...prev,
       [groupId]: [...(prev[groupId] || []), newMsg],
     }));
+  };
+
+  const handleToggleGroupPrivacy = async (
+    groupId: string,
+    nextIsPublic: boolean
+  ): Promise<void> => {
+    if (!currentUser) return;
+    if (authMode === 'firebase') {
+      await updateGroupPrivacyInFirestore(groupId, nextIsPublic);
+      showToast(nextIsPublic ? 'أصبحت المجموعة عامة الآن' : 'أصبحت المجموعة خاصة الآن');
+      return;
+    }
+    setLocalGroups((prev) =>
+      prev.map((g) => (g.id === groupId ? { ...g, isPublic: nextIsPublic } : g))
+    );
+    showToast(nextIsPublic ? 'أصبحت المجموعة عامة الآن' : 'أصبحت المجموعة خاصة الآن');
+  };
+
+  const handleToggleGroupModerator = async (
+    groupId: string,
+    targetUserId: string,
+    makeModerator: boolean
+  ): Promise<void> => {
+    if (!currentUser) return;
+    if (authMode === 'firebase') {
+      await toggleGroupModeratorInFirestore(groupId, targetUserId, makeModerator);
+      showToast(makeModerator ? 'تم تعيين العضو مشرفاً' : 'تمت إزالة صلاحية المشرف');
+      return;
+    }
+    setLocalGroups((prev) =>
+      prev.map((g) => {
+        if (g.id !== groupId) return g;
+        const currAdmins = g.adminIds || [];
+        return {
+          ...g,
+          adminIds: makeModerator
+            ? Array.from(new Set([...currAdmins, targetUserId]))
+            : currAdmins.filter((id) => id !== targetUserId),
+        };
+      })
+    );
+    showToast(makeModerator ? 'تم تعيين العضو مشرفاً' : 'تمت إزالة صلاحية المشرف');
+  };
+
+  const handleKickGroupMember = async (
+    groupId: string,
+    targetUserId: string
+  ): Promise<void> => {
+    if (!currentUser) return;
+    if (authMode === 'firebase') {
+      await kickGroupMemberInFirestore(groupId, targetUserId);
+      showToast('تم طرد العضو من المجموعة');
+      return;
+    }
+    setLocalGroups((prev) =>
+      prev.map((g) => {
+        if (g.id !== groupId) return g;
+        const nextMembers = (g.memberIds || []).filter((id) => id !== targetUserId);
+        return {
+          ...g,
+          memberIds: nextMembers,
+          adminIds: (g.adminIds || []).filter((id) => id !== targetUserId),
+          memberCount: Math.max(1, g.memberCount - 1),
+        };
+      })
+    );
+    showToast('تم طرد العضو من المجموعة');
+  };
+
+  const handleLeaveGroup = async (groupId: string): Promise<void> => {
+    if (!currentUser) return;
+    if (authMode === 'firebase') {
+      await leaveGroupInFirestore(groupId, currentUser.id);
+      setActiveGroupId(null);
+      showToast('تمت مغادرة المجموعة');
+      return;
+    }
+    setLocalGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? {
+              ...g,
+              joined: false,
+              memberIds: (g.memberIds || []).filter((id) => id !== currentUser.id),
+              adminIds: (g.adminIds || []).filter((id) => id !== currentUser.id),
+              memberCount: Math.max(1, g.memberCount - 1),
+            }
+          : g
+      )
+    );
+    setActiveGroupId(null);
+    showToast('تمت مغادرة المجموعة');
+  };
+
+  const handleDeleteGroup = async (groupId: string): Promise<void> => {
+    if (!currentUser) return;
+    if (authMode === 'firebase') {
+      await deleteGroupInFirestore(groupId);
+      setActiveGroupId(null);
+      showToast('تم حذف المجموعة بنجاح');
+      return;
+    }
+    setLocalGroups((prev) => prev.filter((g) => g.id !== groupId));
+    setActiveGroupId(null);
+    showToast('تم حذف المجموعة بنجاح');
+  };
+
+  const handleSendGroupGiftToMember = async (
+    _groupId: string,
+    targetUser: UserProfile,
+    gift: VirtualGift
+  ): Promise<boolean> => {
+    return handleSendGift(targetUser, gift);
   };
 
   const handleJoinGroup = async (group: NearbyGroup) => {
@@ -2000,6 +2262,9 @@ export default function App() {
           ? {
               ...g,
               joined: true,
+              memberIds: currentUser
+                ? Array.from(new Set([...(g.memberIds || []), currentUser.id]))
+                : g.memberIds,
               memberCount: g.joined
                 ? g.memberCount
                 : Math.min(g.maxMembers, g.memberCount + 1),
@@ -2602,9 +2867,13 @@ export default function App() {
               isFirebaseMode={authMode === 'firebase'}
               onCreateVoiceRoom={handleCreateVoiceRoom}
               onToggleVoiceSeat={handleToggleVoiceSeat}
+              onToggleVoiceSeatLock={handleToggleVoiceSeatLock}
               onToggleVoiceMute={handleToggleVoiceMute}
+              onUpdateVoiceRoomName={handleUpdateVoiceRoomName}
+              onToggleVoiceRoomFollow={handleToggleVoiceRoomFollow}
               onLeaveVoiceRoomSeats={handleLeaveVoiceRoomSeats}
               onSendVoiceRoomMessage={handleSendVoiceRoomMessage}
+              onSendVoiceRoomGift={handleSendGift}
               onUpdateBottleGenderPreference={async (pref: BottleGenderPreference) => {
                 if (authMode === 'firebase') {
                   await updateBottleGenderPreferenceInFirestore(
@@ -3181,11 +3450,25 @@ export default function App() {
         <GroupRoomModal
           group={activeGroup}
           currentUser={effectiveCurrentUser}
+          pointsBalance={pointsBalance}
+          allUsers={allKnownUsers}
           isFirebaseMode={authMode === 'firebase'}
           demoMessages={activeGroup ? demoGroupMessages[activeGroup.id] || [] : []}
           onClose={() => setActiveGroupId(null)}
           onJoinGroup={handleJoinGroup}
           onSendDemoMessage={handleSendDemoGroupMessage}
+          onToggleGroupPrivacy={handleToggleGroupPrivacy}
+          onToggleModerator={handleToggleGroupModerator}
+          onKickMember={handleKickGroupMember}
+          onLeaveGroup={handleLeaveGroup}
+          onDeleteGroup={handleDeleteGroup}
+          onSendGiftToMember={handleSendGroupGiftToMember}
+          onReportGroup={(grp, creatorProfile, reason) => {
+            handleReportSubmission(
+              creatorProfile,
+              `بلاغ عن مجموعة "${grp.name}": ${reason}`
+            );
+          }}
           onSelectUserById={(uid) => {
             if (uid === effectiveCurrentUser.id) {
               handleSelectProfileUser(effectiveCurrentUser);
@@ -3200,6 +3483,13 @@ export default function App() {
               });
             }
           }}
+          onRequestCameraMic={ensureCameraMicPermission}
+          onOpenWalletTopUp={() => {
+            setActiveGroupId(null);
+            setActiveTab('me');
+            setWalletModalExternal(true);
+          }}
+          onToast={showToast}
         />
 
         {/* Full-Screen User Personal Profile (Details + Photos) */}

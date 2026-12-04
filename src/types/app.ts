@@ -117,6 +117,9 @@ export interface NearbyGroup {
   maxMembers: number;
   description: string;
   creatorId?: string;
+  isPublic?: boolean;
+  adminIds?: string[];
+  memberIds?: string[];
   joined?: boolean;
 }
 
@@ -284,6 +287,7 @@ export interface ChatRoomSeat {
   avatar: string | null;
   isMuted: boolean;
   isSpeaking: boolean;
+  isLocked?: boolean;
 }
 
 export interface VoiceRoomMessage {
@@ -291,6 +295,12 @@ export interface VoiceRoomMessage {
   senderId?: string;
   sender: string;
   text: string;
+  type?: 'text' | 'gift' | 'system';
+  giftId?: string;
+  giftName?: string;
+  giftCost?: number;
+  recipientId?: string;
+  recipientName?: string;
   replyTo?: {
     sender: string;
     text: string;
@@ -324,6 +334,7 @@ export interface VoiceChatRoom {
   activeCount: number;
   topicTag: string;
   isHot?: boolean;
+  followerIds?: string[];
   seats: ChatRoomSeat[];
   initialMessages: VoiceRoomMessage[];
 }

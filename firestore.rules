@@ -270,7 +270,8 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'name', 'avatar', 'regionHeader', 'distanceKm', 'memberCount',
-        'maxMembers', 'description', 'creatorId', 'isPublic', 'createdAt', 'updatedAt'
+        'maxMembers', 'description', 'creatorId', 'isPublic', 'adminIds', 'memberIds',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidString(data.name, 1, 80) &&
       isValidString(data.avatar, 0, 500) &&
@@ -281,6 +282,8 @@ service cloud.firestore {
       isValidString(data.description, 0, 400) &&
       isValidId(data.creatorId) &&
       data.isPublic is bool &&
+      (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 20)) &&
+      (!('memberIds' in data) || (data.memberIds is list && data.memberIds.size() <= 50)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -293,12 +296,27 @@ service cloud.firestore {
     }
 
     function isValidGroupMessage(data) {
-      return data.keys().hasAll(['senderId', 'senderName', 'senderAvatar', 'text', 'createdAt']) &&
-      data.keys().hasOnly(['senderId', 'senderName', 'senderAvatar', 'text', 'createdAt']) &&
+      return data.keys().hasAll(['senderId', 'senderName', 'senderAvatar', 'createdAt']) &&
+      data.keys().hasOnly([
+        'senderId', 'senderName', 'senderAvatar', 'type', 'text',
+        'imageUrl', 'voiceUrl', 'voiceDurationSec',
+        'giftId', 'giftName', 'giftCost', 'recipientId', 'recipientName',
+        'replyTo', 'createdAt'
+      ]) &&
       isValidId(data.senderId) &&
       isValidString(data.senderName, 1, 60) &&
       isValidString(data.senderAvatar, 0, 500) &&
-      isValidString(data.text, 1, 500) &&
+      (!('type' in data) || data.type in ['text', 'image', 'voice', 'gift']) &&
+      isValidOptString(data, 'text', 500) &&
+      isValidOptString(data, 'imageUrl', 500000) &&
+      isValidOptString(data, 'voiceUrl', 500000) &&
+      (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
+      isValidOptString(data, 'giftId', 64) &&
+      isValidOptString(data, 'giftName', 100) &&
+      (!('giftCost' in data) || (data.giftCost is number && data.giftCost >= 0 && data.giftCost <= 100000)) &&
+      isValidOptString(data, 'recipientId', 128) &&
+      isValidOptString(data, 'recipientName', 60) &&
+      (!('replyTo' in data) || isValidReplyTo(data.replyTo)) &&
       data.createdAt is timestamp;
     }
 
@@ -490,7 +508,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'name', 'avatar', 'hostId', 'hostName', 'regionTitle',
         'countryCode', 'countryFlag', 'topicTag', 'activeCount',
-        'isHot', 'isPublic', 'seats', 'createdAt', 'updatedAt'
+        'isHot', 'isPublic', 'followerIds', 'seats', 'createdAt', 'updatedAt'
       ]) &&
       isValidString(data.name, 1, 80) &&
       isValidString(data.avatar, 0, 500) &&
@@ -503,17 +521,28 @@ service cloud.firestore {
       data.activeCount is number && data.activeCount >= 0 && data.activeCount <= 500 &&
       isValidOptBool(data, 'isHot') &&
       data.isPublic is bool &&
-      data.seats is list && data.seats.size() == 6 && data.seats[0] is map &&
+      (!('followerIds' in data) || (data.followerIds is list && data.followerIds.size() <= 500)) &&
+      data.seats is list && data.seats.size() >= 6 && data.seats.size() <= 10 && data.seats[0] is map &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
 
     function isValidVoiceRoomMessage(data) {
       return data.keys().hasAll(['senderId', 'sender', 'text', 'createdAt']) &&
-      data.keys().hasOnly(['senderId', 'sender', 'text', 'createdAt']) &&
+      data.keys().hasOnly([
+        'senderId', 'sender', 'text', 'type',
+        'giftId', 'giftName', 'giftCost', 'recipientId', 'recipientName',
+        'createdAt'
+      ]) &&
       isValidId(data.senderId) &&
       isValidString(data.sender, 1, 60) &&
       isValidString(data.text, 1, 500) &&
+      (!('type' in data) || data.type in ['text', 'gift', 'system']) &&
+      isValidOptString(data, 'giftId', 64) &&
+      isValidOptString(data, 'giftName', 100) &&
+      (!('giftCost' in data) || (data.giftCost is number && data.giftCost >= 0 && data.giftCost <= 100000)) &&
+      isValidOptString(data, 'recipientId', 128) &&
+      isValidOptString(data, 'recipientName', 60) &&
       data.createdAt is timestamp;
     }
 
@@ -918,12 +947,18 @@ service cloud.firestore {
     // 3. Public Groups & Subcollection Membership
     match /groups/{groupId} {
       allow get: if isSignedIn() && isValidId(groupId);
-      allow list: if isSignedIn() && (resource.data.isPublic == true || resource.data.creatorId == request.auth.uid);
+      allow list: if isSignedIn() && (
+        resource.data.isPublic == true ||
+        resource.data.creatorId == request.auth.uid ||
+        (('memberIds' in resource.data) && request.auth.uid in resource.data.memberIds)
+      );
       allow create: if isSignedIn() &&
         isValidId(groupId) &&
         isValidGroup(incoming()) &&
         incoming().creatorId == request.auth.uid &&
         incoming().memberCount == 1 &&
+        (!('adminIds' in incoming()) || incoming().adminIds.size() == 0) &&
+        (!('memberIds' in incoming()) || (incoming().memberIds.size() == 1 && request.auth.uid in incoming().memberIds)) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
@@ -933,10 +968,40 @@ service cloud.firestore {
         incoming().creatorId == existing().creatorId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']) &&
-        incoming().memberCount == existing().memberCount + 1 &&
-        incoming().memberCount <= existing().maxMembers &&
-        existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+        (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'memberIds', 'updatedAt']) &&
+            incoming().memberCount == existing().memberCount + 1 &&
+            incoming().memberCount <= existing().maxMembers &&
+            (!('memberIds' in incoming()) || request.auth.uid in incoming().memberIds) &&
+            existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+          ) ||
+          (
+            request.auth.uid != existing().creatorId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'memberIds', 'adminIds', 'updatedAt']) &&
+            incoming().memberCount >= 1 &&
+            incoming().memberCount == existing().memberCount - 1 &&
+            (!('memberIds' in incoming()) || !(request.auth.uid in incoming().memberIds)) &&
+            !existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+          ) ||
+          (
+            existing().creatorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'isPublic', 'name', 'description', 'adminIds', 'memberIds', 'memberCount', 'updatedAt'
+            ])
+          ) ||
+          (
+            ('adminIds' in existing()) &&
+            request.auth.uid in existing().adminIds &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'memberIds', 'updatedAt']) &&
+            incoming().memberCount >= 1 &&
+            incoming().memberCount == existing().memberCount - 1 &&
+            (!('memberIds' in incoming()) || existing().creatorId in incoming().memberIds)
+          )
+        );
+      allow delete: if isSignedIn() &&
+        isValidId(groupId) &&
+        (isAdmin() || existing().creatorId == request.auth.uid);
 
       match /members/{memberId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(memberId);
@@ -948,6 +1013,24 @@ service cloud.firestore {
           incoming().userId == request.auth.uid &&
           incoming().joinedAt == request.time &&
           existsAfter(/databases/$(database)/documents/groups/$(groupId));
+        allow delete: if isSignedIn() &&
+          isValidId(groupId) &&
+          isValidId(memberId) &&
+          (
+            memberId == request.auth.uid ||
+            (
+              exists(/databases/$(database)/documents/groups/$(groupId)) &&
+              (
+                get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
+                (
+                  ('adminIds' in get(/databases/$(database)/documents/groups/$(groupId)).data) &&
+                  request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.adminIds &&
+                  memberId != get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId &&
+                  !(memberId in get(/databases/$(database)/documents/groups/$(groupId)).data.adminIds)
+                )
+              )
+            )
+          );
       }
 
       match /messages/{messageId} {
@@ -1110,7 +1193,17 @@ service cloud.firestore {
         incoming().hostId == existing().hostId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['seats', 'activeCount', 'updatedAt']);
+        (
+          (
+            existing().hostId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'topicTag', 'seats', 'activeCount', 'isHot', 'followerIds', 'updatedAt'
+            ])
+          ) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'seats', 'activeCount', 'followerIds', 'updatedAt'
+          ])
+        );
       allow delete: if (isAdmin() || (isSignedIn() && existing().hostId == request.auth.uid)) &&
         isValidId(roomId);
 

@@ -153,6 +153,8 @@
         "description": { "type": "string", "maxLength": 400 },
         "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "isPublic": { "type": "boolean" },
+        "adminIds": { "type": "array" },
+        "memberIds": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -170,16 +172,26 @@
     },
     "GroupMessage": {
       "title": "GroupMessage",
-      "description": "Text message posted inside a nearby group chat room.",
+      "description": "Text, image, voice, or gift message posted inside a nearby group chat room with reply support.",
       "type": "object",
       "properties": {
         "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "senderAvatar": { "type": "string", "maxLength": 500 },
-        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "enum": ["text", "image", "voice", "gift"] },
+        "text": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 500000 },
+        "voiceUrl": { "type": "string", "maxLength": 500000 },
+        "voiceDurationSec": { "type": "number" },
+        "giftId": { "type": "string", "maxLength": 64 },
+        "giftName": { "type": "string", "maxLength": 100 },
+        "giftCost": { "type": "number" },
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "maxLength": 60 },
+        "replyTo": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["senderId", "senderName", "senderAvatar", "text", "createdAt"]
+      "required": ["senderId", "senderName", "senderAvatar", "createdAt"]
     },
     "UserLike": {
       "title": "UserLike",
@@ -303,6 +315,7 @@
         "activeCount": { "type": "number" },
         "isHot": { "type": "boolean" },
         "isPublic": { "type": "boolean" },
+        "followerIds": { "type": "array" },
         "seats": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -311,12 +324,18 @@
     },
     "VoiceRoomMessage": {
       "title": "VoiceRoomMessage",
-      "description": "Public text message posted inside a voice chat room.",
+      "description": "Public text or gift message posted inside a voice chat room.",
       "type": "object",
       "properties": {
         "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "sender": { "type": "string", "minLength": 1, "maxLength": 60 },
         "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "enum": ["text", "gift", "system"] },
+        "giftId": { "type": "string", "maxLength": 64 },
+        "giftName": { "type": "string", "maxLength": 100 },
+        "giftCost": { "type": "number" },
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "maxLength": 60 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "sender", "text", "createdAt"]

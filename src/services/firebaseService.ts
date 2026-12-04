@@ -2104,53 +2104,147 @@ export function getMaxNearbyGroupsForTier(tier?: VipTierId): number {
   return 1;
 }
 
+function mapFirestoreGroupDoc(
+  dId: string,
+  data: Record<string, unknown>,
+  currentUid: string,
+  joinedFallback?: boolean
+): NearbyGroup {
+  const creatorId = String(data.creatorId || '');
+  const adminIds = Array.isArray(data.adminIds)
+    ? data.adminIds.filter((x): x is string => typeof x === 'string')
+    : [];
+  const memberIds = Array.isArray(data.memberIds)
+    ? data.memberIds.filter((x): x is string => typeof x === 'string')
+    : undefined;
+  const isMemberFromArray = Boolean(
+    creatorId === currentUid || (memberIds && memberIds.includes(currentUid))
+  );
+  return {
+    id: dId,
+    name: String(data.name || ''),
+    avatar: String(data.avatar || AVATARS.kareem),
+    regionHeader: String(data.regionHeader || ''),
+    distanceKm: typeof data.distanceKm === 'number' ? data.distanceKm : 1,
+    memberCount: typeof data.memberCount === 'number' ? data.memberCount : 1,
+    maxMembers: typeof data.maxMembers === 'number' ? data.maxMembers : 50,
+    description: String(data.description || ''),
+    creatorId,
+    isPublic: data.isPublic !== false,
+    adminIds,
+    memberIds: memberIds || (creatorId ? [creatorId] : []),
+    joined: isMemberFromArray || Boolean(joinedFallback),
+  };
+}
+
 export function subscribeToPublicGroups(
   currentUid: string,
   onGroups: (groups: NearbyGroup[]) => void
 ): Unsubscribe {
   const path = 'groups';
-  const q = query(collection(db, 'groups'), where('isPublic', '==', true), limit(100));
-  return onSnapshot(
-    q,
-    async (snap) => {
-      const list = await Promise.all(
-        snap.docs.map(async (d) => {
-          const data = d.data() as Record<string, unknown>;
-          const creatorId = String(data.creatorId || '');
-          let joined = creatorId === currentUid;
-          if (!joined) {
-            try {
-              const memberSnap = await getDoc(doc(db, 'groups', d.id, 'members', currentUid));
-              joined = memberSnap.exists();
-            } catch {
-              joined = false;
-            }
+  const buckets: {
+    pub: Map<string, NearbyGroup>;
+    mine: Map<string, NearbyGroup>;
+    member: Map<string, NearbyGroup>;
+  } = {
+    pub: new Map(),
+    mine: new Map(),
+    member: new Map(),
+  };
+
+  const emitMerged = () => {
+    const merged = new Map<string, NearbyGroup>();
+    buckets.pub.forEach((g, id) => merged.set(id, g));
+    buckets.mine.forEach((g, id) => merged.set(id, { ...g, joined: true }));
+    buckets.member.forEach((g, id) => merged.set(id, { ...g, joined: true }));
+    onGroups(Array.from(merged.values()));
+  };
+
+  const mapDocsIntoBucket = async (
+    docs: Array<{ id: string; data: () => Record<string, unknown> }>,
+    bucket: Map<string, NearbyGroup>
+  ) => {
+    const entries = await Promise.all(
+      docs.map(async (d) => {
+        const data = d.data();
+        const creatorId = String(data.creatorId || '');
+        const hasMemberArray = Array.isArray(data.memberIds);
+        let joinedFallback = creatorId === currentUid;
+        if (!joinedFallback && !hasMemberArray && currentUid) {
+          try {
+            const memberSnap = await getDoc(doc(db, 'groups', d.id, 'members', currentUid));
+            joinedFallback = memberSnap.exists();
+          } catch {
+            joinedFallback = false;
           }
-          return {
-            id: d.id,
-            name: String(data.name || ''),
-            avatar: String(data.avatar || AVATARS.kareem),
-            regionHeader: String(data.regionHeader || ''),
-            distanceKm: typeof data.distanceKm === 'number' ? data.distanceKm : 1,
-            memberCount: typeof data.memberCount === 'number' ? data.memberCount : 1,
-            maxMembers: typeof data.maxMembers === 'number' ? data.maxMembers : 50,
-            description: String(data.description || ''),
-            creatorId,
-            joined,
-          } satisfies NearbyGroup;
-        })
-      );
-      onGroups(list);
+        }
+        return [d.id, mapFirestoreGroupDoc(d.id, data, currentUid, joinedFallback)] as const;
+      })
+    );
+    bucket.clear();
+    entries.forEach(([id, g]) => bucket.set(id, g));
+    emitMerged();
+  };
+
+  const qPublic = query(collection(db, 'groups'), where('isPublic', '==', true), limit(100));
+  const unsubPublic = onSnapshot(
+    qPublic,
+    (snap) => {
+      void mapDocsIntoBucket(snap.docs, buckets.pub);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
+
+  const qMine = query(collection(db, 'groups'), where('creatorId', '==', currentUid), limit(30));
+  const unsubMine = onSnapshot(
+    qMine,
+    (snap) => {
+      void mapDocsIntoBucket(snap.docs, buckets.mine);
+    },
+    () => {
+      // Non-fatal fallback
+    }
+  );
+
+  const qMember = query(
+    collection(db, 'groups'),
+    where('memberIds', 'array-contains', currentUid),
+    limit(50)
+  );
+  const unsubMember = onSnapshot(
+    qMember,
+    (snap) => {
+      void mapDocsIntoBucket(snap.docs, buckets.member);
+    },
+    () => {
+      // Non-fatal fallback
+    }
+  );
+
+  return () => {
+    unsubPublic();
+    unsubMine();
+    unsubMember();
+  };
+}
+
+export async function fetchGroupMemberIdsFromFirestore(groupId: string): Promise<string[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'groups', groupId, 'members'), limit(60)));
+    return snap.docs
+      .map((d) => String((d.data() as { userId?: string }).userId || d.id))
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 export async function createGroupInFirestore(
   creator: UserProfile,
   name: string,
   regionHeader: string,
-  description: string
+  description: string,
+  isPublic = true
 ): Promise<CreateGroupResult> {
   const maxAllowed = getMaxNearbyGroupsForTier(creator.vipTier);
   try {
@@ -2182,7 +2276,9 @@ export async function createGroupInFirestore(
     maxMembers: 50,
     description: clampString(description, 400, ''),
     creatorId: creator.id,
-    isPublic: true,
+    isPublic: Boolean(isPublic),
+    adminIds: [],
+    memberIds: [creator.id],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -2200,13 +2296,168 @@ export async function createGroupInFirestore(
   }
 }
 
+export async function updateGroupPrivacyInFirestore(
+  groupId: string,
+  isPublic: boolean
+): Promise<void> {
+  const groupRef = doc(db, 'groups', groupId);
+  try {
+    await updateDoc(groupRef, {
+      isPublic: Boolean(isPublic),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `groups/${groupId}`);
+  }
+}
+
+export async function toggleGroupModeratorInFirestore(
+  groupId: string,
+  targetUid: string,
+  makeModerator: boolean
+): Promise<void> {
+  const groupRef = doc(db, 'groups', groupId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(groupRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Record<string, unknown>;
+      if (String(data.creatorId || '') === targetUid) return;
+      const currentAdmins = Array.isArray(data.adminIds)
+        ? data.adminIds.filter((x): x is string => typeof x === 'string')
+        : [];
+      const nextAdmins = makeModerator
+        ? Array.from(new Set([...currentAdmins, targetUid])).slice(0, 20)
+        : currentAdmins.filter((id) => id !== targetUid);
+      tx.update(groupRef, {
+        adminIds: nextAdmins,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `groups/${groupId}`);
+  }
+}
+
+export async function kickGroupMemberInFirestore(
+  groupId: string,
+  targetUid: string
+): Promise<void> {
+  const groupRef = doc(db, 'groups', groupId);
+  const memberRef = doc(db, 'groups', groupId, 'members', targetUid);
+  try {
+    await runTransaction(db, async (tx) => {
+      const [groupSnap, memberSnap] = await Promise.all([tx.get(groupRef), tx.get(memberRef)]);
+      if (!groupSnap.exists()) return;
+      const data = groupSnap.data() as Record<string, unknown>;
+      const creatorId = String(data.creatorId || '');
+      if (targetUid === creatorId) return;
+
+      const count = typeof data.memberCount === 'number' ? data.memberCount : 1;
+      const currentMembers = Array.isArray(data.memberIds)
+        ? data.memberIds.filter((x): x is string => typeof x === 'string')
+        : [creatorId];
+      const currentAdmins = Array.isArray(data.adminIds)
+        ? data.adminIds.filter((x): x is string => typeof x === 'string')
+        : [];
+
+      const wasMember = memberSnap.exists() || currentMembers.includes(targetUid);
+      const nextMembers = currentMembers.filter((id) => id !== targetUid);
+      const nextCount = wasMember ? Math.max(1, count - 1) : count;
+
+      const updates: Record<string, unknown> = {
+        memberCount: nextCount,
+        memberIds: nextMembers,
+        updatedAt: serverTimestamp(),
+      };
+      if (currentAdmins.includes(targetUid)) {
+        updates.adminIds = currentAdmins.filter((id) => id !== targetUid);
+      }
+
+      if (memberSnap.exists()) {
+        tx.delete(memberRef);
+      }
+      tx.update(groupRef, updates);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `groups/${groupId}`);
+  }
+}
+
+export async function leaveGroupInFirestore(groupId: string, uid: string): Promise<void> {
+  const groupRef = doc(db, 'groups', groupId);
+  const memberRef = doc(db, 'groups', groupId, 'members', uid);
+  try {
+    await runTransaction(db, async (tx) => {
+      const [groupSnap, memberSnap] = await Promise.all([tx.get(groupRef), tx.get(memberRef)]);
+      if (!groupSnap.exists()) return;
+      const data = groupSnap.data() as Record<string, unknown>;
+      const creatorId = String(data.creatorId || '');
+      if (uid === creatorId) return;
+
+      const count = typeof data.memberCount === 'number' ? data.memberCount : 1;
+      const currentMembers = Array.isArray(data.memberIds)
+        ? data.memberIds.filter((x): x is string => typeof x === 'string')
+        : [creatorId];
+      const currentAdmins = Array.isArray(data.adminIds)
+        ? data.adminIds.filter((x): x is string => typeof x === 'string')
+        : [];
+
+      if (memberSnap.exists()) {
+        tx.delete(memberRef);
+      }
+      tx.update(groupRef, {
+        memberCount: Math.max(1, count - 1),
+        memberIds: currentMembers.filter((id) => id !== uid),
+        adminIds: currentAdmins.filter((id) => id !== uid),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `groups/${groupId}`);
+  }
+}
+
+export async function deleteGroupInFirestore(groupId: string): Promise<void> {
+  const groupRef = doc(db, 'groups', groupId);
+  try {
+    await deleteDoc(groupRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `groups/${groupId}`);
+  }
+}
+
 export interface GroupChatMessage {
   id: string;
   senderId: string;
   senderName: string;
   senderAvatar: string;
+  type?: 'text' | 'image' | 'voice' | 'gift';
   text: string;
+  imageUrl?: string;
+  voiceUrl?: string;
+  voiceDurationSec?: number;
+  giftId?: string;
+  giftName?: string;
+  giftCost?: number;
+  recipientId?: string;
+  recipientName?: string;
+  replyTo?: MessageReplyTo;
   timestamp: string;
+}
+
+export interface GroupMessagePayload {
+  type?: 'text' | 'image' | 'voice' | 'gift';
+  text?: string;
+  imageUrl?: string;
+  voiceUrl?: string;
+  voiceDurationSec?: number;
+  giftId?: string;
+  giftName?: string;
+  giftCost?: number;
+  recipientId?: string;
+  recipientName?: string;
+  replyTo?: MessageReplyTo;
 }
 
 export function subscribeToGroupMessages(
@@ -2224,12 +2475,26 @@ export function subscribeToGroupMessages(
     (snap) => {
       const msgs: GroupChatMessage[] = snap.docs.map((d) => {
         const data = d.data() as Record<string, unknown>;
+        const rawType = data.type;
+        const msgType: GroupChatMessage['type'] =
+          rawType === 'image' || rawType === 'voice' || rawType === 'gift' ? rawType : 'text';
         return {
           id: d.id,
           senderId: String(data.senderId || ''),
           senderName: String(data.senderName || 'عضو'),
           senderAvatar: String(data.senderAvatar || AVATARS.kareem),
+          type: msgType,
           text: String(data.text || ''),
+          imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+          voiceUrl: typeof data.voiceUrl === 'string' ? data.voiceUrl : undefined,
+          voiceDurationSec:
+            typeof data.voiceDurationSec === 'number' ? data.voiceDurationSec : undefined,
+          giftId: typeof data.giftId === 'string' ? data.giftId : undefined,
+          giftName: typeof data.giftName === 'string' ? data.giftName : undefined,
+          giftCost: typeof data.giftCost === 'number' ? data.giftCost : undefined,
+          recipientId: typeof data.recipientId === 'string' ? data.recipientId : undefined,
+          recipientName: typeof data.recipientName === 'string' ? data.recipientName : undefined,
+          replyTo: parseReplyTo(data.replyTo),
           timestamp: formatFirestoreTimestamp(data.createdAt),
         };
       });
@@ -2242,19 +2507,57 @@ export function subscribeToGroupMessages(
 export async function sendGroupMessageFirestore(
   groupId: string,
   sender: UserProfile,
-  text: string
+  payloadOrText: string | GroupMessagePayload
 ): Promise<void> {
-  const cleanText = clampString(text, 500, '');
-  if (!cleanText) return;
+  const payload: GroupMessagePayload =
+    typeof payloadOrText === 'string' ? { type: 'text', text: payloadOrText } : payloadOrText;
+  const msgType = payload.type || 'text';
+  const cleanText = clampString(payload.text || '', 500, '');
+
+  if (msgType === 'text' && !cleanText) return;
+  if (msgType === 'image' && !payload.imageUrl) return;
+  if (msgType === 'voice' && !payload.voiceUrl) return;
+
+  const msgData: Record<string, unknown> = {
+    senderId: clampString(sender.id, 128),
+    senderName: clampString(sender.name, 60, 'عضو'),
+    senderAvatar: clampString(sender.avatar, 500, AVATARS.kareem),
+    type: msgType,
+    text: cleanText,
+    createdAt: serverTimestamp(),
+  };
+
+  if (msgType === 'image' && payload.imageUrl) {
+    msgData.imageUrl = payload.imageUrl.slice(0, 500000);
+  }
+  if (msgType === 'voice' && payload.voiceUrl) {
+    msgData.voiceUrl = payload.voiceUrl.slice(0, 500000);
+    if (typeof payload.voiceDurationSec === 'number') {
+      msgData.voiceDurationSec = Math.min(600, Math.max(0, Math.round(payload.voiceDurationSec)));
+    }
+  }
+  if (msgType === 'gift') {
+    if (payload.giftId) msgData.giftId = clampString(payload.giftId, 64);
+    if (payload.giftName) msgData.giftName = clampString(payload.giftName, 100);
+    if (typeof payload.giftCost === 'number') {
+      msgData.giftCost = Math.min(100000, Math.max(0, Math.round(payload.giftCost)));
+    }
+    if (payload.recipientId) msgData.recipientId = clampString(payload.recipientId, 128);
+    if (payload.recipientName) msgData.recipientName = clampString(payload.recipientName, 60);
+  }
+  if (payload.replyTo) {
+    msgData.replyTo = {
+      messageId: clampString(payload.replyTo.id, 128),
+      senderId: clampString(payload.replyTo.senderId, 128),
+      senderName: clampString(payload.replyTo.senderName, 60, 'عضو'),
+      type: payload.replyTo.type || 'text',
+      previewText: clampString(payload.replyTo.text || '', 200),
+    };
+  }
+
   const msgRef = doc(collection(db, 'groups', groupId, 'messages'));
   try {
-    await setDoc(msgRef, {
-      senderId: clampString(sender.id, 128),
-      senderName: clampString(sender.name, 60, 'عضو'),
-      senderAvatar: clampString(sender.avatar, 500, AVATARS.kareem),
-      text: cleanText,
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(msgRef, msgData);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `groups/${groupId}/messages/${msgRef.id}`);
   }
@@ -2272,6 +2575,13 @@ export async function joinGroupInFirestore(groupId: string, uid: string): Promis
       const count = typeof data.memberCount === 'number' ? data.memberCount : 1;
       const max = typeof data.maxMembers === 'number' ? data.maxMembers : 50;
       if (count >= max) return false;
+      const creatorId = String(data.creatorId || '');
+      const prevMembers = Array.isArray(data.memberIds)
+        ? data.memberIds.filter((x): x is string => typeof x === 'string')
+        : creatorId
+        ? [creatorId]
+        : [];
+      const nextMembers = Array.from(new Set([...prevMembers, uid])).slice(0, max);
 
       tx.set(memberRef, {
         userId: uid,
@@ -2279,6 +2589,7 @@ export async function joinGroupInFirestore(groupId: string, uid: string): Promis
       });
       tx.update(groupRef, {
         memberCount: count + 1,
+        memberIds: nextMembers,
         updatedAt: serverTimestamp(),
       });
       return true;
@@ -3516,8 +3827,8 @@ export function subscribeToCallDocument(
 
 // ---------------- REAL-TIME VOICE CHAT ROOMS (DISCOVER) ----------------
 
-function buildDefaultVoiceSeats(host?: UserProfile): ChatRoomSeat[] {
-  return Array.from({ length: 6 }, (_, idx) => {
+export function buildDefaultVoiceSeats(host?: UserProfile): ChatRoomSeat[] {
+  return Array.from({ length: 10 }, (_, idx) => {
     if (idx === 0 && host) {
       return {
         seatIndex: 0,
@@ -3526,6 +3837,7 @@ function buildDefaultVoiceSeats(host?: UserProfile): ChatRoomSeat[] {
         avatar: host.avatar,
         isMuted: false,
         isSpeaking: true,
+        isLocked: false,
       };
     }
     return {
@@ -3535,6 +3847,7 @@ function buildDefaultVoiceSeats(host?: UserProfile): ChatRoomSeat[] {
       avatar: null,
       isMuted: false,
       isSpeaking: false,
+      isLocked: false,
     };
   });
 }
@@ -3545,13 +3858,27 @@ function normalizeSeatsList(raw: unknown): ChatRoomSeat[] {
   return base.map((fallback, idx) => {
     const item = raw[idx] as Record<string, unknown> | undefined;
     if (!item || typeof item !== 'object') return fallback;
+    const isLocked = Boolean(item.isLocked);
     return {
       seatIndex: idx,
-      userId: typeof item.userId === 'string' && item.userId ? item.userId : null,
-      userName: typeof item.userName === 'string' && item.userName ? item.userName : null,
-      avatar: typeof item.avatar === 'string' && item.avatar ? item.avatar : null,
+      userId: isLocked
+        ? null
+        : typeof item.userId === 'string' && item.userId
+        ? item.userId
+        : null,
+      userName: isLocked
+        ? null
+        : typeof item.userName === 'string' && item.userName
+        ? item.userName
+        : null,
+      avatar: isLocked
+        ? null
+        : typeof item.avatar === 'string' && item.avatar
+        ? item.avatar
+        : null,
       isMuted: Boolean(item.isMuted),
-      isSpeaking: Boolean(item.isSpeaking),
+      isSpeaking: isLocked ? false : Boolean(item.isSpeaking),
+      isLocked,
     };
   });
 }
@@ -3580,9 +3907,12 @@ export function subscribeToVoiceRooms(
           regionTitle: String(data.regionTitle || ''),
           countryCode: String(data.countryCode || 'SA'),
           countryFlag: String(data.countryFlag || '🇸🇦'),
-          activeCount: typeof data.activeCount === 'number' ? data.activeCount : 1,
+          activeCount: typeof data.activeCount === 'number' ? data.activeCount : 0,
           topicTag: String(data.topicTag || 'دردشة عامة'),
           isHot: Boolean(data.isHot),
+          followerIds: Array.isArray(data.followerIds)
+            ? data.followerIds.filter((x): x is string => typeof x === 'string')
+            : [],
           seats: normalizeSeatsList(data.seats),
           initialMessages: [],
         };
@@ -3622,6 +3952,7 @@ export async function createVoiceRoomInFirestore(
     activeCount: 1,
     isHot: true,
     isPublic: true,
+    followerIds: [],
     seats,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -3647,6 +3978,7 @@ export async function createVoiceRoomInFirestore(
       activeCount: 1,
       topicTag,
       isHot: true,
+      followerIds: [],
       seats,
       initialMessages: [],
     };
@@ -3658,20 +3990,50 @@ export async function createVoiceRoomInFirestore(
 export async function toggleVoiceRoomSeatInFirestore(
   roomId: string,
   seatIndex: number,
-  user: UserProfile
-): Promise<void> {
+  user: UserProfile,
+  options?: { emptyOwnerlessCost?: number }
+): Promise<{ ok: boolean; reason?: string; newPointsBalance?: number }> {
   const roomRef = doc(db, 'voiceRooms', roomId);
+  const userRef = doc(db, 'users', user.id);
+  const entryCost = options?.emptyOwnerlessCost ?? 0;
+
   try {
-    await runTransaction(db, async (tx) => {
+    return await runTransaction(db, async (tx) => {
       const snap = await tx.get(roomRef);
-      if (!snap.exists()) return;
+      if (!snap.exists()) return { ok: false, reason: 'الغرفة غير موجودة' };
       const data = snap.data() as Record<string, unknown>;
       const seats = normalizeSeatsList(data.seats);
       const targetSeat = seats.find((s) => s.seatIndex === seatIndex);
-      if (!targetSeat) return;
+      if (!targetSeat) return { ok: false, reason: 'المقعد غير متاح' };
 
+      if (!targetSeat.userName && targetSeat.isLocked) {
+        return { ok: false, reason: 'هذا المقعد مغلق من قِبل مضيف الغرفة' };
+      }
+
+      let updatedBalance: number | undefined;
       let nextSeats: ChatRoomSeat[];
+
       if (!targetSeat.userName) {
+        const hasAnyOccupant = seats.some((s) => Boolean(s.userName));
+        const hostId = String(data.hostId || '');
+        const shouldChargePoints = entryCost > 0 && !hasAnyOccupant && hostId !== user.id;
+
+        if (shouldChargePoints) {
+          const userSnap = await tx.get(userRef);
+          const currentPts = Number(userSnap.data()?.pointsBalance || 0);
+          if (currentPts < entryCost) {
+            return {
+              ok: false,
+              reason: `رصيدك غير كافٍ (تحتاج ${entryCost} نقطة لأخذ المايك في غرفة فارغة بدون المضيف)`,
+            };
+          }
+          updatedBalance = currentPts - entryCost;
+          tx.update(userRef, {
+            pointsBalance: updatedBalance,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
         // Sit on target empty seat (and vacate any other seat held by this user)
         nextSeats = seats.map((s) => {
           if (s.seatIndex === seatIndex) {
@@ -3682,6 +4044,7 @@ export async function toggleVoiceRoomSeatInFirestore(
               avatar: clampString(user.avatar, 500, AVATARS.kareem),
               isMuted: false,
               isSpeaking: true,
+              isLocked: false,
             };
           }
           if (isSeatOccupiedByUser(s, user)) {
@@ -3711,18 +4074,111 @@ export async function toggleVoiceRoomSeatInFirestore(
             : s
         );
       } else {
-        return;
+        return { ok: false, reason: 'هذا المقعد مشغول حالياً' };
       }
 
-      const occupiedCount = Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length);
+      const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
       tx.update(roomRef, {
         seats: nextSeats,
         activeCount: Math.min(500, occupiedCount),
         updatedAt: serverTimestamp(),
       });
+      return { ok: true, newPointsBalance: updatedBalance };
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
+    return { ok: false, reason: 'تعذر تحديث المقعد' };
+  }
+}
+
+export async function toggleVoiceRoomSeatLockInFirestore(
+  roomId: string,
+  seatIndex: number,
+  hostId: string
+): Promise<boolean> {
+  const roomRef = doc(db, 'voiceRooms', roomId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return false;
+      const data = snap.data() as Record<string, unknown>;
+      if (String(data.hostId || '') !== hostId) return false;
+      const seats = normalizeSeatsList(data.seats);
+      const nextSeats = seats.map((s) => {
+        if (s.seatIndex !== seatIndex) return s;
+        const nextLocked = !s.isLocked;
+        return nextLocked
+          ? {
+              ...s,
+              isLocked: true,
+              userId: null,
+              userName: null,
+              avatar: null,
+              isMuted: false,
+              isSpeaking: false,
+            }
+          : {
+              ...s,
+              isLocked: false,
+            };
+      });
+      const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
+      tx.update(roomRef, {
+        seats: nextSeats,
+        activeCount: Math.min(500, occupiedCount),
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
+    return false;
+  }
+}
+
+export async function updateVoiceRoomNameInFirestore(
+  roomId: string,
+  newName: string
+): Promise<void> {
+  const roomRef = doc(db, 'voiceRooms', roomId);
+  const cleanName = clampString(newName, 80, '');
+  if (!cleanName) return;
+  try {
+    await updateDoc(roomRef, {
+      name: cleanName,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
+  }
+}
+
+export async function toggleVoiceRoomFollowInFirestore(
+  roomId: string,
+  uid: string
+): Promise<boolean> {
+  const roomRef = doc(db, 'voiceRooms', roomId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return false;
+      const data = snap.data() as Record<string, unknown>;
+      const prevFollowers = Array.isArray(data.followerIds)
+        ? data.followerIds.filter((x): x is string => typeof x === 'string')
+        : [];
+      const wasFollowing = prevFollowers.includes(uid);
+      const nextFollowers = wasFollowing
+        ? prevFollowers.filter((id) => id !== uid)
+        : Array.from(new Set([...prevFollowers, uid])).slice(0, 500);
+      tx.update(roomRef, {
+        followerIds: nextFollowers,
+        updatedAt: serverTimestamp(),
+      });
+      return !wasFollowing;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
+    return false;
   }
 }
 
@@ -3751,7 +4207,7 @@ export async function toggleVoiceRoomSeatMuteInFirestore(
         return s;
       });
       if (!changed) return;
-      const occupiedCount = Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length);
+      const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
       tx.update(roomRef, {
         seats: nextSeats,
         activeCount: Math.min(500, occupiedCount),
@@ -3790,7 +4246,7 @@ export async function leaveVoiceRoomSeatsInFirestore(
         return s;
       });
       if (!changed) return;
-      const occupiedCount = Math.max(1, nextSeats.filter((s) => Boolean(s.userName)).length);
+      const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
       tx.update(roomRef, {
         seats: nextSeats,
         activeCount: Math.min(500, occupiedCount),
@@ -3857,14 +4313,22 @@ export function subscribeToVoiceRoomMessages(
   return onSnapshot(
     q,
     (snap) => {
-      const msgs = snap.docs.map((d) => {
+      const msgs: VoiceRoomMessage[] = snap.docs.map((d) => {
         const data = d.data() as Record<string, unknown>;
         const decoded = decodeVoiceRoomMessageText(String(data.text || ''));
+        const msgType =
+          data.type === 'gift' || data.type === 'system' ? data.type : 'text';
         return {
           id: d.id,
           senderId: typeof data.senderId === 'string' ? data.senderId : undefined,
           sender: String(data.sender || 'عضو'),
           text: decoded.text,
+          type: msgType,
+          giftId: typeof data.giftId === 'string' ? data.giftId : undefined,
+          giftName: typeof data.giftName === 'string' ? data.giftName : undefined,
+          giftCost: typeof data.giftCost === 'number' ? data.giftCost : undefined,
+          recipientId: typeof data.recipientId === 'string' ? data.recipientId : undefined,
+          recipientName: typeof data.recipientName === 'string' ? data.recipientName : undefined,
           replyTo: decoded.replyTo,
         };
       });
@@ -3878,17 +4342,36 @@ export async function sendVoiceRoomMessageFirestore(
   roomId: string,
   sender: UserProfile,
   text: string,
-  replyTo?: { sender: string; text: string }
+  replyTo?: { sender: string; text: string },
+  giftMeta?: {
+    type: 'gift' | 'system';
+    giftId?: string;
+    giftName?: string;
+    giftCost?: number;
+    recipientId?: string;
+    recipientName?: string;
+  }
 ): Promise<void> {
   const msgRef = doc(collection(db, 'voiceRooms', roomId, 'messages'));
   const encodedText = encodeVoiceRoomMessageText(text, replyTo);
+  const payload: Record<string, unknown> = {
+    senderId: clampString(sender.id, 128),
+    sender: clampString(sender.name, 60, 'عضو'),
+    text: encodedText || ' ',
+    createdAt: serverTimestamp(),
+  };
+  if (giftMeta) {
+    payload.type = giftMeta.type;
+    if (giftMeta.giftId) payload.giftId = clampString(giftMeta.giftId, 64);
+    if (giftMeta.giftName) payload.giftName = clampString(giftMeta.giftName, 100);
+    if (typeof giftMeta.giftCost === 'number') {
+      payload.giftCost = Math.min(100000, Math.max(0, Math.round(giftMeta.giftCost)));
+    }
+    if (giftMeta.recipientId) payload.recipientId = clampString(giftMeta.recipientId, 128);
+    if (giftMeta.recipientName) payload.recipientName = clampString(giftMeta.recipientName, 60);
+  }
   try {
-    await setDoc(msgRef, {
-      senderId: clampString(sender.id, 128),
-      sender: clampString(sender.name, 60, 'عضو'),
-      text: encodedText,
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(msgRef, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `voiceRooms/${roomId}/messages/${msgRef.id}`);
   }

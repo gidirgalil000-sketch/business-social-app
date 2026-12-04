@@ -13,6 +13,8 @@ import {
   MessageCircle,
   Users,
   X,
+  Globe,
+  Lock,
 } from 'lucide-react';
 
 interface ContactsScreenProps {
@@ -241,30 +243,49 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                 </p>
               </div>
             ) : (
-              joinedGroups.map((grp) => (
-                <button
-                  type="button"
-                  key={grp.id}
-                  onClick={() => (onOpenGroup ? onOpenGroup(grp) : onJoinGroup(grp))}
-                  className="w-full px-4 py-3.5 flex items-center gap-3 text-right hover:bg-neutral-50 dark:hover:bg-neutral-800/40 cursor-pointer"
-                >
-                  <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-neutral-900 dark:text-white truncate">
-                        {grp.name}
-                      </span>
-                      <span className="text-[11px] font-bold text-[#FF6B8B] flex items-center gap-1 tabular-nums">
-                        <Users className="w-3.5 h-3.5" />
-                        {grp.memberCount}/{grp.maxMembers}
-                      </span>
+              joinedGroups.map((grp) => {
+                const isGrpPublic = grp.isPublic !== false;
+                return (
+                  <button
+                    type="button"
+                    key={grp.id}
+                    onClick={() => (onOpenGroup ? onOpenGroup(grp) : onJoinGroup(grp))}
+                    className="w-full px-4 py-3.5 flex items-center gap-3 text-right hover:bg-neutral-50 dark:hover:bg-neutral-800/40 cursor-pointer"
+                  >
+                    <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-sm font-bold text-neutral-900 dark:text-white truncate">
+                            {grp.name}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 inline-flex items-center gap-0.5 ${
+                              isGrpPublic
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                : 'bg-neutral-200/80 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300'
+                            }`}
+                          >
+                            {isGrpPublic ? (
+                              <Globe className="w-2.5 h-2.5" />
+                            ) : (
+                              <Lock className="w-2.5 h-2.5" />
+                            )}
+                            <span>{isGrpPublic ? 'عامة' : 'خاصة'}</span>
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-bold text-[#FF6B8B] flex items-center gap-1 tabular-nums">
+                          <Users className="w-3.5 h-3.5" />
+                          {grp.memberCount}/{grp.maxMembers}
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                        {grp.regionHeader}
+                      </p>
                     </div>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
-                      {grp.regionHeader}
-                    </p>
-                  </div>
-                </button>
-              ))
+                  </button>
+                );
+              })
             )}
           </div>
         )}

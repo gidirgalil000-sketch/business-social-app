@@ -1,49 +1,266 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { NearbyGroup, UserProfile } from '../types/app';
-import { AvatarWithFrame } from './AvatarWithFrame';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
+  MessageReplyTo,
+  NearbyGroup,
+  UserProfile,
+  VirtualGift,
+} from '../types/app';
+import { OFFICIAL_SUPPORT_USER, VIRTUAL_GIFTS } from '../data/mockData';
+import { AvatarWithFrame } from './AvatarWithFrame';
+import { GiftIllustration } from './GiftArt';
+import {
+  fetchGroupMemberIdsFromFirestore,
+  fetchUserProfile,
   GroupChatMessage,
+  GroupMessagePayload,
   sendGroupMessageFirestore,
   subscribeToGroupMessages,
+  uploadChatImageToStorage,
+  uploadVoiceMessageAudio,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
-import { ArrowRight, MapPin, Send, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  Flag,
+  Gift,
+  Globe,
+  ImagePlus,
+  Loader2,
+  Lock,
+  LogOut,
+  MapPin,
+  Mic,
+  MoreVertical,
+  Pause,
+  Play,
+  Plus,
+  Reply,
+  Send,
+  Shield,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+  UserMinus,
+  Users,
+  X,
+} from 'lucide-react';
 
 interface GroupRoomModalProps {
   group: NearbyGroup | null;
   currentUser: UserProfile;
+  pointsBalance: number;
+  allUsers: UserProfile[];
   isFirebaseMode: boolean;
   demoMessages: GroupChatMessage[];
   onClose: () => void;
   onJoinGroup: (group: NearbyGroup) => Promise<void> | void;
-  onSendDemoMessage: (groupId: string, text: string) => void;
+  onSendDemoMessage: (groupId: string, payload: GroupMessagePayload) => void;
+  onToggleGroupPrivacy: (groupId: string, nextIsPublic: boolean) => Promise<void> | void;
+  onToggleModerator: (
+    groupId: string,
+    targetUserId: string,
+    makeModerator: boolean
+  ) => Promise<void> | void;
+  onKickMember: (groupId: string, targetUserId: string) => Promise<void> | void;
+  onLeaveGroup: (groupId: string) => Promise<void> | void;
+  onDeleteGroup: (groupId: string) => Promise<void> | void;
+  onSendGiftToMember: (
+    groupId: string,
+    targetUser: UserProfile,
+    gift: VirtualGift
+  ) => Promise<boolean> | boolean;
+  onReportGroup: (group: NearbyGroup, creatorProfile: UserProfile, reason: string) => void;
   onSelectUserById?: (userId: string) => void;
+  onRequestCameraMic?: (onAllowed?: () => void) => boolean;
+  onOpenWalletTopUp?: () => void;
+  onToast?: (msg: string) => void;
+}
+
+const GROUP_REPORT_REASONS = [
+  'محتوى غير لائق أو مسيء داخل المجموعة',
+  'رسائل مزعجة أو احتيال أو روابط مشبوهة',
+  'انتحال شخصية أو مضايقة الأعضاء',
+  'اسم أو وصف المجموعة مخالف للشروط',
+];
+
+function pickSupportedAudioMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return undefined;
+  }
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/aac',
+    'audio/ogg;codecs=opus',
+  ];
+  return candidates.find((type) => {
+    try {
+      return MediaRecorder.isTypeSupported(type);
+    } catch {
+      return false;
+    }
+  });
+}
+
+function blobToAudioDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to encode audio'));
+      }
+    };
+    reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function formatTimer(secs: number): string {
+  const safe = Math.max(0, Math.floor(secs));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   group,
   currentUser,
+  pointsBalance,
+  allUsers,
   isFirebaseMode,
   demoMessages,
   onClose,
   onJoinGroup,
   onSendDemoMessage,
+  onToggleGroupPrivacy,
+  onToggleModerator,
+  onKickMember,
+  onLeaveGroup,
+  onDeleteGroup,
+  onSendGiftToMember,
+  onReportGroup,
   onSelectUserById,
+  onRequestCameraMic,
+  onOpenWalletTopUp,
+  onToast,
 }) => {
   const [firestoreMessages, setFirestoreMessages] = useState<GroupChatMessage[]>([]);
   const [messageInput, setMessageInput] = useState('');
   const [sending, setSending] = useState(false);
   const [joining, setJoining] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  useRegisterBackHandler(Boolean(group), onClose, 55);
+  // Reply state
+  const [replyTarget, setReplyTarget] = useState<MessageReplyTo | null>(null);
+  const msgLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Menus & sub-modals
+  const [showTopMenu, setShowTopMenu] = useState(false);
+  const [showPlusMenu, setShowPlusMenu] = useState(false);
+  const [showMembersModal, setShowMembersModal] = useState(false);
+  const [showModeratorsModal, setShowModeratorsModal] = useState(false);
+  const [showGiftRecipientModal, setShowGiftRecipientModal] = useState(false);
+  const [giftTargetUser, setGiftTargetUser] = useState<UserProfile | null>(null);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
+
+  // Member profile cache for IDs not yet in allUsers
+  const [fetchedMemberIds, setFetchedMemberIds] = useState<string[]>([]);
+  const [resolvedProfiles, setResolvedProfiles] = useState<Record<string, UserProfile>>({});
+
+  // Media / Image / Voice recording
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
+  const [voiceProgress, setVoiceProgress] = useState(0);
+  const [voiceElapsedSec, setVoiceElapsedSec] = useState(0);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const topMenuRef = useRef<HTMLDivElement>(null);
+  const plusMenuRef = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordStreamRef = useRef<MediaStream | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordStartMsRef = useRef<number>(0);
+  const voiceCancelledRef = useRef<boolean>(false);
+
+  const closeActiveOverlay = () => {
+    if (lightboxImageUrl) {
+      setLightboxImageUrl(null);
+      return;
+    }
+    if (giftTargetUser) {
+      setGiftTargetUser(null);
+      return;
+    }
+    if (showGiftRecipientModal) {
+      setShowGiftRecipientModal(false);
+      return;
+    }
+    if (showMembersModal) {
+      setShowMembersModal(false);
+      return;
+    }
+    if (showModeratorsModal) {
+      setShowModeratorsModal(false);
+      return;
+    }
+    if (showReportModal) {
+      setShowReportModal(false);
+      return;
+    }
+    if (showLeaveConfirm) {
+      setShowLeaveConfirm(false);
+      return;
+    }
+    if (replyTarget) {
+      setReplyTarget(null);
+      return;
+    }
+    onClose();
+  };
+
+  useRegisterBackHandler(Boolean(group), closeActiveOverlay, 55);
 
   const isMember = Boolean(
-    group && (group.joined || group.creatorId === currentUser.id)
+    group &&
+      (group.joined ||
+        group.creatorId === currentUser.id ||
+        group.memberIds?.includes(currentUser.id))
   );
   const isCreator = Boolean(group && group.creatorId === currentUser.id);
+  const adminIds = group?.adminIds || [];
+  const isAdmin = Boolean(group && !isCreator && adminIds.includes(currentUser.id));
+  const isGroupPublic = group ? group.isPublic !== false : true;
   const messages = isFirebaseMode ? firestoreMessages : demoMessages;
 
+  // Reset transient state when switching groups
+  useEffect(() => {
+    setReplyTarget(null);
+    setShowTopMenu(false);
+    setShowPlusMenu(false);
+    setShowMembersModal(false);
+    setShowModeratorsModal(false);
+    setShowGiftRecipientModal(false);
+    setGiftTargetUser(null);
+    setShowReportModal(false);
+    setShowLeaveConfirm(false);
+    setLightboxImageUrl(null);
+    setVoiceError(null);
+    setPlayingMsgId(null);
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+    }
+  }, [group?.id]);
+
+  // Subscribe to messages when member
   useEffect(() => {
     if (!group || !isFirebaseMode || !isMember) {
       setFirestoreMessages([]);
@@ -53,12 +270,150 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     return () => unsub();
   }, [group?.id, isFirebaseMode, isMember]);
 
+  // Load member IDs fallback for legacy Firestore groups
+  useEffect(() => {
+    if (!group || !isFirebaseMode) {
+      setFetchedMemberIds([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchGroupMemberIdsFromFirestore(group.id).then((ids) => {
+      if (!cancelled && ids.length > 0) {
+        setFetchedMemberIds(ids);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [group?.id, group?.memberCount, isFirebaseMode]);
+
+  const combinedMemberIds = useMemo(() => {
+    if (!group) return [];
+    const set = new Set<string>();
+    if (group.creatorId) set.add(group.creatorId);
+    group.memberIds?.forEach((id) => set.add(id));
+    fetchedMemberIds.forEach((id) => set.add(id));
+    if (isMember) set.add(currentUser.id);
+    return Array.from(set);
+  }, [group, fetchedMemberIds, isMember, currentUser.id]);
+
+  // Resolve profiles for any member IDs missing from allUsers
+  useEffect(() => {
+    if (!group || !isFirebaseMode) return;
+    const missing = combinedMemberIds.filter(
+      (id) =>
+        id !== currentUser.id &&
+        !allUsers.some((u) => u.id === id) &&
+        !resolvedProfiles[id]
+    );
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    void Promise.all(
+      missing.slice(0, 20).map(async (uid) => {
+        try {
+          const res = await fetchUserProfile(uid);
+          return res?.user || null;
+        } catch {
+          return null;
+        }
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      const next: Record<string, UserProfile> = {};
+      results.forEach((u) => {
+        if (u) next[u.id] = u;
+      });
+      if (Object.keys(next).length > 0) {
+        setResolvedProfiles((prev) => ({ ...prev, ...next }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [group?.id, isFirebaseMode, combinedMemberIds, allUsers, currentUser.id, resolvedProfiles]);
+
+  const memberProfiles = useMemo(() => {
+    if (!group) return [];
+    return combinedMemberIds.map((uid): UserProfile => {
+      if (uid === currentUser.id) return currentUser;
+      const known = allUsers.find((u) => u.id === uid) || resolvedProfiles[uid];
+      if (known) return known;
+      const msgMatch = messages.find((m) => m.senderId === uid);
+      return {
+        ...OFFICIAL_SUPPORT_USER,
+        id: uid,
+        numericId: uid.slice(0, 6),
+        name: msgMatch?.senderName || (uid === group.creatorId ? 'منشئ المجموعة' : 'عضو'),
+        avatar: msgMatch?.senderAvatar || group.avatar,
+        isOfficialSupport: false,
+        bio: '',
+        online: false,
+        isOnline: false,
+      };
+    });
+  }, [group, combinedMemberIds, currentUser, allUsers, resolvedProfiles, messages]);
+
+  const giftRecipientCandidates = useMemo(
+    () => memberProfiles.filter((m) => m.id !== currentUser.id),
+    [memberProfiles, currentUser.id]
+  );
+
   useEffect(() => {
     if (!group) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [group?.id, messages.length]);
 
+  // Recording timer
+  useEffect(() => {
+    if (!isRecording) return;
+    const id = window.setInterval(() => {
+      setRecordSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isRecording]);
+
+  // Outside click to close popups
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (showTopMenu && topMenuRef.current && !topMenuRef.current.contains(target)) {
+        setShowTopMenu(false);
+      }
+      if (showPlusMenu && plusMenuRef.current && !plusMenuRef.current.contains(target)) {
+        setShowPlusMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [showTopMenu, showPlusMenu]);
+
+  // Stop active recording & playback on unmount
+  useEffect(() => {
+    return () => {
+      if (recordStreamRef.current) {
+        recordStreamRef.current.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
+      }
+    };
+  }, []);
+
   if (!group) return null;
+
+  const dispatchMessage = async (payload: GroupMessagePayload) => {
+    if (!isMember) return;
+    if (!isFirebaseMode) {
+      onSendDemoMessage(group.id, payload);
+      return;
+    }
+    await sendGroupMessageFirestore(group.id, currentUser, payload);
+  };
 
   const handleJoinClick = async () => {
     if (joining || isMember) return;
@@ -72,30 +427,310 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
   const handleSendSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = messageInput.trim();
-    if (!clean || !isMember || sending) return;
-    setMessageInput('');
-    if (!isFirebaseMode) {
-      onSendDemoMessage(group.id, clean);
+    if (isRecording) {
+      finishVoiceRecording(false);
       return;
     }
+    const clean = messageInput.trim();
+    if (!clean || !isMember || sending) return;
+    const replyPayload = replyTarget || undefined;
+    setMessageInput('');
+    setReplyTarget(null);
     setSending(true);
     try {
-      await sendGroupMessageFirestore(group.id, currentUser, clean);
+      await dispatchMessage({
+        type: 'text',
+        text: clean,
+        replyTo: replyPayload,
+      });
     } finally {
       setSending(false);
     }
   };
+
+  const getMessagePreviewLabel = (msg: GroupChatMessage): string => {
+    if (msg.type === 'image') return '🖼️ صورة';
+    if (msg.type === 'voice') return '🎤 رسالة صوتية';
+    if (msg.type === 'gift') return `🎁 ${msg.giftName || 'هدية'}`;
+    return msg.text || 'رسالة';
+  };
+
+  const buildReplyPayload = (msg: GroupChatMessage): MessageReplyTo => ({
+    id: msg.id,
+    senderId: msg.senderId,
+    senderName: msg.senderName,
+    type:
+      msg.type === 'image'
+        ? 'image'
+        : msg.type === 'voice'
+        ? 'voice'
+        : msg.type === 'gift'
+        ? 'gift'
+        : 'text',
+    text: getMessagePreviewLabel(msg).slice(0, 120),
+  });
+
+  const handleImageSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isMember) return;
+
+    const replySnapshot = replyTarget || undefined;
+    setUploadingImage(true);
+    setShowPlusMenu(false);
+    try {
+      const imageUrl = await uploadChatImageToStorage(
+        `group_${group.id}`,
+        isFirebaseMode ? currentUser.id : null,
+        file,
+        true
+      );
+      await dispatchMessage({
+        type: 'image',
+        text: '',
+        imageUrl,
+        replyTo: replySnapshot,
+      });
+      setReplyTarget(null);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'تعذر إرسال الصورة، يرجى المحاولة مرة أخرى.';
+      onToast?.(msg);
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const startVoiceRecording = async () => {
+    setVoiceError(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceError('متصفحك الحالي لا يدعم تسجيل الرسائل الصوتية');
+      return;
+    }
+
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+      setPlayingMsgId(null);
+      setVoiceProgress(0);
+      setVoiceElapsedSec(0);
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      recordStreamRef.current = stream;
+      recordChunksRef.current = [];
+      voiceCancelledRef.current = false;
+
+      const mimeType = pickSupportedAudioMimeType();
+      let recorder: MediaRecorder;
+      try {
+        recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 })
+          : new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+      } catch {
+        recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      }
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const elapsedSec = Math.max(
+          1,
+          Math.round((Date.now() - recordStartMsRef.current) / 1000)
+        );
+        const recordedMime = recorder.mimeType || mimeType || 'audio/webm';
+        const chunks = recordChunksRef.current;
+        recordChunksRef.current = [];
+
+        if (recordStreamRef.current) {
+          recordStreamRef.current.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch {
+              // ignore
+            }
+          });
+          recordStreamRef.current = null;
+        }
+        mediaRecorderRef.current = null;
+
+        if (voiceCancelledRef.current || chunks.length === 0) return;
+        const audioBlob = new Blob(chunks, { type: recordedMime });
+        if (audioBlob.size < 100) return;
+
+        const replySnapshot = replyTarget || undefined;
+        setReplyTarget(null);
+        setSending(true);
+        try {
+          const voiceUrl = isFirebaseMode
+            ? await uploadVoiceMessageAudio(`group_${group.id}`, currentUser.id, audioBlob)
+            : await blobToAudioDataUrl(audioBlob);
+          await dispatchMessage({
+            type: 'voice',
+            text: '',
+            voiceUrl,
+            voiceDurationSec: elapsedSec,
+            replyTo: replySnapshot,
+          });
+        } catch {
+          setVoiceError('تعذر إرسال المقطع الصوتي، حاول تسجيل مقطع أقصر');
+        } finally {
+          setSending(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recordStartMsRef.current = Date.now();
+      recorder.start(250);
+      setRecordSeconds(0);
+      setIsRecording(true);
+    } catch {
+      setVoiceError('يرجى السماح بالوصول إلى الميكروفون لتسجيل رسالة صوتية');
+    }
+  };
+
+  const finishVoiceRecording = (cancel = false) => {
+    voiceCancelledRef.current = cancel;
+    setIsRecording(false);
+    setRecordSeconds(0);
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    } else if (recordStreamRef.current) {
+      recordStreamRef.current.getTracks().forEach((t) => t.stop());
+      recordStreamRef.current = null;
+    }
+  };
+
+  const handleVoicePress = () => {
+    if (!isMember) return;
+    if (isRecording) {
+      finishVoiceRecording(false);
+      return;
+    }
+    if (onRequestCameraMic) {
+      onRequestCameraMic(() => {
+        void startVoiceRecording();
+      });
+    } else {
+      void startVoiceRecording();
+    }
+  };
+
+  const handleTogglePlayVoice = (msg: GroupChatMessage) => {
+    const audioEl = voiceAudioRef.current;
+    if (!audioEl) return;
+    if (playingMsgId === msg.id) {
+      audioEl.pause();
+      setPlayingMsgId(null);
+      return;
+    }
+    if (!msg.voiceUrl) {
+      setVoiceError('المقطع الصوتي غير متاح للتشغيل');
+      return;
+    }
+    setVoiceError(null);
+    try {
+      audioEl.pause();
+      audioEl.src = msg.voiceUrl;
+      audioEl.currentTime = 0;
+      setPlayingMsgId(msg.id);
+      setVoiceProgress(0);
+      setVoiceElapsedSec(0);
+      void audioEl.play().catch(() => {
+        setPlayingMsgId(null);
+        setVoiceError('تعذر تشغيل المقطع الصوتي');
+      });
+    } catch {
+      setPlayingMsgId(null);
+    }
+  };
+
+  const handleOpenGiftFlow = () => {
+    setShowPlusMenu(false);
+    setShowGiftRecipientModal(true);
+  };
+
+  const handleSelectGiftForRecipient = async (gift: VirtualGift) => {
+    if (!giftTargetUser) return;
+    const ok = await onSendGiftToMember(group.id, giftTargetUser, gift);
+    if (ok) {
+      await dispatchMessage({
+        type: 'gift',
+        text: `أرسل ${gift.nameAr} إلى ${giftTargetUser.name}`,
+        giftId: gift.id,
+        giftName: gift.nameAr,
+        giftCost: gift.cost,
+        recipientId: giftTargetUser.id,
+        recipientName: giftTargetUser.name,
+      });
+      setGiftTargetUser(null);
+      setShowGiftRecipientModal(false);
+    }
+  };
+
+  const filteredGifts = VIRTUAL_GIFTS.filter((g) => g.category === 'gift');
+  const creatorProfile =
+    memberProfiles.find((m) => m.id === group.creatorId) || memberProfiles[0] || currentUser;
 
   return (
     <div
       dir="rtl"
       className="fixed inset-0 z-50 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto shadow-2xl"
     >
+      {/* Hidden Gallery Input */}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => void handleImageSelected(e)}
+      />
+
+      {/* Hidden Voice Player */}
+      <audio
+        ref={voiceAudioRef}
+        className="hidden"
+        onTimeUpdate={(e) => {
+          const el = e.currentTarget;
+          const dur = el.duration;
+          if (dur && Number.isFinite(dur) && dur > 0) {
+            setVoiceProgress(Math.min(1, Math.max(0, el.currentTime / dur)));
+          }
+          setVoiceElapsedSec(Math.floor(el.currentTime || 0));
+        }}
+        onEnded={() => {
+          setPlayingMsgId(null);
+          setVoiceProgress(0);
+          setVoiceElapsedSec(0);
+        }}
+        onError={() => {
+          setPlayingMsgId(null);
+          setVoiceProgress(0);
+          setVoiceElapsedSec(0);
+        }}
+      />
+
       {/* Pink Group Top Bar (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe shadow-sm shrink-0">
-        <div className="h-[56px] px-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <header className="bg-[#FF6B8B] text-white pt-safe shadow-sm shrink-0 relative z-30">
+        <div className="h-[58px] px-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={onClose}
@@ -108,35 +743,152 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <h2 className="font-bold text-sm truncate">{group.name}</h2>
+                <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] font-bold shrink-0 inline-flex items-center gap-0.5">
+                  {isGroupPublic ? <Globe className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}
+                  <span>{isGroupPublic ? 'عامة' : 'خاصة'}</span>
+                </span>
                 {isCreator && (
-                  <span className="px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-bold shrink-0">
+                  <span className="px-1.5 py-0.5 rounded bg-amber-300/25 text-amber-100 text-[10px] font-bold shrink-0">
                     المنشئ
                   </span>
                 )}
+                {isAdmin && (
+                  <span className="px-1.5 py-0.5 rounded bg-white/25 text-white text-[10px] font-bold shrink-0">
+                    مشرف
+                  </span>
+                )}
               </div>
-              <div className="text-[11px] text-white/90 flex items-center gap-1 tabular-nums">
+              <button
+                type="button"
+                onClick={() => setShowMembersModal(true)}
+                className="text-[11px] text-white/90 hover:text-white flex items-center gap-1 tabular-nums"
+              >
                 <Users className="w-3 h-3 shrink-0" />
                 <span>
                   {group.memberCount}/{group.maxMembers} عضو
                 </span>
-              </div>
+              </button>
             </div>
           </div>
 
-          <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-extrabold tabular-nums shrink-0 flex items-center gap-1">
-            <Users className="w-3.5 h-3.5" />
-            {group.memberCount}/{group.maxMembers}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowMembersModal(true)}
+              className="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 text-white text-[11px] font-extrabold tabular-nums flex items-center gap-1 transition-colors"
+              aria-label="أعضاء المجموعة"
+            >
+              <Users className="w-3.5 h-3.5" />
+              {group.memberCount}/{group.maxMembers}
+            </button>
+
+            <div ref={topMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setShowTopMenu((v) => !v)}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
+                aria-label="خيارات المجموعة"
+              >
+                <MoreVertical className="w-5 h-5" />
+              </button>
+
+              {showTopMenu && (
+                <div className="absolute left-0 top-11 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-2xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowTopMenu(false);
+                      setShowMembersModal(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  >
+                    <Users className="w-4 h-4 text-[#FF6B8B]" />
+                    <span>أعضاء المجموعة ({combinedMemberIds.length})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowTopMenu(false);
+                      setShowModeratorsModal(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  >
+                    <Shield className="w-4 h-4 text-amber-500" />
+                    <span>قائمة المشرفين</span>
+                  </button>
+
+                  {isCreator && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTopMenu(false);
+                        void onToggleGroupPrivacy(group.id, !isGroupPublic);
+                      }}
+                      className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                    >
+                      {isGroupPublic ? (
+                        <Lock className="w-4 h-4 text-neutral-600 dark:text-neutral-300" />
+                      ) : (
+                        <Globe className="w-4 h-4 text-emerald-500" />
+                      )}
+                      <span>
+                        {isGroupPublic ? 'تحويل إلى مجموعة خاصة' : 'تحويل إلى مجموعة عامة'}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowTopMenu(false);
+                      setShowReportModal(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  >
+                    <Flag className="w-4 h-4 text-orange-500" />
+                    <span>إبلاغ</span>
+                  </button>
+
+                  {isMember && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTopMenu(false);
+                        setShowLeaveConfirm(true);
+                      }}
+                      className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-right"
+                    >
+                      {isCreator ? <Trash2 className="w-4 h-4" /> : <LogOut className="w-4 h-4" />}
+                      <span>{isCreator ? 'مغادرة وحذف المجموعة' : 'مغادرة المجموعة'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
       {/* Group Details Card */}
-      <div className="bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 px-4 py-3 shrink-0">
-        <p className="text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed">
-          {group.description || 'مجموعة تفاعلية للتعارف وتبادل الآراء.'}
-        </p>
+      <div className="bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 px-4 py-2.5 shrink-0">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed flex-1">
+            {group.description || 'مجموعة تفاعلية للتعارف وتبادل الآراء.'}
+          </p>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 inline-flex items-center gap-1 ${
+              isGroupPublic
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                : 'bg-neutral-200/80 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
+            }`}
+          >
+            {isGroupPublic ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+            <span>{isGroupPublic ? 'مجموعة عامة' : 'مجموعة خاصة'}</span>
+          </span>
+        </div>
         {group.regionHeader && (
-          <div className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-neutral-400 dark:text-neutral-500">
+          <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-neutral-400 dark:text-neutral-500">
             <MapPin className="w-3 h-3 text-[#FF6B8B]" />
             <span>{group.regionHeader}</span>
           </div>
@@ -144,7 +896,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       </div>
 
       {/* Group Chat Area */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+      <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3">
         {!isMember ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 py-10">
             <div className="w-14 h-14 rounded-2xl bg-[#FF6B8B]/10 text-[#FF6B8B] flex items-center justify-center mb-3">
@@ -164,18 +916,34 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
               <Users className="w-6 h-6" />
             </div>
             <p className="text-xs font-bold text-neutral-600 dark:text-neutral-300 max-w-[250px] leading-relaxed">
-              مرحباً بكم في مجموعة «{group.name}»! ابدأ المحادثة بإرسال أول رسالة للأعضاء.
+              مرحباً بكم في مجموعة «{group.name}»! ابدأ المحادثة بإرسال رسالة نصية أو صورة أو مقطع صوتي.
             </p>
           </div>
         ) : (
           messages.map((msg) => {
             const isMine = msg.senderId === currentUser.id;
+            const isMsgCreator = msg.senderId === group.creatorId;
+            const isMsgAdmin = adminIds.includes(msg.senderId);
+            const totalSecs = msg.voiceDurationSec || 1;
+            const isPlayingThis = playingMsgId === msg.id;
+
+            const clearLongPress = () => {
+              if (msgLongPressRef.current) {
+                clearTimeout(msgLongPressRef.current);
+                msgLongPressRef.current = null;
+              }
+            };
+            const startLongPress = () => {
+              clearLongPress();
+              msgLongPressRef.current = setTimeout(() => {
+                setReplyTarget(buildReplyPayload(msg));
+              }, 420);
+            };
+
             return (
               <div
                 key={msg.id}
-                className={`flex items-end gap-2 ${
-                  isMine ? 'justify-start' : 'justify-end'
-                }`}
+                className={`flex items-end gap-2 ${isMine ? 'justify-start' : 'justify-end'}`}
               >
                 {!isMine && (
                   <button
@@ -184,36 +952,181 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     className="shrink-0 rounded-full focus:outline-none"
                     aria-label={`عرض ملف ${msg.senderName}`}
                   >
-                    <AvatarWithFrame
-                      src={msg.senderAvatar}
-                      name={msg.senderName}
-                      size="xs"
-                    />
+                    <AvatarWithFrame src={msg.senderAvatar} name={msg.senderName} size="xs" />
                   </button>
                 )}
 
                 <div
-                  className={`max-w-[78%] rounded-2xl px-3.5 py-2 shadow-xs ${
-                    isMine
-                      ? 'bg-[#FF6B8B] text-white rounded-br-xs'
-                      : 'bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
+                  onPointerDown={startLongPress}
+                  onPointerUp={clearLongPress}
+                  onPointerCancel={clearLongPress}
+                  onPointerMove={clearLongPress}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setReplyTarget(buildReplyPayload(msg));
+                  }}
+                  className={`flex items-end gap-1.5 max-w-[82%] ${
+                    isMine ? 'flex-row' : 'flex-row-reverse'
                   }`}
                 >
-                  {!isMine && (
-                    <div className="text-[10px] font-extrabold text-[#FF6B8B] mb-0.5">
-                      {msg.senderName}
-                    </div>
-                  )}
-                  <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">
-                    {msg.text}
-                  </p>
                   <div
-                    className={`text-[10px] mt-1 tabular-nums ${
-                      isMine ? 'text-white/80 text-left' : 'text-neutral-400 text-right'
+                    className={`rounded-2xl px-3.5 py-2 shadow-xs min-w-0 ${
+                      msg.type === 'gift'
+                        ? 'bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white'
+                        : isMine
+                        ? 'bg-[#FF6B8B] text-white rounded-br-xs'
+                        : 'bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
                     }`}
                   >
-                    {msg.timestamp}
+                    {!isMine && (
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span
+                          className={`text-[10px] font-extrabold ${
+                            msg.type === 'gift' ? 'text-white' : 'text-[#FF6B8B]'
+                          }`}
+                        >
+                          {msg.senderName}
+                        </span>
+                        {isMsgCreator && (
+                          <span className="px-1 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[9px] font-bold">
+                            المنشئ
+                          </span>
+                        )}
+                        {!isMsgCreator && isMsgAdmin && (
+                          <span className="px-1 py-0.2 rounded bg-[#FF6B8B]/12 text-[#FF6B8B] text-[9px] font-bold">
+                            مشرف
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Quoted Original Message */}
+                    {msg.replyTo && (
+                      <div
+                        className={`mb-1.5 px-2.5 py-1.5 rounded-xl border-r-2 text-[11px] ${
+                          isMine || msg.type === 'gift'
+                            ? 'bg-black/15 border-white/80 text-white'
+                            : 'bg-neutral-100 dark:bg-[#141414] border-[#FF6B8B] text-neutral-700 dark:text-neutral-200'
+                        }`}
+                      >
+                        <div className="font-extrabold truncate">{msg.replyTo.senderName}</div>
+                        <div className="opacity-90 truncate">{msg.replyTo.text}</div>
+                      </div>
+                    )}
+
+                    {/* Image Message */}
+                    {msg.type === 'image' && msg.imageUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxImageUrl(msg.imageUrl || null)}
+                        className="block rounded-xl overflow-hidden my-0.5 focus:outline-none"
+                      >
+                        <img
+                          src={msg.imageUrl}
+                          alt="صورة مرسلة"
+                          className="max-h-56 w-auto rounded-xl object-cover"
+                        />
+                      </button>
+                    ) : msg.type === 'voice' ? (
+                      /* Voice Message Card */
+                      <div className="flex items-center gap-2.5 min-w-[185px] py-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePlayVoice(msg)}
+                          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                            isMine
+                              ? 'bg-white/25 hover:bg-white/35 text-white'
+                              : 'bg-[#FF6B8B]/15 hover:bg-[#FF6B8B]/25 text-[#FF6B8B]'
+                          }`}
+                          aria-label={isPlayingThis ? 'إيقاف مؤقت' : 'تشغيل الرسالة الصوتية'}
+                        >
+                          {isPlayingThis ? (
+                            <Pause className="w-4 h-4" />
+                          ) : (
+                            <Play className="w-4 h-4 fill-current" />
+                          )}
+                        </button>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1 h-4">
+                            {[0.35, 0.7, 0.45, 0.9, 0.6, 0.85, 0.5, 0.75, 0.4, 0.65].map(
+                              (h, idx, arr) => {
+                                const filled =
+                                  isPlayingThis && idx / arr.length <= Math.max(0.08, voiceProgress);
+                                return (
+                                  <span
+                                    key={idx}
+                                    style={{ height: `${Math.round(h * 16)}px` }}
+                                    className={`w-1 rounded-full transition-colors ${
+                                      isMine
+                                        ? filled
+                                          ? 'bg-white'
+                                          : 'bg-white/45'
+                                        : filled
+                                        ? 'bg-[#FF6B8B]'
+                                        : 'bg-neutral-300 dark:bg-neutral-600'
+                                    }`}
+                                  />
+                                );
+                              }
+                            )}
+                          </div>
+                          <div
+                            className={`text-[10px] mt-0.5 tabular-nums font-bold ${
+                              isMine ? 'text-white/85' : 'text-neutral-500 dark:text-neutral-400'
+                            }`}
+                          >
+                            {formatTimer(isPlayingThis ? voiceElapsedSec : totalSecs)}
+                          </div>
+                        </div>
+                      </div>
+                    ) : msg.type === 'gift' ? (
+                      /* Gift Card Message */
+                      <div className="flex items-center gap-2.5 py-0.5">
+                        {msg.giftId && (
+                          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                            <GiftIllustration giftId={msg.giftId} className="w-8 h-8" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold leading-snug">
+                            🎁 {msg.text || `أرسل ${msg.giftName || 'هدية'}`}
+                          </p>
+                          {typeof msg.giftCost === 'number' && msg.giftCost > 0 && (
+                            <span className="inline-block mt-0.5 text-[10px] font-bold text-amber-100 tabular-nums">
+                              القيمة: {msg.giftCost} P
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      /* Standard Text Message */
+                      <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">
+                        {msg.text}
+                      </p>
+                    )}
+
+                    <div
+                      className={`text-[10px] mt-1 tabular-nums ${
+                        isMine || msg.type === 'gift'
+                          ? 'text-white/80 text-left'
+                          : 'text-neutral-400 text-right'
+                      }`}
+                    >
+                      {msg.timestamp}
+                    </div>
                   </div>
+
+                  {/* Quick Reply Action Button */}
+                  <button
+                    type="button"
+                    onClick={() => setReplyTarget(buildReplyPayload(msg))}
+                    className="w-7 h-7 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-[#FF6B8B]/15 text-neutral-400 hover:text-[#FF6B8B] flex items-center justify-center shrink-0 transition-colors"
+                    aria-label="الرد على الرسالة"
+                    title="رد"
+                  >
+                    <Reply className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             );
@@ -222,26 +1135,155 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Bottom Bar: Chat Input for members OR Join button for non-members */}
-      <div className="bg-white dark:bg-[#1E1E1E] border-t border-neutral-100 dark:border-neutral-800 px-3 py-2.5 pb-safe shrink-0">
+      {/* Inline Voice Error Notice */}
+      {voiceError && (
+        <div className="px-4 py-2 bg-rose-50 dark:bg-rose-950/40 border-t border-rose-200 dark:border-rose-800 flex items-center justify-between gap-2 text-xs font-bold text-[#FF4D4F]">
+          <span>{voiceError}</span>
+          <button type="button" onClick={() => setVoiceError(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Quoted Reply Banner above Input */}
+      {isMember && replyTarget && (
+        <div className="px-4 py-2 bg-neutral-50 dark:bg-[#191919] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0 flex-1 border-r-3 border-[#FF6B8B] pr-2.5">
+            <div className="text-[11px] font-extrabold text-[#FF6B8B] truncate">
+              الرد على {replyTarget.senderName}
+            </div>
+            <div className="text-xs text-neutral-600 dark:text-neutral-300 truncate">
+              {replyTarget.text}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReplyTarget(null)}
+            className="w-7 h-7 rounded-full bg-neutral-200/70 dark:bg-neutral-800 flex items-center justify-center shrink-0"
+            aria-label="إلغاء الرد"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Bottom Input Bar (Members) OR Join CTA (Non-Members) */}
+      <div className="bg-white dark:bg-[#1E1E1E] border-t border-neutral-100 dark:border-neutral-800 px-3 py-2.5 pb-safe shrink-0 relative z-20">
         {isMember ? (
           <form onSubmit={(e) => void handleSendSubmit(e)} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={messageInput}
-              onChange={(e) => setMessageInput(e.target.value)}
-              placeholder="اكتب رسالة للمجموعة..."
-              maxLength={500}
-              className="flex-1 px-3.5 py-2.5 rounded-2xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/30"
-            />
-            <button
-              type="submit"
-              disabled={!messageInput.trim() || sending}
-              className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-45 text-white flex items-center justify-center shrink-0 transition-colors"
-              aria-label="إرسال رسالة"
-            >
-              <Send className="w-4 h-4" />
-            </button>
+            {/* + Attachment Menu Button */}
+            <div ref={plusMenuRef} className="relative shrink-0">
+              {showPlusMenu && (
+                <div
+                  className="absolute right-0 bottom-full mb-3 w-48 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-2xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100"
+                  role="menu"
+                  aria-label="خيارات الإرفاق في المجموعة"
+                >
+                  <button
+                    type="button"
+                    disabled={uploadingImage}
+                    onClick={() => {
+                      setShowPlusMenu(false);
+                      imageInputRef.current?.click();
+                    }}
+                    className="w-full px-3.5 py-2.5 min-h-[42px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
+                    role="menuitem"
+                  >
+                    <span className="w-7 h-7 rounded-xl bg-purple-500/12 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                      <ImagePlus className="w-4 h-4" />
+                    </span>
+                    <span>إرسال صورة</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleOpenGiftFlow}
+                    className="w-full px-3.5 py-2.5 min-h-[42px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                    role="menuitem"
+                  >
+                    <span className="w-7 h-7 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                      <Gift className="w-4 h-4" />
+                    </span>
+                    <span>الهدايا</span>
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={isRecording || uploadingImage}
+                onClick={() => setShowPlusMenu((v) => !v)}
+                className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-[#FF6B8B]/15 text-neutral-600 dark:text-neutral-300 hover:text-[#FF6B8B] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
+                aria-label="المرفقات والهدايا"
+              >
+                {uploadingImage ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
+                ) : (
+                  <Plus className={`w-5 h-5 transition-transform ${showPlusMenu ? 'rotate-45 text-[#FF6B8B]' : ''}`} />
+                )}
+              </button>
+            </div>
+
+            {isRecording ? (
+              <>
+                <div className="flex-1 px-3 py-2 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-[#FF4D4F] text-xs font-bold flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-[#FF4D4F] animate-ping shrink-0" />
+                    <span className="truncate">جارٍ التسجيل...</span>
+                  </div>
+                  <span className="tabular-nums shrink-0">{formatTimer(recordSeconds)}</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => finishVoiceRecording(true)}
+                  className="px-3 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold shrink-0"
+                >
+                  إلغاء
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => finishVoiceRecording(false)}
+                  className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white flex items-center justify-center shrink-0 transition-colors"
+                  aria-label="إرسال المقطع الصوتي"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  value={messageInput}
+                  onChange={(e) => setMessageInput(e.target.value)}
+                  placeholder="اكتب رسالة للمجموعة..."
+                  maxLength={500}
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/30"
+                />
+
+                {messageInput.trim().length > 0 ? (
+                  <button
+                    type="submit"
+                    disabled={sending}
+                    className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-45 text-white flex items-center justify-center shrink-0 transition-colors"
+                    aria-label="إرسال رسالة"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={handleVoicePress}
+                    className="w-10 h-10 rounded-full bg-[#FF6B8B]/12 hover:bg-[#FF6B8B] text-[#FF6B8B] hover:text-white disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
+                    aria-label="تسجيل رسالة صوتية"
+                  >
+                    <Mic className="w-4 h-4" />
+                  </button>
+                )}
+              </>
+            )}
           </form>
         ) : (
           <button
@@ -258,6 +1300,482 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
           </button>
         )}
       </div>
+
+      {/* Group Members Modal (with Kick & Moderator Controls) */}
+      {showMembersModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setShowMembersModal(false)}
+        >
+          <div
+            className="w-full max-w-[410px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4" />
+                <h3 className="text-sm font-extrabold">
+                  أعضاء المجموعة ({memberProfiles.length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMembersModal(false)}
+                className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto flex-1 divide-y divide-neutral-100 dark:divide-neutral-800 p-2">
+              {memberProfiles.map((member) => {
+                const memberIsCreator = member.id === group.creatorId;
+                const memberIsAdmin = !memberIsCreator && adminIds.includes(member.id);
+                const canKick =
+                  member.id !== currentUser.id &&
+                  !memberIsCreator &&
+                  (isCreator || (isAdmin && !memberIsAdmin));
+
+                return (
+                  <div
+                    key={member.id}
+                    className="px-2.5 py-2.5 flex items-center justify-between gap-2.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMembersModal(false);
+                        onSelectUserById?.(member.id);
+                      }}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
+                    >
+                      <AvatarWithFrame src={member.avatar} name={member.name} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-neutral-900 dark:text-white truncate">
+                            {member.name}
+                          </span>
+                          {memberIsCreator && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold shrink-0">
+                              المنشئ
+                            </span>
+                          )}
+                          {memberIsAdmin && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#FF6B8B]/15 text-[#FF6B8B] text-[10px] font-bold shrink-0">
+                              مشرف
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-neutral-400 block truncate">
+                          {member.city || member.countryNameAr || 'عضو في المجموعة'}
+                        </span>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isCreator && !memberIsCreator && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onToggleModerator(group.id, member.id, !memberIsAdmin)
+                          }
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-colors ${
+                            memberIsAdmin
+                              ? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200'
+                              : 'bg-amber-500/12 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20'
+                          }`}
+                        >
+                          {memberIsAdmin ? (
+                            <>
+                              <ShieldOff className="w-3.5 h-3.5" />
+                              <span>إزالة إشراف</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>تعيين مشرف</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+
+                      {canKick && (
+                        <button
+                          type="button"
+                          onClick={() => void onKickMember(group.id, member.id)}
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                        >
+                          <UserMinus className="w-3.5 h-3.5" />
+                          <span>طرد</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Moderators Management Modal */}
+      {showModeratorsModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setShowModeratorsModal(false)}
+        >
+          <div
+            className="w-full max-w-[410px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4" />
+                <h3 className="text-sm font-extrabold">قائمة المشرفين</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModeratorsModal(false)}
+                className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-4">
+              {/* Creator + Current Admins */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-extrabold text-neutral-500 dark:text-neutral-400">
+                  المنشئ والمشرفون الحاليون
+                </h4>
+                {memberProfiles
+                  .filter((m) => m.id === group.creatorId || adminIds.includes(m.id))
+                  .map((mod) => {
+                    const modIsCreator = mod.id === group.creatorId;
+                    return (
+                      <div
+                        key={mod.id}
+                        className="p-2.5 rounded-2xl bg-neutral-50 dark:bg-[#141414] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <AvatarWithFrame src={mod.avatar} name={mod.name} size="xs" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-neutral-900 dark:text-white truncate">
+                              {mod.name}
+                            </div>
+                            <span className="text-[10px] font-bold text-[#FF6B8B]">
+                              {modIsCreator ? 'منشئ المجموعة' : 'مشرف المجموعة'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {isCreator && !modIsCreator && (
+                          <button
+                            type="button"
+                            onClick={() => void onToggleModerator(group.id, mod.id, false)}
+                            className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[11px] font-bold"
+                          >
+                            إزالة
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+
+              {/* Creator section to appoint regular members */}
+              {isCreator && (
+                <div className="space-y-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
+                  <h4 className="text-xs font-extrabold text-neutral-500 dark:text-neutral-400">
+                    ترقية عضو إلى مشرف
+                  </h4>
+                  {memberProfiles.filter(
+                    (m) => m.id !== group.creatorId && !adminIds.includes(m.id)
+                  ).length === 0 ? (
+                    <p className="text-xs text-neutral-400 text-center py-3">
+                      لا يوجد أعضاء آخرون متاحون للترقية حالياً.
+                    </p>
+                  ) : (
+                    memberProfiles
+                      .filter((m) => m.id !== group.creatorId && !adminIds.includes(m.id))
+                      .map((mem) => (
+                        <div
+                          key={mem.id}
+                          className="p-2.5 rounded-2xl bg-neutral-50 dark:bg-[#141414] flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <AvatarWithFrame src={mem.avatar} name={mem.name} size="xs" />
+                            <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100 truncate">
+                              {mem.name}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void onToggleModerator(group.id, mem.id, true)}
+                            className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-[11px] font-bold"
+                          >
+                            تعيين مشرف
+                          </button>
+                        </div>
+                      ))
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 1 Gift Modal: Pick Recipient Member */}
+      {showGiftRecipientModal && !giftTargetUser && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setShowGiftRecipientModal(false)}
+        >
+          <div
+            className="w-full max-w-[410px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[75dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Gift className="w-4 h-4" />
+                <h3 className="text-sm font-extrabold">اختر مستلم الهدية</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGiftRecipientModal(false)}
+                className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800">
+              {giftRecipientCandidates.length === 0 ? (
+                <div className="py-10 px-4 text-center text-xs font-bold text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                  لا يوجد أعضاء آخرون داخل المجموعة لإرسال هدية إليهم حالياً.
+                </div>
+              ) : (
+                giftRecipientCandidates.map((candidate) => (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    onClick={() => setGiftTargetUser(candidate)}
+                    className="w-full px-3 py-2.5 flex items-center justify-between gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 rounded-xl text-right transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AvatarWithFrame src={candidate.avatar} name={candidate.name} size="sm" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-neutral-900 dark:text-white truncate">
+                          {candidate.name}
+                        </div>
+                        <div className="text-[11px] text-neutral-400">
+                          {candidate.id === group.creatorId
+                            ? 'منشئ المجموعة'
+                            : adminIds.includes(candidate.id)
+                            ? 'مشرف'
+                            : 'عضو'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] text-[11px] font-extrabold shrink-0">
+                      اختيار
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 2 Gift Modal: Pick Gift */}
+      {giftTargetUser && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setGiftTargetUser(null)}
+        >
+          <div
+            className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#FF6B8B] text-white px-4 pt-3.5 pb-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold truncate">
+                  إرسال هدية إلى {giftTargetUser.name}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setGiftTargetUser(null)}
+                  className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 overflow-y-auto flex-1">
+              <div className="grid grid-cols-4 gap-2.5">
+                {filteredGifts.map((gift) => (
+                  <button
+                    key={gift.id}
+                    type="button"
+                    onClick={() => void handleSelectGiftForRecipient(gift)}
+                    className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
+                  >
+                    <GiftIllustration giftId={gift.id} className="w-11 h-11" />
+                    <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-1">
+                      {gift.nameAr}
+                    </span>
+                    <span className="text-[10px] font-extrabold text-[#FF6B8B] mt-0.5 tabular-nums">
+                      {gift.cost} P
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between bg-neutral-50 dark:bg-[#161616]">
+              <div className="text-xs font-bold text-neutral-700 dark:text-neutral-200 tabular-nums">
+                رصيدك الحالي:{' '}
+                <span className="text-[#FF6B8B] font-extrabold">{pointsBalance} P</span>
+              </div>
+              {onOpenWalletTopUp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGiftTargetUser(null);
+                    setShowGiftRecipientModal(false);
+                    onClose();
+                    onOpenWalletTopUp();
+                  }}
+                  className="px-4 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
+                >
+                  شحن النقاط
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Report Group Modal */}
+      {showReportModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowReportModal(false)}
+        >
+          <div
+            className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
+                <Flag className="w-4 h-4 text-orange-500" />
+                <span>إبلاغ عن المجموعة</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowReportModal(false)}
+                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              اختر سبب البلاغ ليتم مراجعته من قِبل فريق الإدارة:
+            </p>
+            <div className="space-y-2">
+              {GROUP_REPORT_REASONS.map((reason) => (
+                <button
+                  key={reason}
+                  type="button"
+                  onClick={() => {
+                    onReportGroup(group, creatorProfile, `مجموعة "${group.name}": ${reason}`);
+                    setShowReportModal(false);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#141414] hover:bg-rose-50 dark:hover:bg-rose-950/30 border border-neutral-200/70 dark:border-neutral-800 text-xs font-bold text-neutral-800 dark:text-neutral-100 text-right transition-colors"
+                >
+                  {reason}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Leave / Delete Group Confirmation Modal */}
+      {showLeaveConfirm && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowLeaveConfirm(false)}
+        >
+          <div
+            className="w-full max-w-[340px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 flex items-center justify-center">
+              {isCreator ? <Trash2 className="w-6 h-6" /> : <LogOut className="w-6 h-6" />}
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                {isCreator ? 'مغادرة وحذف المجموعة' : 'مغادرة المجموعة'}
+              </h3>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 leading-relaxed">
+                {isCreator
+                  ? `أنت منشئ مجموعة «${group.name}». سيتم حذف المجموعة وإغلاقها لجميع الأعضاء.`
+                  : `هل أنت متأكد من مغادرة مجموعة «${group.name}»؟`}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLeaveConfirm(false)}
+                className="py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLeaveConfirm(false);
+                  if (isCreator) {
+                    void onDeleteGroup(group.id);
+                  } else {
+                    void onLeaveGroup(group.id);
+                  }
+                }}
+                className="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold"
+              >
+                {isCreator ? 'حذف المجموعة' : 'مغادرة'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen Image Lightbox */}
+      {lightboxImageUrl && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setLightboxImageUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImageUrl(null)}
+            className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
+            aria-label="إغلاق الصورة"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxImageUrl}
+            alt="عرض الصورة"
+            className="max-w-full max-h-[85dvh] rounded-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 };

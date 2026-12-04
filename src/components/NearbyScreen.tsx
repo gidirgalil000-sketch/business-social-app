@@ -31,6 +31,8 @@ import {
   Delete,
   Users,
   AlertCircle,
+  Globe,
+  Lock,
 } from 'lucide-react';
 
 interface NearbyScreenProps {
@@ -44,7 +46,8 @@ interface NearbyScreenProps {
   onCreateGroup: (
     name: string,
     regionHeader: string,
-    description: string
+    description: string,
+    isPublic: boolean
   ) => Promise<CreateGroupResult>;
   onJoinGroup: (group: NearbyGroup) => void;
   onOpenGroup?: (group: NearbyGroup) => void;
@@ -102,6 +105,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   // Create group state
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupDesc, setNewGroupDesc] = useState('');
+  const [newGroupIsPublic, setNewGroupIsPublic] = useState(true);
   const [createGroupError, setCreateGroupError] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
 
@@ -359,7 +363,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
     setCreateGroupError('');
     setCreatingGroup(true);
     try {
-      const result = await onCreateGroup(cleanName, fallbackRegion, cleanDesc);
+      const result = await onCreateGroup(cleanName, fallbackRegion, cleanDesc, newGroupIsPublic);
       if (!result.ok) {
         if (result.reason === 'limit_reached') {
           const allowed = result.maxAllowed ?? maxGroupsAllowed;
@@ -375,6 +379,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       }
       setNewGroupName('');
       setNewGroupDesc('');
+      setNewGroupIsPublic(true);
       setCreateGroupError('');
       setShowCreateGroupModal(false);
     } finally {
@@ -618,30 +623,49 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     {region}
                   </div>
                   <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
-                    {items.map((grp) => (
-                      <button
-                        type="button"
-                        key={grp.id}
-                        onClick={() => (onOpenGroup ? onOpenGroup(grp) : onJoinGroup(grp))}
-                        className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer"
-                      >
-                        <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <h4 className="text-sm font-bold text-neutral-900 dark:text-white truncate">
-                              {grp.name}
-                            </h4>
-                            <span className="px-2 py-0.5 rounded-full bg-[#FF6B8B]/10 text-[#FF6B8B] text-[11px] font-bold tabular-nums shrink-0 flex items-center gap-1">
-                              <Users className="w-3 h-3" />
-                              {grp.memberCount}/{grp.maxMembers}
-                            </span>
+                    {items.map((grp) => {
+                      const isGrpPublic = grp.isPublic !== false;
+                      return (
+                        <button
+                          type="button"
+                          key={grp.id}
+                          onClick={() => (onOpenGroup ? onOpenGroup(grp) : onJoinGroup(grp))}
+                          className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer"
+                        >
+                          <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <h4 className="text-sm font-bold text-neutral-900 dark:text-white truncate">
+                                  {grp.name}
+                                </h4>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 inline-flex items-center gap-0.5 ${
+                                    isGrpPublic
+                                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                      : 'bg-neutral-200/80 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300'
+                                  }`}
+                                >
+                                  {isGrpPublic ? (
+                                    <Globe className="w-2.5 h-2.5" />
+                                  ) : (
+                                    <Lock className="w-2.5 h-2.5" />
+                                  )}
+                                  <span>{isGrpPublic ? 'عامة' : 'خاصة'}</span>
+                                </span>
+                              </div>
+                              <span className="px-2 py-0.5 rounded-full bg-[#FF6B8B]/10 text-[#FF6B8B] text-[11px] font-bold tabular-nums shrink-0 flex items-center gap-1">
+                                <Users className="w-3 h-3" />
+                                {grp.memberCount}/{grp.maxMembers}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400 line-clamp-1">
+                              {grp.description}
+                            </p>
                           </div>
-                          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400 line-clamp-1">
-                            {grp.description}
-                          </p>
-                        </div>
-                      </button>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               ))
@@ -1431,6 +1455,45 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   placeholder="اكتب نبذة واضحة عن فكرة ونشاط المجموعة..."
                   className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white disabled:opacity-50"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1.5">
+                  خصوصية المجموعة
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={isAtGroupLimit || creatingGroup}
+                    onClick={() => setNewGroupIsPublic(true)}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                      newGroupIsPublic
+                        ? 'bg-[#FF6B8B] text-white border-[#FF6B8B] shadow-xs'
+                        : 'bg-neutral-50 dark:bg-[#121212] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>عامة</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isAtGroupLimit || creatingGroup}
+                    onClick={() => setNewGroupIsPublic(false)}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                      !newGroupIsPublic
+                        ? 'bg-[#FF6B8B] text-white border-[#FF6B8B] shadow-xs'
+                        : 'bg-neutral-50 dark:bg-[#121212] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
+                    }`}
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>خاصة</span>
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                  {newGroupIsPublic
+                    ? 'المجموعة العامة تظهر للجميع ويمكن لأي عضو الانضمام إليها.'
+                    : 'المجموعة الخاصة مخفية عن البحث العام ولا يدخلها إلا أعضاؤها.'}
+                </p>
               </div>
               <button
                 type="submit"

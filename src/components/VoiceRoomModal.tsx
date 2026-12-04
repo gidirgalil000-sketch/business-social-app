@@ -1,0 +1,1357 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  UserProfile,
+  VirtualGift,
+  VoiceChatRoom,
+  VoiceRoomMessage,
+} from '../types/app';
+import { OFFICIAL_SUPPORT_USER, VIRTUAL_GIFTS } from '../data/mockData';
+import { AvatarWithFrame } from './AvatarWithFrame';
+import { GiftIllustration } from './GiftArt';
+import { fetchUserProfile, subscribeToVoiceRoomMessages } from '../services/firebaseService';
+import {
+  INITIAL_MUSIC_PLAYER_STATE,
+  MUSIC_CATEGORIES,
+  MusicCategoryId,
+  MusicPlayerState,
+  PRESET_MUSIC_TRACKS,
+  VoiceRoomMusicEngine,
+} from '../utils/voiceRoomMusic';
+import { useRegisterBackHandler } from '../utils/backNavigation';
+import {
+  Check,
+  Coins,
+  FolderOpen,
+  Gift,
+  Heart,
+  Lock,
+  LogOut,
+  MapPin,
+  Mic,
+  MicOff,
+  Music,
+  Pencil,
+  Radio,
+  Reply,
+  Send,
+  Share2,
+  ShieldAlert,
+  Sparkles,
+  Unlock,
+  Users,
+  VolumeX,
+  X,
+} from 'lucide-react';
+
+export interface VoiceRoomSeatToggleOptions {
+  emptyOwnerlessCost?: number;
+}
+
+export interface VoiceRoomGiftMeta {
+  type: 'gift' | 'system';
+  giftId?: string;
+  giftName?: string;
+  giftCost?: number;
+  recipientId?: string;
+  recipientName?: string;
+}
+
+interface VoiceRoomModalProps {
+  room: VoiceChatRoom | null;
+  currentUser: UserProfile;
+  pointsBalance: number;
+  users: UserProfile[];
+  isFirebaseMode: boolean;
+  demoMessages: VoiceRoomMessage[];
+  voiceAudioState: 'idle' | 'connecting' | 'connected' | 'error';
+  voiceAudioMicError: string | null;
+  isUserSpeaking: (userId?: string | null) => boolean;
+  onClose: () => void;
+  onToggleSeat: (
+    roomId: string,
+    seatIndex: number,
+    options?: VoiceRoomSeatToggleOptions
+  ) => Promise<boolean> | boolean;
+  onToggleSeatLock: (roomId: string, seatIndex: number) => Promise<void> | void;
+  onToggleMute: (roomId: string) => void;
+  onUpdateRoomName: (roomId: string, newName: string) => Promise<void> | void;
+  onToggleFollow: (roomId: string) => Promise<void> | void;
+  onSendMessage: (
+    roomId: string,
+    text: string,
+    replyTo?: { sender: string; text: string },
+    giftMeta?: VoiceRoomGiftMeta
+  ) => Promise<void> | void;
+  onSendGift: (targetUser: UserProfile, gift: VirtualGift) => boolean;
+  onSelectUserById: (userId: string) => void;
+  onRequestCameraMic: (onAllowed?: () => void) => boolean;
+  onOpenStore: () => void;
+  onToast: (msg: string) => void;
+}
+
+const EMPTY_ROOM_MIC_COST = 50;
+
+export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
+  room,
+  currentUser,
+  pointsBalance,
+  users,
+  isFirebaseMode,
+  demoMessages,
+  voiceAudioState,
+  voiceAudioMicError,
+  isUserSpeaking,
+  onClose,
+  onToggleSeat,
+  onToggleSeatLock,
+  onToggleMute,
+  onUpdateRoomName,
+  onToggleFollow,
+  onSendMessage,
+  onSendGift,
+  onSelectUserById,
+  onRequestCameraMic,
+  onOpenStore,
+  onToast,
+}) => {
+  const [firestoreMessages, setFirestoreMessages] = useState<VoiceRoomMessage[]>([]);
+  const [roomInput, setRoomInput] = useState('');
+  const [roomReplyTarget, setRoomReplyTarget] = useState<{ sender: string; text: string } | null>(
+    null
+  );
+  const msgLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Modals inside Voice Room
+  const [showEditNameModal, setShowEditNameModal] = useState(false);
+  const [editNameValue, setEditNameValue] = useState('');
+  const [savingName, setSavingName] = useState(false);
+
+  const [pendingCostSeatIndex, setPendingCostSeatIndex] = useState<number | null>(null);
+  const [payingSeatCost, setPayingSeatCost] = useState(false);
+
+  const [showGiftRecipientModal, setShowGiftRecipientModal] = useState(false);
+  const [giftRecipientUser, setGiftRecipientUser] = useState<UserProfile | null>(null);
+
+  const [showMusicModal, setShowMusicModal] = useState(false);
+  const [musicState, setMusicState] = useState<MusicPlayerState>(INITIAL_MUSIC_PLAYER_STATE);
+  const [draftMusicCategory, setDraftMusicCategory] = useState<MusicCategoryId>('dynamic');
+  const [draftTrackId, setDraftTrackId] = useState<string | null>(PRESET_MUSIC_TRACKS[0].id);
+  const [draftLocalUrl, setDraftLocalUrl] = useState<string | null>(null);
+  const [draftLocalTitle, setDraftLocalTitle] = useState<string>('');
+  const [draftSourceType, setDraftSourceType] = useState<'preset' | 'local' | null>('preset');
+
+  const musicEngineRef = useRef<VoiceRoomMusicEngine | null>(null);
+  const localFileInputRef = useRef<HTMLInputElement>(null);
+  const activeBlobUrlsRef = useRef<string[]>([]);
+
+  const [resolvedProfiles, setResolvedProfiles] = useState<Record<string, UserProfile>>({});
+
+  const stopAndCleanupMusic = () => {
+    musicEngineRef.current?.stop();
+    setMusicState(INITIAL_MUSIC_PLAYER_STATE);
+  };
+
+  const handleExitRoom = () => {
+    stopAndCleanupMusic();
+    onClose();
+  };
+
+  useRegisterBackHandler(
+    Boolean(room) && showMusicModal,
+    () => setShowMusicModal(false),
+    58
+  );
+  useRegisterBackHandler(
+    Boolean(room) && Boolean(giftRecipientUser),
+    () => setGiftRecipientUser(null),
+    57
+  );
+  useRegisterBackHandler(
+    Boolean(room) && showGiftRecipientModal,
+    () => setShowGiftRecipientModal(false),
+    56
+  );
+  useRegisterBackHandler(
+    Boolean(room) && pendingCostSeatIndex !== null,
+    () => setPendingCostSeatIndex(null),
+    56
+  );
+  useRegisterBackHandler(
+    Boolean(room) && showEditNameModal,
+    () => setShowEditNameModal(false),
+    56
+  );
+  useRegisterBackHandler(
+    Boolean(room) && roomReplyTarget !== null,
+    () => setRoomReplyTarget(null),
+    55
+  );
+  useRegisterBackHandler(Boolean(room), handleExitRoom, 52);
+
+  // Subscribe to Firestore messages when in Firebase mode
+  useEffect(() => {
+    if (!room || !isFirebaseMode) {
+      setFirestoreMessages([]);
+      return;
+    }
+    const unsub = subscribeToVoiceRoomMessages(room.id, setFirestoreMessages);
+    return () => unsub();
+  }, [room?.id, isFirebaseMode]);
+
+  // Reset UI states when room changes or closes
+  useEffect(() => {
+    setRoomReplyTarget(null);
+    setShowEditNameModal(false);
+    setPendingCostSeatIndex(null);
+    setShowGiftRecipientModal(false);
+    setGiftRecipientUser(null);
+    setShowMusicModal(false);
+    stopAndCleanupMusic();
+  }, [room?.id]);
+
+  // Dispose audio engine & local blob URLs on unmount
+  useEffect(() => {
+    return () => {
+      musicEngineRef.current?.stop();
+      activeBlobUrlsRef.current.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      });
+      activeBlobUrlsRef.current = [];
+    };
+  }, []);
+
+  const seats = useMemo(() => {
+    const raw = room?.seats || [];
+    return Array.from({ length: 10 }, (_, idx) => {
+      const match = raw.find((s) => s.seatIndex === idx) || raw[idx];
+      if (match) return { ...match, seatIndex: idx };
+      return {
+        seatIndex: idx,
+        userId: null,
+        userName: null,
+        avatar: null,
+        isMuted: false,
+        isSpeaking: false,
+        isLocked: false,
+      };
+    });
+  }, [room?.seats]);
+
+  const messages = isFirebaseMode ? firestoreMessages : demoMessages;
+
+  useEffect(() => {
+    if (!room) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [room?.id, messages.length]);
+
+  // Resolve any seated user IDs missing from known users list
+  useEffect(() => {
+    if (!room || !isFirebaseMode) return;
+    const candidateIds = new Set<string>();
+    if (room.hostId) candidateIds.add(room.hostId);
+    seats.forEach((s) => {
+      if (s.userId) candidateIds.add(s.userId);
+    });
+    const missing = Array.from(candidateIds).filter(
+      (id) =>
+        id !== currentUser.id &&
+        !users.some((u) => u.id === id) &&
+        !resolvedProfiles[id]
+    );
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    void Promise.all(
+      missing.map(async (uid) => {
+        try {
+          const res = await fetchUserProfile(uid);
+          return res?.user || null;
+        } catch {
+          return null;
+        }
+      })
+    ).then((resList) => {
+      if (cancelled) return;
+      const updates: Record<string, UserProfile> = {};
+      resList.forEach((u) => {
+        if (u) updates[u.id] = u;
+      });
+      if (Object.keys(updates).length > 0) {
+        setResolvedProfiles((prev) => ({ ...prev, ...updates }));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [room?.id, seats, isFirebaseMode, currentUser.id, users, resolvedProfiles]);
+
+  const giftRecipientCandidates = useMemo(() => {
+    if (!room) return [];
+    const map = new Map<string, UserProfile>();
+
+    const registerUser = (uid?: string | null, fallbackName?: string | null, fallbackAvatar?: string | null) => {
+      if (!uid || uid === currentUser.id || map.has(uid)) return;
+      const known = users.find((u) => u.id === uid) || resolvedProfiles[uid];
+      if (known) {
+        map.set(uid, known);
+        return;
+      }
+      map.set(uid, {
+        ...OFFICIAL_SUPPORT_USER,
+        id: uid,
+        numericId: uid.slice(0, 6),
+        name: fallbackName || 'عضو الغرفة',
+        avatar: fallbackAvatar || room.avatar,
+        countryCode: room.countryCode,
+        countryFlag: room.countryFlag,
+        countryNameAr: room.regionTitle,
+        isOfficialSupport: false,
+        bio: '',
+        online: true,
+        isOnline: true,
+      });
+    };
+
+    seats.forEach((s) => {
+      if (s.userName && s.userId && s.userId !== currentUser.id) {
+        registerUser(s.userId, s.userName, s.avatar);
+      }
+    });
+    if (room.hostId && room.hostId !== currentUser.id) {
+      registerUser(room.hostId, room.hostName, room.avatar);
+    }
+    return Array.from(map.values());
+  }, [room, seats, currentUser.id, users, resolvedProfiles]);
+
+  if (!room) return null;
+
+  const isHost = Boolean(room.hostId && room.hostId === currentUser.id);
+  const mySeatedSeat =
+    seats.find(
+      (s) => (s.userId && s.userId === currentUser.id) || s.userName === currentUser.name
+    ) || null;
+  const occupiedCount = seats.filter((s) => Boolean(s.userName)).length;
+  const displayActiveCount = Math.max(occupiedCount, room.activeCount || 0);
+  const isFollowing = Boolean(room.followerIds?.includes(currentUser.id));
+  const followerCount = room.followerIds?.length || 0;
+
+  // Empty ownerless rule:
+  // If current user is NOT the host AND 0 seats are occupied, taking a mic prompts for 50P
+  const isEmptyOwnerlessRoom = !isHost && occupiedCount === 0;
+
+  const attemptTakeEmptySeat = (seatIdx: number) => {
+    const seat = seats.find((s) => s.seatIndex === seatIdx);
+    if (!seat) return;
+    if (seat.isLocked) {
+      onToast('هذا المقعد مغلق من قِبل مضيف الغرفة 🔒');
+      return;
+    }
+    if (isEmptyOwnerlessRoom) {
+      setPendingCostSeatIndex(seatIdx);
+      return;
+    }
+    onRequestCameraMic(() => {
+      void onToggleSeat(room.id, seatIdx);
+    });
+  };
+
+  const handleSeatPress = (seatIdx: number) => {
+    const seat = seats.find((s) => s.seatIndex === seatIdx);
+    if (!seat) return;
+
+    const isMine =
+      Boolean(seat.userName) &&
+      ((seat.userId && seat.userId === currentUser.id) || seat.userName === currentUser.name);
+
+    if (isMine) {
+      void onToggleSeat(room.id, seatIdx);
+      return;
+    }
+
+    if (seat.userName) {
+      if (seat.userId) {
+        onSelectUserById(seat.userId);
+      }
+      return;
+    }
+
+    attemptTakeEmptySeat(seatIdx);
+  };
+
+  const handleQuickMicPress = () => {
+    if (mySeatedSeat) {
+      onToggleMute(room.id);
+      return;
+    }
+    const firstUnlockedEmpty = seats.find((s) => !s.userName && !s.isLocked);
+    if (!firstUnlockedEmpty) {
+      onToast('جميع المقاعد المفتوحة مشغولة حالياً');
+      return;
+    }
+    attemptTakeEmptySeat(firstUnlockedEmpty.seatIndex);
+  };
+
+  const handleConfirmEmptyRoomSeatCost = async () => {
+    if (pendingCostSeatIndex === null || payingSeatCost) return;
+    if (pointsBalance < EMPTY_ROOM_MIC_COST) {
+      onToast(`تحتاج إلى ${EMPTY_ROOM_MIC_COST}P لأخذ المايك، رصيدك الحالي ${pointsBalance}P`);
+      return;
+    }
+    const targetIdx = pendingCostSeatIndex;
+    setPayingSeatCost(true);
+    try {
+      const allowed = onRequestCameraMic(() => {
+        void (async () => {
+          const ok = await onToggleSeat(room.id, targetIdx, {
+            emptyOwnerlessCost: EMPTY_ROOM_MIC_COST,
+          });
+          if (ok !== false) {
+            setPendingCostSeatIndex(null);
+            onToast(`تم خصم ${EMPTY_ROOM_MIC_COST}P وتفعيل الميكروفون بنجاح 🎙️`);
+          }
+        })();
+      });
+      if (!allowed) {
+        setPendingCostSeatIndex(null);
+      }
+    } finally {
+      setPayingSeatCost(false);
+    }
+  };
+
+  const handleOpenEditName = () => {
+    if (!isHost) return;
+    setEditNameValue(room.name);
+    setShowEditNameModal(true);
+  };
+
+  const handleSaveRoomName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = editNameValue.trim();
+    if (!trimmed || savingName) return;
+    setSavingName(true);
+    try {
+      await onUpdateRoomName(room.id, trimmed);
+      setShowEditNameModal(false);
+      onToast('تم تحديث اسم الغرفة بنجاح');
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const handleShareRoom = async () => {
+    const shareUrl = `${window.location.origin}/?voiceRoom=${encodeURIComponent(room.id)}`;
+    const shareText = `انضم إليّ الآن في الغرفة الصوتية "${room.name}"`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: room.name,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+      onToast('تم نسخ رابط دعوة الغرفة للمشاركة 🔗');
+    } catch {
+      onToast(`رابط الغرفة: ${shareUrl}`);
+    }
+  };
+
+  const handleOpenGiftPicker = () => {
+    if (giftRecipientCandidates.length === 0) {
+      onToast('لا يوجد متواجدون آخرون على المقاعد حالياً لإرسال هدية');
+      return;
+    }
+    setShowGiftRecipientModal(true);
+  };
+
+  const handleSelectGiftToSend = async (gift: VirtualGift) => {
+    if (!giftRecipientUser) return;
+    const sent = onSendGift(giftRecipientUser, gift);
+    if (!sent) return;
+    await onSendMessage(
+      room.id,
+      `أرسل هدية "${gift.nameAr}" إلى ${giftRecipientUser.name}`,
+      undefined,
+      {
+        type: 'gift',
+        giftId: gift.id,
+        giftName: gift.nameAr,
+        giftCost: gift.cost,
+        recipientId: giftRecipientUser.id,
+        recipientName: giftRecipientUser.name,
+      }
+    );
+    setGiftRecipientUser(null);
+    setShowGiftRecipientModal(false);
+  };
+
+  const handleOpenMusicPicker = () => {
+    setDraftMusicCategory(musicState.category || 'dynamic');
+    setDraftSourceType(musicState.sourceType || 'preset');
+    setDraftTrackId(
+      musicState.trackId ||
+        PRESET_MUSIC_TRACKS.find((t) => t.category === (musicState.category || 'dynamic'))?.id ||
+        PRESET_MUSIC_TRACKS[0].id
+    );
+    setDraftLocalUrl(musicState.localUrl);
+    setDraftLocalTitle(musicState.sourceType === 'local' ? musicState.trackTitle : '');
+    setShowMusicModal(true);
+  };
+
+  const handlePickLocalAudioFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('audio/')) {
+      onToast('يرجى اختيار ملف صوتي صالح من الجهاز');
+      return;
+    }
+    const objUrl = URL.createObjectURL(file);
+    activeBlobUrlsRef.current.push(objUrl);
+    const cleanTitle = file.name.replace(/\.[^/.]+$/, '') || 'موسيقى محلية';
+    setDraftLocalUrl(objUrl);
+    setDraftLocalTitle(cleanTitle);
+    setDraftSourceType('local');
+    setDraftTrackId(null);
+    onToast(`تم اختيار: ${cleanTitle}`);
+  };
+
+  const handleConfirmMusicOk = async () => {
+    if (!musicEngineRef.current) {
+      musicEngineRef.current = new VoiceRoomMusicEngine();
+    }
+    if (draftSourceType === 'local' && draftLocalUrl) {
+      const ok = await musicEngineRef.current.playLocalUrl(draftLocalUrl);
+      if (!ok) {
+        onToast('تعذر تشغيل هذا الملف الصوتي في المتصفح');
+        return;
+      }
+      setMusicState({
+        isPlaying: true,
+        sourceType: 'local',
+        category: draftMusicCategory,
+        trackId: null,
+        trackTitle: draftLocalTitle || 'موسيقى الهاتف',
+        localUrl: draftLocalUrl,
+      });
+      setShowMusicModal(false);
+      onToast(`جاري تشغيل: ${draftLocalTitle || 'موسيقى الهاتف'} 🎵`);
+      return;
+    }
+
+    const chosenTrack =
+      PRESET_MUSIC_TRACKS.find((t) => t.id === draftTrackId) ||
+      PRESET_MUSIC_TRACKS.find((t) => t.category === draftMusicCategory) ||
+      PRESET_MUSIC_TRACKS[0];
+
+    musicEngineRef.current.playPreset(chosenTrack);
+    setMusicState({
+      isPlaying: true,
+      sourceType: 'preset',
+      category: chosenTrack.category,
+      trackId: chosenTrack.id,
+      trackTitle: chosenTrack.title,
+      localUrl: null,
+    });
+    setShowMusicModal(false);
+    onToast(`جاري تشغيل: ${chosenTrack.title} 🎵`);
+  };
+
+  const handleCloseMusicClick = () => {
+    stopAndCleanupMusic();
+    setDraftSourceType(null);
+    setDraftTrackId(null);
+    setDraftLocalUrl(null);
+    setDraftLocalTitle('');
+    setShowMusicModal(false);
+    onToast('تم إغلاق الموسيقى');
+  };
+
+  const handleSendRoomText = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = roomInput.trim();
+    if (!trimmed) return;
+    const replySnapshot = roomReplyTarget || undefined;
+    setRoomInput('');
+    setRoomReplyTarget(null);
+    await onSendMessage(room.id, trimmed, replySnapshot);
+  };
+
+  const giftItems = VIRTUAL_GIFTS.filter((g) => g.category === 'gift');
+  const categoryTracks = PRESET_MUSIC_TRACKS.filter((t) => t.category === draftMusicCategory);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col max-w-[430px] mx-auto">
+      {/* Top Bar */}
+      <div className="pt-safe px-3.5 py-2.5 bg-gradient-to-b from-[#2A2F3D] to-[#1F2430] border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h3 className="text-sm font-extrabold truncate">{room.name}</h3>
+            {isHost && (
+              <button
+                type="button"
+                onClick={handleOpenEditName}
+                className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/90 flex items-center justify-center shrink-0 transition-colors"
+                aria-label="تعديل اسم الغرفة"
+                title="تعديل اسم الغرفة"
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+            )}
+            {voiceAudioState === 'connected' && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold shrink-0 inline-flex items-center gap-1">
+                <Radio className="w-2.5 h-2.5 animate-pulse" />
+                <span>صوت مباشر</span>
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex items-center gap-2.5 text-[11px] text-white/80">
+            <span className="inline-flex items-center gap-1 truncate">
+              <MapPin className="w-3 h-3 text-[#FF6B8B] shrink-0" />
+              <span className="truncate">{room.regionTitle || room.topicTag}</span>
+            </span>
+            <span className="inline-flex items-center gap-1 tabular-nums text-emerald-300 font-bold shrink-0">
+              <Users className="w-3 h-3" />
+              <span>{displayActiveCount} متواجد</span>
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleExitRoom}
+          className="px-2.5 py-1.5 rounded-full bg-white/12 hover:bg-rose-500/25 text-white text-[11px] font-extrabold flex items-center gap-1 shrink-0 transition-colors"
+          aria-label="خروج من الغرفة"
+        >
+          <LogOut className="w-3.5 h-3.5 text-[#FF6B8B]" />
+          <span>خروج</span>
+        </button>
+      </div>
+
+      {/* 10 Seats Grid (2 Rows x 5 Columns) */}
+      <div className="px-3 py-3 bg-[#171A23] border-b border-white/10 space-y-2.5 shrink-0">
+        <div className="grid grid-cols-5 gap-2">
+          {seats.map((seat) => {
+            const isOccupied = Boolean(seat.userName);
+            const isLocked = Boolean(seat.isLocked);
+            const isMine =
+              isOccupied &&
+              ((seat.userId && seat.userId === currentUser.id) ||
+                seat.userName === currentUser.name);
+            const isSpeakingNow =
+              isOccupied &&
+              !seat.isMuted &&
+              (isUserSpeaking(seat.userId) ||
+                (!seat.userId && seat.isSpeaking) ||
+                (seat.userName === currentUser.name && isUserSpeaking(currentUser.id)));
+
+            return (
+              <div key={seat.seatIndex} className="relative flex flex-col items-center gap-1">
+                {/* Host lock/unlock corner control on every seat */}
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void onToggleSeatLock(room.id, seat.seatIndex);
+                    }}
+                    className={`absolute -top-1 left-0.5 z-10 w-5 h-5 rounded-full flex items-center justify-center border shadow-xs transition-colors ${
+                      isLocked
+                        ? 'bg-rose-500 text-white border-rose-300'
+                        : 'bg-neutral-800/95 text-neutral-300 hover:text-white border-white/20'
+                    }`}
+                    title={isLocked ? 'فتح المقعد' : 'قفل المقعد'}
+                    aria-label={isLocked ? 'فتح المقعد' : 'قفل المقعد'}
+                  >
+                    {isLocked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleSeatPress(seat.seatIndex)}
+                  className="flex flex-col items-center gap-1 w-full group"
+                >
+                  <div
+                    className={`relative w-12 h-12 rounded-full flex items-center justify-center border-2 transition-all overflow-hidden ${
+                      isLocked
+                        ? 'border-rose-500/60 bg-rose-950/40'
+                        : isSpeakingNow
+                        ? 'border-[#FF6B8B] ring-2 ring-[#FF6B8B]/50 shadow-[0_0_14px_rgba(255,107,139,0.7)] animate-pulse'
+                        : isMine
+                        ? 'border-emerald-400 bg-neutral-700/70'
+                        : isOccupied
+                        ? 'border-neutral-500 bg-neutral-700/70'
+                        : 'border-white/15 bg-white/5 group-hover:border-[#FF6B8B]/60'
+                    }`}
+                  >
+                    {isLocked ? (
+                      <Lock className="w-4 h-4 text-rose-400" />
+                    ) : seat.userName && seat.avatar ? (
+                      <AvatarWithFrame src={seat.avatar} name={seat.userName} size="sm" />
+                    ) : (
+                      <Mic className="w-4 h-4 text-neutral-400 group-hover:text-[#FF6B8B] transition-colors" />
+                    )}
+
+                    {isOccupied && seat.isMuted && (
+                      <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-rose-600 border border-neutral-900 flex items-center justify-center">
+                        <MicOff className="w-2.5 h-2.5 text-white" />
+                      </span>
+                    )}
+                  </div>
+
+                  <span
+                    className={`text-[10px] font-bold truncate max-w-full px-0.5 flex items-center gap-0.5 ${
+                      isLocked
+                        ? 'text-rose-300'
+                        : isMine
+                        ? 'text-emerald-300'
+                        : isOccupied
+                        ? 'text-neutral-100'
+                        : 'text-neutral-400'
+                    }`}
+                  >
+                    <span className="truncate">
+                      {isLocked ? 'مغلق' : seat.userName || `${seat.seatIndex + 1}`}
+                    </span>
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Host status hint + Seat controls if seated */}
+        {(voiceAudioMicError || mySeatedSeat) && (
+          <div className="space-y-1.5 pt-0.5">
+            {voiceAudioMicError && (
+              <div className="px-3 py-1 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[11px] font-bold text-center">
+                {voiceAudioMicError}
+              </div>
+            )}
+            {mySeatedSeat && (
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onToggleMute(room.id)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-extrabold flex items-center gap-1 transition-colors ${
+                    mySeatedSeat.isMuted
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                  }`}
+                >
+                  {mySeatedSeat.isMuted ? (
+                    <>
+                      <MicOff className="w-3 h-3" />
+                      <span>تشغيل المايك</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-3 h-3" />
+                      <span>كتم المايك</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void onToggleSeat(room.id, mySeatedSeat.seatIndex)}
+                  className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center gap-1 transition-colors"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>النزول من المقعد</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Pinned Welcome & Respect Notice */}
+      <div className="px-3.5 py-2 bg-[#FF6B8B]/12 border-b border-[#FF6B8B]/20 flex items-start gap-2 shrink-0">
+        <ShieldAlert className="w-4 h-4 text-[#FF6B8B] shrink-0 mt-0.5" />
+        <p className="text-[11px] text-rose-100/95 leading-relaxed font-semibold">
+          مرحباً بكم في <span className="text-[#FF6B8B] font-extrabold">{room.name}</span>! نرجو الالتزام بالاحترام المتبادل وحسن الحوار، وتجنب أي إساءة أو روابط مخالفة.
+        </p>
+      </div>
+
+      {/* Now Playing Music Strip (if active) */}
+      {musicState.isPlaying && (
+        <div className="px-3.5 py-1.5 bg-gradient-to-r from-[#FF6B8B]/20 via-amber-500/10 to-[#FF6B8B]/15 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-6 h-6 rounded-full bg-[#FF6B8B] text-white flex items-center justify-center shrink-0 animate-pulse">
+              <Music className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[11px] font-bold text-white truncate">
+              قيد التشغيل: {musicState.trackTitle}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleCloseMusicClick}
+            className="px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-bold text-white flex items-center gap-1 shrink-0"
+          >
+            <VolumeX className="w-3 h-3" />
+            <span>إيقاف</span>
+          </button>
+        </div>
+      )}
+
+      {/* Room Messages Feed */}
+      <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 bg-neutral-950">
+        {messages.map((msg) => {
+          const clearLongPress = () => {
+            if (msgLongPressRef.current) {
+              clearTimeout(msgLongPressRef.current);
+              msgLongPressRef.current = null;
+            }
+          };
+          const startLongPress = () => {
+            clearLongPress();
+            msgLongPressRef.current = setTimeout(() => {
+              setRoomReplyTarget({ sender: msg.sender, text: msg.text });
+            }, 420);
+          };
+
+          if (msg.type === 'gift') {
+            return (
+              <div
+                key={msg.id}
+                className="rounded-2xl bg-gradient-to-r from-[#FF6B8B]/25 via-rose-500/15 to-amber-500/20 border border-[#FF6B8B]/35 px-3 py-2.5 flex items-center gap-3"
+              >
+                <div className="w-10 h-10 rounded-xl bg-black/30 flex items-center justify-center shrink-0">
+                  <GiftIllustration giftId={msg.giftId || 'rose'} className="w-7 h-7" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-extrabold text-[#FF8CA4] flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span className="truncate">
+                      {msg.sender} أرسل هدية إلى {msg.recipientName || 'عضو الغرفة'}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-white mt-0.5 flex items-center gap-2">
+                    <span>{msg.giftName || msg.text}</span>
+                    {typeof msg.giftCost === 'number' && msg.giftCost > 0 && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/25 text-amber-200 tabular-nums">
+                        {msg.giftCost}P
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={msg.id}
+              onPointerDown={startLongPress}
+              onPointerUp={clearLongPress}
+              onPointerCancel={clearLongPress}
+              onPointerMove={clearLongPress}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setRoomReplyTarget({ sender: msg.sender, text: msg.text });
+              }}
+              className="group flex items-center gap-1.5 max-w-[94%]"
+            >
+              <div className="text-xs bg-white/8 border border-white/10 rounded-2xl px-3 py-2 flex-1 min-w-0">
+                {msg.replyTo && (
+                  <div className="mb-1.5 px-2.5 py-1 rounded-lg bg-black/35 border-r-2 border-[#FF6B8B] text-[11px]">
+                    <div className="font-extrabold text-[#FF6B8B] truncate">
+                      {msg.replyTo.sender}
+                    </div>
+                    <div className="text-neutral-300 truncate">{msg.replyTo.text}</div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => msg.senderId && onSelectUserById(msg.senderId)}
+                  className="font-extrabold text-[#FF6B8B] ml-1.5 hover:underline"
+                >
+                  {msg.sender}:
+                </button>
+                <span className="text-neutral-100 break-words leading-relaxed">{msg.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoomReplyTarget({ sender: msg.sender, text: msg.text })}
+                className="w-7 h-7 rounded-full bg-white/8 hover:bg-white/15 text-neutral-400 hover:text-[#FF6B8B] flex items-center justify-center shrink-0 transition-colors"
+                aria-label="الرد على الرسالة"
+                title="رد"
+              >
+                <Reply className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          );
+        })}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Reply Preview Banner */}
+      {roomReplyTarget && (
+        <div className="px-3.5 py-2 bg-neutral-900 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0 flex-1 border-r-2 border-[#FF6B8B] pr-2">
+            <div className="text-[11px] font-extrabold text-[#FF6B8B] truncate">
+              الرد على {roomReplyTarget.sender}
+            </div>
+            <div className="text-[11px] text-neutral-300 truncate">{roomReplyTarget.text}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRoomReplyTarget(null)}
+            className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center shrink-0"
+            aria-label="إلغاء الرد"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Bottom Input + 5-Action Quick Bar */}
+      <div className="bg-[#1B1E28] border-t border-white/10 pb-safe shrink-0">
+        <form onSubmit={handleSendRoomText} className="px-3 pt-2.5 pb-2 flex items-center gap-2">
+          <input
+            type="text"
+            value={roomInput}
+            onChange={(e) => setRoomInput(e.target.value)}
+            placeholder="اكتب رسالة للغرفة..."
+            className="flex-1 px-4 py-2 rounded-full bg-white/10 text-white placeholder-neutral-400 text-xs focus:outline-none focus:ring-1 focus:ring-[#FF6B8B]"
+          />
+          <button
+            type="submit"
+            disabled={!roomInput.trim()}
+            className="w-9 h-9 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
+            aria-label="إرسال"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        </form>
+
+        {/* Quick-Action Bar */}
+        <div className="grid grid-cols-5 gap-1 px-2 pb-2 pt-0.5 border-t border-white/5">
+          <button
+            type="button"
+            onClick={handleOpenGiftPicker}
+            className="py-1.5 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-neutral-200 transition-colors"
+          >
+            <Gift className="w-4 h-4 text-[#FF6B8B]" />
+            <span>الهدايا</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleQuickMicPress}
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
+              mySeatedSeat
+                ? mySeatedSeat.isMuted
+                  ? 'bg-rose-500/20 text-rose-300'
+                  : 'bg-emerald-500/20 text-emerald-300'
+                : 'hover:bg-white/10 text-neutral-200'
+            }`}
+          >
+            {mySeatedSeat?.isMuted ? (
+              <MicOff className="w-4 h-4 text-rose-400" />
+            ) : (
+              <Mic className="w-4 h-4 text-emerald-400" />
+            )}
+            <span>{mySeatedSeat ? (mySeatedSeat.isMuted ? 'مكتوم' : 'المايك') : 'الميكروفون'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenMusicPicker}
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
+              musicState.isPlaying
+                ? 'bg-[#FF6B8B]/20 text-[#FF8CA4]'
+                : 'hover:bg-white/10 text-neutral-200'
+            }`}
+          >
+            <Music className="w-4 h-4 text-amber-300" />
+            <span className="truncate max-w-full px-0.5">الموسيقى/الصوتيات</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleShareRoom()}
+            className="py-1.5 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-neutral-200 transition-colors"
+          >
+            <Share2 className="w-4 h-4 text-sky-300" />
+            <span>المشاركة</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void onToggleFollow(room.id)}
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
+              isFollowing ? 'bg-[#FF6B8B]/20 text-[#FF8CA4]' : 'hover:bg-white/10 text-neutral-200'
+            }`}
+          >
+            <Heart
+              className={`w-4 h-4 ${isFollowing ? 'text-[#FF6B8B] fill-[#FF6B8B]' : 'text-pink-300'}`}
+            />
+            <span>{isFollowing ? `متابَع (${followerCount})` : 'متابعة'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Hidden Phone Audio File Input */}
+      <input
+        ref={localFileInputRef}
+        type="file"
+        accept="audio/*"
+        className="hidden"
+        onChange={handlePickLocalAudioFile}
+      />
+
+      {/* 1. Edit Room Name Modal (Host only) */}
+      {showEditNameModal && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowEditNameModal(false)}
+        >
+          <form
+            onSubmit={handleSaveRoomName}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-[#1F2330] border border-white/15 p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-extrabold text-white flex items-center gap-2">
+                <Pencil className="w-4 h-4 text-[#FF6B8B]" />
+                <span>تعديل اسم الغرفة</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowEditNameModal(false)}
+                className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="text"
+              value={editNameValue}
+              onChange={(e) => setEditNameValue(e.target.value)}
+              maxLength={70}
+              required
+              autoFocus
+              placeholder="أدخل الاسم الجديد للغرفة..."
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/15 text-sm text-white focus:outline-none focus:border-[#FF6B8B]"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowEditNameModal(false)}
+                className="flex-1 py-2.5 rounded-2xl bg-white/10 text-xs font-bold text-neutral-200"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={!editNameValue.trim() || savingName}
+                className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-xs font-extrabold text-white"
+              >
+                {savingName ? 'جارٍ الحفظ...' : 'حفظ الاسم'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 2. Empty Ownerless Room 50P Confirmation Modal */}
+      {pendingCostSeatIndex !== null && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPendingCostSeatIndex(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-[#1F2330] border border-amber-400/35 p-5 shadow-2xl space-y-4 text-center"
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center">
+              <Coins className="w-6 h-6 text-amber-300" />
+            </div>
+            <div>
+              <h4 className="text-base font-extrabold text-white">أخذ المايك في غرفة فارغة</h4>
+              <p className="text-xs text-neutral-300 mt-1.5 leading-relaxed">
+                بما أن الغرفة فارغة تماماً ولا يوجد مضيف أو متحدثون حالياً، يتطلب الجلوس على المقعد وفتح المايك دفع{' '}
+                <span className="text-amber-300 font-extrabold">50 نقطة (50P)</span>.
+              </p>
+              <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs font-bold text-amber-200 tabular-nums">
+                <span>رصيدك الحالي: {pointsBalance}P</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingCostSeatIndex(null)}
+                className="flex-1 py-2.5 rounded-2xl bg-white/10 text-xs font-bold text-neutral-200"
+              >
+                إلغاء
+              </button>
+              {pointsBalance >= EMPTY_ROOM_MIC_COST ? (
+                <button
+                  type="button"
+                  disabled={payingSeatCost}
+                  onClick={() => void handleConfirmEmptyRoomSeatCost()}
+                  className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-xs font-extrabold text-white"
+                >
+                  {payingSeatCost ? 'جارٍ التفعيل...' : 'دفع 50P وأخذ المايك'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingCostSeatIndex(null);
+                    handleExitRoom();
+                    onOpenStore();
+                  }}
+                  className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-xs font-extrabold text-neutral-950"
+                >
+                  شحن النقاط
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Gift Recipient Picker + Gift Grid Modal */}
+      {showGiftRecipientModal && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => {
+            setGiftRecipientUser(null);
+            setShowGiftRecipientModal(false);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[430px] rounded-t-3xl sm:rounded-3xl bg-[#1F2330] border border-white/10 p-4 shadow-2xl max-h-[82vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <Gift className="w-5 h-5 text-[#FF6B8B]" />
+                <h4 className="text-sm font-extrabold text-white">
+                  {giftRecipientUser
+                    ? `اختر هدية إلى ${giftRecipientUser.name}`
+                    : 'اختر المستلم داخل الغرفة'}
+                </h4>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 text-[11px] font-extrabold tabular-nums">
+                  {pointsBalance}P
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (giftRecipientUser) {
+                      setGiftRecipientUser(null);
+                    } else {
+                      setShowGiftRecipientModal(false);
+                    }
+                  }}
+                  className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {!giftRecipientUser ? (
+              <div className="flex-1 overflow-y-auto py-3 space-y-2">
+                {giftRecipientCandidates.map((candidate) => (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    onClick={() => setGiftRecipientUser(candidate)}
+                    className="w-full p-3 rounded-2xl bg-white/6 hover:bg-white/12 border border-white/10 flex items-center justify-between gap-3 text-right transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AvatarWithFrame src={candidate.avatar} name={candidate.name} size="sm" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-white truncate">
+                          {candidate.name}
+                        </div>
+                        <div className="text-[10px] text-neutral-400">
+                          {candidate.id === room.hostId ? 'مضيف الغرفة' : 'على المقعد'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-[#FF6B8B] text-white text-[11px] font-extrabold shrink-0">
+                      اختيار
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto py-3 grid grid-cols-3 gap-2.5">
+                {giftItems.map((gift) => (
+                  <button
+                    key={gift.id}
+                    type="button"
+                    onClick={() => void handleSelectGiftToSend(gift)}
+                    className="rounded-2xl bg-white/6 hover:bg-[#FF6B8B]/20 border border-white/10 hover:border-[#FF6B8B]/60 p-2.5 flex flex-col items-center gap-1.5 transition-all"
+                  >
+                    <GiftIllustration giftId={gift.id} className="w-11 h-11" />
+                    <span className="text-[11px] font-extrabold text-white truncate max-w-full">
+                      {gift.nameAr}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 text-[10px] font-extrabold tabular-nums">
+                      {gift.cost}P
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 4. Music / Audio Picker Modal */}
+      {showMusicModal && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setShowMusicModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[430px] rounded-t-3xl sm:rounded-3xl bg-[#1F2330] border border-white/15 p-4 shadow-2xl max-h-[84vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#FF6B8B]/20 text-[#FF6B8B] flex items-center justify-center">
+                  <Music className="w-4 h-4" />
+                </div>
+                <h4 className="text-sm font-extrabold text-white">الموسيقى والصوتيات</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMusicModal(false)}
+                className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 3 Tabs: ديناميكي | سعيد | مريح */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/30 mt-3">
+              {MUSIC_CATEGORIES.map((cat) => {
+                const active = draftMusicCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setDraftMusicCategory(cat.id);
+                      const firstInCat = PRESET_MUSIC_TRACKS.find((t) => t.category === cat.id);
+                      if (firstInCat) {
+                        setDraftSourceType('preset');
+                        setDraftTrackId(firstInCat.id);
+                      }
+                    }}
+                    className={`py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                      active
+                        ? 'bg-[#FF6B8B] text-white shadow-xs'
+                        : 'text-neutral-300 hover:bg-white/5'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Track List */}
+            <div className="flex-1 overflow-y-auto py-3 space-y-2">
+              {categoryTracks.map((track) => {
+                const selected = draftSourceType === 'preset' && draftTrackId === track.id;
+                return (
+                  <button
+                    key={track.id}
+                    type="button"
+                    onClick={() => {
+                      setDraftSourceType('preset');
+                      setDraftTrackId(track.id);
+                    }}
+                    className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-right transition-all ${
+                      selected
+                        ? 'bg-[#FF6B8B]/20 border-[#FF6B8B] text-white'
+                        : 'bg-white/5 border-white/10 text-neutral-200 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold truncate">{track.title}</div>
+                      <div className="text-[10px] text-neutral-400 mt-0.5 truncate">
+                        {track.subtitle}
+                      </div>
+                    </div>
+                    <div
+                      className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                        selected ? 'bg-[#FF6B8B] text-white' : 'bg-white/10 text-neutral-400'
+                      }`}
+                    >
+                      {selected ? <Check className="w-3.5 h-3.5" /> : <Music className="w-3 h-3" />}
+                    </div>
+                  </button>
+                );
+              })}
+
+              {/* Local Audio File Selection */}
+              {draftSourceType === 'local' && draftLocalTitle && (
+                <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/50 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold text-emerald-300">ملف صوتي من الهاتف</div>
+                    <div className="text-xs font-extrabold text-white truncate">
+                      {draftLocalTitle}
+                    </div>
+                  </div>
+                  <Check className="w-4 h-4 text-emerald-300 shrink-0" />
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => localFileInputRef.current?.click()}
+                className="w-full py-2.5 px-3 rounded-2xl bg-white/8 hover:bg-white/15 border border-dashed border-white/25 text-xs font-extrabold text-neutral-100 flex items-center justify-center gap-2 transition-colors"
+              >
+                <FolderOpen className="w-4 h-4 text-amber-300" />
+                <span>الموسيقى المتواجدة على الهاتف</span>
+              </button>
+            </div>
+
+            {/* Footer Controls: اغلق الموسيقى + OK */}
+            <div className="pt-2 border-t border-white/10 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCloseMusicClick}
+                className="flex-1 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <VolumeX className="w-4 h-4" />
+                <span>اغلق الموسيقى</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmMusicOk()}
+                className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shadow-md transition-colors"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
