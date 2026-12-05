@@ -1086,13 +1086,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setLightboxImageUrl(msg.imageUrl || null)}
-                        className="relative block w-[210px] sm:w-[225px] max-w-full aspect-[4/3] rounded-xl overflow-hidden my-0.5 bg-black/10 group focus:outline-none"
+                        className="relative block w-[155px] max-w-full aspect-[4/3] rounded-xl overflow-hidden my-0.5 bg-black/10 group focus:outline-none"
                         aria-label="معاينة الصورة"
                       >
                         <img
                           src={msg.imageUrl}
                           alt="صورة مرسلة"
-                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                         />
                         <span className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-xs">
                           <Maximize2 className="w-3 h-3" />
@@ -1100,13 +1100,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       </button>
                     ) : msg.type === 'video' && msg.videoUrl ? (
                       /* Video Message */
-                      <div className="w-[220px] sm:w-[235px] max-w-full rounded-xl overflow-hidden my-0.5 bg-black border border-black/15">
+                      <div className="w-[162px] max-w-full rounded-xl overflow-hidden my-0.5 bg-black border border-black/15">
                         <video
                           src={msg.videoUrl}
                           controls
                           playsInline
                           preload="metadata"
-                          className="w-full aspect-[4/3] max-h-[210px] object-contain bg-black block"
+                          className="w-full aspect-[4/3] max-h-[124px] object-contain bg-black block"
                         />
                         <button
                           type="button"
@@ -1117,7 +1117,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                             }
                             setLightboxVideoUrl(msg.videoUrl || null);
                           }}
-                          className="w-full py-1.5 px-2.5 bg-black/80 hover:bg-black text-white text-[10px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                          className="w-full py-1 px-2 bg-black/80 hover:bg-black text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-colors"
                           aria-label="معاينة الفيديو بحجم كامل"
                         >
                           <Maximize2 className="w-3 h-3" />
