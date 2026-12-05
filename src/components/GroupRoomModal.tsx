@@ -16,6 +16,7 @@ import {
   sendGroupMessageFirestore,
   subscribeToGroupMessages,
   uploadChatImageToStorage,
+  uploadChatVideoToStorage,
   uploadVoiceMessageAudio,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
@@ -29,6 +30,7 @@ import {
   Lock,
   LogOut,
   MapPin,
+  Maximize2,
   Mic,
   MoreVertical,
   Pause,
@@ -42,6 +44,7 @@ import {
   Trash2,
   UserMinus,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 
@@ -166,13 +169,15 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   const [showReportModal, setShowReportModal] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
+  const [lightboxVideoUrl, setLightboxVideoUrl] = useState<string | null>(null);
 
   // Member profile cache for IDs not yet in allUsers
   const [fetchedMemberIds, setFetchedMemberIds] = useState<string[]>([]);
   const [resolvedProfiles, setResolvedProfiles] = useState<Record<string, UserProfile>>({});
 
-  // Media / Image / Voice recording
+  // Media / Image / Video / Voice recording
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -184,7 +189,9 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   const topMenuRef = useRef<HTMLDivElement>(null);
   const plusMenuRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const playingMsgDurationRef = useRef<number>(1);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordStreamRef = useRef<MediaStream | null>(null);
   const recordChunksRef = useRef<Blob[]>([]);
@@ -192,6 +199,10 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   const voiceCancelledRef = useRef<boolean>(false);
 
   const closeActiveOverlay = () => {
+    if (lightboxVideoUrl) {
+      setLightboxVideoUrl(null);
+      return;
+    }
     if (lightboxImageUrl) {
       setLightboxImageUrl(null);
       return;
@@ -253,6 +264,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     setShowReportModal(false);
     setShowLeaveConfirm(false);
     setLightboxImageUrl(null);
+    setLightboxVideoUrl(null);
     setVoiceError(null);
     setPlayingMsgId(null);
     if (voiceAudioRef.current) {
@@ -450,6 +462,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
   const getMessagePreviewLabel = (msg: GroupChatMessage): string => {
     if (msg.type === 'image') return '🖼️ صورة';
+    if (msg.type === 'video') return '🎬 فيديو';
     if (msg.type === 'voice') return '🎤 رسالة صوتية';
     if (msg.type === 'gift') return `🎁 ${msg.giftName || 'هدية'}`;
     return msg.text || 'رسالة';
@@ -462,6 +475,8 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     type:
       msg.type === 'image'
         ? 'image'
+        : msg.type === 'video'
+        ? 'video'
         : msg.type === 'voice'
         ? 'voice'
         : msg.type === 'gift'
@@ -500,6 +515,38 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       onToast?.(msg);
     } finally {
       setUploadingImage(false);
+    }
+  };
+
+  const handleVideoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isMember) return;
+
+    const replySnapshot = replyTarget || undefined;
+    setUploadingVideo(true);
+    setShowPlusMenu(false);
+    try {
+      const videoUrl = await uploadChatVideoToStorage(
+        `group_${group.id}`,
+        isFirebaseMode ? currentUser.id : null,
+        file
+      );
+      await dispatchMessage({
+        type: 'video',
+        text: '',
+        videoUrl,
+        replyTo: replySnapshot,
+      });
+      setReplyTarget(null);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'تعذر إرسال الفيديو، يرجى المحاولة مرة أخرى.';
+      onToast?.(msg);
+    } finally {
+      setUploadingVideo(false);
     }
   };
 
@@ -566,9 +613,16 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
         }
         mediaRecorderRef.current = null;
 
-        if (voiceCancelledRef.current || chunks.length === 0) return;
+        if (voiceCancelledRef.current) return;
+        if (chunks.length === 0) {
+          setVoiceError('التسجيل الصوتي قصير جداً، حاول التحدث لبضع ثوانٍ ثم أرسل');
+          return;
+        }
         const audioBlob = new Blob(chunks, { type: recordedMime });
-        if (audioBlob.size < 100) return;
+        if (audioBlob.size < 100) {
+          setVoiceError('التسجيل الصوتي قصير جداً، حاول التحدث لبضع ثوانٍ ثم أرسل');
+          return;
+        }
 
         const replySnapshot = replyTarget || undefined;
         setReplyTarget(null);
@@ -597,7 +651,9 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       setRecordSeconds(0);
       setIsRecording(true);
     } catch {
-      setVoiceError('يرجى السماح بالوصول إلى الميكروفون لتسجيل رسالة صوتية');
+      const msg = 'يرجى السماح بالوصول إلى الميكروفون لتسجيل رسالة صوتية';
+      setVoiceError(msg);
+      onToast?.(msg);
     }
   };
 
@@ -648,6 +704,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     setVoiceError(null);
     try {
       audioEl.pause();
+      playingMsgDurationRef.current = Math.max(1, msg.voiceDurationSec || 1);
       audioEl.src = msg.voiceUrl;
       audioEl.currentTime = 0;
       setPlayingMsgId(msg.id);
@@ -694,13 +751,20 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       dir="rtl"
       className="fixed inset-0 z-50 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto shadow-2xl"
     >
-      {/* Hidden Gallery Input */}
+      {/* Hidden Gallery & Video Inputs */}
       <input
         ref={imageInputRef}
         type="file"
         accept="image/*"
         className="hidden"
         onChange={(e) => void handleImageSelected(e)}
+      />
+      <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={(e) => void handleVideoSelected(e)}
       />
 
       {/* Hidden Voice Player */}
@@ -709,8 +773,11 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
         className="hidden"
         onTimeUpdate={(e) => {
           const el = e.currentTarget;
-          const dur = el.duration;
-          if (dur && Number.isFinite(dur) && dur > 0) {
+          const dur =
+            el.duration && Number.isFinite(el.duration) && el.duration > 0
+              ? el.duration
+              : playingMsgDurationRef.current;
+          if (dur > 0) {
             setVoiceProgress(Math.min(1, Math.max(0, el.currentTime / dur)));
           }
           setVoiceElapsedSec(Math.floor(el.currentTime || 0));
@@ -1019,14 +1086,44 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setLightboxImageUrl(msg.imageUrl || null)}
-                        className="block rounded-xl overflow-hidden my-0.5 focus:outline-none"
+                        className="relative block w-[210px] sm:w-[225px] max-w-full aspect-[4/3] rounded-xl overflow-hidden my-0.5 bg-black/10 group focus:outline-none"
+                        aria-label="معاينة الصورة"
                       >
                         <img
                           src={msg.imageUrl}
                           alt="صورة مرسلة"
-                          className="max-h-56 w-auto rounded-xl object-cover"
+                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                         />
+                        <span className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-xs">
+                          <Maximize2 className="w-3 h-3" />
+                        </span>
                       </button>
+                    ) : msg.type === 'video' && msg.videoUrl ? (
+                      /* Video Message */
+                      <div className="w-[220px] sm:w-[235px] max-w-full rounded-xl overflow-hidden my-0.5 bg-black border border-black/15">
+                        <video
+                          src={msg.videoUrl}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full aspect-[4/3] max-h-[210px] object-contain bg-black block"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (voiceAudioRef.current) {
+                              voiceAudioRef.current.pause();
+                              setPlayingMsgId(null);
+                            }
+                            setLightboxVideoUrl(msg.videoUrl || null);
+                          }}
+                          className="w-full py-1.5 px-2.5 bg-black/80 hover:bg-black text-white text-[10px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                          aria-label="معاينة الفيديو بحجم كامل"
+                        >
+                          <Maximize2 className="w-3 h-3" />
+                          <span>معاينة كاملة</span>
+                        </button>
+                      </div>
                     ) : msg.type === 'voice' ? (
                       /* Voice Message Card */
                       <div className="flex items-center gap-2.5 min-w-[185px] py-0.5">
@@ -1145,6 +1242,14 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
         </div>
       )}
 
+      {/* Media Upload Status Banner */}
+      {(uploadingImage || uploadingVideo) && (
+        <div className="px-4 py-1.5 bg-[#FF6B8B]/10 border-t border-[#FF6B8B]/20 flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+          <span>{uploadingVideo ? 'جاري رفع الفيديو وإرساله...' : 'جاري رفع الصورة...'}</span>
+        </div>
+      )}
+
       {/* Quoted Reply Banner above Input */}
       {isMember && replyTarget && (
         <div className="px-4 py-2 bg-neutral-50 dark:bg-[#191919] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 shrink-0">
@@ -1181,10 +1286,10 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                 >
                   <button
                     type="button"
-                    disabled={uploadingImage}
+                    disabled={uploadingImage || uploadingVideo}
                     onClick={() => {
-                      setShowPlusMenu(false);
                       imageInputRef.current?.click();
+                      setShowPlusMenu(false);
                     }}
                     className="w-full px-3.5 py-2.5 min-h-[42px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
                     role="menuitem"
@@ -1193,6 +1298,22 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       <ImagePlus className="w-4 h-4" />
                     </span>
                     <span>إرسال صورة</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={uploadingImage || uploadingVideo}
+                    onClick={() => {
+                      videoInputRef.current?.click();
+                      setShowPlusMenu(false);
+                    }}
+                    className="w-full px-3.5 py-2.5 min-h-[42px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
+                    role="menuitem"
+                  >
+                    <span className="w-7 h-7 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                      <Video className="w-4 h-4" />
+                    </span>
+                    <span>إرسال فيديو</span>
                   </button>
 
                   <button
@@ -1211,12 +1332,12 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
               <button
                 type="button"
-                disabled={isRecording || uploadingImage}
+                disabled={isRecording || uploadingImage || uploadingVideo}
                 onClick={() => setShowPlusMenu((v) => !v)}
                 className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-[#FF6B8B]/15 text-neutral-600 dark:text-neutral-300 hover:text-[#FF6B8B] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
                 aria-label="المرفقات والهدايا"
               >
-                {uploadingImage ? (
+                {uploadingImage || uploadingVideo ? (
                   <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
                 ) : (
                   <Plus className={`w-5 h-5 transition-transform ${showPlusMenu ? 'rotate-45 text-[#FF6B8B]' : ''}`} />
@@ -1279,7 +1400,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     className="w-10 h-10 rounded-full bg-[#FF6B8B]/12 hover:bg-[#FF6B8B] text-[#FF6B8B] hover:text-white disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
                     aria-label="تسجيل رسالة صوتية"
                   >
-                    <Mic className="w-4 h-4" />
+                    {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mic className="w-4 h-4" />}
                   </button>
                 )}
               </>
@@ -1772,6 +1893,31 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             src={lightboxImageUrl}
             alt="عرض الصورة"
             className="max-w-full max-h-[85dvh] rounded-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+
+      {/* Fullscreen Video Lightbox */}
+      {lightboxVideoUrl && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setLightboxVideoUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxVideoUrl(null)}
+            className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
+            aria-label="إغلاق الفيديو"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <video
+            src={lightboxVideoUrl}
+            controls
+            autoPlay
+            playsInline
+            className="max-w-full max-h-[82dvh] rounded-2xl bg-black"
             onClick={(e) => e.stopPropagation()}
           />
         </div>

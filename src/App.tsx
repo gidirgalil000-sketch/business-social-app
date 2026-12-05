@@ -2114,6 +2114,7 @@ export default function App() {
       type: payload.type || 'text',
       text: payload.text || '',
       imageUrl: payload.imageUrl,
+      videoUrl: payload.videoUrl,
       voiceUrl: payload.voiceUrl,
       voiceDurationSec: payload.voiceDurationSec,
       giftId: payload.giftId,

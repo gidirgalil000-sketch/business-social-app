@@ -136,11 +136,12 @@ export interface MessageReplyTo {
 export interface ChatMessage {
   id: string;
   senderId: string;
-  type: 'text' | 'voice' | 'image' | 'gift' | 'ai-song' | 'system';
+  type: 'text' | 'voice' | 'image' | 'video' | 'gift' | 'ai-song' | 'system';
   text?: string;
   voiceDurationSec?: number;
   voiceUrl?: string;
   imageUrl?: string;
+  videoUrl?: string;
   giftId?: string;
   giftName?: string;
   giftCost?: number;

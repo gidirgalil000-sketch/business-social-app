@@ -172,15 +172,16 @@
     },
     "GroupMessage": {
       "title": "GroupMessage",
-      "description": "Text, image, voice, or gift message posted inside a nearby group chat room with reply support.",
+      "description": "Text, image, video, voice, or gift message posted inside a nearby group chat room with reply support.",
       "type": "object",
       "properties": {
         "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "senderAvatar": { "type": "string", "maxLength": 500 },
-        "type": { "type": "string", "enum": ["text", "image", "voice", "gift"] },
+        "type": { "type": "string", "enum": ["text", "image", "video", "voice", "gift"] },
         "text": { "type": "string", "maxLength": 500 },
         "imageUrl": { "type": "string", "maxLength": 500000 },
+        "videoUrl": { "type": "string", "maxLength": 500000 },
         "voiceUrl": { "type": "string", "maxLength": 500000 },
         "voiceDurationSec": { "type": "number" },
         "giftId": { "type": "string", "maxLength": 64 },

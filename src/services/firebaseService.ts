@@ -1843,6 +1843,76 @@ export async function uploadChatImageToStorage(
   }
 }
 
+export async function uploadChatVideoToStorage(
+  chatId: string,
+  senderUid: string | null,
+  file: File
+): Promise<string> {
+  const isVideoMime = file.type.startsWith('video/');
+  const hasVideoExt = /\.(mp4|webm|mov|m4v|3gp|mkv|avi)$/i.test(file.name || '');
+  if (!isVideoMime && !hasVideoExt) {
+    throw new Error('يرجى اختيار ملف فيديو صالح (MP4 أو WebM أو MOV).');
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    throw new Error('حجم الفيديو كبير جداً (الحد الأقصى 25 ميغابايت).');
+  }
+
+  if (!senderUid || !auth.currentUser || auth.currentUser.uid !== senderUid) {
+    if (file.size <= 350000) {
+      const dataUrl = await blobToDataUrl(file);
+      if (dataUrl.length <= 495000) {
+        return dataUrl;
+      }
+    }
+    return URL.createObjectURL(file);
+  }
+
+  const extMatch = (file.name || '').match(/\.([a-zA-Z0-9]+)$/);
+  const ext = extMatch
+    ? extMatch[1].toLowerCase()
+    : file.type.includes('webm')
+    ? 'webm'
+    : file.type.includes('quicktime')
+    ? 'mov'
+    : 'mp4';
+
+  const safeChatId = (chatId || 'group').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeUid = senderUid.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filePath = `chat_videos/${safeChatId}/${safeUid}_${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}.${ext}`;
+
+  try {
+    const fileRef = storageRef(storage, filePath);
+    const uploadTask = uploadBytes(fileRef, file, {
+      contentType: file.type || 'video/mp4',
+    }).then(() => getDownloadURL(fileRef));
+    const downloadUrl = await Promise.race<string>([
+      uploadTask,
+      new Promise<string>((_, reject) =>
+        setTimeout(() => reject(new Error('انتهت مهلة رفع الفيديو، حاول مرة أخرى.')), 35000)
+      ),
+    ]);
+    return downloadUrl;
+  } catch (error) {
+    if (file.size <= 350000) {
+      try {
+        const dataUrl = await blobToDataUrl(file);
+        if (dataUrl.length <= 495000) {
+          return dataUrl;
+        }
+      } catch {
+        // fall through to error message
+      }
+    }
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('unauthorized') || msg.includes('permission')) {
+      throw new Error('تعذّر رفع الفيديو لعدم توفر صلاحية التخزين السحابي، حاول فيديو أصغر حجماً.');
+    }
+    throw new Error(msg || 'تعذّر رفع الفيديو إلى التخزين السحابي، حاول مرة أخرى.');
+  }
+}
+
 export async function sendChatMessageFirestore(
   senderUid: string,
   partnerUid: string,
@@ -2432,9 +2502,10 @@ export interface GroupChatMessage {
   senderId: string;
   senderName: string;
   senderAvatar: string;
-  type?: 'text' | 'image' | 'voice' | 'gift';
+  type?: 'text' | 'image' | 'video' | 'voice' | 'gift';
   text: string;
   imageUrl?: string;
+  videoUrl?: string;
   voiceUrl?: string;
   voiceDurationSec?: number;
   giftId?: string;
@@ -2447,9 +2518,10 @@ export interface GroupChatMessage {
 }
 
 export interface GroupMessagePayload {
-  type?: 'text' | 'image' | 'voice' | 'gift';
+  type?: 'text' | 'image' | 'video' | 'voice' | 'gift';
   text?: string;
   imageUrl?: string;
+  videoUrl?: string;
   voiceUrl?: string;
   voiceDurationSec?: number;
   giftId?: string;
@@ -2477,7 +2549,12 @@ export function subscribeToGroupMessages(
         const data = d.data() as Record<string, unknown>;
         const rawType = data.type;
         const msgType: GroupChatMessage['type'] =
-          rawType === 'image' || rawType === 'voice' || rawType === 'gift' ? rawType : 'text';
+          rawType === 'image' ||
+          rawType === 'video' ||
+          rawType === 'voice' ||
+          rawType === 'gift'
+            ? rawType
+            : 'text';
         return {
           id: d.id,
           senderId: String(data.senderId || ''),
@@ -2486,6 +2563,7 @@ export function subscribeToGroupMessages(
           type: msgType,
           text: String(data.text || ''),
           imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+          videoUrl: typeof data.videoUrl === 'string' ? data.videoUrl : undefined,
           voiceUrl: typeof data.voiceUrl === 'string' ? data.voiceUrl : undefined,
           voiceDurationSec:
             typeof data.voiceDurationSec === 'number' ? data.voiceDurationSec : undefined,
@@ -2516,6 +2594,7 @@ export async function sendGroupMessageFirestore(
 
   if (msgType === 'text' && !cleanText) return;
   if (msgType === 'image' && !payload.imageUrl) return;
+  if (msgType === 'video' && !payload.videoUrl) return;
   if (msgType === 'voice' && !payload.voiceUrl) return;
 
   const msgData: Record<string, unknown> = {
@@ -2529,6 +2608,9 @@ export async function sendGroupMessageFirestore(
 
   if (msgType === 'image' && payload.imageUrl) {
     msgData.imageUrl = payload.imageUrl.slice(0, 500000);
+  }
+  if (msgType === 'video' && payload.videoUrl) {
+    msgData.videoUrl = payload.videoUrl.slice(0, 500000);
   }
   if (msgType === 'voice' && payload.voiceUrl) {
     msgData.voiceUrl = payload.voiceUrl.slice(0, 500000);

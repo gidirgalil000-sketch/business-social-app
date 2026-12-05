@@ -237,7 +237,7 @@ service cloud.firestore {
         isValidId(reply.messageId) &&
         isValidId(reply.senderId) &&
         isValidString(reply.senderName, 1, 60) &&
-        reply.type in ['text', 'voice', 'image', 'gift', 'ai-song', 'system'] &&
+        reply.type in ['text', 'voice', 'image', 'video', 'gift', 'ai-song', 'system'] &&
         isValidString(reply.previewText, 0, 200);
     }
 
@@ -299,16 +299,17 @@ service cloud.firestore {
       return data.keys().hasAll(['senderId', 'senderName', 'senderAvatar', 'createdAt']) &&
       data.keys().hasOnly([
         'senderId', 'senderName', 'senderAvatar', 'type', 'text',
-        'imageUrl', 'voiceUrl', 'voiceDurationSec',
+        'imageUrl', 'videoUrl', 'voiceUrl', 'voiceDurationSec',
         'giftId', 'giftName', 'giftCost', 'recipientId', 'recipientName',
         'replyTo', 'createdAt'
       ]) &&
       isValidId(data.senderId) &&
       isValidString(data.senderName, 1, 60) &&
       isValidString(data.senderAvatar, 0, 500) &&
-      (!('type' in data) || data.type in ['text', 'image', 'voice', 'gift']) &&
+      (!('type' in data) || data.type in ['text', 'image', 'video', 'voice', 'gift']) &&
       isValidOptString(data, 'text', 500) &&
       isValidOptString(data, 'imageUrl', 500000) &&
+      isValidOptString(data, 'videoUrl', 500000) &&
       isValidOptString(data, 'voiceUrl', 500000) &&
       (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
       isValidOptString(data, 'giftId', 64) &&
