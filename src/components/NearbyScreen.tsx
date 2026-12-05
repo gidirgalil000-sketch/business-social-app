@@ -1,10 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import {
   NearbyGroup,
+  PermissionState,
   SearchFilters,
   UserProfile,
   VipTierId,
 } from '../types/app';
+import { isValidCoordinates } from '../utils/geolocation';
 import { COUNTRIES, ZODIAC_SIGNS, RELATIONSHIP_OPTIONS } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
@@ -12,12 +14,14 @@ import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import {
   CreateGroupResult,
+  CustomLocationUpdateResult,
   formatSmartLastSeen,
   getMaxNearbyGroupsForTier,
   isOnlineStatusHidden,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { NativeFeedAdCard } from './NativeFeedAdCard';
+import { LocationPickerModal } from './LocationPickerModal';
 import {
   User,
   Heart,
@@ -33,6 +37,8 @@ import {
   AlertCircle,
   Globe,
   Lock,
+  MapPin,
+  Loader2,
 } from 'lucide-react';
 
 interface NearbyScreenProps {
@@ -42,6 +48,17 @@ interface NearbyScreenProps {
   groups: NearbyGroup[];
   blockedIds: string[];
   currentUserTier: VipTierId;
+  locationPermission?: PermissionState['location'];
+  isSyncingLocation?: boolean;
+  onRequestLocationPermission?: () => void;
+  mapPickerOpenExternal?: boolean;
+  onCloseMapPickerExternal?: () => void;
+  onConfirmCustomLocation?: (coords: {
+    latitude: number;
+    longitude: number;
+    city?: string;
+  }) => Promise<CustomLocationUpdateResult | void>;
+  onResetToRealGps?: () => Promise<void> | void;
   onSelectUser: (user: UserProfile) => void;
   onCreateGroup: (
     name: string,
@@ -87,6 +104,13 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   groups,
   blockedIds,
   currentUserTier,
+  locationPermission = 'prompt',
+  isSyncingLocation = false,
+  onRequestLocationPermission,
+  mapPickerOpenExternal = false,
+  onCloseMapPickerExternal,
+  onConfirmCustomLocation,
+  onResetToRealGps,
   onSelectUser,
   onCreateGroup,
   onJoinGroup,
@@ -98,6 +122,14 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [searchTab, setSearchTab] = useState<'basic' | 'advanced' | 'id'>('basic');
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
+  const [showLocationPickerModal, setShowLocationPickerModal] = useState(false);
+  const [locationBannerDismissed, setLocationBannerDismissed] = useState(false);
+
+  const isLocationPickerOpen = showLocationPickerModal || mapPickerOpenExternal;
+  const closeLocationPicker = () => {
+    setShowLocationPickerModal(false);
+    onCloseMapPickerExternal?.();
+  };
 
   useRegisterBackHandler(showSearchModal, () => setShowSearchModal(false), 46);
   useRegisterBackHandler(showCreateGroupModal, () => setShowCreateGroupModal(false), 46);
@@ -162,11 +194,11 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
         if (appliedFilters.minAge !== null && u.age < appliedFilters.minAge) return false;
         if (appliedFilters.maxAge !== null && u.age > appliedFilters.maxAge) return false;
 
-        if (
-          appliedFilters.maxDistanceKm !== null &&
-          u.distanceKm > appliedFilters.maxDistanceKm
-        ) {
-          return false;
+        if (appliedFilters.maxDistanceKm !== null) {
+          if (u.privacySettings?.showDistance === false) return false;
+          if (u.distanceKm > appliedFilters.maxDistanceKm) {
+            return false;
+          }
         }
 
         if (appliedFilters.lastActiveHours !== null) {
@@ -245,6 +277,15 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
         }
 
         return true;
+      })
+      .sort((a, b) => {
+        const aHidden = a.privacySettings?.showDistance === false;
+        const bHidden = b.privacySettings?.showDistance === false;
+        if (aHidden !== bHidden) return aHidden ? 1 : -1;
+        if (!aHidden && a.distanceKm !== b.distanceKm) {
+          return a.distanceKm - b.distanceKm;
+        }
+        return 0;
       });
   }, [users, blockedIds, appliedFilters, currentUser.city, currentUser.countryCode]);
 
@@ -483,6 +524,72 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       <div className="flex-1 overflow-y-auto pb-20">
         {subTab === 'people' && (
           <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
+            {/* Location Bar + Change Location on Map Trigger */}
+            <div className="px-4 py-2.5 bg-neutral-50/80 dark:bg-[#161616] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-7 h-7 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
+                  <MapPin className="w-3.5 h-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-extrabold text-neutral-800 dark:text-neutral-100 truncate">
+                    {currentUser.isCustomLocation
+                      ? `موقع مخصص على الخريطة${currentUser.city?.trim() ? ` · ${currentUser.city.trim()}` : ''}`
+                      : `موقعك الحالي: ${currentUser.city?.trim() || currentUser.countryNameAr || 'غير محدد'}`}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLocationPickerModal(true)}
+                className="px-2.5 py-1.5 rounded-xl bg-[#FF6B8B]/12 hover:bg-[#FF6B8B]/20 border border-[#FF6B8B]/30 text-[#FF6B8B] text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors"
+              >
+                <MapPin className="w-3 h-3" />
+                <span>تغيير الموقع على الخريطة</span>
+              </button>
+            </div>
+
+            {locationPermission !== 'granted' && !currentUser.isCustomLocation && !locationBannerDismissed && (
+              <div className="px-4 py-3 bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border-b border-[#FF6B8B]/20 flex items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-[#FF6B8B]/15 text-[#FF6B8B] flex items-center justify-center shrink-0 mt-0.5">
+                    <MapPin className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 leading-relaxed">
+                      {locationPermission === 'denied'
+                        ? isValidCoordinates(currentUser.latitude, currentUser.longitude)
+                          ? 'إذن الموقع غير مفعّل — نعرض المسافات بناءً على آخر موقع مسجل لك.'
+                          : `إذن الموقع غير مفعّل — نعرض المسافات التقريبية بناءً على مدينتك (${
+                              currentUser.city?.trim() || currentUser.countryNameAr || 'المسجلة'
+                            }).`
+                        : 'فعّل الموقع الجغرافي لحساب المسافة الحقيقية بينك وبين الأعضاء القريبين بدقة.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onRequestLocationPermission && (
+                    <button
+                      type="button"
+                      disabled={isSyncingLocation}
+                      onClick={onRequestLocationPermission}
+                      className="px-2.5 py-1.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors"
+                    >
+                      {isSyncingLocation && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>تفعيل</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setLocationBannerDismissed(true)}
+                    className="w-7 h-7 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 flex items-center justify-center"
+                    aria-label="إخفاء التنبيه"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {filteredUsers.length === 0 ? (
               <div className="py-16 px-6 text-center">
                 <p className="text-sm font-bold text-neutral-500 dark:text-neutral-400">
@@ -509,6 +616,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     {(() => {
                       const hideOnline = isOnlineStatusHidden(user);
                       const visibleOnline = !hideOnline && user.isOnline === true;
+                      const showDistance = user.privacySettings?.showDistance !== false;
                       return (
                         <>
                           <AvatarWithFrame
@@ -533,7 +641,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                     : 'text-neutral-400 dark:text-neutral-500'
                                 }`}
                               >
-                                {formatSmartLastSeen(user.isOnline, user.lastSeenMs, hideOnline)} • {user.distanceLabel}
+                                {formatSmartLastSeen(user.isOnline, user.lastSeenMs, hideOnline)}
+                                {showDistance ? ` • ${user.distanceLabel}` : ''}
                               </span>
                             </div>
 
@@ -751,7 +860,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         <VipBadge tier={user.vipTier} compact />
                       </div>
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1">
-                        {user.city} · {user.distanceLabel}
+                        {user.city}
+                        {user.privacySettings?.showDistance !== false
+                          ? ` · ${user.distanceLabel}`
+                          : ''}
                       </p>
                     </div>
                   </button>
@@ -1514,6 +1626,26 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
           </div>
         </div>
       )}
+
+      <LocationPickerModal
+        open={isLocationPickerOpen}
+        onClose={closeLocationPicker}
+        currentUser={currentUser}
+        isSyncingLocation={isSyncingLocation}
+        onConfirmLocation={async (coords) => {
+          if (onConfirmCustomLocation) {
+            return await onConfirmCustomLocation(coords);
+          }
+        }}
+        onResetToRealGps={async () => {
+          if (onResetToRealGps) {
+            await onResetToRealGps();
+          } else {
+            onRequestLocationPermission?.();
+          }
+        }}
+        onOpenVipCarousel={onOpenVipCarousel}
+      />
     </div>
   );
 };

@@ -127,6 +127,9 @@ import {
   subscribeToChatMessages,
   subscribeToCurrentUser,
   subscribeToDiscoverableUsers,
+  CUSTOM_LOCATION_COOLDOWN_MS,
+  CustomLocationUpdateResult,
+  setCustomMapLocationInFirestore,
   subscribeToFloatingBottles,
   subscribeToGiftTransactions,
   subscribeToIncomingCalls,
@@ -150,11 +153,19 @@ import {
   updateBottleGenderPreferenceInFirestore,
   updateCallStatusInFirestore,
   updateGroupPrivacyInFirestore,
+  updateUserLocationInFirestore,
   updateUserOwnFieldsInFirestore,
   updateUserPrivateInFirestore,
   updateUserProfileInFirestore,
   updateVoiceRoomNameInFirestore,
 } from './services/firebaseService';
+import {
+  formatCooldownRemainingArabic,
+  getFallbackCityCoordinates,
+  isValidCoordinates,
+  resolveUserDistance,
+  roundCoordinate,
+} from './utils/geolocation';
 import type {
   VoiceRoomGiftMeta,
   VoiceRoomSeatToggleOptions,
@@ -286,6 +297,9 @@ export default function App() {
   const [pendingCameraMicAction, setPendingCameraMicAction] = useState<
     (() => void) | null
   >(null);
+  const [isSyncingLocation, setIsSyncingLocation] = useState(false);
+  const locationSyncInFlightRef = useRef(false);
+  const lastLocationSyncMsRef = useRef(0);
 
   // Real-time Firestore state
   const [realUsers, setRealUsers] = useState<UserProfile[]>([]);
@@ -397,6 +411,7 @@ export default function App() {
   const [vipCarouselExternal, setVipCarouselExternal] = useState(false);
   const [walletModalExternal, setWalletModalExternal] = useState(false);
   const [editInfoExternal, setEditInfoExternal] = useState(false);
+  const [mapPickerExternal, setMapPickerExternal] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -959,12 +974,369 @@ export default function App() {
     });
   }, [realUsers]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     setTimeout(() => {
       setToastMsg((curr) => (curr === msg ? null : curr));
     }, 2600);
-  };
+  }, []);
+
+  // Probe browser geolocation permission state safely without blocking startup
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
+    let active = true;
+    let permStatus: PermissionStatus | null = null;
+    const syncState = (state: PermissionState['location']) => {
+      if (!active) return;
+      setPermissions((prev) => (prev.location === state ? prev : { ...prev, location: state }));
+    };
+
+    try {
+      navigator.permissions
+        .query({ name: 'geolocation' as PermissionName })
+        .then((status) => {
+          if (!active) return;
+          permStatus = status;
+          if (status.state === 'granted' || status.state === 'denied' || status.state === 'prompt') {
+            syncState(status.state);
+          }
+          status.onchange = () => {
+            if (
+              status.state === 'granted' ||
+              status.state === 'denied' ||
+              status.state === 'prompt'
+            ) {
+              syncState(status.state);
+            }
+          };
+        })
+        .catch(() => {});
+    } catch {
+      // Ignore unsupported navigator.permissions.query('geolocation')
+    }
+
+    return () => {
+      active = false;
+      if (permStatus) permStatus.onchange = null;
+    };
+  }, []);
+
+  const syncCurrentUserLocation = useCallback(
+    (options?: { interactive?: boolean; clearCustomLocation?: boolean }) => {
+      const interactive = Boolean(options?.interactive);
+      const clearCustomLocation = Boolean(options?.clearCustomLocation);
+
+      // Never overwrite a user's chosen map location with background auto-GPS sync
+      if (!interactive && !clearCustomLocation && currentUserRef.current?.isCustomLocation) {
+        return;
+      }
+
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        if (interactive) {
+          showToast('تحديد الموقع غير مدعوم في هذا المتصفح، يتم استخدام آخر مدينة مسجلة');
+        }
+        return;
+      }
+      if (locationSyncInFlightRef.current) return;
+      if (!interactive && !clearCustomLocation && Date.now() - lastLocationSyncMsRef.current < 60000) {
+        return;
+      }
+
+      locationSyncInFlightRef.current = true;
+      setIsSyncingLocation(true);
+
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            locationSyncInFlightRef.current = false;
+            setIsSyncingLocation(false);
+            lastLocationSyncMsRef.current = Date.now();
+
+            const safeLat = roundCoordinate(position.coords.latitude);
+            const safeLng = roundCoordinate(position.coords.longitude);
+            const updatedAtMs = Date.now();
+
+            setPermissions((prev) =>
+              prev.location === 'granted' ? prev : { ...prev, location: 'granted' }
+            );
+            setCurrentUser((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    latitude: safeLat,
+                    longitude: safeLng,
+                    locationUpdatedAtMs: updatedAtMs,
+                    ...(clearCustomLocation ? { isCustomLocation: false } : {}),
+                  }
+                : prev
+            );
+
+            const activeUser = currentUserRef.current;
+            if (authModeRef.current === 'firebase' && activeUser?.id) {
+              void updateUserLocationInFirestore(activeUser.id, safeLat, safeLng, {
+                clearCustomLocation,
+              });
+            }
+
+            if (interactive) {
+              showToast(
+                clearCustomLocation
+                  ? 'تمت العودة إلى موقعك الحقيقي (GPS) وتحديث المسافات'
+                  : 'تم تفعيل الموقع وتحديث المسافات بدقة'
+              );
+            }
+          },
+          (geoErr) => {
+            locationSyncInFlightRef.current = false;
+            setIsSyncingLocation(false);
+
+            if (geoErr?.code === 1) {
+              setPermissions((prev) => ({ ...prev, location: 'denied' }));
+              if (interactive) {
+                showToast('لم يتم السماح بالموقع، سيتم استخدام آخر مدينة مسجلة');
+              }
+            } else if (interactive) {
+              showToast('تعذّر تحديد موقعك حالياً، يتم استخدام آخر موقع مسجل');
+            }
+          },
+          {
+            enableHighAccuracy: false,
+            timeout: 8000,
+            maximumAge: 60000,
+          }
+        );
+      } catch {
+        locationSyncInFlightRef.current = false;
+        setIsSyncingLocation(false);
+        if (interactive) {
+          showToast('تعذّر الوصول للموقع حالياً، يتم استخدام آخر موقع مسجل');
+        }
+      }
+    },
+    [showToast]
+  );
+
+  // Automatically refresh current user's coordinates when opening the Nearby tab if granted
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    if (
+      activeTab === 'nearby' &&
+      permissions.location === 'granted' &&
+      !currentUser.isCustomLocation
+    ) {
+      syncCurrentUserLocation({ interactive: false });
+    }
+  }, [activeTab, currentUser?.id, currentUser?.isCustomLocation, permissions.location, syncCurrentUserLocation]);
+
+  const handleConfirmCustomMapLocation = useCallback(
+    async (coords: {
+      latitude: number;
+      longitude: number;
+      city?: string;
+    }): Promise<CustomLocationUpdateResult> => {
+      const activeUser = currentUserRef.current;
+      if (!activeUser?.id || !isValidCoordinates(coords.latitude, coords.longitude)) {
+        return {
+          updated: false,
+          reason: 'invalid',
+          lastCustomLocationAtMs: activeUser?.lastCustomLocationAtMs ?? null,
+          nextEligibleAtMs: null,
+        };
+      }
+
+      const safeLat = roundCoordinate(coords.latitude);
+      const safeLng = roundCoordinate(coords.longitude);
+      const cleanCity = coords.city?.trim() || undefined;
+      const isPaidVip =
+        activeUser.vipTier === 'vip' ||
+        activeUser.vipTier === 'svip' ||
+        activeUser.vipTier === 'ultimate';
+
+      const nowMs = Date.now();
+      const lastChangeMs = activeUser.lastCustomLocationAtMs ?? null;
+      if (!isPaidVip && lastChangeMs && nowMs - lastChangeMs < CUSTOM_LOCATION_COOLDOWN_MS) {
+        const remaining = lastChangeMs + CUSTOM_LOCATION_COOLDOWN_MS - nowMs;
+        showToast(
+          `يمكنك تغيير الموقع مجاناً مرة كل 24 ساعة. المتبقي: ${formatCooldownRemainingArabic(remaining)}`
+        );
+        return {
+          updated: false,
+          reason: 'cooldown',
+          lastCustomLocationAtMs: lastChangeMs,
+          nextEligibleAtMs: lastChangeMs + CUSTOM_LOCATION_COOLDOWN_MS,
+        };
+      }
+
+      if (authModeRef.current === 'firebase') {
+        const res = await setCustomMapLocationInFirestore(
+          activeUser.id,
+          safeLat,
+          safeLng,
+          activeUser.vipTier,
+          cleanCity
+        );
+        if (!res.updated) {
+          if (res.lastCustomLocationAtMs) {
+            setCurrentUser((prev) =>
+              prev ? { ...prev, lastCustomLocationAtMs: res.lastCustomLocationAtMs } : prev
+            );
+          }
+          if (res.reason === 'cooldown' && res.nextEligibleAtMs) {
+            showToast(
+              `تم استهلاك المحاولة المجانية اليوم. المتبقي: ${formatCooldownRemainingArabic(
+                res.nextEligibleAtMs - Date.now()
+              )}`
+            );
+          }
+          return res;
+        }
+
+        const updatedAtMs = Date.now();
+        setCurrentUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                latitude: res.latitude ?? safeLat,
+                longitude: res.longitude ?? safeLng,
+                city: res.city || prev.city,
+                isCustomLocation: true,
+                lastCustomLocationAtMs: res.lastCustomLocationAtMs ?? updatedAtMs,
+                locationUpdatedAtMs: updatedAtMs,
+              }
+            : prev
+        );
+        showToast('تم تغيير موقعك على الخريطة وتحديث المسافات');
+        return res;
+      }
+
+      // Demo mode
+      setCurrentUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              latitude: safeLat,
+              longitude: safeLng,
+              city: cleanCity || prev.city,
+              isCustomLocation: true,
+              lastCustomLocationAtMs: nowMs,
+              locationUpdatedAtMs: nowMs,
+            }
+          : prev
+      );
+      showToast('تم تغيير موقعك على الخريطة وتحديث المسافات');
+      return {
+        updated: true,
+        latitude: safeLat,
+        longitude: safeLng,
+        city: cleanCity,
+        lastCustomLocationAtMs: nowMs,
+        nextEligibleAtMs: isPaidVip ? null : nowMs + CUSTOM_LOCATION_COOLDOWN_MS,
+      };
+    },
+    [showToast]
+  );
+
+  const handleResetToRealGpsLocation = useCallback(async (): Promise<void> => {
+    const activeUser = currentUserRef.current;
+    if (!activeUser?.id) return;
+
+    const applyFallbackRealLocation = async (message: string) => {
+      const cityFallback = getFallbackCityCoordinates(activeUser.city, activeUser.countryCode);
+      const targetLat = cityFallback?.latitude ?? activeUser.latitude ?? 24.7136;
+      const targetLng = cityFallback?.longitude ?? activeUser.longitude ?? 46.6753;
+      const safeLat = roundCoordinate(targetLat);
+      const safeLng = roundCoordinate(targetLng);
+      const updatedAtMs = Date.now();
+
+      setCurrentUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              latitude: safeLat,
+              longitude: safeLng,
+              isCustomLocation: false,
+              locationUpdatedAtMs: updatedAtMs,
+            }
+          : prev
+      );
+
+      if (authModeRef.current === 'firebase') {
+        await updateUserLocationInFirestore(activeUser.id, safeLat, safeLng, {
+          clearCustomLocation: true,
+        });
+      }
+      showToast(message);
+    };
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      await applyFallbackRealLocation('تمت العودة لموقع مدينتك المسجل (GPS غير مدعوم في المتصفح)');
+      return;
+    }
+
+    setIsSyncingLocation(true);
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        setIsSyncingLocation(false);
+        resolve();
+      };
+
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            lastLocationSyncMsRef.current = Date.now();
+            const safeLat = roundCoordinate(position.coords.latitude);
+            const safeLng = roundCoordinate(position.coords.longitude);
+            const updatedAtMs = Date.now();
+
+            setPermissions((prev) =>
+              prev.location === 'granted' ? prev : { ...prev, location: 'granted' }
+            );
+            setCurrentUser((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    latitude: safeLat,
+                    longitude: safeLng,
+                    isCustomLocation: false,
+                    locationUpdatedAtMs: updatedAtMs,
+                  }
+                : prev
+            );
+
+            if (authModeRef.current === 'firebase') {
+              void updateUserLocationInFirestore(activeUser.id, safeLat, safeLng, {
+                clearCustomLocation: true,
+              });
+            }
+            showToast('تمت العودة إلى موقعك الحقيقي (GPS) وتحديث المسافات');
+            finish();
+          },
+          (geoErr) => {
+            if (geoErr?.code === 1) {
+              setPermissions((prev) => ({ ...prev, location: 'denied' }));
+            }
+            void applyFallbackRealLocation(
+              geoErr?.code === 1
+                ? 'إذن GPS مغلق — تمت العودة إلى موقع مدينتك المسجل'
+                : 'تعذّر قراءة GPS الآن — تمت العودة إلى موقع مدينتك المسجل'
+            ).finally(finish);
+          },
+          {
+            enableHighAccuracy: false,
+            timeout: 8000,
+            maximumAge: 60000,
+          }
+        );
+      } catch {
+        void applyFallbackRealLocation('تعذّر قراءة GPS الآن — تمت العودة إلى موقع مدينتك المسجل').finally(
+          finish
+        );
+      }
+    });
+  }, [showToast]);
 
   const triggerExitPromptToast = useCallback(() => {
     setExitPromptToast(true);
@@ -985,21 +1357,34 @@ export default function App() {
   const activeGiftTxs = authMode === 'firebase' ? giftTxs : demoGiftTxs;
 
   // 100% Real Firestore registered users only (excluding banned users from public lists)
+  // Computes real Haversine distance in km against currentUser coordinates (or last city fallback)
   const users = useMemo(
     () =>
       realUsers
         .filter((u) => !u.isBanned)
         .map((u) => {
           const stats = computeUserGiftStats(activeGiftTxs, u.id);
+          const resolvedDist = currentUser
+            ? resolveUserDistance(currentUser, u)
+            : { distanceKm: u.distanceKm, distanceLabel: u.distanceLabel };
           return {
             ...u,
+            distanceKm: resolvedDist.distanceKm,
+            distanceLabel: resolvedDist.distanceLabel,
             receivedGifts:
               stats.receivedGifts.length > 0 ? stats.receivedGifts : u.receivedGifts,
             charismaScore: stats.charismaScore,
             receivedGiftsCount: stats.receivedGiftsCount,
           };
         }),
-    [realUsers, activeGiftTxs]
+    [
+      realUsers,
+      activeGiftTxs,
+      currentUser?.latitude,
+      currentUser?.longitude,
+      currentUser?.city,
+      currentUser?.countryCode,
+    ]
   );
 
   const realUserIds = useMemo(() => new Set(realUsers.map((u) => u.id)), [realUsers]);
@@ -1333,9 +1718,9 @@ export default function App() {
   };
 
   const handlePermissionAllow = (kind: PermissionKind) => {
-    setPermissions((prev) => ({ ...prev, [kind]: 'granted' }));
     setPendingPermissionModal(null);
     if (kind === 'contacts') {
+      setPermissions((prev) => ({ ...prev, contacts: 'granted' }));
       const next = pointsBalance + 50;
       setPointsBalance(next);
       if (authMode === 'firebase' && currentUser) {
@@ -1343,8 +1728,10 @@ export default function App() {
       }
       showToast('تمت مزامنة جهات الاتصال وحصلت على +50P مكافأة!');
     } else if (kind === 'location') {
-      showToast('تم تفعيل الموقع لعرض المسافات القريبة بدقة');
+      setPermissions((prev) => ({ ...prev, location: 'granted' }));
+      syncCurrentUserLocation({ interactive: true });
     } else {
+      setPermissions((prev) => ({ ...prev, [kind]: 'granted' }));
       showToast('تم تفعيل الكاميرا والميكروفون');
       if (pendingCameraMicAction) {
         const action = pendingCameraMicAction;
@@ -2877,6 +3264,13 @@ export default function App() {
               groups={groups}
               blockedIds={blockedIds}
               currentUserTier={effectiveCurrentUser.vipTier}
+              locationPermission={permissions.location}
+              isSyncingLocation={isSyncingLocation}
+              onRequestLocationPermission={() => syncCurrentUserLocation({ interactive: true })}
+              mapPickerOpenExternal={mapPickerExternal}
+              onCloseMapPickerExternal={() => setMapPickerExternal(false)}
+              onConfirmCustomLocation={handleConfirmCustomMapLocation}
+              onResetToRealGps={handleResetToRealGpsLocation}
               onSelectUser={handleSelectProfileUser}
               onCreateGroup={handleCreateGroup}
               onJoinGroup={handleJoinGroup}
@@ -3484,6 +3878,10 @@ export default function App() {
               onCompleteVideoAdReward={handleCompleteVideoAdReward}
               lastDailySpinAtMs={lastDailySpinAtMs}
               onClaimDailySpinReward={handleClaimDailySpinReward}
+              onOpenMapLocationPicker={() => {
+                setActiveTab('nearby');
+                setMapPickerExternal(true);
+              }}
             />
           )}
         </main>

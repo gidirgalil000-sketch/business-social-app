@@ -73,6 +73,13 @@ import {
 } from '../components/SuperstarScreen';
 import { AVATARS } from '../data/mockData';
 import { buildCallRoomId } from '../config/callsConfig';
+import {
+  CUSTOM_LOCATION_COOLDOWN_MS,
+  isValidCoordinates,
+  roundCoordinate,
+} from '../utils/geolocation';
+
+export { CUSTOM_LOCATION_COOLDOWN_MS };
 
 export const ADMIN_EMAIL = 'gidirgalil000@gmail.com';
 
@@ -350,6 +357,11 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
     },
   };
 
+  if (isValidCoordinates(user.latitude, user.longitude)) {
+    payload.latitude = roundCoordinate(user.latitude!);
+    payload.longitude = roundCoordinate(user.longitude!);
+  }
+
   return payload;
 }
 
@@ -397,12 +409,14 @@ export function mapFirestoreDocToUserProfile(
       ? data.pointsBalance
       : 0;
 
-  // Deterministic friendly distance for real users in Nearby view (0km for self)
-  let hash = 0;
-  for (let i = 0; i < uid.length; i++) {
-    hash = (hash * 31 + uid.charCodeAt(i)) % 45;
-  }
-  const distanceKm = isCurrentUser ? 0 : Math.max(1, hash);
+  const rawLat = typeof data.latitude === 'number' ? data.latitude : undefined;
+  const rawLng = typeof data.longitude === 'number' ? data.longitude : undefined;
+  const hasValidCoords = isValidCoordinates(rawLat, rawLng);
+  const locationUpdatedAtMs =
+    data.locationUpdatedAt instanceof Timestamp ? data.locationUpdatedAt.toMillis() : null;
+  const isCustomLocation = Boolean(data.isCustomLocation);
+  const lastCustomLocationAtMs =
+    data.lastCustomLocationAt instanceof Timestamp ? data.lastCustomLocationAt.toMillis() : null;
 
   const numericId = typeof data.numericId === 'string' ? data.numericId : '100000';
   const inviteCode =
@@ -426,6 +440,9 @@ export function mapFirestoreDocToUserProfile(
   const lastDailySpinAtMs =
     data.lastDailySpinAt instanceof Timestamp ? data.lastDailySpinAt.toMillis() : null;
 
+  const cityName = typeof data.city === 'string' ? data.city : '';
+  const countryNameAr = typeof data.countryNameAr === 'string' ? data.countryNameAr : 'السعودية';
+
   const user: UserProfile = {
     id: uid,
     numericId,
@@ -442,10 +459,15 @@ export function mapFirestoreDocToUserProfile(
     age: typeof data.age === 'number' ? data.age : 20,
     countryCode: typeof data.countryCode === 'string' ? data.countryCode : 'SA',
     countryFlag: typeof data.countryFlag === 'string' ? data.countryFlag : '🇸🇦',
-    countryNameAr: typeof data.countryNameAr === 'string' ? data.countryNameAr : 'السعودية',
-    city: typeof data.city === 'string' ? data.city : '',
-    distanceKm,
-    distanceLabel: isCurrentUser ? '0km' : `${distanceKm}km`,
+    countryNameAr,
+    city: cityName,
+    latitude: hasValidCoords ? rawLat : undefined,
+    longitude: hasValidCoords ? rawLng : undefined,
+    locationUpdatedAtMs,
+    isCustomLocation,
+    lastCustomLocationAtMs,
+    distanceKm: isCurrentUser ? 0 : 1,
+    distanceLabel: isCurrentUser ? '0km' : cityName.trim() || countryNameAr || 'غير محدد',
     online: isOnline,
     isOnline,
     lastActiveMinutes,
@@ -630,7 +652,8 @@ const ALLOWED_USER_DOC_KEYS = new Set([
   'bloodType', 'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
   'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
   'linkedAccounts', 'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
-  'lastDailySpinAt',
+  'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
+  'isCustomLocation', 'lastCustomLocationAt',
 ]);
 
 export async function updateUserProfileInFirestore(
@@ -656,6 +679,17 @@ export async function updateUserProfileInFirestore(
     }
 
     const existingData = snap.data() as Record<string, unknown>;
+    if (
+      payload.latitude === undefined &&
+      isValidCoordinates(
+        typeof existingData.latitude === 'number' ? existingData.latitude : undefined,
+        typeof existingData.longitude === 'number' ? existingData.longitude : undefined
+      )
+    ) {
+      payload.latitude = roundCoordinate(existingData.latitude as number);
+      payload.longitude = roundCoordinate(existingData.longitude as number);
+    }
+
     const hasAllRequired = REQUIRED_USER_DOC_KEYS.every((k) => k in existingData);
     const hasUnknownKeys = Object.keys(existingData).some((k) => !ALLOWED_USER_DOC_KEYS.has(k));
     const hasValidUid = existingData.uid === uid;
@@ -665,6 +699,10 @@ export async function updateUserProfileInFirestore(
     const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
     const hasValidLastSeen =
       !('lastSeen' in existingData) || existingData.lastSeen instanceof Timestamp;
+    const hasValidLocationUpdatedAt =
+      !('locationUpdatedAt' in existingData) || existingData.locationUpdatedAt instanceof Timestamp;
+    const hasValidLastCustomLocationAt =
+      !('lastCustomLocationAt' in existingData) || existingData.lastCustomLocationAt instanceof Timestamp;
 
     if (
       hasAllRequired &&
@@ -672,12 +710,20 @@ export async function updateUserProfileInFirestore(
       hasValidUid &&
       hasValidNumericId &&
       hasValidCreatedAt &&
-      hasValidLastSeen
+      hasValidLastSeen &&
+      hasValidLocationUpdatedAt &&
+      hasValidLastCustomLocationAt
     ) {
       const updatePayload = { ...payload };
       delete updatePayload.uid;
       delete updatePayload.numericId;
       delete updatePayload.inviteCode;
+      if (existingData.isCustomLocation === true) {
+        if (typeof existingData.latitude === 'number' && typeof existingData.longitude === 'number') {
+          updatePayload.latitude = existingData.latitude;
+          updatePayload.longitude = existingData.longitude;
+        }
+      }
       await updateDoc(userRef, {
         ...updatePayload,
         lastSeen: serverTimestamp(),
@@ -716,6 +762,15 @@ export async function updateUserProfileInFirestore(
     }
     if (existingData.lastDailySpinAt instanceof Timestamp) {
       normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
+    }
+    if (existingData.locationUpdatedAt instanceof Timestamp) {
+      normalizedDoc.locationUpdatedAt = existingData.locationUpdatedAt;
+    }
+    if (existingData.lastCustomLocationAt instanceof Timestamp) {
+      normalizedDoc.lastCustomLocationAt = existingData.lastCustomLocationAt;
+      if (typeof existingData.isCustomLocation === 'boolean') {
+        normalizedDoc.isCustomLocation = existingData.isCustomLocation;
+      }
     }
     await setDoc(userRef, normalizedDoc);
   } catch (error) {
@@ -1114,6 +1169,15 @@ export async function awardVideoAdRewardInFirestore(
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
       }
+      if (existingData.locationUpdatedAt instanceof Timestamp) {
+        normalizedDoc.locationUpdatedAt = existingData.locationUpdatedAt;
+      }
+      if (existingData.lastCustomLocationAt instanceof Timestamp) {
+        normalizedDoc.lastCustomLocationAt = existingData.lastCustomLocationAt;
+        if (typeof existingData.isCustomLocation === 'boolean') {
+          normalizedDoc.isCustomLocation = existingData.isCustomLocation;
+        }
+      }
       await setDoc(userRef, normalizedDoc);
       return nextPoints;
     } catch (fallbackError) {
@@ -1262,6 +1326,15 @@ export async function claimDailySpinRewardInFirestore(
       if ('isBanned' in existingData) {
         normalizedDoc.isBanned = existingData.isBanned;
       }
+      if (existingData.locationUpdatedAt instanceof Timestamp) {
+        normalizedDoc.locationUpdatedAt = existingData.locationUpdatedAt;
+      }
+      if (existingData.lastCustomLocationAt instanceof Timestamp) {
+        normalizedDoc.lastCustomLocationAt = existingData.lastCustomLocationAt;
+        if (typeof existingData.isCustomLocation === 'boolean') {
+          normalizedDoc.isCustomLocation = existingData.isCustomLocation;
+        }
+      }
 
       await setDoc(userRef, normalizedDoc);
 
@@ -1346,9 +1419,304 @@ export async function setUserPresenceInFirestore(
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
       }
+      if (existingData.locationUpdatedAt instanceof Timestamp) {
+        normalizedDoc.locationUpdatedAt = existingData.locationUpdatedAt;
+      }
+      if (existingData.lastCustomLocationAt instanceof Timestamp) {
+        normalizedDoc.lastCustomLocationAt = existingData.lastCustomLocationAt;
+        if (typeof existingData.isCustomLocation === 'boolean') {
+          normalizedDoc.isCustomLocation = existingData.isCustomLocation;
+        }
+      }
       await setDoc(userRef, normalizedDoc);
     } catch {
       // Presence writes during page unload or auth transitions should never throw uncaught rejections
+    }
+  }
+}
+
+export async function updateUserLocationInFirestore(
+  uid: string,
+  latitude: number,
+  longitude: number,
+  options?: { clearCustomLocation?: boolean }
+): Promise<{ latitude: number; longitude: number }> {
+  if (!uid || !isValidCoordinates(latitude, longitude)) {
+    throw new Error('إحداثيات الموقع غير صالحة.');
+  }
+  const safeLat = roundCoordinate(latitude);
+  const safeLng = roundCoordinate(longitude);
+  const userRef = doc(db, 'users', uid);
+
+  const patchData: Record<string, unknown> = {
+    latitude: safeLat,
+    longitude: safeLng,
+    locationUpdatedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (options?.clearCustomLocation) {
+    patchData.isCustomLocation = false;
+  }
+
+  try {
+    await setDoc(userRef, patchData, { merge: true });
+    return { latitude: safeLat, longitude: safeLng };
+  } catch {
+    if (auth.currentUser?.uid !== uid) {
+      return { latitude: safeLat, longitude: safeLng };
+    }
+    try {
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        return { latitude: safeLat, longitude: safeLng };
+      }
+      const existingData = snap.data() as Record<string, unknown>;
+      const { user, pointsBalance } = mapFirestoreDocToUserProfile(uid, existingData, true);
+      const payload = sanitizeUserPayload(uid, user, pointsBalance);
+      const hasValidNumericId =
+        typeof existingData.numericId === 'string' &&
+        /^[0-9]{4,16}$/.test(existingData.numericId);
+      const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+      const normalizedDoc: Record<string, unknown> = {
+        ...payload,
+        uid,
+        numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
+        inviteCode:
+          typeof existingData.inviteCode === 'string' && existingData.inviteCode.trim().length >= 4
+            ? existingData.inviteCode.trim()
+            : hasValidNumericId
+            ? existingData.numericId
+            : payload.numericId,
+        invitesCount:
+          typeof existingData.invitesCount === 'number' && existingData.invitesCount >= 0
+            ? existingData.invitesCount
+            : 0,
+        latitude: safeLat,
+        longitude: safeLng,
+        locationUpdatedAt: serverTimestamp(),
+        lastSeen: serverTimestamp(),
+        createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (options?.clearCustomLocation) {
+        normalizedDoc.isCustomLocation = false;
+      } else if (
+        existingData.lastCustomLocationAt instanceof Timestamp &&
+        typeof existingData.isCustomLocation === 'boolean'
+      ) {
+        normalizedDoc.isCustomLocation = existingData.isCustomLocation;
+      }
+      if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
+        normalizedDoc.invitedBy = existingData.invitedBy.trim();
+      }
+      if (typeof existingData.usedInviteCode === 'string' && existingData.usedInviteCode.trim().length > 0) {
+        normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+      }
+      if (typeof existingData.isBanned === 'boolean') {
+        normalizedDoc.isBanned = existingData.isBanned;
+      }
+      if (existingData.lastDailySpinAt instanceof Timestamp) {
+        normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
+      }
+      if (existingData.lastCustomLocationAt instanceof Timestamp) {
+        normalizedDoc.lastCustomLocationAt = existingData.lastCustomLocationAt;
+      }
+      await setDoc(userRef, normalizedDoc);
+    } catch {
+      // Keep UI smooth and non-blocking even if Firestore write fails transiently
+    }
+    return { latitude: safeLat, longitude: safeLng };
+  }
+}
+
+export interface CustomLocationUpdateResult {
+  updated: boolean;
+  reason?: 'cooldown' | 'invalid';
+  latitude?: number;
+  longitude?: number;
+  city?: string;
+  lastCustomLocationAtMs: number | null;
+  nextEligibleAtMs: number | null;
+}
+
+export async function setCustomMapLocationInFirestore(
+  uid: string,
+  latitude: number,
+  longitude: number,
+  vipTier: VipTierId,
+  cityName?: string
+): Promise<CustomLocationUpdateResult> {
+  if (!uid || !isValidCoordinates(latitude, longitude)) {
+    return {
+      updated: false,
+      reason: 'invalid',
+      lastCustomLocationAtMs: null,
+      nextEligibleAtMs: null,
+    };
+  }
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    throw new Error('يرجى تسجيل الدخول أولاً قبل تغيير الموقع.');
+  }
+
+  const safeLat = roundCoordinate(latitude);
+  const safeLng = roundCoordinate(longitude);
+  const cleanCity = typeof cityName === 'string' ? clampString(cityName, 80, '') : '';
+  const userRef = doc(db, 'users', uid);
+
+  const runCustomLocationTx = async (): Promise<CustomLocationUpdateResult> => {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        throw new Error('لم يتم العثور على مستند المستخدم.');
+      }
+
+      const nowMs = Date.now();
+      const userData = snap.data() as Record<string, unknown>;
+      const storedTier = ALLOWED_VIPS.includes(userData.vipTier as VipTierId)
+        ? (userData.vipTier as VipTierId)
+        : vipTier;
+      const isPaidVip =
+        storedTier === 'vip' || storedTier === 'svip' || storedTier === 'ultimate';
+      const lastChangeMs =
+        userData.lastCustomLocationAt instanceof Timestamp
+          ? userData.lastCustomLocationAt.toMillis()
+          : null;
+
+      if (
+        !isPaidVip &&
+        lastChangeMs !== null &&
+        nowMs - lastChangeMs < CUSTOM_LOCATION_COOLDOWN_MS
+      ) {
+        return {
+          updated: false,
+          reason: 'cooldown',
+          lastCustomLocationAtMs: lastChangeMs,
+          nextEligibleAtMs: lastChangeMs + CUSTOM_LOCATION_COOLDOWN_MS,
+        };
+      }
+
+      const patch: Record<string, unknown> = {
+        latitude: safeLat,
+        longitude: safeLng,
+        isCustomLocation: true,
+        lastCustomLocationAt: serverTimestamp(),
+        locationUpdatedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (cleanCity) {
+        patch.city = cleanCity;
+      }
+
+      tx.update(userRef, patch);
+
+      return {
+        updated: true,
+        latitude: safeLat,
+        longitude: safeLng,
+        city: cleanCity || undefined,
+        lastCustomLocationAtMs: nowMs,
+        nextEligibleAtMs: isPaidVip ? null : nowMs + CUSTOM_LOCATION_COOLDOWN_MS,
+      };
+    });
+  };
+
+  try {
+    return await runCustomLocationTx();
+  } catch (primaryError) {
+    // Fallback for legacy/incomplete user documents
+    try {
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        throw primaryError;
+      }
+      const nowMs = Date.now();
+      const existingData = snap.data() as Record<string, unknown>;
+      const storedTier = ALLOWED_VIPS.includes(existingData.vipTier as VipTierId)
+        ? (existingData.vipTier as VipTierId)
+        : vipTier;
+      const isPaidVip =
+        storedTier === 'vip' || storedTier === 'svip' || storedTier === 'ultimate';
+      const lastChangeMs =
+        existingData.lastCustomLocationAt instanceof Timestamp
+          ? existingData.lastCustomLocationAt.toMillis()
+          : null;
+
+      if (
+        !isPaidVip &&
+        lastChangeMs !== null &&
+        nowMs - lastChangeMs < CUSTOM_LOCATION_COOLDOWN_MS
+      ) {
+        return {
+          updated: false,
+          reason: 'cooldown',
+          lastCustomLocationAtMs: lastChangeMs,
+          nextEligibleAtMs: lastChangeMs + CUSTOM_LOCATION_COOLDOWN_MS,
+        };
+      }
+
+      const { user, pointsBalance } = mapFirestoreDocToUserProfile(uid, existingData, true);
+      const payload = sanitizeUserPayload(uid, user, pointsBalance);
+      const hasValidNumericId =
+        typeof existingData.numericId === 'string' &&
+        /^[0-9]{4,16}$/.test(existingData.numericId);
+      const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+
+      const normalizedDoc: Record<string, unknown> = {
+        ...payload,
+        uid,
+        numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
+        inviteCode:
+          typeof existingData.inviteCode === 'string' &&
+          existingData.inviteCode.trim().length >= 4 &&
+          existingData.inviteCode.trim().length <= 32
+            ? existingData.inviteCode.trim()
+            : hasValidNumericId
+            ? existingData.numericId
+            : payload.numericId,
+        invitesCount:
+          typeof existingData.invitesCount === 'number' && existingData.invitesCount >= 0
+            ? existingData.invitesCount
+            : 0,
+        latitude: safeLat,
+        longitude: safeLng,
+        ...(cleanCity ? { city: cleanCity } : {}),
+        isCustomLocation: true,
+        lastCustomLocationAt: serverTimestamp(),
+        locationUpdatedAt: serverTimestamp(),
+        lastSeen: serverTimestamp(),
+        createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
+        normalizedDoc.invitedBy = existingData.invitedBy.trim();
+      }
+      if (
+        typeof existingData.usedInviteCode === 'string' &&
+        existingData.usedInviteCode.trim().length > 0
+      ) {
+        normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+      }
+      if (typeof existingData.isBanned === 'boolean') {
+        normalizedDoc.isBanned = existingData.isBanned;
+      }
+      if (existingData.lastDailySpinAt instanceof Timestamp) {
+        normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
+      }
+
+      await setDoc(userRef, normalizedDoc);
+      return {
+        updated: true,
+        latitude: safeLat,
+        longitude: safeLng,
+        city: cleanCity || undefined,
+        lastCustomLocationAtMs: nowMs,
+        nextEligibleAtMs: isPaidVip ? null : nowMs + CUSTOM_LOCATION_COOLDOWN_MS,
+      };
+    } catch (fallbackError) {
+      const reason = formatFirestoreErrorReason(
+        fallbackError instanceof Error ? fallbackError : primaryError
+      );
+      throw new Error(reason);
     }
   }
 }

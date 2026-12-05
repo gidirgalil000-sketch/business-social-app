@@ -98,6 +98,7 @@ interface MeScreenProps {
   onCompleteVideoAdReward?: () => Promise<void>;
   lastDailySpinAtMs?: number | null;
   onClaimDailySpinReward?: (points: number) => Promise<DailySpinClaimResult>;
+  onOpenMapLocationPicker?: () => void;
 }
 
 type MeSubScreen = null | 'superstar' | 'edit' | 'settings' | 'store';
@@ -140,6 +141,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onCompleteVideoAdReward,
   lastDailySpinAtMs = null,
   onClaimDailySpinReward,
+  onOpenMapLocationPicker,
 }) => {
   const [subScreen, setSubScreen] = useState<MeSubScreen>(null);
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('store');
@@ -712,11 +714,26 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>أذونات التطبيق</span>
             </div>
-            <div className="flex items-center justify-between text-xs py-1">
+            <div className="flex items-center justify-between text-xs py-1 gap-2">
               <span className="text-neutral-800 dark:text-neutral-200 font-semibold">الموقع الجغرافي</span>
-              <span className="font-bold text-[#FF6B8B]">
-                {permissions.location === 'granted' ? 'مسموح' : 'عند الطلب'}
-              </span>
+              <div className="flex items-center gap-2">
+                {onOpenMapLocationPicker && (
+                  <button
+                    type="button"
+                    onClick={onOpenMapLocationPicker}
+                    className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/12 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-extrabold transition-colors"
+                  >
+                    تغيير على الخريطة
+                  </button>
+                )}
+                <span className="font-bold text-[#FF6B8B]">
+                  {currentUser.isCustomLocation
+                    ? 'موقع مخصص'
+                    : permissions.location === 'granted'
+                    ? 'مسموح'
+                    : 'عند الطلب'}
+                </span>
+              </div>
             </div>
             <div className="flex items-center justify-between text-xs py-1">
               <span className="text-neutral-800 dark:text-neutral-200 font-semibold">الكاميرا والميكروفون</span>

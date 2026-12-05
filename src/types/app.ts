@@ -32,6 +32,11 @@ export interface UserProfile {
   countryFlag: string;
   countryNameAr: string;
   city: string;
+  latitude?: number;
+  longitude?: number;
+  locationUpdatedAtMs?: number | null;
+  isCustomLocation?: boolean;
+  lastCustomLocationAtMs?: number | null;
   distanceKm: number;
   distanceLabel: string;
   online: boolean;

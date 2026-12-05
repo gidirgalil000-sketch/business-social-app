@@ -69,7 +69,9 @@ service cloud.firestore {
         'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
         'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
         'linkedAccounts', 'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
-        'lastDailySpinAt', 'createdAt', 'updatedAt'
+        'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
+        'isCustomLocation', 'lastCustomLocationAt',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       isValidString(data.numericId, 4, 16) &&
@@ -128,7 +130,12 @@ service cloud.firestore {
       (!('invitesCount' in data) || (data.invitesCount is number && data.invitesCount >= 0 && data.invitesCount <= 1000000)) &&
       (!('invitedBy' in data) || isValidId(data.invitedBy)) &&
       isValidOptString(data, 'usedInviteCode', 32) &&
-      (!('lastDailySpinAt' in data) || data.lastDailySpinAt is timestamp);
+      (!('lastDailySpinAt' in data) || data.lastDailySpinAt is timestamp) &&
+      (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+      (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+      (!('locationUpdatedAt' in data) || data.locationUpdatedAt is timestamp) &&
+      isValidOptBool(data, 'isCustomLocation') &&
+      (!('lastCustomLocationAt' in data) || data.lastCustomLocationAt is timestamp);
     }
 
     function isValidPrivateAccount(data) {
@@ -167,6 +174,37 @@ service cloud.firestore {
         inc.pointsBalance <= (('pointsBalance' in ext && ext.pointsBalance is number) ? ext.pointsBalance : 0) + 100 &&
         inc.pointsBalance <= 10000000 &&
         isValidDailySpinUpdate(inc, ext);
+    }
+
+    function isValidCustomLocationUpdate(inc, ext) {
+      return !('lastCustomLocationAt' in inc)
+        ? (!('lastCustomLocationAt' in ext) && (!('isCustomLocation' in inc) || inc.isCustomLocation == false))
+        : (
+            (
+              ('lastCustomLocationAt' in ext) &&
+              inc.lastCustomLocationAt == ext.lastCustomLocationAt &&
+              (
+                !('isCustomLocation' in inc) ||
+                inc.isCustomLocation == false ||
+                (
+                  ('isCustomLocation' in ext) &&
+                  ext.isCustomLocation == true &&
+                  ('latitude' in ext) && ('latitude' in inc) && inc.latitude == ext.latitude &&
+                  ('longitude' in ext) && ('longitude' in inc) && inc.longitude == ext.longitude
+                )
+              )
+            ) ||
+            (
+              inc.lastCustomLocationAt == request.time &&
+              ('isCustomLocation' in inc) && inc.isCustomLocation == true &&
+              (
+                inc.vipTier in ['vip', 'svip', 'ultimate'] ||
+                !('lastCustomLocationAt' in ext) ||
+                !(ext.lastCustomLocationAt is timestamp) ||
+                request.time >= ext.lastCustomLocationAt + duration.value(24, 'h')
+              )
+            )
+          );
     }
 
     function isValidProfileVisitor(data) {
@@ -681,6 +719,8 @@ service cloud.firestore {
         !('invitedBy' in incoming()) &&
         !('usedInviteCode' in incoming()) &&
         !('lastDailySpinAt' in incoming()) &&
+        !('lastCustomLocationAt' in incoming()) &&
+        (!('isCustomLocation' in incoming()) || incoming().isCustomLocation == false) &&
         (!('isBanned' in incoming()) || incoming().isBanned == false) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
@@ -742,6 +782,7 @@ service cloud.firestore {
                     : (('usedInviteCode' in incoming()) && incoming().usedInviteCode == existing().usedInviteCode)
                 ) &&
                 isValidDailySpinUpdate(incoming(), existing()) &&
+                isValidCustomLocationUpdate(incoming(), existing()) &&
                 incoming().diff(existing()).addedKeys().hasOnly([
                   'uid', 'numericId', 'createdAt',
                   'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
@@ -755,7 +796,8 @@ service cloud.firestore {
                   'diet', 'education', 'personalityType', 'personalityTraits',
                   'styleType', 'privacySettings', 'linkedAccounts',
                   'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
-                  'lastDailySpinAt', 'updatedAt'
+                  'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
+                  'isCustomLocation', 'lastCustomLocationAt', 'updatedAt'
                 ]) &&
                 incoming().diff(existing()).changedKeys().hasOnly([
                   'numericId', 'inviteCode',
@@ -769,7 +811,8 @@ service cloud.firestore {
                   'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
                   'diet', 'education', 'personalityType', 'personalityTraits',
                   'styleType', 'privacySettings', 'linkedAccounts',
-                  'lastDailySpinAt', 'updatedAt'
+                  'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
+                  'isCustomLocation', 'lastCustomLocationAt', 'updatedAt'
                 ])
               ) ||
               (
