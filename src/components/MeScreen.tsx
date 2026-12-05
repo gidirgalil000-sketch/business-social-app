@@ -40,8 +40,14 @@ import {
   Gift,
   Flame,
   ChevronLeft,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import {
+  changeUserPasswordInFirestoreAuth,
   DailySpinClaimResult,
   formatSmartLastSeen,
   isOnlineStatusHidden,
@@ -143,6 +149,16 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
   const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
   const [draftPrivacy, setDraftPrivacy] = useState<{
     showOnline: boolean;
     showDistance: boolean;
@@ -170,6 +186,13 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     },
     58
   );
+  useRegisterBackHandler(
+    passwordModalOpen,
+    () => {
+      if (!savingPassword) setPasswordModalOpen(false);
+    },
+    56
+  );
   useRegisterBackHandler(privacyModalOpen, () => setPrivacyModalOpen(false), 55);
   useRegisterBackHandler(confirmDelete, () => setConfirmDelete(false), 54);
   useRegisterBackHandler(legalDoc !== null, () => setLegalDoc(null), 53);
@@ -188,6 +211,70 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     setCopiedId(true);
     onToast(`تم نسخ رقم المعرف ${currentUser.numericId}`);
     setTimeout(() => setCopiedId(false), 1800);
+  };
+
+  const openChangePasswordModal = () => {
+    setCurrentPasswordInput('');
+    setNewPasswordInput('');
+    setConfirmPasswordInput('');
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setPasswordError('');
+    setPasswordSuccess('');
+    setPasswordModalOpen(true);
+  };
+
+  const handleSavePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingPassword) return;
+    setPasswordError('');
+    setPasswordSuccess('');
+
+    if (!currentPasswordInput) {
+      setPasswordError('يرجى إدخال كلمة السر الحالية.');
+      return;
+    }
+    if (newPasswordInput.length < 6) {
+      setPasswordError('يجب أن تتكون كلمة السر الجديدة من 6 أحرف على الأقل.');
+      return;
+    }
+    if (newPasswordInput.length > 72) {
+      setPasswordError('كلمة السر الجديدة طويلة جداً (الحد الأقصى 72 حرفاً).');
+      return;
+    }
+    if (newPasswordInput === currentPasswordInput) {
+      setPasswordError('يجب أن تختلف كلمة السر الجديدة عن كلمة السر الحالية.');
+      return;
+    }
+    if (newPasswordInput !== confirmPasswordInput) {
+      setPasswordError('كلمة السر الجديدة وتأكيد كلمة السر غير متطابقتين.');
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      if (!isDemoMode) {
+        await changeUserPasswordInFirestoreAuth(currentPasswordInput, newPasswordInput);
+      }
+      setPasswordSuccess('تم تغيير كلمة السر بنجاح!');
+      onToast('تم تغيير كلمة السر بنجاح');
+      setCurrentPasswordInput('');
+      setNewPasswordInput('');
+      setConfirmPasswordInput('');
+      window.setTimeout(() => {
+        setPasswordModalOpen(false);
+        setPasswordSuccess('');
+      }, 950);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'تعذر تغيير كلمة السر، تأكد من كلمة السر الحالية وحاول مرة أخرى.';
+      setPasswordError(msg);
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
   const activeTier = VIP_PRODUCTS[activeVipSlide];
@@ -605,6 +692,20 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           {/* Account Actions */}
           <div className="space-y-2.5 pt-2">
             <button
+              type="button"
+              onClick={openChangePasswordModal}
+              className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-[#FF6B8B]/30 hover:border-[#FF6B8B] text-neutral-800 dark:text-white text-xs font-bold flex items-center justify-between transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <span className="w-7 h-7 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </span>
+                <span>تغيير كلمة السر</span>
+              </span>
+              <ChevronLeft className="w-4 h-4 text-[#FF6B8B]" />
+            </button>
+
+            <button
               onClick={onLogout}
               className="w-full py-3 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white text-xs font-bold flex items-center justify-center gap-2"
             >
@@ -765,6 +866,156 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   {savingPrivacy ? 'جاري الحفظ...' : 'حفظ الخصوصية'}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {passwordModalOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => {
+              if (!savingPassword) setPasswordModalOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center">
+                    <KeyRound className="w-4 h-4" />
+                  </span>
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                    تغيير كلمة السر
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingPassword}
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={(e) => void handleSavePasswordChange(e)} className="pt-4 space-y-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                    كلمة السر الحالية
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showCurrentPassword ? 'text' : 'password'}
+                      value={currentPasswordInput}
+                      onChange={(e) => {
+                        setCurrentPasswordInput(e.target.value);
+                        if (passwordError) setPasswordError('');
+                      }}
+                      placeholder="أدخل كلمة السر الحالية"
+                      autoComplete="current-password"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPassword((v) => !v)}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
+                      aria-label={showCurrentPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                    >
+                      {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                    كلمة السر الجديدة
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      value={newPasswordInput}
+                      onChange={(e) => {
+                        setNewPasswordInput(e.target.value);
+                        if (passwordError) setPasswordError('');
+                      }}
+                      placeholder="6 أحرف على الأقل"
+                      autoComplete="new-password"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
+                      aria-label={showNewPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                    تأكيد كلمة السر الجديدة
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      value={confirmPasswordInput}
+                      onChange={(e) => {
+                        setConfirmPasswordInput(e.target.value);
+                        if (passwordError) setPasswordError('');
+                      }}
+                      placeholder="أعد إدخال كلمة السر الجديدة"
+                      autoComplete="new-password"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
+                      aria-label={showConfirmPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {passwordError && (
+                  <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[#FF4D4F] text-[11px] font-bold flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{passwordError}</span>
+                  </div>
+                )}
+
+                {passwordSuccess && (
+                  <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center gap-2">
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>{passwordSuccess}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="submit"
+                    disabled={savingPassword}
+                    className="py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    {savingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{savingPassword ? 'جاري الحفظ...' : 'حفظ'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingPassword}
+                    onClick={() => setPasswordModalOpen(false)}
+                    className="py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

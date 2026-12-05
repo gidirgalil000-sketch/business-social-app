@@ -10,6 +10,9 @@ import {
   sendEmailVerification,
   FacebookAuthProvider,
   linkWithPopup,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
   User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -140,6 +143,55 @@ export async function signInWithGooglePopup(): Promise<FirebaseUser> {
 
 export async function signOutFirebase(): Promise<void> {
   await signOut(auth);
+}
+
+export async function changeUserPasswordInFirestoreAuth(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const cleanCurrent = currentPassword;
+  const cleanNew = newPassword;
+  if (!cleanCurrent) {
+    throw new Error('يرجى إدخال كلمة السر الحالية.');
+  }
+  if (cleanNew.length < 6) {
+    throw new Error('يجب أن تتكون كلمة السر الجديدة من 6 أحرف على الأقل.');
+  }
+
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('يرجى تسجيل الدخول أولاً لتغيير كلمة السر.');
+  }
+
+  const hasPasswordProvider = user.providerData.some((p) => p.providerId === 'password');
+  if (!hasPasswordProvider || !user.email) {
+    throw new Error('حسابك مسجل عبر Google أو مزود خارجي ولا يستخدم كلمة سر تقليدية.');
+  }
+
+  try {
+    const credential = EmailAuthProvider.credential(user.email, cleanCurrent);
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, cleanNew);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: string }).code)
+        : '';
+    if (
+      code === 'auth/wrong-password' ||
+      code === 'auth/invalid-credential' ||
+      code === 'auth/invalid-login-credentials'
+    ) {
+      throw new Error('كلمة السر الحالية غير صحيحة.');
+    }
+    if (code === 'auth/weak-password') {
+      throw new Error('كلمة السر الجديدة ضعيفة، يجب أن تتكون من 6 أحرف على الأقل.');
+    }
+    if (code === 'auth/requires-recent-login') {
+      throw new Error('يرجى إعادة تسجيل الدخول ثم المحاولة مرة أخرى.');
+    }
+    throw new Error(getFirebaseAuthErrorMessage(err));
+  }
 }
 
 export function getChatDocId(uidA: string, uidB: string): string {
