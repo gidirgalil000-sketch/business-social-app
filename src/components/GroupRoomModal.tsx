@@ -1124,44 +1124,49 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setLightboxImageUrl(msg.imageUrl || null)}
-                        className="relative block w-[155px] max-w-full aspect-[4/3] rounded-xl overflow-hidden my-0.5 bg-black/10 group focus:outline-none"
+                        className="relative block w-[74px] h-[74px] rounded-xl overflow-hidden my-0.5 bg-black/10 group focus:outline-none"
                         aria-label="معاينة الصورة"
                       >
                         <img
                           src={msg.imageUrl}
                           alt="صورة مرسلة"
-                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                         />
-                        <span className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-xs">
-                          <Maximize2 className="w-3 h-3" />
+                        <span className="absolute bottom-1 left-1 w-5 h-5 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-xs">
+                          <Maximize2 className="w-2.5 h-2.5" />
                         </span>
                       </button>
                     ) : msg.type === 'video' && msg.videoUrl ? (
                       /* Video Message */
-                      <div className="w-[162px] max-w-full rounded-xl overflow-hidden my-0.5 bg-black border border-black/15">
-                        <video
-                          src={msg.videoUrl}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          className="w-full aspect-[4/3] max-h-[124px] object-contain bg-black block"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
                             if (voiceAudioRef.current) {
                               voiceAudioRef.current.pause();
                               setPlayingMsgId(null);
                             }
-                            setLightboxVideoUrl(msg.videoUrl || null);
-                          }}
-                          className="w-full py-1 px-2 bg-black/80 hover:bg-black text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-colors"
-                          aria-label="معاينة الفيديو بحجم كامل"
-                        >
-                          <Maximize2 className="w-3 h-3" />
-                          <span>معاينة كاملة</span>
-                        </button>
-                      </div>
+                          } catch {
+                            // ignore
+                          }
+                          setLightboxVideoUrl(msg.videoUrl || null);
+                        }}
+                        className="relative block w-[74px] h-[74px] rounded-xl overflow-hidden my-0.5 bg-black group focus:outline-none"
+                        aria-label="معاينة الفيديو بالحجم الكامل"
+                      >
+                        <video
+                          src={msg.videoUrl}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-cover pointer-events-none block"
+                        />
+                        <span className="absolute inset-0 bg-black/25 group-hover:bg-black/35 flex items-center justify-center transition-colors">
+                          <span className="w-7 h-7 rounded-full bg-white/90 text-[#FF6B8B] flex items-center justify-center shadow-sm">
+                            <Play className="w-3.5 h-3.5 fill-current" />
+                          </span>
+                        </span>
+                      </button>
                     ) : msg.type === 'voice' ? (
                       /* Voice Message Card */
                       <div className="flex items-center gap-2.5 min-w-[185px] py-0.5">
