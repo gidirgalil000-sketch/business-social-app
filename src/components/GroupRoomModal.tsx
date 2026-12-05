@@ -1031,6 +1031,9 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             const isMsgAdmin = adminIds.includes(msg.senderId);
             const totalSecs = msg.voiceDurationSec || 1;
             const isPlayingThis = playingMsgId === msg.id;
+            const isMediaBubble =
+              (msg.type === 'image' && Boolean(msg.imageUrl)) ||
+              (msg.type === 'video' && Boolean(msg.videoUrl));
 
             const clearLongPress = () => {
               if (msgLongPressRef.current) {
@@ -1075,16 +1078,18 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                   }`}
                 >
                   <div
-                    className={`rounded-2xl px-3.5 py-2 shadow-xs min-w-0 ${
-                      msg.type === 'gift'
-                        ? 'bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white'
+                    className={`min-w-0 ${
+                      isMediaBubble
+                        ? 'bg-transparent p-0'
+                        : msg.type === 'gift'
+                        ? 'rounded-2xl px-3.5 py-2 shadow-xs bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white'
                         : isMine
-                        ? 'bg-[#FF6B8B] text-white rounded-br-xs'
-                        : 'bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
+                        ? 'rounded-2xl px-3.5 py-2 shadow-xs bg-[#FF6B8B] text-white rounded-br-xs'
+                        : 'rounded-2xl px-3.5 py-2 shadow-xs bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
                     }`}
                   >
                     {!isMine && (
-                      <div className="flex items-center gap-1.5 mb-0.5">
+                      <div className="flex items-center gap-1.5 mb-1">
                         <span
                           className={`text-[10px] font-extrabold ${
                             msg.type === 'gift' ? 'text-white' : 'text-[#FF6B8B]'
@@ -1109,9 +1114,9 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     {msg.replyTo && (
                       <div
                         className={`mb-1.5 px-2.5 py-1.5 rounded-xl border-r-2 text-[11px] ${
-                          isMine || msg.type === 'gift'
+                          !isMediaBubble && (isMine || msg.type === 'gift')
                             ? 'bg-black/15 border-white/80 text-white'
-                            : 'bg-neutral-100 dark:bg-[#141414] border-[#FF6B8B] text-neutral-700 dark:text-neutral-200'
+                            : 'bg-neutral-100 dark:bg-[#1E1E1E] border-[#FF6B8B] text-neutral-700 dark:text-neutral-200'
                         }`}
                       >
                         <div className="font-extrabold truncate">{msg.replyTo.senderName}</div>
@@ -1124,7 +1129,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setLightboxImageUrl(msg.imageUrl || null)}
-                        className="relative block w-[74px] h-[74px] rounded-xl overflow-hidden my-0.5 bg-black/10 group focus:outline-none"
+                        className="relative block w-[72px] h-[102px] rounded-2xl overflow-hidden bg-black/10 shadow-sm group focus:outline-none"
                         aria-label="معاينة الصورة"
                       >
                         <img
@@ -1151,7 +1156,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                           }
                           setLightboxVideoUrl(msg.videoUrl || null);
                         }}
-                        className="relative block w-[74px] h-[74px] rounded-xl overflow-hidden my-0.5 bg-black group focus:outline-none"
+                        className="relative block w-[72px] h-[102px] rounded-2xl overflow-hidden bg-black shadow-sm group focus:outline-none"
                         aria-label="معاينة الفيديو بالحجم الكامل"
                       >
                         <video
@@ -1248,7 +1253,11 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
                     <div
                       className={`text-[10px] mt-1 tabular-nums ${
-                        isMine || msg.type === 'gift'
+                        isMediaBubble
+                          ? `text-neutral-400 dark:text-neutral-500 ${
+                              isMine ? 'text-left' : 'text-right'
+                            }`
+                          : isMine || msg.type === 'gift'
                           ? 'text-white/80 text-left'
                           : 'text-neutral-400 text-right'
                       }`}
