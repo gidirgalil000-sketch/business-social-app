@@ -14,14 +14,12 @@ import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import {
   CreateGroupResult,
-  CustomLocationUpdateResult,
   formatSmartLastSeen,
   getMaxNearbyGroupsForTier,
   isOnlineStatusHidden,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { NativeFeedAdCard } from './NativeFeedAdCard';
-import { LocationPickerModal } from './LocationPickerModal';
 import {
   User,
   Heart,
@@ -51,14 +49,6 @@ interface NearbyScreenProps {
   locationPermission?: PermissionState['location'];
   isSyncingLocation?: boolean;
   onRequestLocationPermission?: () => void;
-  mapPickerOpenExternal?: boolean;
-  onCloseMapPickerExternal?: () => void;
-  onConfirmCustomLocation?: (coords: {
-    latitude: number;
-    longitude: number;
-    city?: string;
-  }) => Promise<CustomLocationUpdateResult | void>;
-  onResetToRealGps?: () => Promise<void> | void;
   onSelectUser: (user: UserProfile) => void;
   onCreateGroup: (
     name: string,
@@ -107,10 +97,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   locationPermission = 'prompt',
   isSyncingLocation = false,
   onRequestLocationPermission,
-  mapPickerOpenExternal = false,
-  onCloseMapPickerExternal,
-  onConfirmCustomLocation,
-  onResetToRealGps,
   onSelectUser,
   onCreateGroup,
   onJoinGroup,
@@ -122,14 +108,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [searchTab, setSearchTab] = useState<'basic' | 'advanced' | 'id'>('basic');
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
-  const [showLocationPickerModal, setShowLocationPickerModal] = useState(false);
   const [locationBannerDismissed, setLocationBannerDismissed] = useState(false);
-
-  const isLocationPickerOpen = showLocationPickerModal || mapPickerOpenExternal;
-  const closeLocationPicker = () => {
-    setShowLocationPickerModal(false);
-    onCloseMapPickerExternal?.();
-  };
 
   useRegisterBackHandler(showSearchModal, () => setShowSearchModal(false), 46);
   useRegisterBackHandler(showCreateGroupModal, () => setShowCreateGroupModal(false), 46);
@@ -524,30 +503,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       <div className="flex-1 overflow-y-auto pb-20">
         {subTab === 'people' && (
           <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
-            {/* Location Bar + Change Location on Map Trigger */}
-            <div className="px-4 py-2.5 bg-neutral-50/80 dark:bg-[#161616] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-7 h-7 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
-                  <MapPin className="w-3.5 h-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[11px] font-extrabold text-neutral-800 dark:text-neutral-100 truncate">
-                    {currentUser.isCustomLocation
-                      ? `موقع مخصص على الخريطة${currentUser.city?.trim() ? ` · ${currentUser.city.trim()}` : ''}`
-                      : `موقعك الحالي: ${currentUser.city?.trim() || currentUser.countryNameAr || 'غير محدد'}`}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowLocationPickerModal(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-[#FF6B8B]/12 hover:bg-[#FF6B8B]/20 border border-[#FF6B8B]/30 text-[#FF6B8B] text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors"
-              >
-                <MapPin className="w-3 h-3" />
-                <span>تغيير الموقع على الخريطة</span>
-              </button>
-            </div>
-
             {locationPermission !== 'granted' && !currentUser.isCustomLocation && !locationBannerDismissed && (
               <div className="px-4 py-3 bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border-b border-[#FF6B8B]/20 flex items-center justify-between gap-2.5">
                 <div className="flex items-start gap-2.5 min-w-0">
@@ -1626,26 +1581,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
           </div>
         </div>
       )}
-
-      <LocationPickerModal
-        open={isLocationPickerOpen}
-        onClose={closeLocationPicker}
-        currentUser={currentUser}
-        isSyncingLocation={isSyncingLocation}
-        onConfirmLocation={async (coords) => {
-          if (onConfirmCustomLocation) {
-            return await onConfirmCustomLocation(coords);
-          }
-        }}
-        onResetToRealGps={async () => {
-          if (onResetToRealGps) {
-            await onResetToRealGps();
-          } else {
-            onRequestLocationPermission?.();
-          }
-        }}
-        onOpenVipCarousel={onOpenVipCarousel}
-      />
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FrameId,
   PermissionState,
@@ -13,7 +13,12 @@ import { EditInfoScreen } from './EditInfoScreen';
 import { SuperstarScreen, SuperstarStageState } from './SuperstarScreen';
 import { CountryFlag } from './CountryFlag';
 import { PWAInstallButton } from './PWAInstallButton';
+import { LocationPickerModal } from './LocationPickerModal';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import {
+  formatCooldownClock,
+  formatCooldownRemainingArabic,
+} from '../utils/geolocation';
 import {
   Copy,
   Check,
@@ -46,9 +51,13 @@ import {
   Loader2,
   AlertCircle,
   Mail,
+  Clock,
+  Navigation,
 } from 'lucide-react';
 import {
   changeUserPasswordInFirestoreAuth,
+  CUSTOM_LOCATION_COOLDOWN_MS,
+  CustomLocationUpdateResult,
   DailySpinClaimResult,
   formatSmartLastSeen,
   getCurrentAuthUserEmail,
@@ -98,7 +107,13 @@ interface MeScreenProps {
   onCompleteVideoAdReward?: () => Promise<void>;
   lastDailySpinAtMs?: number | null;
   onClaimDailySpinReward?: (points: number) => Promise<DailySpinClaimResult>;
-  onOpenMapLocationPicker?: () => void;
+  isSyncingLocation?: boolean;
+  onConfirmCustomLocation?: (coords: {
+    latitude: number;
+    longitude: number;
+    city?: string;
+  }) => Promise<CustomLocationUpdateResult | void>;
+  onResetToRealGps?: () => Promise<void> | void;
 }
 
 type MeSubScreen = null | 'superstar' | 'edit' | 'settings' | 'store';
@@ -141,7 +156,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onCompleteVideoAdReward,
   lastDailySpinAtMs = null,
   onClaimDailySpinReward,
-  onOpenMapLocationPicker,
+  isSyncingLocation = false,
+  onConfirmCustomLocation,
+  onResetToRealGps,
 }) => {
   const [subScreen, setSubScreen] = useState<MeSubScreen>(null);
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('store');
@@ -154,6 +171,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
   const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+  const [locationCooldownAlertOpen, setLocationCooldownAlertOpen] = useState(false);
+  const [cooldownTickMs, setCooldownTickMs] = useState(() => Date.now());
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPasswordInput, setCurrentPasswordInput] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
@@ -197,6 +217,11 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     58
   );
   useRegisterBackHandler(
+    locationCooldownAlertOpen,
+    () => setLocationCooldownAlertOpen(false),
+    57
+  );
+  useRegisterBackHandler(
     passwordModalOpen,
     () => {
       if (savingPassword || sendingResetLink) return;
@@ -220,6 +245,35 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     },
     45
   );
+
+  const lastCustomLocAtMs = currentUser.lastCustomLocationAtMs ?? null;
+  const remainingMapCooldownMs =
+    !isVipSubscriber && lastCustomLocAtMs
+      ? Math.max(0, lastCustomLocAtMs + CUSTOM_LOCATION_COOLDOWN_MS - cooldownTickMs)
+      : 0;
+
+  useEffect(() => {
+    if (!locationCooldownAlertOpen) return;
+    setCooldownTickMs(Date.now());
+    const timer = window.setInterval(() => {
+      setCooldownTickMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [locationCooldownAlertOpen]);
+
+  const handleOpenMapFromSettings = () => {
+    if (isVipSubscriber) {
+      setLocationPickerOpen(true);
+      return;
+    }
+    const now = Date.now();
+    if (lastCustomLocAtMs && now - lastCustomLocAtMs < CUSTOM_LOCATION_COOLDOWN_MS) {
+      setCooldownTickMs(now);
+      setLocationCooldownAlertOpen(true);
+      return;
+    }
+    setLocationPickerOpen(true);
+  };
 
   const handleCopyId = () => {
     navigator.clipboard?.writeText(currentUser.numericId).catch(() => {});
@@ -717,15 +771,13 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             <div className="flex items-center justify-between text-xs py-1 gap-2">
               <span className="text-neutral-800 dark:text-neutral-200 font-semibold">الموقع الجغرافي</span>
               <div className="flex items-center gap-2">
-                {onOpenMapLocationPicker && (
-                  <button
-                    type="button"
-                    onClick={onOpenMapLocationPicker}
-                    className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/12 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-extrabold transition-colors"
-                  >
-                    تغيير على الخريطة
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleOpenMapFromSettings}
+                  className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/12 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-extrabold transition-colors"
+                >
+                  تغيير على الخريطة
+                </button>
                 <span className="font-bold text-[#FF6B8B]">
                   {currentUser.isCustomLocation
                     ? 'موقع مخصص'
@@ -1204,6 +1256,112 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             </div>
           </div>
         )}
+
+        {locationCooldownAlertOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setLocationCooldownAlertOpen(false)}
+          >
+            <div
+              className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl overflow-hidden shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                    <Clock className="w-4 h-4" />
+                  </span>
+                  <h3 className="text-sm font-extrabold">تنبيه تغيير الموقع</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLocationCooldownAlertOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3.5 text-right">
+                <p className="text-xs font-bold text-neutral-800 dark:text-neutral-100 leading-relaxed">
+                  لقد استهلكت محاولتك المجانية اليوم. عليك الاشتراك في إحدى الباقات (VIP / SVIP / Ultimate) لتغيير الموقع بلا حدود، أو انتظار مرور 24 ساعة للمحاولة المجانية القادمة
+                </p>
+
+                <div className="p-3 rounded-2xl bg-[#FF6B8B]/10 dark:bg-[#FF6B8B]/15 border border-[#FF6B8B]/25 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
+                    الوقت المتبقي:
+                  </span>
+                  <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
+                    {remainingMapCooldownMs > 0
+                      ? `${formatCooldownRemainingArabic(remainingMapCooldownMs)} (${formatCooldownClock(remainingMapCooldownMs)})`
+                      : 'متاح الآن'}
+                  </span>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocationCooldownAlertOpen(false);
+                      setActiveVipSlide(0);
+                      setVipModalOpen(true);
+                    }}
+                    className="w-full py-2.5 rounded-2xl bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <Crown className="w-4 h-4" />
+                    <span>الانتقال إلى صفحة الاشتراكات</span>
+                  </button>
+
+                  {currentUser.isCustomLocation && onResetToRealGps && (
+                    <button
+                      type="button"
+                      disabled={isSyncingLocation}
+                      onClick={async () => {
+                        await onResetToRealGps();
+                        setLocationCooldownAlertOpen(false);
+                      }}
+                      className="w-full py-2.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                    >
+                      <Navigation className="w-3.5 h-3.5" />
+                      <span>العودة لموقعي الحقيقي (GPS) — مجاني دائماً</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setLocationCooldownAlertOpen(false)}
+                    className="w-full py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                  >
+                    إغلاق
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <LocationPickerModal
+          open={locationPickerOpen}
+          onClose={() => setLocationPickerOpen(false)}
+          currentUser={currentUser}
+          isSyncingLocation={isSyncingLocation}
+          onConfirmLocation={async (coords) => {
+            if (onConfirmCustomLocation) {
+              return await onConfirmCustomLocation(coords);
+            }
+          }}
+          onResetToRealGps={async () => {
+            if (onResetToRealGps) {
+              await onResetToRealGps();
+            }
+          }}
+          onOpenVipCarousel={() => {
+            setLocationPickerOpen(false);
+            setActiveVipSlide(0);
+            setVipModalOpen(true);
+          }}
+        />
 
         {renderVipCarouselModal()}
       </div>

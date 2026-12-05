@@ -411,7 +411,6 @@ export default function App() {
   const [vipCarouselExternal, setVipCarouselExternal] = useState(false);
   const [walletModalExternal, setWalletModalExternal] = useState(false);
   const [editInfoExternal, setEditInfoExternal] = useState(false);
-  const [mapPickerExternal, setMapPickerExternal] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -3267,10 +3266,6 @@ export default function App() {
               locationPermission={permissions.location}
               isSyncingLocation={isSyncingLocation}
               onRequestLocationPermission={() => syncCurrentUserLocation({ interactive: true })}
-              mapPickerOpenExternal={mapPickerExternal}
-              onCloseMapPickerExternal={() => setMapPickerExternal(false)}
-              onConfirmCustomLocation={handleConfirmCustomMapLocation}
-              onResetToRealGps={handleResetToRealGpsLocation}
               onSelectUser={handleSelectProfileUser}
               onCreateGroup={handleCreateGroup}
               onJoinGroup={handleJoinGroup}
@@ -3878,10 +3873,9 @@ export default function App() {
               onCompleteVideoAdReward={handleCompleteVideoAdReward}
               lastDailySpinAtMs={lastDailySpinAtMs}
               onClaimDailySpinReward={handleClaimDailySpinReward}
-              onOpenMapLocationPicker={() => {
-                setActiveTab('nearby');
-                setMapPickerExternal(true);
-              }}
+              isSyncingLocation={isSyncingLocation}
+              onConfirmCustomLocation={handleConfirmCustomMapLocation}
+              onResetToRealGps={handleResetToRealGpsLocation}
             />
           )}
         </main>
