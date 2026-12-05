@@ -15,6 +15,7 @@ import {
   signOutFirebase,
   signUpWithEmail,
   verifyReferralCodeInFirestore,
+  sendPasswordResetEmailInFirebaseAuth,
 } from '../services/firebaseService';
 import { auth } from '../firebase';
 import {
@@ -29,6 +30,8 @@ import {
   UserCheck,
   Loader2,
   Gift,
+  X,
+  KeyRound,
 } from 'lucide-react';
 
 export interface PendingFirebaseAuthUser {
@@ -118,6 +121,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKind | null>(null);
+  const [forgotModalOpen, setForgotModalOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetSuccess, setResetSuccess] = useState('');
+  const [sendingReset, setSendingReset] = useState(false);
 
   useEffect(() => {
     if (pendingFirebaseUser) {
@@ -257,6 +265,42 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       setErrorMsg(getFirebaseAuthErrorMessage(err));
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const openForgotModal = () => {
+    setResetEmail(email.trim());
+    setResetError('');
+    setResetSuccess('');
+    setForgotModalOpen(true);
+  };
+
+  const handleSendResetEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sendingReset) return;
+    setResetError('');
+    setResetSuccess('');
+
+    const cleanEmail = resetEmail.trim();
+    if (!cleanEmail) {
+      setResetError('يرجى إدخال البريد الإلكتروني المرتبط بحسابك.');
+      return;
+    }
+
+    setSendingReset(true);
+    try {
+      await sendPasswordResetEmailInFirebaseAuth(cleanEmail);
+      setResetSuccess(
+        `تم إرسال رابط إعادة تعيين كلمة السر إلى ${cleanEmail}. تحقق من بريدك الإلكتروني.`
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'تعذر إرسال رابط الاستعادة، حاول مرة أخرى.';
+      setResetError(msg);
+    } finally {
+      setSendingReset(false);
     }
   };
 
@@ -466,9 +510,21 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                  كلمة المرور
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300">
+                    كلمة المرور
+                  </label>
+                  {authMode === 'login' && (
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={openForgotModal}
+                      className="text-xs font-extrabold text-[#FF6B8B] hover:text-[#F55579] underline underline-offset-2 transition-colors"
+                    >
+                      نسيت كلمة السر؟
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -850,6 +906,100 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       )}
 
       <LegalDocModal doc={activeLegalDoc} onClose={() => setActiveLegalDoc(null)} />
+
+      {forgotModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!sendingReset) setForgotModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center">
+                  <KeyRound className="w-4 h-4" />
+                </span>
+                <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                  استعادة كلمة السر
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={sendingReset}
+                onClick={() => setForgotModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSendResetEmail(e)} className="pt-4 space-y-3">
+              <p className="text-[11px] text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                أدخل بريدك الإلكتروني المسجل وسنرسل لك رابطاً لإعادة تعيين كلمة السر بأمان.
+              </p>
+
+              <div>
+                <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">
+                  البريد الإلكتروني
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="email"
+                    dir="ltr"
+                    value={resetEmail}
+                    onChange={(e) => {
+                      setResetEmail(e.target.value);
+                      if (resetError) setResetError('');
+                    }}
+                    placeholder="name@example.com"
+                    autoComplete="email"
+                    className="w-full pr-9 pl-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-right text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                  />
+                </div>
+              </div>
+
+              {resetError && (
+                <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[#FF4D4F] text-[11px] font-bold flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{resetError}</span>
+                </div>
+              )}
+
+              {resetSuccess && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-start gap-2">
+                  <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{resetSuccess}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="submit"
+                  disabled={sendingReset}
+                  className="py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  {sendingReset && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{sendingReset ? 'جاري الإرسال...' : 'إرسال الرابط'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingReset}
+                  onClick={() => setForgotModalOpen(false)}
+                  className="py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                >
+                  إغلاق
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

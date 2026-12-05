@@ -13,6 +13,7 @@ import {
   EmailAuthProvider,
   reauthenticateWithCredential,
   updatePassword,
+  sendPasswordResetEmail,
   User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -189,6 +190,41 @@ export async function changeUserPasswordInFirestoreAuth(
     }
     if (code === 'auth/requires-recent-login') {
       throw new Error('يرجى إعادة تسجيل الدخول ثم المحاولة مرة أخرى.');
+    }
+    throw new Error(getFirebaseAuthErrorMessage(err));
+  }
+}
+
+const BASIC_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function getCurrentAuthUserEmail(): string {
+  return auth.currentUser?.email?.trim() || '';
+}
+
+export async function sendPasswordResetEmailInFirebaseAuth(email: string): Promise<void> {
+  const cleanEmail = email.trim();
+  if (!cleanEmail || cleanEmail.length > 254 || !BASIC_EMAIL_REGEX.test(cleanEmail)) {
+    throw new Error('يرجى إدخال بريد إلكتروني صحيح.');
+  }
+
+  try {
+    await sendPasswordResetEmail(auth, cleanEmail);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: string }).code)
+        : '';
+    if (code === 'auth/invalid-email') {
+      throw new Error('صيغة البريد الإلكتروني غير صحيحة.');
+    }
+    if (code === 'auth/user-not-found') {
+      throw new Error('لا يوجد حساب مسجل بهذا البريد الإلكتروني.');
+    }
+    if (code === 'auth/too-many-requests') {
+      throw new Error('تم إرسال طلبات كثيرة مؤخراً. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.');
+    }
+    if (code === 'auth/network-request-failed') {
+      throw new Error('تعذّر الاتصال بالشبكة. تحقق من اتصالك بالإنترنت.');
     }
     throw new Error(getFirebaseAuthErrorMessage(err));
   }
