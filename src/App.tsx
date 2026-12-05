@@ -53,6 +53,7 @@ import {
 } from './components/SharedModals';
 import { UserProfileScreen } from './components/UserProfileScreen';
 import { GroupRoomModal } from './components/GroupRoomModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { IncomingCallModal } from './components/IncomingCallModal';
 import { RealTimeCallModal } from './components/RealTimeCallModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
@@ -211,6 +212,47 @@ const GlobalBackHandlers: React.FC<GlobalBackHandlersProps> = ({
   useRegisterBackHandler(leaderboardOpen, onCloseLeaderboard, 75);
   return null;
 };
+
+const CACHED_PROFILE_STORAGE_PREFIX = 'biz_cached_profile_v1_';
+
+function readCachedProfile(uid: string): { user: UserProfile; pointsBalance: number } | null {
+  if (!uid) return null;
+  try {
+    const raw = localStorage.getItem(`${CACHED_PROFILE_STORAGE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { user?: UserProfile; pointsBalance?: number };
+    if (parsed?.user && parsed.user.id === uid) {
+      return {
+        user: parsed.user,
+        pointsBalance: typeof parsed.pointsBalance === 'number' ? parsed.pointsBalance : 0,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(uid: string, user: UserProfile, pointsBalance: number): void {
+  if (!uid) return;
+  try {
+    localStorage.setItem(
+      `${CACHED_PROFILE_STORAGE_PREFIX}${uid}`,
+      JSON.stringify({ user, pointsBalance })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearCachedProfile(uid: string | null | undefined): void {
+  if (!uid) return;
+  try {
+    localStorage.removeItem(`${CACHED_PROFILE_STORAGE_PREFIX}${uid}`);
+  } catch {
+    // ignore
+  }
+}
 
 export default function App() {
   const [authMode, setAuthMode] = useState<'loading' | 'firebase' | 'demo' | null>('loading');
@@ -394,16 +436,28 @@ export default function App() {
 
   // Capture ?ref=CODE immediately on boot so it persists in localStorage
   useEffect(() => {
-    captureReferralFromUrl();
+    try {
+      captureReferralFromUrl();
+    } catch {
+      // ignore URL/storage issues
+    }
   }, []);
 
   // Unlock Web Audio API on first user gesture & keep browser notification permission synced
   useEffect(() => {
     const handleUnlock = () => {
-      unlockAudioContext();
+      try {
+        unlockAudioContext();
+      } catch {
+        // ignore audio errors
+      }
     };
     const syncPermission = () => {
-      setBrowserNotifPermission(getBrowserNotificationPermission());
+      try {
+        setBrowserNotifPermission(getBrowserNotificationPermission());
+      } catch {
+        // ignore permission check errors
+      }
     };
     window.addEventListener('pointerdown', handleUnlock, { once: true, passive: true });
     window.addEventListener('keydown', handleUnlock, { once: true, passive: true });
@@ -415,52 +469,132 @@ export default function App() {
     };
   }, []);
 
-  // Listen to Firebase Auth state changes to auto-restore signed-in sessions & update presence
+  // Listen to Firebase Auth state changes to auto-restore signed-in sessions & never hang on splash
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (!fbUser) {
-        activePresenceUidRef.current = null;
-        setPendingFirebaseUser(null);
-        setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
-        return;
-      }
-      if (authModeRef.current === 'demo') return;
+    let disposed = false;
 
-      // Immediately mark authenticated user online with serverTimestamp()
-      activePresenceUidRef.current = fbUser.uid;
-      void setUserPresenceInFirestore(fbUser.uid, true);
-
+    const authWatchdog = window.setTimeout(() => {
+      if (disposed || authModeRef.current !== 'loading') return;
       try {
-        const existing = await fetchUserProfile(fbUser.uid);
-        if (existing) {
+        const currentFbUser = auth.currentUser;
+        if (currentFbUser) {
+          const cached = readCachedProfile(currentFbUser.uid);
+          if (cached) {
+            setPendingFirebaseUser(null);
+            setCurrentUser({
+              ...cached.user,
+              online: true,
+              isOnline: true,
+              lastActiveMinutes: 0,
+              lastSeenLabel: 'على الإنترنت الآن',
+              lastActiveLabel: 'على الإنترنت الآن',
+            });
+            setPointsBalance(cached.pointsBalance);
+            setLastDailySpinAtMs(cached.user.lastDailySpinAtMs ?? null);
+            setAuthMode('firebase');
+            return;
+          }
+        }
+      } catch {
+        // ignore auth cache read error
+      }
+      setAuthMode((prev) => (prev === 'loading' ? null : prev));
+    }, 3200);
+
+    const unsub = onAuthStateChanged(
+      auth,
+      async (fbUser) => {
+        if (disposed) return;
+        window.clearTimeout(authWatchdog);
+
+        if (!fbUser) {
+          clearCachedProfile(activePresenceUidRef.current);
+          activePresenceUidRef.current = null;
+          setPendingFirebaseUser(null);
+          setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
+          return;
+        }
+        if (authModeRef.current === 'demo') return;
+
+        // Immediately restore cached profile if available so user enters main UI without delay
+        const cached = readCachedProfile(fbUser.uid);
+        if (cached) {
           setPendingFirebaseUser(null);
           setCurrentUser({
-            ...existing.user,
+            ...cached.user,
             online: true,
             isOnline: true,
             lastActiveMinutes: 0,
             lastSeenLabel: 'على الإنترنت الآن',
             lastActiveLabel: 'على الإنترنت الآن',
           });
-          setPointsBalance(existing.pointsBalance);
-          setLastDailySpinAtMs(existing.user.lastDailySpinAtMs ?? null);
+          setPointsBalance(cached.pointsBalance);
+          setLastDailySpinAtMs(cached.user.lastDailySpinAtMs ?? null);
           setAuthMode('firebase');
-        } else {
-          const isGoogle = fbUser.providerData.some((p) => p.providerId === 'google.com');
-          setPendingFirebaseUser({
-            uid: fbUser.uid,
-            email: fbUser.email || '',
-            displayName: fbUser.displayName || '',
-            photoURL: fbUser.photoURL || undefined,
-            provider: isGoogle ? 'google' : 'email',
-          });
-          setAuthMode(null);
         }
-      } catch {
-        setAuthMode(null);
+
+        // Mark authenticated user online safely
+        activePresenceUidRef.current = fbUser.uid;
+        void setUserPresenceInFirestore(fbUser.uid, true).catch(() => {});
+
+        try {
+          const existing = await Promise.race([
+            fetchUserProfile(fbUser.uid),
+            new Promise<never>((_, reject) =>
+              window.setTimeout(() => reject(new Error('profile_fetch_timeout')), 4000)
+            ),
+          ]);
+          if (disposed) return;
+
+          if (existing) {
+            writeCachedProfile(fbUser.uid, existing.user, existing.pointsBalance);
+            setPendingFirebaseUser(null);
+            setCurrentUser({
+              ...existing.user,
+              online: true,
+              isOnline: true,
+              lastActiveMinutes: 0,
+              lastSeenLabel: 'على الإنترنت الآن',
+              lastActiveLabel: 'على الإنترنت الآن',
+            });
+            setPointsBalance(existing.pointsBalance);
+            setLastDailySpinAtMs(existing.user.lastDailySpinAtMs ?? null);
+            setAuthMode('firebase');
+          } else {
+            clearCachedProfile(fbUser.uid);
+            const isGoogle = fbUser.providerData.some((p) => p.providerId === 'google.com');
+            setPendingFirebaseUser({
+              uid: fbUser.uid,
+              email: fbUser.email || '',
+              displayName: fbUser.displayName || '',
+              photoURL: fbUser.photoURL || undefined,
+              provider: isGoogle ? 'google' : 'email',
+            });
+            setAuthMode(null);
+          }
+        } catch {
+          if (disposed) return;
+          if (!cached) {
+            setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
+          }
+        }
+      },
+      () => {
+        if (disposed) return;
+        window.clearTimeout(authWatchdog);
+        setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
       }
-    });
-    return () => unsub();
+    );
+
+    return () => {
+      disposed = true;
+      window.clearTimeout(authWatchdog);
+      try {
+        unsub();
+      } catch {
+        // ignore unsubscribe error
+      }
+    };
   }, []);
 
   // Attach real-time Firestore listeners ONLY when authenticated with Firebase
@@ -518,6 +652,7 @@ export default function App() {
 
     const unsubs = [
       subscribeToCurrentUser(firebaseUid, ({ user, pointsBalance: pts }) => {
+        writeCachedProfile(firebaseUid, user, pts);
         setCurrentUser((prev) => ({
           ...user,
           receivedGifts: prev?.receivedGifts,
@@ -1010,20 +1145,21 @@ export default function App() {
       referralReason?: ReferralRedeemResult['reason'];
     }
   ) => {
-    setPendingFirebaseUser(null);
-    setCurrentUser(user);
-    setPointsBalance(
+    const resolvedInitialPoints =
       typeof options?.initialPointsBalance === 'number'
         ? options.initialPointsBalance
         : isNewAccount
         ? 0
-        : pointsBalance
-    );
+        : pointsBalance;
+    setPendingFirebaseUser(null);
+    setCurrentUser(user);
+    setPointsBalance(resolvedInitialPoints);
     setAuthMode(options?.isDemo ? 'demo' : 'firebase');
     if (!options?.isDemo) {
       const uid = options?.firebaseUid || user.id;
+      writeCachedProfile(uid, user, resolvedInitialPoints);
       activePresenceUidRef.current = uid;
-      void setUserPresenceInFirestore(uid, true);
+      void setUserPresenceInFirestore(uid, true).catch(() => {});
     }
     setActiveTab('nearby');
     if (options?.referralAwarded) {
@@ -2555,8 +2691,9 @@ export default function App() {
             type="button"
             onClick={async () => {
               if (authMode === 'firebase' && currentUser) {
-                await setUserPresenceInFirestore(currentUser.id, false);
-                await signOutFirebase();
+                clearCachedProfile(currentUser.id);
+                await setUserPresenceInFirestore(currentUser.id, false).catch(() => {});
+                await signOutFirebase().catch(() => {});
               }
               activePresenceUidRef.current = null;
               setAuthMode(null);
@@ -3310,8 +3447,9 @@ export default function App() {
               }}
               onLogout={async () => {
                 if (authMode === 'firebase' && effectiveCurrentUser) {
-                  await setUserPresenceInFirestore(effectiveCurrentUser.id, false);
-                  await signOutFirebase();
+                  clearCachedProfile(effectiveCurrentUser.id);
+                  await setUserPresenceInFirestore(effectiveCurrentUser.id, false).catch(() => {});
+                  await signOutFirebase().catch(() => {});
                 }
                 activePresenceUidRef.current = null;
                 setAdminOpen(false);
@@ -3448,50 +3586,57 @@ export default function App() {
         )}
 
         {/* Group Chat & Details Room */}
-        <GroupRoomModal
-          group={activeGroup}
-          currentUser={effectiveCurrentUser}
-          pointsBalance={pointsBalance}
-          allUsers={allKnownUsers}
-          isFirebaseMode={authMode === 'firebase'}
-          demoMessages={activeGroup ? demoGroupMessages[activeGroup.id] || [] : []}
-          onClose={() => setActiveGroupId(null)}
-          onJoinGroup={handleJoinGroup}
-          onSendDemoMessage={handleSendDemoGroupMessage}
-          onToggleGroupPrivacy={handleToggleGroupPrivacy}
-          onToggleModerator={handleToggleGroupModerator}
-          onKickMember={handleKickGroupMember}
-          onLeaveGroup={handleLeaveGroup}
-          onDeleteGroup={handleDeleteGroup}
-          onSendGiftToMember={handleSendGroupGiftToMember}
-          onReportGroup={(grp, creatorProfile, reason) => {
-            handleReportSubmission(
-              creatorProfile,
-              `بلاغ عن مجموعة "${grp.name}": ${reason}`
-            );
-          }}
-          onSelectUserById={(uid) => {
-            if (uid === effectiveCurrentUser.id) {
-              handleSelectProfileUser(effectiveCurrentUser);
-              return;
-            }
-            const found = users.find((u) => u.id === uid);
-            if (found) {
-              handleSelectProfileUser(found);
-            } else if (authMode === 'firebase') {
-              void fetchUserProfile(uid).then((profile) => {
-                if (profile) handleSelectProfileUser(profile.user);
-              });
-            }
-          }}
-          onRequestCameraMic={ensureCameraMicPermission}
-          onOpenWalletTopUp={() => {
-            setActiveGroupId(null);
-            setActiveTab('me');
-            setWalletModalExternal(true);
-          }}
-          onToast={showToast}
-        />
+        {activeGroup && (
+          <ErrorBoundary
+            onDismiss={() => setActiveGroupId(null)}
+            dismissLabel="إغلاق نافذة المجموعة"
+          >
+            <GroupRoomModal
+              group={activeGroup}
+              currentUser={effectiveCurrentUser}
+              pointsBalance={pointsBalance}
+              allUsers={allKnownUsers}
+              isFirebaseMode={authMode === 'firebase'}
+              demoMessages={demoGroupMessages[activeGroup.id] || []}
+              onClose={() => setActiveGroupId(null)}
+              onJoinGroup={handleJoinGroup}
+              onSendDemoMessage={handleSendDemoGroupMessage}
+              onToggleGroupPrivacy={handleToggleGroupPrivacy}
+              onToggleModerator={handleToggleGroupModerator}
+              onKickMember={handleKickGroupMember}
+              onLeaveGroup={handleLeaveGroup}
+              onDeleteGroup={handleDeleteGroup}
+              onSendGiftToMember={handleSendGroupGiftToMember}
+              onReportGroup={(grp, creatorProfile, reason) => {
+                handleReportSubmission(
+                  creatorProfile,
+                  `بلاغ عن مجموعة "${grp.name}": ${reason}`
+                );
+              }}
+              onSelectUserById={(uid) => {
+                if (uid === effectiveCurrentUser.id) {
+                  handleSelectProfileUser(effectiveCurrentUser);
+                  return;
+                }
+                const found = users.find((u) => u.id === uid);
+                if (found) {
+                  handleSelectProfileUser(found);
+                } else if (authMode === 'firebase') {
+                  void fetchUserProfile(uid).then((profile) => {
+                    if (profile) handleSelectProfileUser(profile.user);
+                  });
+                }
+              }}
+              onRequestCameraMic={ensureCameraMicPermission}
+              onOpenWalletTopUp={() => {
+                setActiveGroupId(null);
+                setActiveTab('me');
+                setWalletModalExternal(true);
+              }}
+              onToast={showToast}
+            />
+          </ErrorBoundary>
+        )}
 
         {/* Full-Screen User Personal Profile (Details + Photos) */}
         <UserProfileScreen

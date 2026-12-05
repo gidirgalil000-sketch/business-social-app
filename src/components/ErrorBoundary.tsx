@@ -7,11 +7,17 @@ interface ErrorBoundaryState {
   isFirestorePermissionError: boolean;
 }
 
+interface ErrorBoundaryProps {
+  children: React.ReactNode;
+  onDismiss?: () => void;
+  dismissLabel?: string;
+}
+
 export class ErrorBoundary extends React.Component<
-  { children: React.ReactNode },
+  ErrorBoundaryProps,
   ErrorBoundaryState
 > {
-  constructor(props: { children: React.ReactNode }) {
+  constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = {
       hasError: false,
@@ -46,7 +52,7 @@ export class ErrorBoundary extends React.Component<
       return (
         <div
           dir="rtl"
-          className="min-h-dvh w-full bg-neutral-50 dark:bg-[#121212] flex items-center justify-center p-6"
+          className="fixed inset-0 z-[70] min-h-dvh w-full bg-neutral-50 dark:bg-[#121212] flex items-center justify-center p-6"
         >
           <div className="w-full max-w-[380px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-6 shadow-xl border border-neutral-100 dark:border-neutral-800 text-center space-y-4">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-[#FF4D4F] flex items-center justify-center">
@@ -62,11 +68,22 @@ export class ErrorBoundary extends React.Component<
             </p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => {
+                if (this.props.onDismiss) {
+                  this.setState({
+                    hasError: false,
+                    errorMessage: '',
+                    isFirestorePermissionError: false,
+                  });
+                  this.props.onDismiss();
+                } else {
+                  window.location.reload();
+                }
+              }}
               className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>إعادة تحميل التطبيق</span>
+              <span>{this.props.dismissLabel || 'إعادة تحميل التطبيق'}</span>
             </button>
           </div>
         </div>

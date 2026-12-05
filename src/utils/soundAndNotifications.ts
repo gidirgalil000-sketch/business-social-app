@@ -3,18 +3,22 @@ const SOUND_PREF_KEY = 'business_app_sound_enabled';
 let sharedAudioCtx: AudioContext | null = null;
 
 function getOrCreateAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return null;
-  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
-    sharedAudioCtx = new AudioCtx();
+  try {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  } catch {
+    return null;
   }
-  if (sharedAudioCtx.state === 'suspended') {
-    sharedAudioCtx.resume().catch(() => {});
-  }
-  return sharedAudioCtx;
 }
 
 export function unlockAudioContext(): void {
@@ -74,25 +78,29 @@ export function playMessageNotificationChime(): void {
 }
 
 export function getBrowserNotificationPermission(): NotificationPermission | 'unsupported' {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
+  try {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      return 'unsupported';
+    }
+    return Notification.permission;
+  } catch {
     return 'unsupported';
   }
-  return Notification.permission;
 }
 
 export async function requestBrowserNotificationPermission(): Promise<
   NotificationPermission | 'unsupported'
 > {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return 'unsupported';
-  }
-  if (Notification.permission !== 'default') {
-    return Notification.permission;
-  }
   try {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      return 'unsupported';
+    }
+    if (Notification.permission !== 'default') {
+      return Notification.permission;
+    }
     return await Notification.requestPermission();
   } catch {
-    return Notification.permission;
+    return 'unsupported';
   }
 }
 
@@ -103,10 +111,10 @@ export function showBrowserNotification(params: {
   tag?: string;
   onClick?: () => void;
 }): void {
-  if (typeof window === 'undefined' || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
-
   try {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+
     const safeIcon =
       params.icon && (params.icon.startsWith('http') || params.icon.startsWith('/'))
         ? params.icon

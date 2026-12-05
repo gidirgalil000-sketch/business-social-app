@@ -87,23 +87,27 @@ const GROUP_REPORT_REASONS = [
 ];
 
 function pickSupportedAudioMimeType(): string | undefined {
-  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+  try {
+    if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+      return undefined;
+    }
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4',
+      'audio/aac',
+      'audio/ogg;codecs=opus',
+    ];
+    return candidates.find((type) => {
+      try {
+        return MediaRecorder.isTypeSupported(type);
+      } catch {
+        return false;
+      }
+    });
+  } catch {
     return undefined;
   }
-  const candidates = [
-    'audio/webm;codecs=opus',
-    'audio/webm',
-    'audio/mp4',
-    'audio/aac',
-    'audio/ogg;codecs=opus',
-  ];
-  return candidates.find((type) => {
-    try {
-      return MediaRecorder.isTypeSupported(type);
-    } catch {
-      return false;
-    }
-  });
 }
 
 function blobToAudioDataUrl(blob: Blob): Promise<string> {
@@ -404,14 +408,25 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   // Stop active recording & playback on unmount
   useEffect(() => {
     return () => {
-      if (recordStreamRef.current) {
-        recordStreamRef.current.getTracks().forEach((t) => {
-          try {
-            t.stop();
-          } catch {
-            // ignore
-          }
-        });
+      try {
+        if (voiceAudioRef.current) {
+          voiceAudioRef.current.pause();
+        }
+      } catch {
+        // ignore audio pause errors
+      }
+      try {
+        if (recordStreamRef.current) {
+          recordStreamRef.current.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch {
+              // ignore
+            }
+          });
+        }
+      } catch {
+        // ignore stream cleanup errors
       }
     };
   }, []);
@@ -486,8 +501,12 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   });
 
   const handleImageSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const file = e.target?.files?.[0];
+    try {
+      e.target.value = '';
+    } catch {
+      // ignore input reset error
+    }
     if (!file || !isMember) return;
 
     const replySnapshot = replyTarget || undefined;
@@ -519,8 +538,12 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   };
 
   const handleVideoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const file = e.target?.files?.[0];
+    try {
+      e.target.value = '';
+    } catch {
+      // ignore input reset error
+    }
     if (!file || !isMember) return;
 
     const replySnapshot = replyTarget || undefined;
@@ -552,16 +575,25 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
   const startVoiceRecording = async () => {
     setVoiceError(null);
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    const hasMediaApis =
+      typeof window !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof MediaRecorder !== 'undefined';
+    if (!hasMediaApis) {
       setVoiceError('متصفحك الحالي لا يدعم تسجيل الرسائل الصوتية');
       return;
     }
 
-    if (voiceAudioRef.current) {
-      voiceAudioRef.current.pause();
-      setPlayingMsgId(null);
-      setVoiceProgress(0);
-      setVoiceElapsedSec(0);
+    try {
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+        setPlayingMsgId(null);
+        setVoiceProgress(0);
+        setVoiceElapsedSec(0);
+      }
+    } catch {
+      // ignore audio pause errors
     }
 
     try {
@@ -661,16 +693,22 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     voiceCancelledRef.current = cancel;
     setIsRecording(false);
     setRecordSeconds(0);
-    const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== 'inactive') {
-      try {
+    try {
+      const rec = mediaRecorderRef.current;
+      if (rec && rec.state !== 'inactive') {
         rec.stop();
-      } catch {
-        // ignore
+      } else if (recordStreamRef.current) {
+        recordStreamRef.current.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
+        recordStreamRef.current = null;
       }
-    } else if (recordStreamRef.current) {
-      recordStreamRef.current.getTracks().forEach((t) => t.stop());
-      recordStreamRef.current = null;
+    } catch {
+      // ignore stop errors
     }
   };
 

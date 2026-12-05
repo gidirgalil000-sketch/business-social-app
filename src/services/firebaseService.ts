@@ -1848,8 +1848,10 @@ export async function uploadChatVideoToStorage(
   senderUid: string | null,
   file: File
 ): Promise<string> {
-  const isVideoMime = file.type.startsWith('video/');
-  const hasVideoExt = /\.(mp4|webm|mov|m4v|3gp|mkv|avi)$/i.test(file.name || '');
+  const safeType = typeof file.type === 'string' ? file.type : '';
+  const safeName = typeof file.name === 'string' ? file.name : '';
+  const isVideoMime = safeType.startsWith('video/');
+  const hasVideoExt = /\.(mp4|webm|mov|m4v|3gp|mkv|avi)$/i.test(safeName);
   if (!isVideoMime && !hasVideoExt) {
     throw new Error('يرجى اختيار ملف فيديو صالح (MP4 أو WebM أو MOV).');
   }
@@ -1864,7 +1866,11 @@ export async function uploadChatVideoToStorage(
         return dataUrl;
       }
     }
-    return URL.createObjectURL(file);
+    try {
+      return URL.createObjectURL(file);
+    } catch {
+      return await blobToDataUrl(file);
+    }
   }
 
   const extMatch = (file.name || '').match(/\.([a-zA-Z0-9]+)$/);
