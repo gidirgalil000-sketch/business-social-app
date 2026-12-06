@@ -97,8 +97,10 @@ import {
   INVITEE_WELCOME_BONUS_POINTS,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
+  joinVoiceRoomPresenceInFirestore,
   keepBottleAndStartChatInFirestore,
   kickGroupMemberInFirestore,
+  kickUserFromVoiceRoomInFirestore,
   leaveGroupInFirestore,
   leaveVoiceRoomSeatsInFirestore,
   markChatMessagesDeliveredFirestore,
@@ -2074,6 +2076,8 @@ export default function App() {
       topicTag,
       isHot: true,
       followerIds: [],
+      participantIds: [effectiveCurrentUser.id],
+      kickedUserIds: [],
       seats: buildDefaultVoiceSeats(effectiveCurrentUser),
       initialMessages: [
         {
@@ -2087,6 +2091,102 @@ export default function App() {
     setDemoVoiceRooms((prev) => [demoRoom, ...prev]);
     showToast(`تم إنشاء غرفة "${name}" بنجاح 🎙️`);
     return demoRoom;
+  };
+
+  const handleJoinVoiceRoomPresence = async (
+    roomId: string
+  ): Promise<{ ok: boolean; kicked?: boolean; reason?: string }> => {
+    if (!effectiveCurrentUser) return { ok: false, reason: 'يرجى تسجيل الدخول أولاً' };
+    if (authMode === 'firebase') {
+      return joinVoiceRoomPresenceInFirestore(roomId, effectiveCurrentUser.id);
+    }
+    const targetRoom = demoVoiceRooms.find((r) => r.id === roomId);
+    if (!targetRoom) return { ok: false, reason: 'الغرفة غير موجودة' };
+    if (targetRoom.kickedUserIds?.includes(effectiveCurrentUser.id)) {
+      return {
+        ok: false,
+        kicked: true,
+        reason: 'تم طردك من هذه الغرفة ولا يمكنك الدخول إليها',
+      };
+    }
+    setDemoVoiceRooms((prev) =>
+      prev.map((r) => {
+        if (r.id !== roomId) return r;
+        const prevParticipants = r.participantIds || [];
+        const nextParticipants = prevParticipants.includes(effectiveCurrentUser.id)
+          ? prevParticipants
+          : [...prevParticipants, effectiveCurrentUser.id];
+        const occupiedCount = r.seats.filter((s) => Boolean(s.userName)).length;
+        return {
+          ...r,
+          participantIds: nextParticipants,
+          activeCount: Math.max(occupiedCount, nextParticipants.length),
+        };
+      })
+    );
+    return { ok: true };
+  };
+
+  const handleKickVoiceRoomUser = async (
+    roomId: string,
+    targetUserId: string
+  ): Promise<boolean> => {
+    if (!effectiveCurrentUser || !targetUserId) return false;
+    if (authMode === 'firebase') {
+      const res = await kickUserFromVoiceRoomInFirestore(
+        roomId,
+        effectiveCurrentUser.id,
+        targetUserId
+      );
+      if (res.ok) {
+        showToast('تم طرد المستخدم من الغرفة الصوتية');
+      } else if (res.reason) {
+        showToast(res.reason);
+      }
+      return res.ok;
+    }
+
+    const room = demoVoiceRooms.find((r) => r.id === roomId);
+    if (!room || room.hostId !== effectiveCurrentUser.id) {
+      showToast('فقط صاحب الغرفة يمكنه طرد الأعضاء');
+      return false;
+    }
+    if (targetUserId === effectiveCurrentUser.id) {
+      showToast('لا يمكن طرد صاحب الغرفة');
+      return false;
+    }
+    setDemoVoiceRooms((prev) =>
+      prev.map((r) => {
+        if (r.id !== roomId) return r;
+        const nextSeats = r.seats.map((s) =>
+          s.userId === targetUserId
+            ? {
+                ...s,
+                userId: null,
+                userName: null,
+                avatar: null,
+                isMuted: false,
+                isSpeaking: false,
+              }
+            : s
+        );
+        const nextParticipants = (r.participantIds || []).filter((id) => id !== targetUserId);
+        const prevKicked = r.kickedUserIds || [];
+        const nextKicked = prevKicked.includes(targetUserId)
+          ? prevKicked
+          : [...prevKicked, targetUserId];
+        const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
+        return {
+          ...r,
+          seats: nextSeats,
+          participantIds: nextParticipants,
+          kickedUserIds: nextKicked,
+          activeCount: Math.max(occupiedCount, nextParticipants.length),
+        };
+      })
+    );
+    showToast('تم طرد المستخدم من الغرفة الصوتية');
+    return true;
   };
 
   const handleToggleVoiceSeat = async (
@@ -2116,22 +2216,38 @@ export default function App() {
 
     const room = demoVoiceRooms.find((r) => r.id === roomId);
     if (!room) return false;
+    if (room.kickedUserIds?.includes(effectiveCurrentUser.id)) {
+      showToast('تم طردك من هذه الغرفة الصوتية');
+      return false;
+    }
     const target = room.seats.find((s) => s.seatIndex === seatIndex);
     if (!target) return false;
 
-    if (!target.userName && target.isLocked) {
-      showToast('هذا المقعد مغلق من قِبل مضيف الغرفة');
+    if (target.isLocked) {
+      showToast('هذا المقعد مغلق من قِبل صاحب الغرفة 🔒');
       return false;
     }
 
-    const entryCost = options?.emptyOwnerlessCost ?? 0;
-    const hasAnyOccupant = room.seats.some((s) => Boolean(s.userName));
-    if (!target.userName && entryCost > 0 && !hasAnyOccupant && room.hostId !== effectiveCurrentUser.id) {
-      if (pointsBalance < entryCost) {
-        showToast(`رصيدك غير كافٍ (تحتاج ${entryCost}P لأخذ المايك)`);
+    const isHost = Boolean(room.hostId && room.hostId === effectiveCurrentUser.id);
+    const isHostPresent =
+      isHost ||
+      Boolean(
+        room.hostId &&
+          (room.participantIds?.includes(room.hostId) ||
+            room.seats.some((s) => s.userId === room.hostId))
+      );
+    const isSubscriber =
+      effectiveCurrentUser.vipTier === 'vip' ||
+      effectiveCurrentUser.vipTier === 'svip' ||
+      effectiveCurrentUser.vipTier === 'ultimate';
+    const requiredCost = !target.userName && !isHost && !isHostPresent && !isSubscriber ? 50 : 0;
+
+    if (requiredCost > 0) {
+      if (pointsBalance < requiredCost) {
+        showToast(`رصيدك غير كافٍ (تحتاج ${requiredCost}P لأخذ المايك عند غياب صاحب الغرفة)`);
         return false;
       }
-      const nextBalance = pointsBalance - entryCost;
+      const nextBalance = pointsBalance - requiredCost;
       setPointsBalance(nextBalance);
       setCurrentUser((prev) => (prev ? { ...prev, pointsBalance: nextBalance } : prev));
     }
@@ -2142,7 +2258,11 @@ export default function App() {
         const t = r.seats.find((s) => s.seatIndex === seatIndex);
         if (!t) return r;
         let nextSeats = r.seats;
+        let nextParticipants = r.participantIds || [];
         if (!t.userName) {
+          if (!nextParticipants.includes(effectiveCurrentUser.id)) {
+            nextParticipants = [...nextParticipants, effectiveCurrentUser.id];
+          }
           nextSeats = r.seats.map((s) => {
             if (s.seatIndex === seatIndex) {
               return {
@@ -2187,10 +2307,12 @@ export default function App() {
               : s
           );
         }
+        const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
         return {
           ...r,
           seats: nextSeats,
-          activeCount: nextSeats.filter((s) => Boolean(s.userName)).length,
+          participantIds: nextParticipants,
+          activeCount: Math.max(occupiedCount, nextParticipants.length),
         };
       })
     );
@@ -2228,10 +2350,11 @@ export default function App() {
               }
             : { ...s, isLocked: false };
         });
+        const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
         return {
           ...room,
           seats: nextSeats,
-          activeCount: nextSeats.filter((s) => Boolean(s.userName)).length,
+          activeCount: Math.max(occupiedCount, (room.participantIds || []).length),
         };
       })
     );
@@ -2318,10 +2441,15 @@ export default function App() {
               }
             : s
         );
+        const nextParticipants = (room.participantIds || []).filter(
+          (id) => id !== effectiveCurrentUser.id
+        );
+        const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
         return {
           ...room,
           seats: nextSeats,
-          activeCount: nextSeats.filter((s) => Boolean(s.userName)).length,
+          participantIds: nextParticipants,
+          activeCount: Math.max(occupiedCount, nextParticipants.length),
         };
       })
     );
@@ -3393,6 +3521,8 @@ export default function App() {
               visitors={resolvedVisitors}
               isFirebaseMode={authMode === 'firebase'}
               onCreateVoiceRoom={handleCreateVoiceRoom}
+              onJoinVoiceRoomPresence={handleJoinVoiceRoomPresence}
+              onKickVoiceRoomUser={handleKickVoiceRoomUser}
               onToggleVoiceSeat={handleToggleVoiceSeat}
               onToggleVoiceSeatLock={handleToggleVoiceSeatLock}
               onToggleVoiceMute={handleToggleVoiceMute}

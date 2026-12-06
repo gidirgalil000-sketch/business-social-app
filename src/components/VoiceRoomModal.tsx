@@ -23,6 +23,7 @@ import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   Check,
   Coins,
+  Crown,
   FolderOpen,
   Gift,
   Heart,
@@ -44,6 +45,8 @@ import {
   ShieldAlert,
   Sparkles,
   Unlock,
+  User,
+  UserX,
   Users,
   VolumeX,
   X,
@@ -79,6 +82,7 @@ interface VoiceRoomModalProps {
     options?: VoiceRoomSeatToggleOptions
   ) => Promise<boolean> | boolean;
   onToggleSeatLock: (roomId: string, seatIndex: number) => Promise<void> | void;
+  onKickUser?: (roomId: string, targetUserId: string) => Promise<boolean> | boolean;
   onToggleMute: (roomId: string) => void;
   onUpdateRoomName: (roomId: string, newName: string) => Promise<void> | void;
   onToggleFollow: (roomId: string) => Promise<void> | void;
@@ -110,6 +114,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   onClose,
   onToggleSeat,
   onToggleSeatLock,
+  onKickUser,
   onToggleMute,
   onUpdateRoomName,
   onToggleFollow,
@@ -160,6 +165,13 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const localPlaylistEndRef = useRef<HTMLDivElement>(null);
 
   const [resolvedProfiles, setResolvedProfiles] = useState<Record<string, UserProfile>>({});
+  const [showParticipantsModal, setShowParticipantsModal] = useState(false);
+  const [hostTargetSeatUser, setHostTargetSeatUser] = useState<{
+    userId: string;
+    userName: string;
+    avatar: string | null;
+  } | null>(null);
+  const [kickingUserId, setKickingUserId] = useState<string | null>(null);
 
   const stopAndCleanupMusic = () => {
     musicEngineRef.current?.stop();
@@ -184,6 +196,16 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   useRegisterBackHandler(
     Boolean(room) && showGiftRecipientModal,
     () => setShowGiftRecipientModal(false),
+    56
+  );
+  useRegisterBackHandler(
+    Boolean(room) && showParticipantsModal,
+    () => setShowParticipantsModal(false),
+    56
+  );
+  useRegisterBackHandler(
+    Boolean(room) && Boolean(hostTargetSeatUser),
+    () => setHostTargetSeatUser(null),
     56
   );
   useRegisterBackHandler(
@@ -220,6 +242,9 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     setPendingCostSeatIndex(null);
     setShowGiftRecipientModal(false);
     setGiftRecipientUser(null);
+    setShowParticipantsModal(false);
+    setHostTargetSeatUser(null);
+    setKickingUserId(null);
     setShowMusicModal(false);
     stopAndCleanupMusic();
   }, [room?.id]);
@@ -283,13 +308,16 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [room?.id, messages.length]);
 
-  // Resolve any seated user IDs missing from known users list
+  // Resolve any seated or present participant user IDs missing from known users list
   useEffect(() => {
     if (!room || !isFirebaseMode) return;
     const candidateIds = new Set<string>();
     if (room.hostId) candidateIds.add(room.hostId);
     seats.forEach((s) => {
       if (s.userId) candidateIds.add(s.userId);
+    });
+    (room.participantIds || []).forEach((uid) => {
+      if (uid) candidateIds.add(uid);
     });
     const missing = Array.from(candidateIds).filter(
       (id) =>
@@ -322,7 +350,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [room?.id, seats, isFirebaseMode, currentUser.id, users, resolvedProfiles]);
+  }, [room?.id, room?.participantIds, seats, isFirebaseMode, currentUser.id, users, resolvedProfiles]);
 
   const giftRecipientCandidates = useMemo(() => {
     if (!room) return [];
@@ -362,30 +390,106 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     return Array.from(map.values());
   }, [room, seats, currentUser.id, users, resolvedProfiles]);
 
+  const roomParticipants = useMemo(() => {
+    if (!room) return [];
+    const byId = new Map<
+      string,
+      {
+        userId: string;
+        name: string;
+        avatar: string;
+        isHost: boolean;
+        seatIndex: number | null;
+      }
+    >();
+
+    const upsertParticipant = (
+      uid: string,
+      fallbackName?: string | null,
+      fallbackAvatar?: string | null,
+      seatIndex: number | null = null
+    ) => {
+      if (!uid) return;
+      const profile =
+        uid === currentUser.id
+          ? currentUser
+          : users.find((u) => u.id === uid) || resolvedProfiles[uid];
+      const existing = byId.get(uid);
+      byId.set(uid, {
+        userId: uid,
+        name: profile?.name || fallbackName || existing?.name || 'عضو الغرفة',
+        avatar: profile?.avatar || fallbackAvatar || existing?.avatar || room.avatar,
+        isHost: Boolean(room.hostId && room.hostId === uid),
+        seatIndex: seatIndex !== null ? seatIndex : existing?.seatIndex ?? null,
+      });
+    };
+
+    if (!room.kickedUserIds?.includes(currentUser.id)) {
+      upsertParticipant(currentUser.id, currentUser.name, currentUser.avatar);
+    }
+    (room.participantIds || []).forEach((uid) => {
+      if (room.kickedUserIds?.includes(uid)) return;
+      if (uid === room.hostId) {
+        upsertParticipant(uid, room.hostName, room.avatar);
+      } else {
+        upsertParticipant(uid);
+      }
+    });
+    seats.forEach((s) => {
+      if (s.userId && s.userName && !room.kickedUserIds?.includes(s.userId)) {
+        upsertParticipant(s.userId, s.userName, s.avatar, s.seatIndex);
+      }
+    });
+
+    return Array.from(byId.values()).sort((a, b) => {
+      if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
+      if ((a.seatIndex !== null) !== (b.seatIndex !== null)) {
+        return a.seatIndex !== null ? -1 : 1;
+      }
+      return 0;
+    });
+  }, [room, seats, currentUser, users, resolvedProfiles]);
+
   if (!room) return null;
 
   const isHost = Boolean(room.hostId && room.hostId === currentUser.id);
+  const isHostPresent =
+    isHost ||
+    Boolean(
+      room.hostId &&
+        (room.participantIds?.includes(room.hostId) ||
+          seats.some((s) => s.userId === room.hostId))
+    );
+  const isSubscriber =
+    currentUser.vipTier === 'vip' ||
+    currentUser.vipTier === 'svip' ||
+    currentUser.vipTier === 'ultimate';
   const mySeatedSeat =
     seats.find(
       (s) => (s.userId && s.userId === currentUser.id) || s.userName === currentUser.name
     ) || null;
   const occupiedCount = seats.filter((s) => Boolean(s.userName)).length;
-  const displayActiveCount = Math.max(occupiedCount, room.activeCount || 0);
+  const displayActiveCount = Math.max(
+    occupiedCount,
+    roomParticipants.length,
+    room.activeCount || 0
+  );
   const isFollowing = Boolean(room.followerIds?.includes(currentUser.id));
   const followerCount = room.followerIds?.length || 0;
 
-  // Empty ownerless rule:
-  // If current user is NOT the host AND 0 seats are occupied, taking a mic prompts for 50P
-  const isEmptyOwnerlessRoom = !isHost && occupiedCount === 0;
+  // Seat claiming fee rule:
+  // - Host inside room -> FREE for everyone
+  // - Host NOT inside room -> FREE for VIP / SVIP / ultimate VIP subscribers; 50P confirmation for regular users
+  const requiresPaidMicConfirmation = !isHost && !isHostPresent && !isSubscriber;
 
   const attemptTakeEmptySeat = (seatIdx: number) => {
     const seat = seats.find((s) => s.seatIndex === seatIdx);
     if (!seat) return;
     if (seat.isLocked) {
-      onToast('هذا المقعد مغلق من قِبل مضيف الغرفة 🔒');
+      onToast('هذا المقعد مغلق من قِبل صاحب الغرفة 🔒');
       return;
     }
-    if (isEmptyOwnerlessRoom) {
+    if (requiresPaidMicConfirmation) {
       setPendingCostSeatIndex(seatIdx);
       return;
     }
@@ -407,9 +511,22 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       return;
     }
 
+    if (seat.isLocked) {
+      onToast('هذا المقعد مغلق من قِبل صاحب الغرفة 🔒');
+      return;
+    }
+
     if (seat.userName) {
       if (seat.userId) {
-        onSelectUserById(seat.userId);
+        if (isHost && seat.userId !== currentUser.id) {
+          setHostTargetSeatUser({
+            userId: seat.userId,
+            userName: seat.userName,
+            avatar: seat.avatar,
+          });
+        } else {
+          onSelectUserById(seat.userId);
+        }
       }
       return;
     }
@@ -424,7 +541,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     }
     const firstUnlockedEmpty = seats.find((s) => !s.userName && !s.isLocked);
     if (!firstUnlockedEmpty) {
-      onToast('جميع المقاعد المفتوحة مشغولة حالياً');
+      onToast('جميع المقاعد المفتوحة مشغولة أو مقفلة حالياً');
       return;
     }
     attemptTakeEmptySeat(firstUnlockedEmpty.seatIndex);
@@ -455,6 +572,19 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       }
     } finally {
       setPayingSeatCost(false);
+    }
+  };
+
+  const handleKickParticipant = async (targetUserId: string) => {
+    if (!isHost || !onKickUser || kickingUserId || targetUserId === currentUser.id) return;
+    setKickingUserId(targetUserId);
+    try {
+      const ok = await onKickUser(room.id, targetUserId);
+      if (ok) {
+        setHostTargetSeatUser(null);
+      }
+    } finally {
+      setKickingUserId(null);
     }
   };
 
@@ -784,10 +914,15 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               <MapPin className="w-3 h-3 text-[#FF6B8B] shrink-0" />
               <span className="truncate">{room.regionTitle || room.topicTag}</span>
             </span>
-            <span className="inline-flex items-center gap-1 tabular-nums text-emerald-300 font-bold shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowParticipantsModal(true)}
+              className="inline-flex items-center gap-1 tabular-nums text-emerald-300 font-bold shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/25 transition-colors"
+              title={isHost ? 'عرض المتواجدين وإدارة الطرد' : 'عرض المتواجدين في الغرفة'}
+            >
               <Users className="w-3 h-3" />
               <span>{displayActiveCount} متواجد</span>
-            </span>
+            </button>
           </div>
         </div>
 
@@ -1069,7 +1204,21 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => msg.senderId && onSelectUserById(msg.senderId)}
+                  onClick={() => {
+                    if (!msg.senderId) return;
+                    if (isHost && msg.senderId !== currentUser.id) {
+                      const knownProfile =
+                        users.find((u) => u.id === msg.senderId) ||
+                        resolvedProfiles[msg.senderId];
+                      setHostTargetSeatUser({
+                        userId: msg.senderId,
+                        userName: knownProfile?.name || msg.sender,
+                        avatar: knownProfile?.avatar || null,
+                      });
+                    } else {
+                      onSelectUserById(msg.senderId);
+                    }
+                  }}
                   className="font-extrabold text-[#FF6B8B] ml-1.5 hover:underline"
                 >
                   {msg.sender}:
@@ -1256,7 +1405,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         </div>
       )}
 
-      {/* 2. Empty Ownerless Room 50P Confirmation Modal */}
+      {/* 2. Host-Absent Non-Subscriber 50P Confirmation Modal */}
       {pendingCostSeatIndex !== null && (
         <div
           className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
@@ -1264,18 +1413,21 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-[#1F2330] border border-amber-400/35 p-5 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-sm rounded-3xl bg-[#1F2330] border border-[#FF6B8B]/40 p-5 shadow-2xl space-y-4 text-center"
           >
             <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center">
               <Coins className="w-6 h-6 text-amber-300" />
             </div>
             <div>
-              <h4 className="text-base font-extrabold text-white">أخذ المايك في غرفة فارغة</h4>
+              <h4 className="text-base font-extrabold text-white">
+                تأكيد الصعود على الميكروفون
+              </h4>
               <p className="text-xs text-neutral-300 mt-1.5 leading-relaxed">
-                بما أن الغرفة فارغة تماماً ولا يوجد مضيف أو متحدثون حالياً، يتطلب الجلوس على المقعد وفتح المايك دفع{' '}
-                <span className="text-amber-300 font-extrabold">50 نقطة (50P)</span>.
+                صاحب الغرفة غير متواجد داخل الغرفة حالياً. للصعود على المقعد وأخذ المايك يتطلب خصم{' '}
+                <span className="text-amber-300 font-extrabold">50 نقطة (50P)</span>{' '}
+                (مشتركو VIP و SVIP و ultimate VIP يصعدون مجاناً).
               </p>
-              <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs font-bold text-amber-200 tabular-nums">
+              <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs font-bold text-amber-200 tabular-nums">
                 <span>رصيدك الحالي: {pointsBalance}P</span>
               </div>
             </div>
@@ -1295,7 +1447,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   onClick={() => void handleConfirmEmptyRoomSeatCost()}
                   className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-xs font-extrabold text-white"
                 >
-                  {payingSeatCost ? 'جارٍ التفعيل...' : 'دفع 50P وأخذ المايك'}
+                  {payingSeatCost ? 'جارٍ التفعيل...' : 'تأكيد ودفع 50P'}
                 </button>
               ) : (
                 <button
@@ -1307,8 +1459,154 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   }}
                   className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-xs font-extrabold text-neutral-950"
                 >
-                  شحن النقاط
+                  شحن الرصيد / VIP
                 </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2B. Host Quick Seat Action Sheet (Profile or Kick) */}
+      {hostTargetSeatUser && isHost && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setHostTargetSeatUser(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-3xl bg-[#1F2330] border border-white/15 p-4 shadow-2xl space-y-3 text-center"
+          >
+            <div className="flex flex-col items-center gap-2">
+              <AvatarWithFrame
+                src={hostTargetSeatUser.avatar || room.avatar}
+                name={hostTargetSeatUser.userName}
+                size="md"
+              />
+              <h4 className="text-sm font-extrabold text-white truncate max-w-full">
+                {hostTargetSeatUser.userName}
+              </h4>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const uid = hostTargetSeatUser.userId;
+                  setHostTargetSeatUser(null);
+                  onSelectUserById(uid);
+                }}
+                className="w-full py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-xs font-extrabold text-white flex items-center justify-center gap-1.5"
+              >
+                <User className="w-3.5 h-3.5 text-[#FF6B8B]" />
+                <span>عرض الملف الشخصي</span>
+              </button>
+              <button
+                type="button"
+                disabled={kickingUserId === hostTargetSeatUser.userId}
+                onClick={() => void handleKickParticipant(hostTargetSeatUser.userId)}
+                className="w-full py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-xs font-extrabold text-rose-200 flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                <UserX className="w-3.5 h-3.5" />
+                <span>
+                  {kickingUserId === hostTargetSeatUser.userId
+                    ? 'جارٍ الطرد...'
+                    : 'طرد من الغرفة'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHostTargetSeatUser(null)}
+                className="w-full py-2 rounded-2xl text-xs font-bold text-neutral-400 hover:text-white"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2C. Room Participants List Modal (with Host Kick Controls for any present user) */}
+      {showParticipantsModal && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setShowParticipantsModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[430px] rounded-t-3xl sm:rounded-3xl bg-[#1F2330] border border-white/10 p-4 shadow-2xl max-h-[78vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#FF6B8B]" />
+                <h4 className="text-sm font-extrabold text-white">
+                  المتواجدون في الغرفة ({roomParticipants.length})
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowParticipantsModal(false)}
+                className="w-7 h-7 rounded-full bg-white/10 text-neutral-300 flex items-center justify-center"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-3 space-y-2">
+              {roomParticipants.length === 0 ? (
+                <div className="py-8 text-center text-xs text-neutral-400">
+                  لا يوجد متواجدون حالياً
+                </div>
+              ) : (
+                roomParticipants.map((member) => (
+                  <div
+                    key={member.userId}
+                    className="p-2.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (member.userId !== currentUser.id) {
+                          setShowParticipantsModal(false);
+                          onSelectUserById(member.userId);
+                        }
+                      }}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
+                    >
+                      <AvatarWithFrame src={member.avatar} name={member.name} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-extrabold text-white truncate">
+                            {member.name}
+                          </span>
+                          {member.isHost && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#FF6B8B]/25 text-[#FF6B8B] text-[9px] font-extrabold inline-flex items-center gap-0.5 shrink-0">
+                              <Crown className="w-2.5 h-2.5" />
+                              <span>صاحب الغرفة</span>
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-neutral-400 mt-0.5">
+                          {member.seatIndex !== null
+                            ? `على المقعد #${member.seatIndex + 1}`
+                            : 'مستمع داخل الغرفة'}
+                        </p>
+                      </div>
+                    </button>
+
+                    {isHost && member.userId !== currentUser.id && (
+                      <button
+                        type="button"
+                        disabled={kickingUserId === member.userId}
+                        onClick={() => void handleKickParticipant(member.userId)}
+                        className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 disabled:opacity-50 transition-colors"
+                      >
+                        <UserX className="w-3 h-3" />
+                        <span>{kickingUserId === member.userId ? '...' : 'طرد'}</span>
+                      </button>
+                    )}
+                  </div>
+                ))
               )}
             </div>
           </div>

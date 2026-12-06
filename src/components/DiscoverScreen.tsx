@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BottleChatMessage,
   BottleChatThread,
@@ -50,6 +50,10 @@ interface DiscoverScreenProps {
   visitors: ProfileVisitor[];
   isFirebaseMode?: boolean;
   onCreateVoiceRoom: (name: string, topicTag: string) => Promise<VoiceChatRoom | null>;
+  onJoinVoiceRoomPresence?: (
+    roomId: string
+  ) => Promise<{ ok: boolean; kicked?: boolean; reason?: string }>;
+  onKickVoiceRoomUser?: (roomId: string, targetUserId: string) => Promise<boolean>;
   onToggleVoiceSeat: (
     roomId: string,
     seatIndex: number,
@@ -111,6 +115,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   visitors,
   isFirebaseMode = false,
   onCreateVoiceRoom,
+  onJoinVoiceRoomPresence,
+  onKickVoiceRoomUser,
   onToggleVoiceSeat,
   onToggleVoiceSeatLock,
   onToggleVoiceMute,
@@ -182,6 +188,31 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     setLocalRoomSnapshot(null);
   };
 
+  useEffect(() => {
+    if (
+      activeModal === 'chat-room' &&
+      activeRoom &&
+      activeRoom.kickedUserIds?.includes(currentUser.id)
+    ) {
+      setActiveModal(null);
+      setActiveRoomId(null);
+      setLocalRoomSnapshot(null);
+      onToast('تم طردك من الغرفة الصوتية من قِبل صاحب الغرفة');
+    }
+  }, [activeModal, activeRoom, currentUser.id, onToast]);
+
+  useEffect(() => {
+    if (activeModal !== 'chat-room' || !activeRoom) return;
+    const roomIdToLeave = activeRoom.id;
+    const handleUnload = () => {
+      onLeaveVoiceRoomSeats?.(roomIdToLeave);
+    };
+    window.addEventListener('pagehide', handleUnload);
+    return () => {
+      window.removeEventListener('pagehide', handleUnload);
+    };
+  }, [activeModal, activeRoom?.id, onLeaveVoiceRoomSeats]);
+
   // Android Back Button handler for non-voice-room Discover modals
   useRegisterBackHandler(
     activeModal !== null && activeModal !== 'bottle' && activeModal !== 'chat-room',
@@ -190,9 +221,23 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   );
 
   const handleJoinVoiceRoom = (room: VoiceChatRoom) => {
+    if (room.kickedUserIds?.includes(currentUser.id)) {
+      onToast('تم طردك من هذه الغرفة ولا يمكنك الدخول إليها');
+      return;
+    }
     setActiveRoomId(room.id);
     setLocalRoomSnapshot(room);
     setActiveModal('chat-room');
+    if (onJoinVoiceRoomPresence) {
+      void onJoinVoiceRoomPresence(room.id).then((res) => {
+        if (!res.ok && res.kicked) {
+          setActiveModal(null);
+          setActiveRoomId(null);
+          setLocalRoomSnapshot(null);
+          onToast(res.reason || 'تم طردك من هذه الغرفة ولا يمكنك الدخول إليها');
+        }
+      });
+    }
   };
 
   const handleCreateRoomSubmit = async (e: React.FormEvent) => {
@@ -429,6 +474,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           onClose={closeVoiceRoom}
           onToggleSeat={onToggleVoiceSeat}
           onToggleSeatLock={onToggleVoiceSeatLock}
+          onKickUser={onKickVoiceRoomUser}
           onToggleMute={(roomId) => onToggleVoiceMute?.(roomId)}
           onUpdateRoomName={onUpdateVoiceRoomName}
           onToggleFollow={onToggleVoiceRoomFollow}

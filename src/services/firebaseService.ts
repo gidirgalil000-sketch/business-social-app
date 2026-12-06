@@ -4432,6 +4432,22 @@ function isSeatOccupiedByUser(seat: ChatRoomSeat, user: UserProfile): boolean {
   return Boolean(seat.userName && seat.userName === user.name);
 }
 
+function extractVoiceRoomIdList(raw: unknown, maxItems = 200): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(raw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0))
+  ).slice(0, maxItems);
+}
+
+function isVoiceSubscriberTier(tier: unknown): boolean {
+  return tier === 'vip' || tier === 'svip' || tier === 'ultimate';
+}
+
+function computeVoiceRoomActiveCount(seats: ChatRoomSeat[], participantIds: string[]): number {
+  const occupiedCount = seats.filter((s) => Boolean(s.userName)).length;
+  return Math.min(500, Math.max(occupiedCount, participantIds.length));
+}
+
 export function subscribeToVoiceRooms(
   onRooms: (rooms: VoiceChatRoom[]) => void
 ): Unsubscribe {
@@ -4442,6 +4458,9 @@ export function subscribeToVoiceRooms(
     (snap) => {
       const rooms: VoiceChatRoom[] = snap.docs.map((d) => {
         const data = d.data() as Record<string, unknown>;
+        const seats = normalizeSeatsList(data.seats);
+        const participantIds = extractVoiceRoomIdList(data.participantIds, 200);
+        const kickedUserIds = extractVoiceRoomIdList(data.kickedUserIds, 200);
         return {
           id: d.id,
           hostId: typeof data.hostId === 'string' ? data.hostId : undefined,
@@ -4451,13 +4470,16 @@ export function subscribeToVoiceRooms(
           regionTitle: String(data.regionTitle || ''),
           countryCode: String(data.countryCode || 'SA'),
           countryFlag: String(data.countryFlag || '🇸🇦'),
-          activeCount: typeof data.activeCount === 'number' ? data.activeCount : 0,
+          activeCount:
+            typeof data.activeCount === 'number'
+              ? Math.max(data.activeCount, computeVoiceRoomActiveCount(seats, participantIds))
+              : computeVoiceRoomActiveCount(seats, participantIds),
           topicTag: String(data.topicTag || 'دردشة عامة'),
           isHot: Boolean(data.isHot),
-          followerIds: Array.isArray(data.followerIds)
-            ? data.followerIds.filter((x): x is string => typeof x === 'string')
-            : [],
-          seats: normalizeSeatsList(data.seats),
+          followerIds: extractVoiceRoomIdList(data.followerIds, 500),
+          participantIds,
+          kickedUserIds,
+          seats,
           initialMessages: [],
         };
       });
@@ -4482,12 +4504,13 @@ export async function createVoiceRoomInFirestore(
     ) || 'العالم العربي';
   const roomName = clampString(input.name, 80, `غرفة ${host.name}`);
   const topicTag = clampString(input.topicTag, 40, 'دردشة عامة');
+  const cleanHostId = clampString(host.id, 128);
 
   const batch = writeBatch(db);
   batch.set(roomRef, {
     name: roomName,
     avatar: clampString(host.avatar, 500, AVATARS.kareem),
-    hostId: clampString(host.id, 128),
+    hostId: cleanHostId,
     hostName: clampString(host.name, 60, 'عضو'),
     regionTitle,
     countryCode: clampString(host.countryCode, 4, 'SA'),
@@ -4497,12 +4520,14 @@ export async function createVoiceRoomInFirestore(
     isHot: true,
     isPublic: true,
     followerIds: [],
+    participantIds: [cleanHostId],
+    kickedUserIds: [],
     seats,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
   batch.set(msgRef, {
-    senderId: clampString(host.id, 128),
+    senderId: cleanHostId,
     sender: clampString(host.name, 60, 'عضو'),
     text: `مرحباً بكم في غرفة "${roomName}" 🎙️`,
     createdAt: serverTimestamp(),
@@ -4523,6 +4548,8 @@ export async function createVoiceRoomInFirestore(
       topicTag,
       isHot: true,
       followerIds: [],
+      participantIds: [cleanHostId],
+      kickedUserIds: [],
       seats,
       initialMessages: [],
     };
@@ -4531,51 +4558,113 @@ export async function createVoiceRoomInFirestore(
   }
 }
 
+export async function joinVoiceRoomPresenceInFirestore(
+  roomId: string,
+  userId: string
+): Promise<{ ok: boolean; kicked?: boolean; reason?: string }> {
+  const cleanUid = clampString(userId, 128);
+  if (!cleanUid) return { ok: false, reason: 'مستخدم غير صالح' };
+  const roomRef = doc(db, 'voiceRooms', roomId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return { ok: false, reason: 'الغرفة غير موجودة' };
+      const data = snap.data() as Record<string, unknown>;
+      const kickedUserIds = extractVoiceRoomIdList(data.kickedUserIds, 200);
+      if (kickedUserIds.includes(cleanUid)) {
+        return {
+          ok: false,
+          kicked: true,
+          reason: 'تم طردك من هذه الغرفة ولا يمكنك الدخول إليها',
+        };
+      }
+      const prevParticipants = extractVoiceRoomIdList(data.participantIds, 200);
+      const nextParticipants = prevParticipants.includes(cleanUid)
+        ? prevParticipants
+        : [...prevParticipants, cleanUid].slice(0, 200);
+      const seats = normalizeSeatsList(data.seats);
+      const nextActiveCount = computeVoiceRoomActiveCount(seats, nextParticipants);
+
+      if (!prevParticipants.includes(cleanUid) || nextActiveCount !== Number(data.activeCount || 0)) {
+        tx.update(roomRef, {
+          participantIds: nextParticipants,
+          activeCount: nextActiveCount,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return { ok: true };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
+    return { ok: false, reason: 'تعذر الانضمام إلى الغرفة الصوتية' };
+  }
+}
+
 export async function toggleVoiceRoomSeatInFirestore(
   roomId: string,
   seatIndex: number,
   user: UserProfile,
-  options?: { emptyOwnerlessCost?: number }
+  _options?: { emptyOwnerlessCost?: number }
 ): Promise<{ ok: boolean; reason?: string; newPointsBalance?: number }> {
   const roomRef = doc(db, 'voiceRooms', roomId);
   const userRef = doc(db, 'users', user.id);
-  const entryCost = options?.emptyOwnerlessCost ?? 0;
 
   try {
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(roomRef);
       if (!snap.exists()) return { ok: false, reason: 'الغرفة غير موجودة' };
       const data = snap.data() as Record<string, unknown>;
+      const kickedUserIds = extractVoiceRoomIdList(data.kickedUserIds, 200);
+      if (kickedUserIds.includes(user.id)) {
+        return { ok: false, reason: 'تم طردك من هذه الغرفة الصوتية' };
+      }
+
       const seats = normalizeSeatsList(data.seats);
       const targetSeat = seats.find((s) => s.seatIndex === seatIndex);
       if (!targetSeat) return { ok: false, reason: 'المقعد غير متاح' };
 
       if (!targetSeat.userName && targetSeat.isLocked) {
-        return { ok: false, reason: 'هذا المقعد مغلق من قِبل مضيف الغرفة' };
+        return { ok: false, reason: 'هذا المقعد مغلق من قِبل صاحب الغرفة 🔒' };
       }
 
+      const prevParticipants = extractVoiceRoomIdList(data.participantIds, 200);
+      let nextParticipants = prevParticipants;
       let updatedBalance: number | undefined;
       let nextSeats: ChatRoomSeat[];
 
       if (!targetSeat.userName) {
-        const hasAnyOccupant = seats.some((s) => Boolean(s.userName));
         const hostId = String(data.hostId || '');
-        const shouldChargePoints = entryCost > 0 && !hasAnyOccupant && hostId !== user.id;
+        const isHost = Boolean(hostId && hostId === user.id);
+        const isHostPresent =
+          isHost ||
+          (Boolean(hostId) &&
+            (prevParticipants.includes(hostId) || seats.some((s) => s.userId === hostId)));
 
-        if (shouldChargePoints) {
-          const userSnap = await tx.get(userRef);
-          const currentPts = Number(userSnap.data()?.pointsBalance || 0);
-          if (currentPts < entryCost) {
+        const userSnap = await tx.get(userRef);
+        const userData = userSnap.data() as Record<string, unknown> | undefined;
+        const authoritativeTier =
+          typeof userData?.vipTier === 'string' ? userData.vipTier : user.vipTier;
+        const isSubscriber = isVoiceSubscriberTier(authoritativeTier);
+        const requiredCost = !isHost && !isHostPresent && !isSubscriber ? 50 : 0;
+
+        if (requiredCost > 0) {
+          const currentPts = Number(userData?.pointsBalance ?? user.pointsBalance ?? 0);
+          if (currentPts < requiredCost) {
             return {
               ok: false,
-              reason: `رصيدك غير كافٍ (تحتاج ${entryCost} نقطة لأخذ المايك في غرفة فارغة بدون المضيف)`,
+              reason: `رصيدك غير كافٍ (تحتاج ${requiredCost} نقطة لأخذ المايك عند غياب صاحب الغرفة)`,
             };
           }
-          updatedBalance = currentPts - entryCost;
+          updatedBalance = currentPts - requiredCost;
           tx.update(userRef, {
             pointsBalance: updatedBalance,
             updatedAt: serverTimestamp(),
           });
+        }
+
+        const cleanUid = clampString(user.id, 128);
+        if (cleanUid && !nextParticipants.includes(cleanUid)) {
+          nextParticipants = [...nextParticipants, cleanUid].slice(0, 200);
         }
 
         // Sit on target empty seat (and vacate any other seat held by this user)
@@ -4583,7 +4672,7 @@ export async function toggleVoiceRoomSeatInFirestore(
           if (s.seatIndex === seatIndex) {
             return {
               ...s,
-              userId: clampString(user.id, 128),
+              userId: cleanUid,
               userName: clampString(user.name, 60, 'عضو'),
               avatar: clampString(user.avatar, 500, AVATARS.kareem),
               isMuted: false,
@@ -4621,10 +4710,10 @@ export async function toggleVoiceRoomSeatInFirestore(
         return { ok: false, reason: 'هذا المقعد مشغول حالياً' };
       }
 
-      const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
       tx.update(roomRef, {
         seats: nextSeats,
-        activeCount: Math.min(500, occupiedCount),
+        participantIds: nextParticipants,
+        activeCount: computeVoiceRoomActiveCount(nextSeats, nextParticipants),
         updatedAt: serverTimestamp(),
       });
       return { ok: true, newPointsBalance: updatedBalance };
@@ -4648,6 +4737,7 @@ export async function toggleVoiceRoomSeatLockInFirestore(
       const data = snap.data() as Record<string, unknown>;
       if (String(data.hostId || '') !== hostId) return false;
       const seats = normalizeSeatsList(data.seats);
+      const participantIds = extractVoiceRoomIdList(data.participantIds, 200);
       const nextSeats = seats.map((s) => {
         if (s.seatIndex !== seatIndex) return s;
         const nextLocked = !s.isLocked;
@@ -4666,10 +4756,9 @@ export async function toggleVoiceRoomSeatLockInFirestore(
               isLocked: false,
             };
       });
-      const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
       tx.update(roomRef, {
         seats: nextSeats,
-        activeCount: Math.min(500, occupiedCount),
+        activeCount: computeVoiceRoomActiveCount(nextSeats, participantIds),
         updatedAt: serverTimestamp(),
       });
       return true;
@@ -4677,6 +4766,61 @@ export async function toggleVoiceRoomSeatLockInFirestore(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
     return false;
+  }
+}
+
+export async function kickUserFromVoiceRoomInFirestore(
+  roomId: string,
+  hostId: string,
+  targetUserId: string
+): Promise<{ ok: boolean; reason?: string }> {
+  const cleanTargetId = clampString(targetUserId, 128);
+  if (!cleanTargetId || cleanTargetId === hostId) {
+    return { ok: false, reason: 'لا يمكن طرد صاحب الغرفة' };
+  }
+  const roomRef = doc(db, 'voiceRooms', roomId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return { ok: false, reason: 'الغرفة غير موجودة' };
+      const data = snap.data() as Record<string, unknown>;
+      if (String(data.hostId || '') !== hostId) {
+        return { ok: false, reason: 'فقط صاحب الغرفة يمكنه طرد الأعضاء' };
+      }
+
+      const seats = normalizeSeatsList(data.seats);
+      const nextSeats = seats.map((s) =>
+        s.userId === cleanTargetId
+          ? {
+              ...s,
+              userId: null,
+              userName: null,
+              avatar: null,
+              isMuted: false,
+              isSpeaking: false,
+            }
+          : s
+      );
+      const nextParticipants = extractVoiceRoomIdList(data.participantIds, 200).filter(
+        (id) => id !== cleanTargetId
+      );
+      const prevKicked = extractVoiceRoomIdList(data.kickedUserIds, 200);
+      const nextKicked = prevKicked.includes(cleanTargetId)
+        ? prevKicked
+        : [...prevKicked, cleanTargetId].slice(-200);
+
+      tx.update(roomRef, {
+        seats: nextSeats,
+        participantIds: nextParticipants,
+        kickedUserIds: nextKicked,
+        activeCount: computeVoiceRoomActiveCount(nextSeats, nextParticipants),
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `voiceRooms/${roomId}`);
+    return { ok: false, reason: 'تعذر طرد المستخدم من الغرفة' };
   }
 }
 
@@ -4737,6 +4881,7 @@ export async function toggleVoiceRoomSeatMuteInFirestore(
       if (!snap.exists()) return;
       const data = snap.data() as Record<string, unknown>;
       const seats = normalizeSeatsList(data.seats);
+      const participantIds = extractVoiceRoomIdList(data.participantIds, 200);
       let changed = false;
       const nextSeats = seats.map((s) => {
         if (isSeatOccupiedByUser(s, user)) {
@@ -4751,10 +4896,9 @@ export async function toggleVoiceRoomSeatMuteInFirestore(
         return s;
       });
       if (!changed) return;
-      const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
       tx.update(roomRef, {
         seats: nextSeats,
-        activeCount: Math.min(500, occupiedCount),
+        activeCount: computeVoiceRoomActiveCount(nextSeats, participantIds),
         updatedAt: serverTimestamp(),
       });
     });
@@ -4773,11 +4917,14 @@ export async function leaveVoiceRoomSeatsInFirestore(
       const snap = await tx.get(roomRef);
       if (!snap.exists()) return;
       const data = snap.data() as Record<string, unknown>;
+      const kickedUserIds = extractVoiceRoomIdList(data.kickedUserIds, 200);
+      if (kickedUserIds.includes(user.id)) return;
+
       const seats = normalizeSeatsList(data.seats);
-      let changed = false;
+      let seatsChanged = false;
       const nextSeats = seats.map((s) => {
         if (isSeatOccupiedByUser(s, user)) {
-          changed = true;
+          seatsChanged = true;
           return {
             ...s,
             userId: null,
@@ -4789,11 +4936,15 @@ export async function leaveVoiceRoomSeatsInFirestore(
         }
         return s;
       });
-      if (!changed) return;
-      const occupiedCount = nextSeats.filter((s) => Boolean(s.userName)).length;
+      const prevParticipants = extractVoiceRoomIdList(data.participantIds, 200);
+      const nextParticipants = prevParticipants.filter((id) => id !== user.id);
+      const presenceChanged = nextParticipants.length !== prevParticipants.length;
+
+      if (!seatsChanged && !presenceChanged) return;
       tx.update(roomRef, {
         seats: nextSeats,
-        activeCount: Math.min(500, occupiedCount),
+        participantIds: nextParticipants,
+        activeCount: computeVoiceRoomActiveCount(nextSeats, nextParticipants),
         updatedAt: serverTimestamp(),
       });
     });

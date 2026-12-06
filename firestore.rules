@@ -547,7 +547,8 @@ service cloud.firestore {
       data.keys().hasOnly([
         'name', 'avatar', 'hostId', 'hostName', 'regionTitle',
         'countryCode', 'countryFlag', 'topicTag', 'activeCount',
-        'isHot', 'isPublic', 'followerIds', 'seats', 'createdAt', 'updatedAt'
+        'isHot', 'isPublic', 'followerIds', 'participantIds', 'kickedUserIds',
+        'seats', 'createdAt', 'updatedAt'
       ]) &&
       isValidString(data.name, 1, 80) &&
       isValidString(data.avatar, 0, 500) &&
@@ -560,7 +561,9 @@ service cloud.firestore {
       data.activeCount is number && data.activeCount >= 0 && data.activeCount <= 500 &&
       isValidOptBool(data, 'isHot') &&
       data.isPublic is bool &&
-      (!('followerIds' in data) || (data.followerIds is list && data.followerIds.size() <= 500)) &&
+      isValidOptStringList(data, 'followerIds', 500) &&
+      isValidOptStringList(data, 'participantIds', 200) &&
+      isValidOptStringList(data, 'kickedUserIds', 200) &&
       data.seats is list && data.seats.size() >= 6 && data.seats.size() <= 10 && data.seats[0] is map &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -1241,12 +1244,16 @@ service cloud.firestore {
           (
             existing().hostId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'topicTag', 'seats', 'activeCount', 'isHot', 'followerIds', 'updatedAt'
+              'name', 'topicTag', 'seats', 'activeCount', 'isHot', 'followerIds',
+              'participantIds', 'kickedUserIds', 'updatedAt'
             ])
           ) ||
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'seats', 'activeCount', 'followerIds', 'updatedAt'
-          ])
+          (
+            !(request.auth.uid in existing().get('kickedUserIds', [])) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'seats', 'activeCount', 'followerIds', 'participantIds', 'updatedAt'
+            ])
+          )
         );
       allow delete: if (isAdmin() || (isSignedIn() && existing().hostId == request.auth.uid)) &&
         isValidId(roomId);
@@ -1265,7 +1272,8 @@ service cloud.firestore {
           isValidVoiceRoomMessage(incoming()) &&
           incoming().senderId == request.auth.uid &&
           incoming().createdAt == request.time &&
-          exists(/databases/$(database)/documents/voiceRooms/$(roomId));
+          exists(/databases/$(database)/documents/voiceRooms/$(roomId)) &&
+          !(request.auth.uid in get(/databases/$(database)/documents/voiceRooms/$(roomId)).data.get('kickedUserIds', []));
       }
     }
 

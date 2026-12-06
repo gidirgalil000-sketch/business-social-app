@@ -341,6 +341,8 @@ export interface VoiceChatRoom {
   topicTag: string;
   isHot?: boolean;
   followerIds?: string[];
+  participantIds?: string[];
+  kickedUserIds?: string[];
   seats: ChatRoomSeat[];
   initialMessages: VoiceRoomMessage[];
 }

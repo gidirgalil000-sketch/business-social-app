@@ -322,6 +322,8 @@
         "isHot": { "type": "boolean" },
         "isPublic": { "type": "boolean" },
         "followerIds": { "type": "array" },
+        "participantIds": { "type": "array" },
+        "kickedUserIds": { "type": "array" },
         "seats": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
