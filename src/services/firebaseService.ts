@@ -37,7 +37,15 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { auth, db, storage, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  db,
+  ensureAuthPersistence,
+  storage,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from '../firebase';
 import {
   BottleChatMessage,
   BottleChatThread,
@@ -135,16 +143,19 @@ export function getFirebaseAuthErrorMessage(err: unknown): string {
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<FirebaseUser> {
+  await ensureAuthPersistence();
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   return cred.user;
 }
 
 export async function signUpWithEmail(email: string, password: string): Promise<FirebaseUser> {
+  await ensureAuthPersistence();
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
   return cred.user;
 }
 
 export async function signInWithGooglePopup(): Promise<FirebaseUser> {
+  await ensureAuthPersistence();
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
 }
@@ -3200,6 +3211,7 @@ export interface GiftTxRecord {
   giftId: string;
   giftName: string;
   cost: number;
+  createdAtMs?: number;
 }
 
 export function computeUserGiftStats(
@@ -3270,6 +3282,7 @@ export function subscribeToGiftTransactions(
           giftId: String(data.giftId || ''),
           giftName: String(data.giftName || ''),
           cost: typeof data.cost === 'number' ? data.cost : 0,
+          createdAtMs: data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : undefined,
         };
       });
       onGifts(items);

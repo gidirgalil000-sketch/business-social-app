@@ -11,8 +11,20 @@ interface GiftLeaderboardScreenProps {
   currentUserCountryFlag: string;
   currentUserCountryNameAr: string;
   leaderboardGlobal: LeaderboardEntry[];
+  leaderboardByTimeframe?: {
+    weekly: LeaderboardEntry[];
+    monthly: LeaderboardEntry[];
+    yearly: LeaderboardEntry[];
+  };
   onBack: () => void;
   onSelectUserById: (userId: string) => void;
+}
+
+function formatArabicDaysRemaining(days: number): string {
+  if (days <= 1) return 'خلال يوم واحد';
+  if (days === 2) return 'خلال يومين';
+  if (days <= 10) return `خلال ${days} أيام`;
+  return `خلال ${days} يوماً`;
 }
 
 export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
@@ -20,28 +32,41 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
   currentUserCountryFlag,
   currentUserCountryNameAr,
   leaderboardGlobal,
+  leaderboardByTimeframe,
   onBack,
   onSelectUserById,
 }) => {
   const [lbTimeframe, setLbTimeframe] = useState<'weekly' | 'monthly' | 'yearly'>('weekly');
   const [lbScope, setLbScope] = useState<'global' | 'local'>('global');
 
+  const periodEndLabel = useMemo(() => {
+    const now = new Date();
+    if (lbTimeframe === 'weekly') {
+      const dayOfWeek = now.getDay(); // 0=Sun ... 6=Sat
+      const daysUntilEnd = 7 - dayOfWeek;
+      return `وقت النهاية: ${formatArabicDaysRemaining(daysUntilEnd)}`;
+    }
+    if (lbTimeframe === 'monthly') {
+      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const daysUntilEnd = Math.max(1, lastDay - now.getDate() + 1);
+      return `وقت النهاية: ${formatArabicDaysRemaining(daysUntilEnd)}`;
+    }
+    return `وقت النهاية: 1 يناير ${now.getFullYear() + 1}`;
+  }, [lbTimeframe]);
+
   const leaderboardList = useMemo(() => {
-    const multiplier = lbTimeframe === 'weekly' ? 1 : lbTimeframe === 'monthly' ? 3 : 12;
-    let list = leaderboardGlobal.map((item) => ({
-      ...item,
-      totalPoints: item.totalPoints * multiplier,
-    }));
+    const sourceList = leaderboardByTimeframe
+      ? leaderboardByTimeframe[lbTimeframe]
+      : leaderboardGlobal;
+    let list = sourceList.map((item) => ({ ...item }));
     if (lbScope === 'local') {
-      const localItems = list.filter((i) => i.countryCode === currentUserCountryCode);
-      const others = list.filter((i) => i.countryCode !== currentUserCountryCode);
-      list = [...localItems, ...others].slice(0, 20);
+      list = list.filter((i) => i.countryCode === currentUserCountryCode);
     }
     return list
       .sort((a, b) => b.totalPoints - a.totalPoints)
       .slice(0, 20)
       .map((item, idx) => ({ ...item, rank: idx + 1 }));
-  }, [leaderboardGlobal, lbTimeframe, lbScope, currentUserCountryCode]);
+  }, [leaderboardByTimeframe, leaderboardGlobal, lbTimeframe, lbScope, currentUserCountryCode]);
 
   return (
     <div className="fixed inset-0 z-[60] bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
@@ -56,13 +81,7 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
           </button>
           <div className="text-center">
             <h2 className="text-base font-extrabold">ترتيب إرسال الهدايا</h2>
-            <p className="text-[11px] text-white/90">
-              {lbTimeframe === 'weekly'
-                ? 'وقت النهاية: خلال 5 أيام'
-                : lbTimeframe === 'monthly'
-                ? 'وقت النهاية: خلال 18 يوماً'
-                : 'وقت النهاية: 1 يناير 2027'}
-            </p>
+            <p className="text-[11px] text-white/90">{periodEndLabel}</p>
           </div>
           <div className="w-9" />
         </div>

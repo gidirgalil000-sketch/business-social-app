@@ -27,11 +27,27 @@ import {
   VoiceChatRoom,
 } from './types/app';
 import { buildCallRoomId } from './config/callsConfig';
-import {
-  INITIAL_CHAT_THREADS,
-  INITIAL_DRIFT_BOTTLES,
-  OFFICIAL_SUPPORT_USER,
-} from './data/mockData';
+import { OFFICIAL_SUPPORT_USER } from './data/mockData';
+
+const OFFICIAL_SUPPORT_BASE_THREAD: ChatThread = {
+  id: 'c-support',
+  userId: OFFICIAL_SUPPORT_USER.id,
+  user: OFFICIAL_SUPPORT_USER,
+  unreadCount: 0,
+  lastMessagePreview: 'مرحباً بك في تطبيق بزنس (Business)! لا تتردد في إبلاغنا عن أي مشكلة',
+  lastMessageType: 'text',
+  lastTimestamp: '',
+  isPinned: true,
+  messages: [
+    {
+      id: 'm-sup-1',
+      senderId: OFFICIAL_SUPPORT_USER.id,
+      type: 'text',
+      text: 'مرحباً بك في تطبيق بزنس (Business)! لا تتردد في إبلاغنا عن أي مشكلة أو اقتراح لتحسين تجربتك.',
+      timestamp: 'الدعم الرسمي',
+    },
+  ],
+};
 import { OnboardingFlow, PendingFirebaseAuthUser } from './components/OnboardingFlow';
 import { NearbyScreen } from './components/NearbyScreen';
 import { ChatScreen } from './components/ChatScreen';
@@ -227,6 +243,8 @@ const GlobalBackHandlers: React.FC<GlobalBackHandlersProps> = ({
 };
 
 const CACHED_PROFILE_STORAGE_PREFIX = 'biz_cached_profile_v1_';
+const PERSISTED_SESSION_UID_KEY = 'biz_persisted_session_uid_v1';
+const MANUAL_LOGOUT_FLAG_KEY = 'biz_manual_logout_v1';
 
 function readCachedProfile(uid: string): { user: UserProfile; pointsBalance: number } | null {
   if (!uid) return null;
@@ -267,10 +285,32 @@ function clearCachedProfile(uid: string | null | undefined): void {
   }
 }
 
+function writePersistedSessionUid(uid: string): void {
+  if (!uid) return;
+  try {
+    localStorage.setItem(PERSISTED_SESSION_UID_KEY, uid);
+    localStorage.removeItem(MANUAL_LOGOUT_FLAG_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function markManualLogout(uid: string | null | undefined): void {
+  clearCachedProfile(uid);
+  try {
+    localStorage.removeItem(PERSISTED_SESSION_UID_KEY);
+    localStorage.setItem(MANUAL_LOGOUT_FLAG_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export default function App() {
   const [authMode, setAuthMode] = useState<'loading' | 'firebase' | 'demo' | null>('loading');
   const authModeRef = useRef(authMode);
   authModeRef.current = authMode;
+  const [sessionRestoreDelayed, setSessionRestoreDelayed] = useState(false);
+  const retrySessionRestoreRef = useRef<(() => void) | null>(null);
 
   const [pendingFirebaseUser, setPendingFirebaseUser] =
     useState<PendingFirebaseAuthUser | null>(null);
@@ -342,7 +382,7 @@ export default function App() {
     Record<string, GroupChatMessage[]>
   >({});
   const [demoVoiceRooms, setDemoVoiceRooms] = useState<VoiceChatRoom[]>([]);
-  const [localThreads, setLocalThreads] = useState<ChatThread[]>([INITIAL_CHAT_THREADS[0]]);
+  const [localThreads, setLocalThreads] = useState<ChatThread[]>([OFFICIAL_SUPPORT_BASE_THREAD]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
@@ -375,9 +415,7 @@ export default function App() {
     seenBottleIds: [],
   }));
 
-  const [demoFloatingBottles, setDemoFloatingBottles] = useState<DriftBottle[]>(() =>
-    INITIAL_DRIFT_BOTTLES
-  );
+  const [demoFloatingBottles, setDemoFloatingBottles] = useState<DriftBottle[]>([]);
   const [demoMySentBottles, setDemoMySentBottles] = useState<DriftBottle[]>([]);
   const [demoBottleChats, setDemoBottleChats] = useState<BottleChatThread[]>([]);
   const [demoBottleMessagesByChatId, setDemoBottleMessagesByChatId] = useState<
@@ -485,84 +523,57 @@ export default function App() {
     };
   }, []);
 
-  // Listen to Firebase Auth state changes to auto-restore signed-in sessions & never hang on splash
+  // Listen to Firebase Auth state changes & await authStateReady() to permanently restore signed-in sessions
   useEffect(() => {
     let disposed = false;
 
-    const authWatchdog = window.setTimeout(() => {
-      if (disposed || authModeRef.current !== 'loading') return;
-      try {
-        const currentFbUser = auth.currentUser;
-        if (currentFbUser) {
-          const cached = readCachedProfile(currentFbUser.uid);
-          if (cached) {
-            setPendingFirebaseUser(null);
-            setCurrentUser({
-              ...cached.user,
-              online: true,
-              isOnline: true,
-              lastActiveMinutes: 0,
-              lastSeenLabel: 'على الإنترنت الآن',
-              lastActiveLabel: 'على الإنترنت الآن',
-            });
-            setPointsBalance(cached.pointsBalance);
-            setLastDailySpinAtMs(cached.user.lastDailySpinAtMs ?? null);
-            setAuthMode('firebase');
-            return;
-          }
-        }
-      } catch {
-        // ignore auth cache read error
+    const applyCachedSession = (cached: { user: UserProfile; pointsBalance: number }) => {
+      setSessionRestoreDelayed(false);
+      setPendingFirebaseUser(null);
+      setCurrentUser({
+        ...cached.user,
+        online: true,
+        isOnline: true,
+        lastActiveMinutes: 0,
+        lastSeenLabel: 'على الإنترنت الآن',
+        lastActiveLabel: 'على الإنترنت الآن',
+      });
+      setPointsBalance(cached.pointsBalance);
+      setLastDailySpinAtMs(cached.user.lastDailySpinAtMs ?? null);
+      setAuthMode('firebase');
+    };
+
+    const hydrateAuthenticatedUser = async (
+      fbUser: NonNullable<typeof auth.currentUser>
+    ) => {
+      if (disposed || authModeRef.current === 'demo') return;
+
+      writePersistedSessionUid(fbUser.uid);
+
+      // Immediately restore cached profile if available so user enters main UI without delay (even offline)
+      const cached = readCachedProfile(fbUser.uid);
+      if (cached) {
+        applyCachedSession(cached);
       }
-      setAuthMode((prev) => (prev === 'loading' ? null : prev));
-    }, 3200);
 
-    const unsub = onAuthStateChanged(
-      auth,
-      async (fbUser) => {
+      // Mark authenticated user online safely
+      activePresenceUidRef.current = fbUser.uid;
+      void setUserPresenceInFirestore(fbUser.uid, true).catch(() => {});
+
+      for (let attempt = 0; attempt < 3; attempt++) {
         if (disposed) return;
-        window.clearTimeout(authWatchdog);
-
-        if (!fbUser) {
-          clearCachedProfile(activePresenceUidRef.current);
-          activePresenceUidRef.current = null;
-          setPendingFirebaseUser(null);
-          setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
-          return;
-        }
-        if (authModeRef.current === 'demo') return;
-
-        // Immediately restore cached profile if available so user enters main UI without delay
-        const cached = readCachedProfile(fbUser.uid);
-        if (cached) {
-          setPendingFirebaseUser(null);
-          setCurrentUser({
-            ...cached.user,
-            online: true,
-            isOnline: true,
-            lastActiveMinutes: 0,
-            lastSeenLabel: 'على الإنترنت الآن',
-            lastActiveLabel: 'على الإنترنت الآن',
-          });
-          setPointsBalance(cached.pointsBalance);
-          setLastDailySpinAtMs(cached.user.lastDailySpinAtMs ?? null);
-          setAuthMode('firebase');
-        }
-
-        // Mark authenticated user online safely
-        activePresenceUidRef.current = fbUser.uid;
-        void setUserPresenceInFirestore(fbUser.uid, true).catch(() => {});
-
         try {
           const existing = await Promise.race([
             fetchUserProfile(fbUser.uid),
             new Promise<never>((_, reject) =>
-              window.setTimeout(() => reject(new Error('profile_fetch_timeout')), 4000)
+              window.setTimeout(() => reject(new Error('profile_fetch_timeout')), 8000)
             ),
           ]);
           if (disposed) return;
 
           if (existing) {
+            setSessionRestoreDelayed(false);
+            writePersistedSessionUid(fbUser.uid);
             writeCachedProfile(fbUser.uid, existing.user, existing.pointsBalance);
             setPendingFirebaseUser(null);
             setCurrentUser({
@@ -576,35 +587,125 @@ export default function App() {
             setPointsBalance(existing.pointsBalance);
             setLastDailySpinAtMs(existing.user.lastDailySpinAtMs ?? null);
             setAuthMode('firebase');
-          } else {
-            clearCachedProfile(fbUser.uid);
-            const isGoogle = fbUser.providerData.some((p) => p.providerId === 'google.com');
-            setPendingFirebaseUser({
-              uid: fbUser.uid,
-              email: fbUser.email || '',
-              displayName: fbUser.displayName || '',
-              photoURL: fbUser.photoURL || undefined,
-              provider: isGoogle ? 'google' : 'email',
-            });
-            setAuthMode(null);
+            return;
           }
+
+          // Firestore explicitly confirmed no profile doc exists yet -> Step 2 onboarding gate
+          setSessionRestoreDelayed(false);
+          clearCachedProfile(fbUser.uid);
+          const isGoogle = fbUser.providerData.some((p) => p.providerId === 'google.com');
+          setPendingFirebaseUser({
+            uid: fbUser.uid,
+            email: fbUser.email || '',
+            displayName: fbUser.displayName || '',
+            photoURL: fbUser.photoURL || undefined,
+            provider: isGoogle ? 'google' : 'email',
+          });
+          setAuthMode(null);
+          return;
         } catch {
           if (disposed) return;
-          if (!cached) {
-            setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
+          // If cached session is already active, keep the user signed in (onSnapshot syncs when online)
+          if (cached) return;
+          if (attempt < 2) {
+            await new Promise((resolve) => window.setTimeout(resolve, 1500 * (attempt + 1)));
           }
         }
+      }
+
+      // Authenticated user has no cached profile yet and network is offline/unreachable:
+      // never log them out; let them retry or auto-recover once back online.
+      if (!disposed && !cached) {
+        setSessionRestoreDelayed(true);
+      }
+    };
+
+    retrySessionRestoreRef.current = () => {
+      const fbUser = auth.currentUser;
+      if (fbUser) {
+        setSessionRestoreDelayed(false);
+        void hydrateAuthenticatedUser(fbUser);
+      }
+    };
+
+    const handleOnlineRecovery = () => {
+      if (disposed) return;
+      const fbUser = auth.currentUser;
+      if (fbUser && authModeRef.current === 'loading') {
+        setSessionRestoreDelayed(false);
+        void hydrateAuthenticatedUser(fbUser);
+      }
+    };
+    window.addEventListener('online', handleOnlineRecovery);
+
+    // Generous safety fallback only if IndexedDB/Auth stalls completely beyond 12s
+    const authWatchdog = window.setTimeout(() => {
+      if (disposed || authModeRef.current !== 'loading') return;
+      try {
+        const currentFbUser = auth.currentUser;
+        if (currentFbUser) {
+          const cached = readCachedProfile(currentFbUser.uid);
+          if (cached) {
+            applyCachedSession(cached);
+            return;
+          }
+          setSessionRestoreDelayed(true);
+          return;
+        }
+      } catch {
+        // ignore auth cache read error
+      }
+      setAuthMode((prev) => (prev === 'loading' ? null : prev));
+    }, 12000);
+
+    // Wait for Firebase Auth persistence (IndexedDB / localStorage) to finish initializing
+    void auth
+      .authStateReady()
+      .then(() => {
+        if (disposed) return;
+        window.clearTimeout(authWatchdog);
+        if (!auth.currentUser && authModeRef.current === 'loading') {
+          setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
+        }
+      })
+      .catch(() => {
+        // Handled by onAuthStateChanged & safety watchdog
+      });
+
+    const unsub = onAuthStateChanged(
+      auth,
+      async (fbUser) => {
+        if (disposed) return;
+        window.clearTimeout(authWatchdog);
+
+        if (!fbUser) {
+          if (authModeRef.current === 'demo') return;
+          clearCachedProfile(activePresenceUidRef.current);
+          activePresenceUidRef.current = null;
+          setSessionRestoreDelayed(false);
+          setPendingFirebaseUser(null);
+          setCurrentUser(null);
+          setAuthMode(null);
+          return;
+        }
+        if (authModeRef.current === 'demo') return;
+
+        await hydrateAuthenticatedUser(fbUser);
       },
       () => {
         if (disposed) return;
         window.clearTimeout(authWatchdog);
-        setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
+        if (!auth.currentUser) {
+          setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
+        }
       }
     );
 
     return () => {
       disposed = true;
+      retrySessionRestoreRef.current = null;
       window.clearTimeout(authWatchdog);
+      window.removeEventListener('online', handleOnlineRecovery);
       try {
         unsub();
       } catch {
@@ -859,11 +960,18 @@ export default function App() {
       if (document.visibilityState === 'hidden') {
         void setUserPresenceInFirestore(firebaseUid, false);
       } else if (document.visibilityState === 'visible') {
+        void auth.currentUser?.getIdToken(false).catch(() => {});
         void setUserPresenceInFirestore(firebaseUid, true);
       }
     };
 
     const handleFocus = () => {
+      void auth.currentUser?.getIdToken(false).catch(() => {});
+      void setUserPresenceInFirestore(firebaseUid, true);
+    };
+
+    const handleOnline = () => {
+      void auth.currentUser?.getIdToken(false).catch(() => {});
       void setUserPresenceInFirestore(firebaseUid, true);
     };
 
@@ -879,6 +987,7 @@ export default function App() {
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleFocus);
+    window.addEventListener('online', handleOnline);
     window.addEventListener('beforeunload', handlePageLeave);
     window.addEventListener('pagehide', handlePageLeave);
 
@@ -886,6 +995,7 @@ export default function App() {
       window.clearInterval(heartbeatId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('online', handleOnline);
       window.removeEventListener('beforeunload', handlePageLeave);
       window.removeEventListener('pagehide', handlePageLeave);
     };
@@ -1404,7 +1514,7 @@ export default function App() {
   // Merge Official Support thread + Support broadcast announcements + Real Firestore chat threads ONLY
   const threads = useMemo(() => {
     const supportBase =
-      localThreads.find((t) => t.id === 'c-support') || INITIAL_CHAT_THREADS[0];
+      localThreads.find((t) => t.id === 'c-support') || OFFICIAL_SUPPORT_BASE_THREAD;
     const activeAnnouncements =
       authMode === 'firebase' ? realSupportAnnouncements : demoSupportAnnouncements;
     const latestAnnMs =
@@ -1426,7 +1536,7 @@ export default function App() {
     const supportThread: ChatThread = {
       ...supportBase,
       user: OFFICIAL_SUPPORT_USER,
-      unreadCount: supportBase.unreadCount + (hasUnseenSupport ? 1 : 0),
+      unreadCount: hasUnseenSupport ? 1 : 0,
       lastMessagePreview:
         annMessages.length > 0
           ? annMessages[annMessages.length - 1].text || supportBase.lastMessagePreview
@@ -1500,6 +1610,20 @@ export default function App() {
     [activeGiftTxs]
   );
 
+  const leaderboardByTimeframe = useMemo(() => {
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const filterSince = (days: number) =>
+      activeGiftTxs.filter(
+        (tx) => tx.createdAtMs === undefined || tx.createdAtMs >= now - days * dayMs
+      );
+    return {
+      weekly: buildLeaderboardWithGifts([], filterSince(7)),
+      monthly: buildLeaderboardWithGifts([], filterSince(30)),
+      yearly: buildLeaderboardWithGifts([], filterSince(365)),
+    };
+  }, [activeGiftTxs]);
+
   const effectiveCurrentUser = useMemo(() => {
     if (!currentUser) return null;
     const stats = computeUserGiftStats(activeGiftTxs, currentUser.id);
@@ -1543,6 +1667,7 @@ export default function App() {
     setAuthMode(options?.isDemo ? 'demo' : 'firebase');
     if (!options?.isDemo) {
       const uid = options?.firebaseUid || user.id;
+      writePersistedSessionUid(uid);
       writeCachedProfile(uid, user, resolvedInitialPoints);
       activePresenceUidRef.current = uid;
       void setUserPresenceInFirestore(uid, true).catch(() => {});
@@ -2641,6 +2766,7 @@ export default function App() {
           giftId: gift.id,
           giftName: gift.nameAr,
           cost: gift.cost,
+          createdAtMs: Date.now(),
         },
       ]);
 
@@ -3153,7 +3279,7 @@ export default function App() {
   if (authMode === 'loading') {
     return (
       <div className="min-h-dvh w-full bg-neutral-100 dark:bg-[#0A0A0A] flex justify-center">
-        <div className="w-full max-w-[430px] min-h-dvh bg-gradient-to-b from-[#FF6B8B] to-[#FF8DA6] flex flex-col items-center justify-center text-white gap-4 shadow-2xl">
+        <div className="w-full max-w-[430px] min-h-dvh bg-gradient-to-b from-[#FF6B8B] to-[#FF8DA6] flex flex-col items-center justify-center text-white gap-4 px-6 text-center shadow-2xl">
           <div className="w-20 h-20 rounded-3xl bg-white shadow-lg flex items-center justify-center">
             <svg viewBox="0 0 64 64" className="w-12 h-12" fill="none">
               <path
@@ -3165,8 +3291,39 @@ export default function App() {
               <circle cx="39" cy="27" r="3" fill="#FFFFFF" />
             </svg>
           </div>
-          <Loader2 className="w-6 h-6 animate-spin text-white" />
-          <p className="text-sm font-bold">جاري تحميل حسابك...</p>
+          {!sessionRestoreDelayed ? (
+            <>
+              <Loader2 className="w-6 h-6 animate-spin text-white" />
+              <p className="text-sm font-bold">جاري استعادة جلستك...</p>
+            </>
+          ) : (
+            <div className="space-y-3 max-w-[270px]">
+              <p className="text-sm font-extrabold">حسابك لا يزال مسجلاً</p>
+              <p className="text-xs text-white/90 leading-relaxed">
+                تعذّر تحميل بياناتك حالياً بسبب بطء أو انقطاع الشبكة. تحقق من الإنترنت وأعد المحاولة.
+              </p>
+              <button
+                type="button"
+                onClick={() => retrySessionRestoreRef.current?.()}
+                className="w-full py-2.5 rounded-2xl bg-white text-[#FF6B8B] font-extrabold text-xs shadow-md hover:bg-white/95 transition-colors"
+              >
+                إعادة المحاولة الآن
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  markManualLogout(auth.currentUser?.uid);
+                  await signOutFirebase().catch(() => {});
+                  setSessionRestoreDelayed(false);
+                  setAuthMode(null);
+                  setCurrentUser(null);
+                }}
+                className="w-full py-2 rounded-xl text-white/85 hover:text-white text-[11px] font-bold underline underline-offset-2"
+              >
+                تسجيل الخروج والدخول بحساب آخر
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -3205,7 +3362,7 @@ export default function App() {
             type="button"
             onClick={async () => {
               if (authMode === 'firebase' && currentUser) {
-                clearCachedProfile(currentUser.id);
+                markManualLogout(currentUser.id);
                 await setUserPresenceInFirestore(currentUser.id, false).catch(() => {});
                 await signOutFirebase().catch(() => {});
               }
@@ -3966,7 +4123,7 @@ export default function App() {
               }}
               onLogout={async () => {
                 if (authMode === 'firebase' && effectiveCurrentUser) {
-                  clearCachedProfile(effectiveCurrentUser.id);
+                  markManualLogout(effectiveCurrentUser.id);
                   await setUserPresenceInFirestore(effectiveCurrentUser.id, false).catch(() => {});
                   await signOutFirebase().catch(() => {});
                 }
@@ -3978,6 +4135,7 @@ export default function App() {
               }}
               onDeleteAccount={() => {
                 if (authMode === 'firebase') {
+                  markManualLogout(effectiveCurrentUser.id);
                   void deleteFirebaseAccountCompletely(effectiveCurrentUser.id).catch(() => {
                     showToast('يرجى إعادة تسجيل الدخول أولاً قبل حذف الحساب');
                   });
@@ -4098,6 +4256,7 @@ export default function App() {
             currentUserCountryFlag={effectiveCurrentUser.countryFlag}
             currentUserCountryNameAr={effectiveCurrentUser.countryNameAr}
             leaderboardGlobal={leaderboardGlobal}
+            leaderboardByTimeframe={leaderboardByTimeframe}
             onBack={() => setLeaderboardOpen(false)}
             onSelectUserById={(uid) => {
               const found = allKnownUsers.find((u) => u.id === uid);

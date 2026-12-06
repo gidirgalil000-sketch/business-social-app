@@ -176,10 +176,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
       tiktok: Boolean(user.linkedAccounts?.tiktok),
       tiktokHandle: user.linkedAccounts?.tiktokHandle || '',
     },
-    receivedGifts: user.receivedGifts || [
-      { id: 'rg1', giftId: 'gift-rose', nameAr: 'وردة حمراء', fromName: 'ليلى الشامي', count: 3 },
-      { id: 'rg2', giftId: 'gift-heart', nameAr: 'قلب متألق', fromName: 'طارق المنصور', count: 1 },
-    ],
+    receivedGifts: user.receivedGifts || [],
   }));
 
   const [copiedId, setCopiedId] = useState(false);

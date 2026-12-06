@@ -1380,7 +1380,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       {idQuery || '------'}
                     </div>
                     <p className="text-[10px] text-neutral-400 mt-1">
-                      مثال للتجربة: 482910 أو 309184 أو 771205
+                      أدخل رقم المعرّف (ID) للبحث عن العضو مباشرة
                     </p>
                   </div>
 
