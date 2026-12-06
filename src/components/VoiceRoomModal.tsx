@@ -39,7 +39,6 @@ import {
   Pencil,
   Play,
   Radio,
-  Reply,
   Send,
   Share2,
   ShieldAlert,
@@ -99,6 +98,35 @@ interface VoiceRoomModalProps {
 }
 
 const EMPTY_ROOM_MIC_COST = 50;
+
+const SmallChatAvatar: React.FC<{ src?: string | null; name: string }> = ({ src, name }) => {
+  const [failed, setFailed] = useState(false);
+  const cleanSrc = src || '';
+  const isImg =
+    !failed &&
+    (cleanSrc.startsWith('/') || cleanSrc.startsWith('http') || cleanSrc.startsWith('data:'));
+
+  useEffect(() => {
+    setFailed(false);
+  }, [cleanSrc]);
+
+  if (isImg) {
+    return (
+      <img
+        src={cleanSrc}
+        alt={name}
+        onError={() => setFailed(true)}
+        className="w-7 h-7 rounded-full object-cover border border-white/10 shrink-0"
+      />
+    );
+  }
+
+  return (
+    <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF6B8B]/65 to-rose-500/65 border border-white/10 text-[10px] font-bold text-white flex items-center justify-center shrink-0">
+      {name.trim().slice(0, 2) || '؟'}
+    </span>
+  );
+};
 
 export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   room,
@@ -171,6 +199,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     avatar: string | null;
   } | null>(null);
   const [kickingUserId, setKickingUserId] = useState<string | null>(null);
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState(true);
 
   const stopAndCleanupMusic = () => {
     musicEngineRef.current?.stop();
@@ -248,6 +277,16 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     stopAndCleanupMusic();
   }, [room?.id]);
 
+  // Show welcome banner briefly upon entering a room, then auto-hide
+  useEffect(() => {
+    if (!room?.id) return;
+    setShowWelcomeBanner(true);
+    const timer = window.setTimeout(() => {
+      setShowWelcomeBanner(false);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [room?.id]);
+
   // Dispose audio engine & local blob URLs on unmount
   useEffect(() => {
     return () => {
@@ -307,7 +346,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [room?.id, messages.length]);
 
-  // Resolve any seated or present participant user IDs missing from known users list
+  // Resolve any seated, participant, or message-sender user IDs missing from known users list
   useEffect(() => {
     if (!room || !isFirebaseMode) return;
     const candidateIds = new Set<string>();
@@ -317,6 +356,9 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     });
     (room.participantIds || []).forEach((uid) => {
       if (uid) candidateIds.add(uid);
+    });
+    messages.forEach((m) => {
+      if (m.senderId) candidateIds.add(m.senderId);
     });
     const missing = Array.from(candidateIds).filter(
       (id) =>
@@ -349,7 +391,16 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [room?.id, room?.participantIds, seats, isFirebaseMode, currentUser.id, users, resolvedProfiles]);
+  }, [
+    room?.id,
+    room?.participantIds,
+    seats,
+    messages.length,
+    isFirebaseMode,
+    currentUser.id,
+    users,
+    resolvedProfiles,
+  ]);
 
   const giftRecipientCandidates = useMemo(() => {
     if (!room) return [];
@@ -886,7 +937,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-[#0F1117] text-white flex flex-col max-w-[430px] mx-auto">
       {/* Top Bar */}
-      <div className="pt-safe px-4 py-3 bg-[#151822] border-b border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+      <div className="pt-safe px-4 pt-3 pb-2.5 bg-[#12151E] flex items-center justify-between gap-3 shrink-0">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <h3 className="text-[15px] font-bold text-white/95 truncate">{room.name}</h3>
@@ -940,8 +991,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         </button>
       </div>
 
-      {/* 10 Seats Grid (2 Rows x 5 Columns) */}
-      <div className="px-4 pt-3.5 pb-3.5 bg-[#131620] border-b border-white/[0.06] space-y-3 shrink-0">
+      {/* 10 Seats Grid (2 Rows x 5 Columns) — separated gently with calm spacing */}
+      <div className="px-4 pt-3.5 pb-5 bg-[#12151E] space-y-3 shrink-0">
         <div className="grid grid-cols-5 gap-x-2.5 gap-y-3.5">
           {seats.map((seat) => {
             const isOccupied = Boolean(seat.userName);
@@ -1010,7 +1061,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     )}
 
                     {isOccupied && seat.isMuted && (
-                      <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#131620] border border-white/15 flex items-center justify-center">
+                      <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#12151E] border border-white/15 flex items-center justify-center">
                         <MicOff className="w-2.5 h-2.5 text-rose-400" />
                       </span>
                     )}
@@ -1080,17 +1131,9 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         )}
       </div>
 
-      {/* Calm Welcome & Room Rules Notice */}
-      <div className="px-4 py-2.5 bg-[#12151E] border-b border-white/[0.05] flex items-center gap-2.5 shrink-0">
-        <ShieldAlert className="w-3.5 h-3.5 text-[#FF6B8B]/80 shrink-0" />
-        <p className="text-[11px] text-neutral-300 leading-relaxed">
-          مرحباً بكم في <span className="text-[#FF8CA4] font-bold">{room.name}</span> — نرجو الالتزام بالاحترام المتبادل وحسن الحوار وتجنب أي إساءة أو روابط مخالفة.
-        </p>
-      </div>
-
       {/* Mini Music Control Bar (when active or paused) */}
       {musicState.hasTrack && (
-        <div className="px-4 py-2 bg-[#161923] border-b border-white/[0.06] flex items-center justify-between gap-2.5 shrink-0">
+        <div className="px-4 py-2 bg-[#141722] flex items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleOpenMusicPicker}
@@ -1140,112 +1183,132 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         </div>
       )}
 
-      {/* Room Messages Feed */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 bg-[#0F1117]">
-        {messages.map((msg) => {
-          const clearLongPress = () => {
-            if (msgLongPressRef.current) {
-              clearTimeout(msgLongPressRef.current);
-              msgLongPressRef.current = null;
-            }
-          };
-          const startLongPress = () => {
-            clearLongPress();
-            msgLongPressRef.current = setTimeout(() => {
-              setRoomReplyTarget({ sender: msg.sender, text: msg.text });
-            }, 420);
-          };
+      {/* Room Messages Feed — Bottom-aligned, borderless, quiet & clean */}
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-3 flex flex-col bg-[#0F1117]">
+        {/* Temporary Compact Welcome Banner (auto-hides after a few seconds) */}
+        {showWelcomeBanner && (
+          <div className="mb-3 px-3 py-1.5 rounded-xl bg-white/[0.03] flex items-center gap-2 shrink-0">
+            <ShieldAlert className="w-3 h-3 text-[#FF6B8B]/75 shrink-0" />
+            <p className="text-[10.5px] text-neutral-400 leading-snug">
+              مرحباً بكم في <span className="text-[#FF8CA4]/90 font-semibold">{room.name}</span> — نرجو الالتزام بالاحترام المتبادل وحسن الحوار.
+            </p>
+          </div>
+        )}
 
-          if (msg.type === 'gift') {
-            return (
-              <div
-                key={msg.id}
-                className="rounded-2xl bg-[#FF6B8B]/[0.08] border border-[#FF6B8B]/20 px-3.5 py-2.5 flex items-center gap-3"
-              >
-                <div className="w-9 h-9 rounded-xl bg-black/25 flex items-center justify-center shrink-0">
-                  <GiftIllustration giftId={msg.giftId || 'rose'} className="w-6 h-6" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold text-[#FF8CA4] truncate">
-                    {msg.sender} أرسل هدية إلى {msg.recipientName || 'عضو الغرفة'}
-                  </div>
-                  <div className="text-xs font-semibold text-neutral-100 mt-0.5 flex items-center gap-2">
-                    <span>{msg.giftName || msg.text}</span>
+        <div className="mt-auto flex flex-col gap-2.5">
+          {messages.map((msg) => {
+            const clearLongPress = () => {
+              if (msgLongPressRef.current) {
+                clearTimeout(msgLongPressRef.current);
+                msgLongPressRef.current = null;
+              }
+            };
+            const startLongPress = () => {
+              clearLongPress();
+              msgLongPressRef.current = setTimeout(() => {
+                setRoomReplyTarget({ sender: msg.sender, text: msg.text });
+              }, 420);
+            };
+
+            const senderProfile =
+              msg.senderId === currentUser.id
+                ? currentUser
+                : msg.senderId
+                ? users.find((u) => u.id === msg.senderId) || resolvedProfiles[msg.senderId]
+                : undefined;
+            const seatAvatar = msg.senderId
+              ? seats.find((s) => s.userId === msg.senderId)?.avatar
+              : seats.find((s) => s.userName === msg.sender)?.avatar;
+            const senderAvatar = senderProfile?.avatar || seatAvatar || room.avatar;
+
+            const handleOpenSenderProfile = () => {
+              if (!msg.senderId) return;
+              if (isHost && msg.senderId !== currentUser.id) {
+                setHostTargetSeatUser({
+                  userId: msg.senderId,
+                  userName: senderProfile?.name || msg.sender,
+                  avatar: senderAvatar || null,
+                });
+              } else {
+                onSelectUserById(msg.senderId);
+              }
+            };
+
+            if (msg.type === 'gift') {
+              return (
+                <div
+                  key={msg.id}
+                  className="flex items-center gap-2.5 py-1.5 px-2.5 rounded-xl bg-[#FF6B8B]/[0.06]"
+                >
+                  <GiftIllustration giftId={msg.giftId || 'rose'} className="w-5 h-5 shrink-0" />
+                  <div className="min-w-0 flex-1 text-[11px] leading-snug">
+                    <span className="font-semibold text-[#FF8CA4]">{msg.sender}</span>{' '}
+                    <span className="text-neutral-300">
+                      أرسل {msg.giftName || msg.text} إلى {msg.recipientName || 'عضو الغرفة'}
+                    </span>
                     {typeof msg.giftCost === 'number' && msg.giftCost > 0 && (
-                      <span className="text-[10.5px] text-amber-300/90 tabular-nums font-medium">
-                        {msg.giftCost}P
+                      <span className="mr-1.5 text-[10px] text-amber-300/90 tabular-nums">
+                        ({msg.giftCost}P)
                       </span>
                     )}
                   </div>
                 </div>
-              </div>
-            );
-          }
+              );
+            }
 
-          return (
-            <div
-              key={msg.id}
-              onPointerDown={startLongPress}
-              onPointerUp={clearLongPress}
-              onPointerCancel={clearLongPress}
-              onPointerMove={clearLongPress}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setRoomReplyTarget({ sender: msg.sender, text: msg.text });
-              }}
-              className="group flex items-center gap-2 max-w-[94%]"
-            >
-              <div className="text-[12.5px] bg-white/[0.04] border border-white/[0.06] rounded-2xl px-3.5 py-2.5 flex-1 min-w-0">
-                {msg.replyTo && (
-                  <div className="mb-2 px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/[0.06] text-[11px]">
-                    <div className="font-semibold text-[#FF8CA4] truncate">
-                      {msg.replyTo.sender}
-                    </div>
-                    <div className="text-neutral-400 truncate mt-0.5">{msg.replyTo.text}</div>
-                  </div>
-                )}
+            return (
+              <div
+                key={msg.id}
+                onPointerDown={startLongPress}
+                onPointerUp={clearLongPress}
+                onPointerCancel={clearLongPress}
+                onPointerMove={clearLongPress}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setRoomReplyTarget({ sender: msg.sender, text: msg.text });
+                }}
+                className="flex items-start gap-2.5 py-0.5"
+              >
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!msg.senderId) return;
-                    if (isHost && msg.senderId !== currentUser.id) {
-                      const knownProfile =
-                        users.find((u) => u.id === msg.senderId) ||
-                        resolvedProfiles[msg.senderId];
-                      setHostTargetSeatUser({
-                        userId: msg.senderId,
-                        userName: knownProfile?.name || msg.sender,
-                        avatar: knownProfile?.avatar || null,
-                      });
-                    } else {
-                      onSelectUserById(msg.senderId);
-                    }
-                  }}
-                  className="font-bold text-[#FF8CA4] ml-1.5 hover:underline"
+                  onClick={handleOpenSenderProfile}
+                  className="shrink-0 mt-0.5 rounded-full focus:outline-none"
+                  aria-label={msg.sender}
                 >
-                  {msg.sender}:
+                  <SmallChatAvatar src={senderAvatar} name={msg.sender} />
                 </button>
-                <span className="text-neutral-200 break-words leading-relaxed">{msg.text}</span>
+
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={handleOpenSenderProfile}
+                    className="block text-[11px] font-semibold text-[#FF8CA4]/95 hover:underline leading-tight truncate max-w-full"
+                  >
+                    {msg.sender}
+                  </button>
+                  {msg.replyTo && (
+                    <div className="mt-0.5 text-[10px] text-neutral-500 truncate">
+                      رداً على {msg.replyTo.sender}: {msg.replyTo.text}
+                    </div>
+                  )}
+                  <p
+                    onClick={() => setRoomReplyTarget({ sender: msg.sender, text: msg.text })}
+                    className="mt-0.5 text-[12px] text-neutral-200/95 leading-snug break-words cursor-pointer"
+                  >
+                    {msg.text}
+                  </p>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setRoomReplyTarget({ sender: msg.sender, text: msg.text })}
-                className="w-7 h-7 rounded-full text-neutral-500 hover:text-[#FF8CA4] hover:bg-white/[0.06] opacity-75 group-hover:opacity-100 flex items-center justify-center shrink-0 transition-all"
-                aria-label="الرد على الرسالة"
-                title="رد"
-              >
-                <Reply className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          );
-        })}
-        <div ref={messagesEndRef} />
+            );
+          })}
+          <div ref={messagesEndRef} />
+        </div>
       </div>
 
       {/* Reply Preview Banner */}
       {roomReplyTarget && (
-        <div className="px-4 py-2.5 bg-[#151822] border-t border-white/[0.06] flex items-center justify-between gap-2.5 shrink-0">
-          <div className="min-w-0 flex-1 pr-2">
+        <div className="px-4 py-2 bg-[#12151E] flex items-center justify-between gap-2.5 shrink-0">
+          <div className="min-w-0 flex-1 pr-1">
             <div className="text-[11px] font-semibold text-[#FF8CA4] truncate">
               الرد على {roomReplyTarget.sender}
             </div>
@@ -1265,14 +1328,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       )}
 
       {/* Bottom Input + Quiet 5-Action Bar */}
-      <div className="bg-[#151822] border-t border-white/[0.06] pb-safe shrink-0">
-        <form onSubmit={handleSendRoomText} className="px-4 pt-3 pb-2.5 flex items-center gap-2.5">
+      <div className="bg-[#12151E] pb-safe shrink-0">
+        <form onSubmit={handleSendRoomText} className="px-4 pt-3 pb-2 flex items-center gap-2.5">
           <input
             type="text"
             value={roomInput}
             onChange={(e) => setRoomInput(e.target.value)}
             placeholder="اكتب رسالة للغرفة..."
-            className="flex-1 px-4 py-2.5 rounded-2xl bg-white/[0.05] border border-white/[0.08] text-white placeholder-neutral-500 text-xs focus:outline-none focus:border-[#FF6B8B]/60 transition-colors"
+            className="flex-1 px-4 py-2.5 rounded-2xl bg-white/[0.05] text-white placeholder-neutral-500 text-xs focus:outline-none focus:ring-1 focus:ring-[#FF6B8B]/50 transition-all"
           />
           <button
             type="submit"
@@ -1285,7 +1348,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         </form>
 
         {/* Quick-Action Bar */}
-        <div className="grid grid-cols-5 gap-1 px-3 pb-2.5 pt-1 border-t border-white/[0.04]">
+        <div className="grid grid-cols-5 gap-1 px-3 pb-2.5 pt-1">
           <button
             type="button"
             onClick={handleOpenGiftPicker}
