@@ -16,13 +16,10 @@ export interface CallsConfig {
   };
 }
 
-const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-const parsedAppId = Number(env.VITE_CALLS_APP_ID);
+const parsedAppId = Number(import.meta.env.VITE_CALLS_APP_ID);
 
 export const APP_ID: number =
   Number.isFinite(parsedAppId) && parsedAppId > 0 ? parsedAppId : 462519222;
-
-const CLIENT_FALLBACK_SECRET = (env.VITE_CALLS_SERVER_SECRET || '').trim();
 
 export const CALLS_CONFIG: CallsConfig = {
   provider: 'zegocloud',
@@ -89,80 +86,6 @@ export async function fetchCallToken(
   }
 }
 
-async function generateBrowserToken04(
-  appId: number,
-  userId: string,
-  secret: string,
-  roomId: string,
-  effectiveTimeInSeconds = 3600
-): Promise<string | null> {
-  if (!secret || secret.length !== 32 || !window.crypto?.subtle) {
-    return null;
-  }
-
-  try {
-    const createTime = Math.floor(Date.now() / 1000);
-    const expireTime = createTime + effectiveTimeInSeconds;
-    const nonce = Math.floor(Math.random() * 2147483647);
-
-    const payloadObject = {
-      room_id: roomId,
-      privilege: {
-        1: 1,
-        2: 1,
-      },
-      stream_id_list: null,
-    };
-
-    const tokenInfo = {
-      app_id: appId,
-      user_id: userId,
-      nonce,
-      ctime: createTime,
-      expire: expireTime,
-      payload: JSON.stringify(payloadObject),
-    };
-
-    const encoder = new TextEncoder();
-    const plainBytes = encoder.encode(JSON.stringify(tokenInfo));
-    const secretBytes = encoder.encode(secret);
-    const iv = window.crypto.getRandomValues(new Uint8Array(16));
-
-    const cryptoKey = await window.crypto.subtle.importKey(
-      'raw',
-      secretBytes,
-      { name: 'AES-CBC' },
-      false,
-      ['encrypt']
-    );
-
-    const encryptedBuffer = await window.crypto.subtle.encrypt(
-      { name: 'AES-CBC', iv },
-      cryptoKey,
-      plainBytes
-    );
-    const encryptedBytes = new Uint8Array(encryptedBuffer);
-
-    const totalLength = 8 + 2 + iv.length + 2 + encryptedBytes.length;
-    const packed = new Uint8Array(totalLength);
-    const view = new DataView(packed.buffer);
-
-    view.setBigInt64(0, BigInt(expireTime), false);
-    view.setUint16(8, iv.length, false);
-    packed.set(iv, 10);
-    view.setUint16(10 + iv.length, encryptedBytes.length, false);
-    packed.set(encryptedBytes, 12 + iv.length);
-
-    let binary = '';
-    for (let i = 0; i < packed.length; i++) {
-      binary += String.fromCharCode(packed[i]);
-    }
-    return `04${btoa(binary)}`;
-  } catch {
-    return null;
-  }
-}
-
 export async function resolveCallToken(
   userId: string,
   roomId: string
@@ -173,19 +96,6 @@ export async function resolveCallToken(
       appId: serverRes.appId || APP_ID,
       token: serverRes.token,
     };
-  }
-
-  if (CLIENT_FALLBACK_SECRET) {
-    const clientToken = await generateBrowserToken04(
-      APP_ID,
-      userId,
-      CLIENT_FALLBACK_SECRET,
-      roomId,
-      3600
-    );
-    if (clientToken) {
-      return { appId: APP_ID, token: clientToken };
-    }
   }
 
   return null;

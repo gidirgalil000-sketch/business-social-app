@@ -322,7 +322,7 @@ export function useWebRTCCall({
       if (!tokenRes) {
         setRoomState('error');
         setMediaError(
-          'تعذر توليد توكن الاتصال. تأكد من إعداد VITE_CALLS_APP_ID و VITE_CALLS_SERVER_SECRET.'
+          'تعذر توليد توكن الاتصال من الخادم. يرجى المحاولة مرة أخرى.'
         );
         return;
       }

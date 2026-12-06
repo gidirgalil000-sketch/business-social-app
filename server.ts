@@ -90,7 +90,7 @@ async function startServer() {
       res.status(503).json({
         configured: false,
         appId: ZEGO_APP_ID,
-        error: 'Server call secret not configured in VITE_CALLS_SERVER_SECRET / ZEGO_SERVER_SECRET',
+        error: 'Server call secret not configured in ZEGO_SERVER_SECRET',
       });
       return;
     }
