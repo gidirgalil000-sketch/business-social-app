@@ -250,18 +250,23 @@ export function useVoiceRoomAudio({
 
       const tokenRes = await resolveCallToken(safeLocalUserId, zegoRoomId);
       if (cancelled) return;
-      if (!tokenRes) {
+      if (!tokenRes.ok) {
         setConnectionState('error');
-        setMicError('تعذر الاتصال بخدمة الصوت المباشر للغرفة');
+        const detail =
+          tokenRes.status === 503
+            ? 'مفتاح ZEGO_SERVER_SECRET غير مُعدّ في بيئة الخادم'
+            : tokenRes.reason;
+        setMicError(`تعذر الاتصال بخدمة الصوت المباشر للغرفة (${detail})`);
         return;
       }
 
       try {
+        const primaryWs = `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`;
+        const backupWs = `wss://webliveroom${tokenRes.appId}-api-bak.zegocloud.com/ws`;
         const serverUrls = [
-          `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`,
-          ...CALLS_CONFIG.serverUrls.filter(
-            (u) => u !== `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`
-          ),
+          primaryWs,
+          backupWs,
+          ...CALLS_CONFIG.serverUrls.filter((u) => u !== primaryWs && u !== backupWs),
         ];
         const zg = new ZegoExpressEngine(tokenRes.appId, serverUrls);
         zgRef.current = zg;
@@ -354,7 +359,7 @@ export function useVoiceRoomAudio({
         }
         if (!loggedIn) {
           setConnectionState('error');
-          setMicError('فشل الانضمام الصوتي إلى الغرفة');
+          setMicError('فشل الانضمام الصوتي إلى الغرفة في ZEGOCLOUD');
           return;
         }
 
@@ -364,10 +369,16 @@ export function useVoiceRoomAudio({
         if (isSeatedRef.current) {
           await ensureLocalPublish();
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
           setConnectionState('error');
-          setMicError('تعذر الاتصال بالبث الصوتي للغرفة');
+          const detail =
+            err && typeof err === 'object' && 'code' in err
+              ? ` (${String((err as { code?: unknown }).code)})`
+              : err instanceof Error && err.message
+              ? ` (${err.message})`
+              : '';
+          setMicError(`تعذر الاتصال بالبث الصوتي للغرفة${detail}`);
         }
       }
     };

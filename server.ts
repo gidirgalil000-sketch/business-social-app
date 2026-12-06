@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,9 +7,20 @@ import express from 'express';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+dotenv.config({ path: path.resolve(__dirname, '.env') });
+
 const PORT = Number(process.env.PORT) || 3000;
 const ZEGO_APP_ID =
   Number(process.env.VITE_CALLS_APP_ID || process.env.ZEGO_APP_ID) || 462519222;
+
+function makeRandomIv(): string {
+  const chars = '0123456789abcdefghijklmnopqrstuvwxyz';
+  let result = '';
+  for (let i = 0; i < 16; i += 1) {
+    result += chars[crypto.randomInt(0, chars.length)];
+  }
+  return result;
+}
 
 function generateZegoToken04(
   appId: number,
@@ -45,7 +56,8 @@ function generateZegoToken04(
   };
 
   const plainText = JSON.stringify(tokenInfo);
-  const iv = crypto.randomBytes(16);
+  const ivStr = makeRandomIv();
+  const iv = Buffer.from(ivStr, 'utf8');
   const key = Buffer.from(secret, 'utf8');
   const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
   const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
@@ -68,10 +80,27 @@ async function startServer() {
   app.use(express.json({ limit: '16kb' }));
 
   // Secure server-side call token endpoint (keeps ZEGO_SERVER_SECRET off the browser)
-  app.post('/api/calls/token', (req, res) => {
-    const body = req.body as { userId?: unknown; roomId?: unknown } | undefined;
-    const rawUserId = typeof body?.userId === 'string' ? body.userId.trim() : '';
-    const rawRoomId = typeof body?.roomId === 'string' ? body.roomId.trim() : '';
+  // Supports both POST (JSON body) and GET (query params) in case of proxy redirects
+  app.all('/api/calls/token', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method !== 'POST' && req.method !== 'GET') {
+      res.status(405).json({ configured: false, error: 'Method not allowed' });
+      return;
+    }
+
+    const body = (req.body || {}) as { userId?: unknown; roomId?: unknown };
+    const rawUserId =
+      typeof body.userId === 'string'
+        ? body.userId.trim()
+        : typeof req.query.userId === 'string'
+        ? req.query.userId.trim()
+        : '';
+    const rawRoomId =
+      typeof body.roomId === 'string'
+        ? body.roomId.trim()
+        : typeof req.query.roomId === 'string'
+        ? req.query.roomId.trim()
+        : '';
 
     if (
       !/^[a-zA-Z0-9_-]{1,64}$/.test(rawUserId) ||
@@ -108,6 +137,10 @@ async function startServer() {
     } catch {
       res.status(500).json({ configured: false, error: 'Failed to issue call token' });
     }
+  });
+
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ configured: false, error: 'API endpoint not found' });
   });
 
   if (process.env.NODE_ENV === 'production') {

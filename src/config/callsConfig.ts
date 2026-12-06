@@ -26,7 +26,7 @@ export const CALLS_CONFIG: CallsConfig = {
   APP_ID,
   serverUrls: [
     `wss://webliveroom${APP_ID}-api.zegocloud.com/ws`,
-    'wss://webliveroom-api.zegocloud.com/ws',
+    `wss://webliveroom${APP_ID}-api-bak.zegocloud.com/ws`,
   ],
   tokenEndpoint: '/api/calls/token',
   mediaConstraints: {
@@ -66,37 +66,85 @@ export interface CallTokenResponse {
   roomId?: string;
   userId?: string;
   expiresIn?: number;
+  error?: string;
+}
+
+export type ResolveCallTokenResult =
+  | { ok: true; appId: number; token: string }
+  | { ok: false; status?: number; reason: string };
+
+async function parseTokenResponse(res: Response): Promise<{
+  isJson: boolean;
+  data: CallTokenResponse | null;
+}> {
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    return { isJson: false, data: null };
+  }
+  try {
+    const data = (await res.json()) as CallTokenResponse;
+    return { isJson: true, data };
+  } catch {
+    return { isJson: false, data: null };
+  }
 }
 
 export async function fetchCallToken(
   userId: string,
   roomId: string
-): Promise<CallTokenResponse | null> {
+): Promise<ResolveCallTokenResult> {
   try {
-    const res = await fetch(CALLS_CONFIG.tokenEndpoint, {
+    let res = await fetch(CALLS_CONFIG.tokenEndpoint, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId, roomId }),
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as CallTokenResponse;
-    return data;
-  } catch {
-    return null;
+
+    let parsed = await parseTokenResponse(res);
+
+    // If a proxy redirect or gateway converted/rejected POST or returned HTML, retry via GET
+    if ((!parsed.isJson || res.status === 405) && res.status !== 503 && res.status !== 400) {
+      const qs = new URLSearchParams({ userId, roomId }).toString();
+      res = await fetch(`${CALLS_CONFIG.tokenEndpoint}?${qs}`, {
+        method: 'GET',
+        credentials: 'same-origin',
+      });
+      parsed = await parseTokenResponse(res);
+    }
+
+    if (!parsed.isJson || !parsed.data) {
+      return {
+        ok: false,
+        status: res.status,
+        reason: `استجابة غير صالحة من مسار التوكن (${res.status || 'network'})`,
+      };
+    }
+
+    if (!res.ok || !parsed.data.configured || !parsed.data.token) {
+      return {
+        ok: false,
+        status: res.status,
+        reason: parsed.data.error || `رفض الخادم إصدار التوكن (${res.status})`,
+      };
+    }
+
+    return {
+      ok: true,
+      appId: parsed.data.appId || APP_ID,
+      token: parsed.data.token,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : 'تعذر الوصول إلى خادم التوكن',
+    };
   }
 }
 
 export async function resolveCallToken(
   userId: string,
   roomId: string
-): Promise<{ appId: number; token: string } | null> {
-  const serverRes = await fetchCallToken(userId, roomId);
-  if (serverRes?.configured && serverRes.token) {
-    return {
-      appId: serverRes.appId || APP_ID,
-      token: serverRes.token,
-    };
-  }
-
-  return null;
+): Promise<ResolveCallTokenResult> {
+  return fetchCallToken(userId, roomId);
 }

@@ -319,20 +319,19 @@ export function useWebRTCCall({
       const tokenRes = await resolveCallToken(safeUserId, roomId);
       if (cancelled) return;
 
-      if (!tokenRes) {
+      if (!tokenRes.ok) {
         setRoomState('error');
-        setMediaError(
-          'تعذر توليد توكن الاتصال من الخادم. يرجى المحاولة مرة أخرى.'
-        );
+        setMediaError(`تعذر توليد توكن الاتصال من الخادم (${tokenRes.reason})`);
         return;
       }
 
       try {
+        const primaryWs = `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`;
+        const backupWs = `wss://webliveroom${tokenRes.appId}-api-bak.zegocloud.com/ws`;
         const serverUrls = [
-          `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`,
-          ...CALLS_CONFIG.serverUrls.filter(
-            (u) => u !== `wss://webliveroom${tokenRes.appId}-api.zegocloud.com/ws`
-          ),
+          primaryWs,
+          backupWs,
+          ...CALLS_CONFIG.serverUrls.filter((u) => u !== primaryWs && u !== backupWs),
         ];
         const zg = new ZegoExpressEngine(tokenRes.appId, serverUrls);
         zgRef.current = zg;
