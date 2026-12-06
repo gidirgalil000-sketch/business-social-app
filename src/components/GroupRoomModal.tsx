@@ -36,7 +36,6 @@ import {
   Pause,
   Play,
   Plus,
-  Reply,
   Send,
   Shield,
   ShieldCheck,
@@ -159,9 +158,16 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   const [sending, setSending] = useState(false);
   const [joining, setJoining] = useState(false);
 
-  // Reply state
+  // Reply state (long-press + swipe-to-reply)
   const [replyTarget, setReplyTarget] = useState<MessageReplyTo | null>(null);
   const msgLongPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const msgSwipeRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    triggered: boolean;
+  } | null>(null);
+  const [swipeOffset, setSwipeOffset] = useState<{ id: string; x: number } | null>(null);
 
   // Menus & sub-modals
   const [showTopMenu, setShowTopMenu] = useState(false);
@@ -259,6 +265,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   // Reset transient state when switching groups
   useEffect(() => {
     setReplyTarget(null);
+    setSwipeOffset(null);
     setShowTopMenu(false);
     setShowPlusMenu(false);
     setShowMembersModal(false);
@@ -832,26 +839,22 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
         }}
       />
 
-      {/* Pink Group Top Bar (#FF6B8B) */}
+      {/* Unified Pink Group Top Bar (#FF6B8B) */}
       <header className="bg-[#FF6B8B] text-white pt-safe shadow-sm shrink-0 relative z-30">
-        <div className="h-[58px] px-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="px-3 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 shrink-0 transition-colors"
+              className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/20 shrink-0 transition-colors"
               aria-label="العودة للمجموعات"
             >
               <ArrowRight className="w-5 h-5" />
             </button>
             <AvatarWithFrame src={group.avatar} name={group.name} size="xs" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <h2 className="font-bold text-sm truncate">{group.name}</h2>
-                <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] font-bold shrink-0 inline-flex items-center gap-0.5">
-                  {isGroupPublic ? <Globe className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}
-                  <span>{isGroupPublic ? 'عامة' : 'خاصة'}</span>
-                </span>
                 {isCreator && (
                   <span className="px-1.5 py-0.5 rounded bg-amber-300/25 text-amber-100 text-[10px] font-bold shrink-0">
                     المنشئ
@@ -863,142 +866,128 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setShowMembersModal(true)}
-                className="text-[11px] text-white/90 hover:text-white flex items-center gap-1 tabular-nums"
-              >
-                <Users className="w-3 h-3 shrink-0" />
-                <span>
-                  {group.memberCount}/{group.maxMembers} عضو
+              <div className="flex items-center gap-1.5 text-[11px] text-white/90 min-w-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowMembersModal(true)}
+                  className="hover:text-white inline-flex items-center gap-1 tabular-nums shrink-0 transition-colors"
+                  aria-label="أعضاء المجموعة"
+                >
+                  <Users className="w-3 h-3 shrink-0" />
+                  <span>
+                    {group.memberCount}/{group.maxMembers} عضو
+                  </span>
+                </button>
+                <span className="text-white/55">·</span>
+                <span className="inline-flex items-center gap-0.5 shrink-0">
+                  {isGroupPublic ? <Globe className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}
+                  <span>{isGroupPublic ? 'عامة' : 'خاصة'}</span>
                 </span>
-              </button>
+                {group.regionHeader && (
+                  <>
+                    <span className="text-white/55">·</span>
+                    <span className="inline-flex items-center gap-0.5 truncate max-w-[130px]">
+                      <MapPin className="w-2.5 h-2.5 shrink-0" />
+                      <span className="truncate">{group.regionHeader}</span>
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div ref={topMenuRef} className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setShowMembersModal(true)}
-              className="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 text-white text-[11px] font-extrabold tabular-nums flex items-center gap-1 transition-colors"
-              aria-label="أعضاء المجموعة"
+              onClick={() => setShowTopMenu((v) => !v)}
+              className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
+              aria-label="خيارات المجموعة"
             >
-              <Users className="w-3.5 h-3.5" />
-              {group.memberCount}/{group.maxMembers}
+              <MoreVertical className="w-5 h-5" />
             </button>
 
-            <div ref={topMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setShowTopMenu((v) => !v)}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
-                aria-label="خيارات المجموعة"
-              >
-                <MoreVertical className="w-5 h-5" />
-              </button>
+            {showTopMenu && (
+              <div className="absolute left-0 top-10 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-2xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTopMenu(false);
+                    setShowMembersModal(true);
+                  }}
+                  className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                >
+                  <Users className="w-4 h-4 text-[#FF6B8B]" />
+                  <span>أعضاء المجموعة ({combinedMemberIds.length})</span>
+                </button>
 
-              {showTopMenu && (
-                <div className="absolute left-0 top-11 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-2xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTopMenu(false);
+                    setShowModeratorsModal(true);
+                  }}
+                  className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                >
+                  <Shield className="w-4 h-4 text-amber-500" />
+                  <span>قائمة المشرفين</span>
+                </button>
+
+                {isCreator && (
                   <button
                     type="button"
                     onClick={() => {
                       setShowTopMenu(false);
-                      setShowMembersModal(true);
+                      void onToggleGroupPrivacy(group.id, !isGroupPublic);
                     }}
                     className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
                   >
-                    <Users className="w-4 h-4 text-[#FF6B8B]" />
-                    <span>أعضاء المجموعة ({combinedMemberIds.length})</span>
+                    {isGroupPublic ? (
+                      <Lock className="w-4 h-4 text-neutral-600 dark:text-neutral-300" />
+                    ) : (
+                      <Globe className="w-4 h-4 text-emerald-500" />
+                    )}
+                    <span>
+                      {isGroupPublic ? 'تحويل إلى مجموعة خاصة' : 'تحويل إلى مجموعة عامة'}
+                    </span>
                   </button>
+                )}
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTopMenu(false);
+                    setShowReportModal(true);
+                  }}
+                  className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                >
+                  <Flag className="w-4 h-4 text-orange-500" />
+                  <span>إبلاغ</span>
+                </button>
+
+                {isMember && (
                   <button
                     type="button"
                     onClick={() => {
                       setShowTopMenu(false);
-                      setShowModeratorsModal(true);
+                      setShowLeaveConfirm(true);
                     }}
-                    className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                    className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-right"
                   >
-                    <Shield className="w-4 h-4 text-amber-500" />
-                    <span>قائمة المشرفين</span>
+                    {isCreator ? <Trash2 className="w-4 h-4" /> : <LogOut className="w-4 h-4" />}
+                    <span>{isCreator ? 'مغادرة وحذف المجموعة' : 'مغادرة المجموعة'}</span>
                   </button>
-
-                  {isCreator && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowTopMenu(false);
-                        void onToggleGroupPrivacy(group.id, !isGroupPublic);
-                      }}
-                      className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
-                    >
-                      {isGroupPublic ? (
-                        <Lock className="w-4 h-4 text-neutral-600 dark:text-neutral-300" />
-                      ) : (
-                        <Globe className="w-4 h-4 text-emerald-500" />
-                      )}
-                      <span>
-                        {isGroupPublic ? 'تحويل إلى مجموعة خاصة' : 'تحويل إلى مجموعة عامة'}
-                      </span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowTopMenu(false);
-                      setShowReportModal(true);
-                    }}
-                    className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
-                  >
-                    <Flag className="w-4 h-4 text-orange-500" />
-                    <span>إبلاغ</span>
-                  </button>
-
-                  {isMember && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowTopMenu(false);
-                        setShowLeaveConfirm(true);
-                      }}
-                      className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-right"
-                    >
-                      {isCreator ? <Trash2 className="w-4 h-4" /> : <LogOut className="w-4 h-4" />}
-                      <span>{isCreator ? 'مغادرة وحذف المجموعة' : 'مغادرة المجموعة'}</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
-      </header>
 
-      {/* Group Details Card */}
-      <div className="bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 px-4 py-2.5 shrink-0">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed flex-1">
-            {group.description || 'مجموعة تفاعلية للتعارف وتبادل الآراء.'}
+        {group.description?.trim() && (
+          <p className="px-4 pb-2 text-[11px] text-white/85 truncate leading-snug">
+            {group.description}
           </p>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 inline-flex items-center gap-1 ${
-              isGroupPublic
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                : 'bg-neutral-200/80 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
-            }`}
-          >
-            {isGroupPublic ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-            <span>{isGroupPublic ? 'مجموعة عامة' : 'مجموعة خاصة'}</span>
-          </span>
-        </div>
-        {group.regionHeader && (
-          <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-neutral-400 dark:text-neutral-500">
-            <MapPin className="w-3 h-3 text-[#FF6B8B]" />
-            <span>{group.regionHeader}</span>
-          </div>
         )}
-      </div>
+      </header>
 
       {/* Group Chat Area */}
       <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3">
@@ -1041,12 +1030,43 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                 msgLongPressRef.current = null;
               }
             };
-            const startLongPress = () => {
+            const handleMsgPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
               clearLongPress();
+              msgSwipeRef.current = {
+                id: msg.id,
+                startX: e.clientX,
+                startY: e.clientY,
+                triggered: false,
+              };
               msgLongPressRef.current = setTimeout(() => {
                 setReplyTarget(buildReplyPayload(msg));
+                msgSwipeRef.current = null;
+                setSwipeOffset(null);
               }, 420);
             };
+            const handleMsgPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+              const swipe = msgSwipeRef.current;
+              if (!swipe || swipe.id !== msg.id) return;
+              const dx = e.clientX - swipe.startX;
+              const dy = e.clientY - swipe.startY;
+              if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                clearLongPress();
+              }
+              if (Math.abs(dx) > Math.abs(dy) * 1.25 && Math.abs(dx) > 10) {
+                const clampedX = Math.max(-36, Math.min(36, dx));
+                setSwipeOffset({ id: msg.id, x: clampedX });
+                if (Math.abs(dx) >= 34 && !swipe.triggered) {
+                  swipe.triggered = true;
+                  setReplyTarget(buildReplyPayload(msg));
+                }
+              }
+            };
+            const handleMsgPointerEnd = () => {
+              clearLongPress();
+              msgSwipeRef.current = null;
+              setSwipeOffset((prev) => (prev?.id === msg.id ? null : prev));
+            };
+            const dragX = swipeOffset?.id === msg.id ? swipeOffset.x : 0;
 
             return (
               <div
@@ -1065,17 +1085,16 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                 )}
 
                 <div
-                  onPointerDown={startLongPress}
-                  onPointerUp={clearLongPress}
-                  onPointerCancel={clearLongPress}
-                  onPointerMove={clearLongPress}
+                  onPointerDown={handleMsgPointerDown}
+                  onPointerMove={handleMsgPointerMove}
+                  onPointerUp={handleMsgPointerEnd}
+                  onPointerCancel={handleMsgPointerEnd}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setReplyTarget(buildReplyPayload(msg));
                   }}
-                  className={`flex items-end gap-1.5 max-w-[82%] ${
-                    isMine ? 'flex-row' : 'flex-row-reverse'
-                  }`}
+                  style={dragX !== 0 ? { transform: `translateX(${dragX}px)` } : undefined}
+                  className="max-w-[82%] touch-pan-y select-none transition-transform duration-150"
                 >
                   <div
                     className={`min-w-0 ${
@@ -1083,6 +1102,10 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         ? 'bg-transparent p-0'
                         : msg.type === 'gift'
                         ? 'rounded-2xl px-3.5 py-2 shadow-xs bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white'
+                        : msg.type === 'voice'
+                        ? isMine
+                          ? 'rounded-2xl px-2.5 py-1.5 shadow-xs bg-[#FF6B8B] text-white rounded-br-xs'
+                          : 'rounded-2xl px-2.5 py-1.5 shadow-xs bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
                         : isMine
                         ? 'rounded-2xl px-3.5 py-2 shadow-xs bg-[#FF6B8B] text-white rounded-br-xs'
                         : 'rounded-2xl px-3.5 py-2 shadow-xs bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
@@ -1173,12 +1196,12 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         </span>
                       </button>
                     ) : msg.type === 'voice' ? (
-                      /* Voice Message Card */
-                      <div className="flex items-center gap-2.5 min-w-[185px] py-0.5">
+                      /* Compact Single-Row Voice Message */
+                      <div className="flex items-center gap-2 w-[154px]">
                         <button
                           type="button"
                           onClick={() => handleTogglePlayVoice(msg)}
-                          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                          className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                             isMine
                               ? 'bg-white/25 hover:bg-white/35 text-white'
                               : 'bg-[#FF6B8B]/15 hover:bg-[#FF6B8B]/25 text-[#FF6B8B]'
@@ -1186,44 +1209,42 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                           aria-label={isPlayingThis ? 'إيقاف مؤقت' : 'تشغيل الرسالة الصوتية'}
                         >
                           {isPlayingThis ? (
-                            <Pause className="w-4 h-4" />
+                            <Pause className="w-3.5 h-3.5" />
                           ) : (
-                            <Play className="w-4 h-4 fill-current" />
+                            <Play className="w-3.5 h-3.5 fill-current" />
                           )}
                         </button>
 
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1 h-4">
-                            {[0.35, 0.7, 0.45, 0.9, 0.6, 0.85, 0.5, 0.75, 0.4, 0.65].map(
-                              (h, idx, arr) => {
-                                const filled =
-                                  isPlayingThis && idx / arr.length <= Math.max(0.08, voiceProgress);
-                                return (
-                                  <span
-                                    key={idx}
-                                    style={{ height: `${Math.round(h * 16)}px` }}
-                                    className={`w-1 rounded-full transition-colors ${
-                                      isMine
-                                        ? filled
-                                          ? 'bg-white'
-                                          : 'bg-white/45'
-                                        : filled
-                                        ? 'bg-[#FF6B8B]'
-                                        : 'bg-neutral-300 dark:bg-neutral-600'
-                                    }`}
-                                  />
-                                );
-                              }
-                            )}
-                          </div>
-                          <div
-                            className={`text-[10px] mt-0.5 tabular-nums font-bold ${
-                              isMine ? 'text-white/85' : 'text-neutral-500 dark:text-neutral-400'
-                            }`}
-                          >
-                            {formatTimer(isPlayingThis ? voiceElapsedSec : totalSecs)}
-                          </div>
+                        <div className="flex items-center gap-[3px] h-3.5 flex-1 min-w-0">
+                          {['h-1.5', 'h-2.5', 'h-2', 'h-3.5', 'h-2.5', 'h-3', 'h-2', 'h-2.5'].map(
+                            (barHeightClass, idx, arr) => {
+                              const filled =
+                                isPlayingThis && idx / arr.length <= Math.max(0.1, voiceProgress);
+                              return (
+                                <span
+                                  key={idx}
+                                  className={`w-[2.5px] rounded-full transition-colors ${barHeightClass} ${
+                                    isMine
+                                      ? filled
+                                        ? 'bg-white'
+                                        : 'bg-white/45'
+                                      : filled
+                                      ? 'bg-[#FF6B8B]'
+                                      : 'bg-neutral-300 dark:bg-neutral-600'
+                                  }`}
+                                />
+                              );
+                            }
+                          )}
                         </div>
+
+                        <span
+                          className={`text-[10px] tabular-nums font-semibold shrink-0 ${
+                            isMine ? 'text-white/90' : 'text-neutral-500 dark:text-neutral-400'
+                          }`}
+                        >
+                          {formatTimer(isPlayingThis ? voiceElapsedSec : totalSecs)}
+                        </span>
                       </div>
                     ) : msg.type === 'gift' ? (
                       /* Gift Card Message */
@@ -1265,17 +1286,6 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       {msg.timestamp}
                     </div>
                   </div>
-
-                  {/* Quick Reply Action Button */}
-                  <button
-                    type="button"
-                    onClick={() => setReplyTarget(buildReplyPayload(msg))}
-                    className="w-7 h-7 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-[#FF6B8B]/15 text-neutral-400 hover:text-[#FF6B8B] flex items-center justify-center shrink-0 transition-colors"
-                    aria-label="الرد على الرسالة"
-                    title="رد"
-                  >
-                    <Reply className="w-3.5 h-3.5" />
-                  </button>
                 </div>
               </div>
             );
