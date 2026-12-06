@@ -667,6 +667,7 @@ export const VIP_FEATURE_ROWS: {
   { label: 'رؤية من زار ملفك الشخصي', vip: true, svip: true, ultimate: true },
   { label: 'التحكم بحالة الاتصال وإخفاء الظهور', vip: true, svip: true, ultimate: true },
   { label: 'تغيير الموقع الجغرافي على الخريطة بلا حدود', vip: true, svip: true, ultimate: true },
+  { label: 'مايك غرف مجاني', vip: true, svip: true, ultimate: true },
   { label: 'توسيع حد إنشاء المجموعات القريبة (2 لـ VIP · 3 لـ SVIP و ultimate VIP)', vip: true, svip: true, ultimate: true },
   { label: 'خصم 50% على البحث المتقدم', vip: true, svip: true, ultimate: true },
   { label: 'أولوية ظهور رسائلك في الدردشة', vip: false, svip: true, ultimate: true },

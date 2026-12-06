@@ -43,7 +43,6 @@ import {
   Send,
   Share2,
   ShieldAlert,
-  Sparkles,
   Unlock,
   User,
   UserX,
@@ -885,51 +884,55 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const categoryTracks = PRESET_MUSIC_TRACKS.filter((t) => t.category === draftMusicCategory);
 
   return (
-    <div className="fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col max-w-[430px] mx-auto">
+    <div className="fixed inset-0 z-50 bg-[#0F1117] text-white flex flex-col max-w-[430px] mx-auto">
       {/* Top Bar */}
-      <div className="pt-safe px-3.5 py-2.5 bg-gradient-to-b from-[#2A2F3D] to-[#1F2430] border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+      <div className="pt-safe px-4 py-3 bg-[#151822] border-b border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h3 className="text-sm font-extrabold truncate">{room.name}</h3>
+            <h3 className="text-[15px] font-bold text-white/95 truncate">{room.name}</h3>
             {isHost && (
               <button
                 type="button"
                 onClick={handleOpenEditName}
-                className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/90 flex items-center justify-center shrink-0 transition-colors"
+                className="w-7 h-7 rounded-xl text-neutral-400 hover:text-white hover:bg-white/[0.07] flex items-center justify-center shrink-0 transition-colors"
                 aria-label="تعديل اسم الغرفة"
                 title="تعديل اسم الغرفة"
               >
-                <Pencil className="w-3 h-3" />
+                <Pencil className="w-3.5 h-3.5" />
               </button>
             )}
-            {voiceAudioState === 'connected' && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold shrink-0 inline-flex items-center gap-1">
-                <Radio className="w-2.5 h-2.5 animate-pulse" />
-                <span>صوت مباشر</span>
-              </span>
-            )}
           </div>
-          <div className="mt-1 flex items-center gap-2.5 text-[11px] text-white/80">
-            <span className="inline-flex items-center gap-1 truncate">
-              <MapPin className="w-3 h-3 text-[#FF6B8B] shrink-0" />
+          <div className="mt-1 flex items-center gap-2 text-[11px] text-neutral-400 min-w-0">
+            <span className="inline-flex items-center gap-1 truncate min-w-0">
+              <MapPin className="w-3 h-3 text-[#FF6B8B]/80 shrink-0" />
               <span className="truncate">{room.regionTitle || room.topicTag}</span>
             </span>
+            <span aria-hidden="true" className="text-neutral-600">·</span>
             <button
               type="button"
               onClick={() => setShowParticipantsModal(true)}
-              className="inline-flex items-center gap-1 tabular-nums text-emerald-300 font-bold shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/25 transition-colors"
+              className="inline-flex items-center gap-1 tabular-nums text-neutral-300 hover:text-[#FF8CA4] font-semibold shrink-0 transition-colors"
               title={isHost ? 'عرض المتواجدين وإدارة الطرد' : 'عرض المتواجدين في الغرفة'}
             >
-              <Users className="w-3 h-3" />
+              <Users className="w-3 h-3 text-[#FF6B8B]/85" />
               <span>{displayActiveCount} متواجد</span>
             </button>
+            {voiceAudioState === 'connected' && (
+              <>
+                <span aria-hidden="true" className="text-neutral-600">·</span>
+                <span className="inline-flex items-center gap-1 text-emerald-400/90 font-semibold shrink-0">
+                  <Radio className="w-3 h-3" />
+                  <span>مباشر</span>
+                </span>
+              </>
+            )}
           </div>
         </div>
 
         <button
           type="button"
           onClick={handleExitRoom}
-          className="px-2.5 py-1.5 rounded-full bg-white/12 hover:bg-rose-500/25 text-white text-[11px] font-extrabold flex items-center gap-1 shrink-0 transition-colors"
+          className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-rose-500/15 text-neutral-200 hover:text-rose-200 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
           aria-label="خروج من الغرفة"
         >
           <LogOut className="w-3.5 h-3.5 text-[#FF6B8B]" />
@@ -938,8 +941,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       </div>
 
       {/* 10 Seats Grid (2 Rows x 5 Columns) */}
-      <div className="px-3 py-3 bg-[#171A23] border-b border-white/10 space-y-2.5 shrink-0">
-        <div className="grid grid-cols-5 gap-2">
+      <div className="px-4 pt-3.5 pb-3.5 bg-[#131620] border-b border-white/[0.06] space-y-3 shrink-0">
+        <div className="grid grid-cols-5 gap-x-2.5 gap-y-3.5">
           {seats.map((seat) => {
             const isOccupied = Boolean(seat.userName);
             const isLocked = Boolean(seat.isLocked);
@@ -955,7 +958,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 (seat.userName === currentUser.name && isUserSpeaking(currentUser.id)));
 
             return (
-              <div key={seat.seatIndex} className="relative flex flex-col items-center gap-1">
+              <div key={seat.seatIndex} className="relative flex flex-col items-center">
                 {/* Host lock/unlock corner control on every seat */}
                 {isHost && (
                   <button
@@ -964,65 +967,67 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                       e.stopPropagation();
                       void onToggleSeatLock(room.id, seat.seatIndex);
                     }}
-                    className={`absolute -top-1 left-0.5 z-10 w-5 h-5 rounded-full flex items-center justify-center border shadow-xs transition-colors ${
+                    className={`absolute -top-1 left-0 z-10 w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
                       isLocked
-                        ? 'bg-rose-500 text-white border-rose-300'
-                        : 'bg-neutral-800/95 text-neutral-300 hover:text-white border-white/20'
+                        ? 'bg-rose-500/90 text-white border-rose-300/40'
+                        : 'bg-[#202534] text-neutral-400 hover:text-white border-white/15'
                     }`}
                     title={isLocked ? 'فتح المقعد' : 'قفل المقعد'}
                     aria-label={isLocked ? 'فتح المقعد' : 'قفل المقعد'}
                   >
-                    {isLocked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
+                    {isLocked ? (
+                      <Lock className="w-2.5 h-2.5" />
+                    ) : (
+                      <Unlock className="w-2.5 h-2.5" />
+                    )}
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => handleSeatPress(seat.seatIndex)}
-                  className="flex flex-col items-center gap-1 w-full group"
+                  className="flex flex-col items-center gap-1.5 w-full group"
                 >
                   <div
-                    className={`relative w-12 h-12 rounded-full flex items-center justify-center border-2 transition-all overflow-hidden ${
+                    className={`relative w-12 h-12 rounded-full flex items-center justify-center border transition-all overflow-hidden ${
                       isLocked
-                        ? 'border-rose-500/60 bg-rose-950/40'
+                        ? 'border-rose-500/30 bg-rose-950/25'
                         : isSpeakingNow
-                        ? 'border-[#FF6B8B] ring-2 ring-[#FF6B8B]/50 shadow-[0_0_14px_rgba(255,107,139,0.7)] animate-pulse'
+                        ? 'border-[#FF6B8B] ring-2 ring-[#FF6B8B]/30 shadow-[0_0_12px_rgba(255,107,139,0.28)]'
                         : isMine
-                        ? 'border-emerald-400 bg-neutral-700/70'
+                        ? 'border-emerald-400/70 ring-1 ring-emerald-400/30 bg-[#1C202E]'
                         : isOccupied
-                        ? 'border-neutral-500 bg-neutral-700/70'
-                        : 'border-white/15 bg-white/5 group-hover:border-[#FF6B8B]/60'
+                        ? 'border-white/15 bg-[#1C202E]'
+                        : 'border-white/[0.08] bg-white/[0.03] group-hover:border-[#FF6B8B]/45 group-hover:bg-[#FF6B8B]/[0.05]'
                     }`}
                   >
                     {isLocked ? (
-                      <Lock className="w-4 h-4 text-rose-400" />
+                      <Lock className="w-3.5 h-3.5 text-rose-400/80" />
                     ) : seat.userName && seat.avatar ? (
                       <AvatarWithFrame src={seat.avatar} name={seat.userName} size="sm" />
                     ) : (
-                      <Mic className="w-4 h-4 text-neutral-400 group-hover:text-[#FF6B8B] transition-colors" />
+                      <Mic className="w-4 h-4 text-neutral-500 group-hover:text-[#FF8CA4] transition-colors" />
                     )}
 
                     {isOccupied && seat.isMuted && (
-                      <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-rose-600 border border-neutral-900 flex items-center justify-center">
-                        <MicOff className="w-2.5 h-2.5 text-white" />
+                      <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#131620] border border-white/15 flex items-center justify-center">
+                        <MicOff className="w-2.5 h-2.5 text-rose-400" />
                       </span>
                     )}
                   </div>
 
                   <span
-                    className={`text-[10px] font-bold truncate max-w-full px-0.5 flex items-center gap-0.5 ${
+                    className={`text-[10.5px] font-medium truncate max-w-full px-0.5 ${
                       isLocked
-                        ? 'text-rose-300'
+                        ? 'text-rose-300/75'
                         : isMine
-                        ? 'text-emerald-300'
+                        ? 'text-emerald-300/95'
                         : isOccupied
-                        ? 'text-neutral-100'
-                        : 'text-neutral-400'
+                        ? 'text-neutral-200'
+                        : 'text-neutral-500'
                     }`}
                   >
-                    <span className="truncate">
-                      {isLocked ? 'مغلق' : seat.userName || `${seat.seatIndex + 1}`}
-                    </span>
+                    {isLocked ? 'مغلق' : seat.userName || `${seat.seatIndex + 1}`}
                   </span>
                 </button>
               </div>
@@ -1030,23 +1035,23 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           })}
         </div>
 
-        {/* Host status hint + Seat controls if seated */}
+        {/* Seat controls & mic feedback if seated */}
         {(voiceAudioMicError || mySeatedSeat) && (
-          <div className="space-y-1.5 pt-0.5">
+          <div className="space-y-2 pt-0.5">
             {voiceAudioMicError && (
-              <div className="px-3 py-1 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[11px] font-bold text-center">
+              <div className="px-3 py-1.5 rounded-xl bg-rose-500/12 border border-rose-400/25 text-rose-200 text-[11px] font-medium text-center">
                 {voiceAudioMicError}
               </div>
             )}
             {mySeatedSeat && (
-              <div className="flex items-center justify-center gap-2">
+              <div className="flex items-center justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => onToggleMute(room.id)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-extrabold flex items-center gap-1 transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 transition-colors ${
                     mySeatedSeat.isMuted
-                      ? 'bg-rose-500 text-white'
-                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                      ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30'
+                      : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/25'
                   }`}
                 >
                   {mySeatedSeat.isMuted ? (
@@ -1064,9 +1069,9 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void onToggleSeat(room.id, mySeatedSeat.seatIndex)}
-                  className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center gap-1 transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-neutral-200 text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
                 >
-                  <LogOut className="w-3 h-3" />
+                  <LogOut className="w-3 h-3 text-neutral-400" />
                   <span>النزول من المقعد</span>
                 </button>
               </div>
@@ -1075,35 +1080,35 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         )}
       </div>
 
-      {/* Pinned Welcome & Respect Notice */}
-      <div className="px-3.5 py-2 bg-[#FF6B8B]/12 border-b border-[#FF6B8B]/20 flex items-start gap-2 shrink-0">
-        <ShieldAlert className="w-4 h-4 text-[#FF6B8B] shrink-0 mt-0.5" />
-        <p className="text-[11px] text-rose-100/95 leading-relaxed font-semibold">
-          مرحباً بكم في <span className="text-[#FF6B8B] font-extrabold">{room.name}</span>! نرجو الالتزام بالاحترام المتبادل وحسن الحوار، وتجنب أي إساءة أو روابط مخالفة.
+      {/* Calm Welcome & Room Rules Notice */}
+      <div className="px-4 py-2.5 bg-[#12151E] border-b border-white/[0.05] flex items-center gap-2.5 shrink-0">
+        <ShieldAlert className="w-3.5 h-3.5 text-[#FF6B8B]/80 shrink-0" />
+        <p className="text-[11px] text-neutral-300 leading-relaxed">
+          مرحباً بكم في <span className="text-[#FF8CA4] font-bold">{room.name}</span> — نرجو الالتزام بالاحترام المتبادل وحسن الحوار وتجنب أي إساءة أو روابط مخالفة.
         </p>
       </div>
 
       {/* Mini Music Control Bar (when active or paused) */}
       {musicState.hasTrack && (
-        <div className="px-3.5 py-2 bg-gradient-to-r from-[#FF6B8B]/20 via-amber-500/10 to-[#FF6B8B]/15 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-2 bg-[#161923] border-b border-white/[0.06] flex items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleOpenMusicPicker}
-            className="flex items-center gap-2 min-w-0 flex-1 text-right"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
           >
             <span
-              className={`w-7 h-7 rounded-full bg-[#FF6B8B] text-white flex items-center justify-center shrink-0 ${
-                musicState.isPlaying ? 'animate-pulse' : 'opacity-75'
+              className={`w-7 h-7 rounded-full bg-[#FF6B8B]/20 text-[#FF8CA4] flex items-center justify-center shrink-0 ${
+                musicState.isPlaying ? 'ring-1 ring-[#FF6B8B]/40' : 'opacity-75'
               }`}
             >
               <Music className="w-3.5 h-3.5" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-extrabold text-white truncate">
+              <div className="text-[11.5px] font-semibold text-white/95 truncate">
                 {musicState.trackTitle}
               </div>
-              <div className="text-[9px] font-bold text-rose-200/85">
-                {musicState.isPlaying ? 'جاري التشغيل الآن' : 'متوقف مؤقتاً'}
+              <div className="text-[10px] text-neutral-400">
+                {musicState.isPlaying ? 'جاري التشغيل' : 'متوقف مؤقتاً'}
               </div>
             </div>
           </button>
@@ -1112,7 +1117,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             <button
               type="button"
               onClick={() => void handleTogglePlayPauseMusic()}
-              className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+              className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-neutral-200 flex items-center justify-center transition-colors"
               aria-label={musicState.isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
               title={musicState.isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
             >
@@ -1125,7 +1130,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             <button
               type="button"
               onClick={handleCloseMusicClick}
-              className="px-2 py-1 rounded-full bg-rose-500/25 hover:bg-rose-500/40 text-rose-100 text-[10px] font-extrabold flex items-center gap-1 transition-colors"
+              className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-rose-500/20 text-neutral-300 hover:text-rose-200 text-[10px] font-semibold flex items-center gap-1 transition-colors"
               aria-label="إغلاق الموسيقى"
             >
               <X className="w-3 h-3" />
@@ -1136,7 +1141,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       )}
 
       {/* Room Messages Feed */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 bg-neutral-950">
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 bg-[#0F1117]">
         {messages.map((msg) => {
           const clearLongPress = () => {
             if (msgLongPressRef.current) {
@@ -1155,22 +1160,19 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             return (
               <div
                 key={msg.id}
-                className="rounded-2xl bg-gradient-to-r from-[#FF6B8B]/25 via-rose-500/15 to-amber-500/20 border border-[#FF6B8B]/35 px-3 py-2.5 flex items-center gap-3"
+                className="rounded-2xl bg-[#FF6B8B]/[0.08] border border-[#FF6B8B]/20 px-3.5 py-2.5 flex items-center gap-3"
               >
-                <div className="w-10 h-10 rounded-xl bg-black/30 flex items-center justify-center shrink-0">
-                  <GiftIllustration giftId={msg.giftId || 'rose'} className="w-7 h-7" />
+                <div className="w-9 h-9 rounded-xl bg-black/25 flex items-center justify-center shrink-0">
+                  <GiftIllustration giftId={msg.giftId || 'rose'} className="w-6 h-6" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-extrabold text-[#FF8CA4] flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
-                    <span className="truncate">
-                      {msg.sender} أرسل هدية إلى {msg.recipientName || 'عضو الغرفة'}
-                    </span>
+                  <div className="text-[11px] font-semibold text-[#FF8CA4] truncate">
+                    {msg.sender} أرسل هدية إلى {msg.recipientName || 'عضو الغرفة'}
                   </div>
-                  <div className="text-xs font-bold text-white mt-0.5 flex items-center gap-2">
+                  <div className="text-xs font-semibold text-neutral-100 mt-0.5 flex items-center gap-2">
                     <span>{msg.giftName || msg.text}</span>
                     {typeof msg.giftCost === 'number' && msg.giftCost > 0 && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/25 text-amber-200 tabular-nums">
+                      <span className="text-[10.5px] text-amber-300/90 tabular-nums font-medium">
                         {msg.giftCost}P
                       </span>
                     )}
@@ -1191,15 +1193,15 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 e.preventDefault();
                 setRoomReplyTarget({ sender: msg.sender, text: msg.text });
               }}
-              className="group flex items-center gap-1.5 max-w-[94%]"
+              className="group flex items-center gap-2 max-w-[94%]"
             >
-              <div className="text-xs bg-white/8 border border-white/10 rounded-2xl px-3 py-2 flex-1 min-w-0">
+              <div className="text-[12.5px] bg-white/[0.04] border border-white/[0.06] rounded-2xl px-3.5 py-2.5 flex-1 min-w-0">
                 {msg.replyTo && (
-                  <div className="mb-1.5 px-2.5 py-1 rounded-lg bg-black/35 border-r-2 border-[#FF6B8B] text-[11px]">
-                    <div className="font-extrabold text-[#FF6B8B] truncate">
+                  <div className="mb-2 px-2.5 py-1.5 rounded-xl bg-black/25 border border-white/[0.06] text-[11px]">
+                    <div className="font-semibold text-[#FF8CA4] truncate">
                       {msg.replyTo.sender}
                     </div>
-                    <div className="text-neutral-300 truncate">{msg.replyTo.text}</div>
+                    <div className="text-neutral-400 truncate mt-0.5">{msg.replyTo.text}</div>
                   </div>
                 )}
                 <button
@@ -1219,16 +1221,16 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                       onSelectUserById(msg.senderId);
                     }
                   }}
-                  className="font-extrabold text-[#FF6B8B] ml-1.5 hover:underline"
+                  className="font-bold text-[#FF8CA4] ml-1.5 hover:underline"
                 >
                   {msg.sender}:
                 </button>
-                <span className="text-neutral-100 break-words leading-relaxed">{msg.text}</span>
+                <span className="text-neutral-200 break-words leading-relaxed">{msg.text}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setRoomReplyTarget({ sender: msg.sender, text: msg.text })}
-                className="w-7 h-7 rounded-full bg-white/8 hover:bg-white/15 text-neutral-400 hover:text-[#FF6B8B] flex items-center justify-center shrink-0 transition-colors"
+                className="w-7 h-7 rounded-full text-neutral-500 hover:text-[#FF8CA4] hover:bg-white/[0.06] opacity-75 group-hover:opacity-100 flex items-center justify-center shrink-0 transition-all"
                 aria-label="الرد على الرسالة"
                 title="رد"
               >
@@ -1242,17 +1244,19 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
       {/* Reply Preview Banner */}
       {roomReplyTarget && (
-        <div className="px-3.5 py-2 bg-neutral-900 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0 flex-1 border-r-2 border-[#FF6B8B] pr-2">
-            <div className="text-[11px] font-extrabold text-[#FF6B8B] truncate">
+        <div className="px-4 py-2.5 bg-[#151822] border-t border-white/[0.06] flex items-center justify-between gap-2.5 shrink-0">
+          <div className="min-w-0 flex-1 pr-2">
+            <div className="text-[11px] font-semibold text-[#FF8CA4] truncate">
               الرد على {roomReplyTarget.sender}
             </div>
-            <div className="text-[11px] text-neutral-300 truncate">{roomReplyTarget.text}</div>
+            <div className="text-[11px] text-neutral-400 truncate mt-0.5">
+              {roomReplyTarget.text}
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setRoomReplyTarget(null)}
-            className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center shrink-0"
+            className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-neutral-300 flex items-center justify-center shrink-0 transition-colors"
             aria-label="إلغاء الرد"
           >
             <X className="w-3.5 h-3.5" />
@@ -1260,20 +1264,20 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         </div>
       )}
 
-      {/* Bottom Input + 5-Action Quick Bar */}
-      <div className="bg-[#1B1E28] border-t border-white/10 pb-safe shrink-0">
-        <form onSubmit={handleSendRoomText} className="px-3 pt-2.5 pb-2 flex items-center gap-2">
+      {/* Bottom Input + Quiet 5-Action Bar */}
+      <div className="bg-[#151822] border-t border-white/[0.06] pb-safe shrink-0">
+        <form onSubmit={handleSendRoomText} className="px-4 pt-3 pb-2.5 flex items-center gap-2.5">
           <input
             type="text"
             value={roomInput}
             onChange={(e) => setRoomInput(e.target.value)}
             placeholder="اكتب رسالة للغرفة..."
-            className="flex-1 px-4 py-2 rounded-full bg-white/10 text-white placeholder-neutral-400 text-xs focus:outline-none focus:ring-1 focus:ring-[#FF6B8B]"
+            className="flex-1 px-4 py-2.5 rounded-2xl bg-white/[0.05] border border-white/[0.08] text-white placeholder-neutral-500 text-xs focus:outline-none focus:border-[#FF6B8B]/60 transition-colors"
           />
           <button
             type="submit"
             disabled={!roomInput.trim()}
-            className="w-9 h-9 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
+            className="w-10 h-10 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-35 text-white flex items-center justify-center shrink-0 transition-colors"
             aria-label="إرسال"
           >
             <Send className="w-4 h-4" />
@@ -1281,11 +1285,11 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         </form>
 
         {/* Quick-Action Bar */}
-        <div className="grid grid-cols-5 gap-1 px-2 pb-2 pt-0.5 border-t border-white/5">
+        <div className="grid grid-cols-5 gap-1 px-3 pb-2.5 pt-1 border-t border-white/[0.04]">
           <button
             type="button"
             onClick={handleOpenGiftPicker}
-            className="py-1.5 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-neutral-200 transition-colors"
+            className="py-1.5 rounded-xl hover:bg-white/[0.05] flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-neutral-300 transition-colors"
           >
             <Gift className="w-4 h-4 text-[#FF6B8B]" />
             <span>الهدايا</span>
@@ -1294,18 +1298,20 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           <button
             type="button"
             onClick={handleQuickMicPress}
-            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors ${
               mySeatedSeat
                 ? mySeatedSeat.isMuted
-                  ? 'bg-rose-500/20 text-rose-300'
-                  : 'bg-emerald-500/20 text-emerald-300'
-                : 'hover:bg-white/10 text-neutral-200'
+                  ? 'bg-rose-500/12 text-rose-300'
+                  : 'bg-emerald-500/12 text-emerald-300'
+                : 'hover:bg-white/[0.05] text-neutral-300'
             }`}
           >
             {mySeatedSeat?.isMuted ? (
               <MicOff className="w-4 h-4 text-rose-400" />
             ) : (
-              <Mic className="w-4 h-4 text-emerald-400" />
+              <Mic
+                className={`w-4 h-4 ${mySeatedSeat ? 'text-emerald-400' : 'text-neutral-300'}`}
+              />
             )}
             <span>{mySeatedSeat ? (mySeatedSeat.isMuted ? 'مكتوم' : 'المايك') : 'الميكروفون'}</span>
           </button>
@@ -1313,36 +1319,40 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           <button
             type="button"
             onClick={handleOpenMusicPicker}
-            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors ${
               musicState.hasTrack
-                ? 'bg-[#FF6B8B]/20 text-[#FF8CA4]'
+                ? 'bg-[#FF6B8B]/12 text-[#FF8CA4]'
                 : !mySeatedSeat
-                ? 'opacity-65 hover:bg-white/5 text-neutral-300'
-                : 'hover:bg-white/10 text-neutral-200'
+                ? 'opacity-60 hover:bg-white/[0.04] text-neutral-400'
+                : 'hover:bg-white/[0.05] text-neutral-300'
             }`}
           >
-            <Music className="w-4 h-4 text-amber-300" />
-            <span className="truncate max-w-full px-0.5">الموسيقى/الصوتيات</span>
+            <Music
+              className={`w-4 h-4 ${musicState.hasTrack ? 'text-[#FF8CA4]' : 'text-neutral-300'}`}
+            />
+            <span>الموسيقى</span>
           </button>
 
           <button
             type="button"
             onClick={() => void handleShareRoom()}
-            className="py-1.5 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-neutral-200 transition-colors"
+            className="py-1.5 rounded-xl hover:bg-white/[0.05] flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-neutral-300 transition-colors"
           >
-            <Share2 className="w-4 h-4 text-sky-300" />
+            <Share2 className="w-4 h-4 text-neutral-300" />
             <span>المشاركة</span>
           </button>
 
           <button
             type="button"
             onClick={() => void onToggleFollow(room.id)}
-            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
-              isFollowing ? 'bg-[#FF6B8B]/20 text-[#FF8CA4]' : 'hover:bg-white/10 text-neutral-200'
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors ${
+              isFollowing ? 'bg-[#FF6B8B]/12 text-[#FF8CA4]' : 'hover:bg-white/[0.05] text-neutral-300'
             }`}
           >
             <Heart
-              className={`w-4 h-4 ${isFollowing ? 'text-[#FF6B8B] fill-[#FF6B8B]' : 'text-pink-300'}`}
+              className={`w-4 h-4 ${
+                isFollowing ? 'text-[#FF6B8B] fill-[#FF6B8B]' : 'text-neutral-300'
+              }`}
             />
             <span>{isFollowing ? `متابَع (${followerCount})` : 'متابعة'}</span>
           </button>
