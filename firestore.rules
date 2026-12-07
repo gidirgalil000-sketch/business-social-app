@@ -61,7 +61,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'uid', 'numericId', 'name', 'avatar', 'frame', 'gender', 'age',
         'countryCode', 'countryFlag', 'countryNameAr', 'city', 'bio',
-        'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+        'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
         'isDiscoverable', 'isBanned', 'zodiac', 'heightCm', 'relationship', 'interests',
         'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
         'schoolVerified', 'birthDate', 'heightRange', 'annualIncome', 'jobTitle',
@@ -93,6 +93,7 @@ service cloud.firestore {
       data.photoVerified is bool &&
       data.online is bool &&
       isValidOptBool(data, 'isOnline') &&
+      (!('lastActive' in data) || data.lastActive is timestamp) &&
       (!('lastSeen' in data) || data.lastSeen is timestamp) &&
       data.isDiscoverable is bool &&
       isValidOptBool(data, 'isBanned') &&
@@ -176,6 +177,29 @@ service cloud.firestore {
         inc.pointsBalance <= (('pointsBalance' in ext && ext.pointsBalance is number) ? ext.pointsBalance : 0) + 100 &&
         inc.pointsBalance <= 10000000 &&
         isValidDailySpinUpdate(inc, ext);
+    }
+
+    function isValidPresenceWrite(inc, ext) {
+      return inc.diff(ext).affectedKeys().hasOnly([
+        'isOnline', 'online', 'lastActive', 'lastSeen', 'lastActiveLabel', 'updatedAt'
+      ]) &&
+        inc.updatedAt == request.time &&
+        (!('isOnline' in inc) || inc.isOnline is bool) &&
+        (!('online' in inc) || inc.online is bool) &&
+        (!('lastActive' in inc) || (inc.lastActive is timestamp && inc.lastActive == request.time)) &&
+        (!('lastSeen' in inc) || (inc.lastSeen is timestamp && inc.lastSeen == request.time)) &&
+        isValidOptString(inc, 'lastActiveLabel', 40);
+    }
+
+    function isValidPointsSpendWrite(inc, ext) {
+      return inc.diff(ext).affectedKeys().hasOnly(['pointsBalance', 'updatedAt']) &&
+        inc.updatedAt == request.time &&
+        inc.pointsBalance is number &&
+        inc.pointsBalance >= 0 &&
+        inc.pointsBalance <= 10000000 &&
+        ('pointsBalance' in ext) &&
+        ext.pointsBalance is number &&
+        inc.pointsBalance < ext.pointsBalance;
     }
 
     function isValidCustomLocationUpdate(inc, ext) {
@@ -504,8 +528,8 @@ service cloud.firestore {
         incoming().userId == request.auth.uid &&
         !('movedFromSeatId' in incoming()) &&
         incoming().bookedAt == request.time &&
-        incoming().expiresAt > request.time + duration.value(6, 'd') &&
-        incoming().expiresAt <= request.time + duration.value(8, 'd') &&
+        incoming().expiresAt > request.time + duration.value(5, 'd') &&
+        incoming().expiresAt <= request.time + duration.value(9, 'd') &&
         incoming().cost >= superstarTierMinCost(incoming().tier) &&
         (
           resource == null ||
@@ -767,6 +791,14 @@ service cloud.firestore {
             isValidDailySpinRewardWrite(incoming(), existing())
           ) ||
           (
+            isOwner(userId) &&
+            isValidPresenceWrite(incoming(), existing())
+          ) ||
+          (
+            isOwner(userId) &&
+            isValidPointsSpendWrite(incoming(), existing())
+          ) ||
+          (
             isValidUserProfile(incoming()) &&
             (
               (
@@ -823,7 +855,7 @@ service cloud.firestore {
                   'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
                   'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
                   'subscriptionCount', 'lastSubscribedAt',
-                  'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+                  'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
                   'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
                   'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
                   'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
@@ -840,7 +872,7 @@ service cloud.firestore {
                   'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
                   'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
                   'subscriptionCount', 'lastSubscribedAt',
-                  'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+                  'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
                   'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
                   'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
                   'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',

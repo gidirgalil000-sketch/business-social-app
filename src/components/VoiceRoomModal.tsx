@@ -459,6 +459,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         isOnline?: boolean;
         online?: boolean;
         lastSeenMs?: number | null;
+        lastActiveMs?: number | null;
         privacySettings?: UserProfile['privacySettings'];
         isHost: boolean;
         seatIndex: number | null;
@@ -488,6 +489,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         isOnline: profile?.isOnline,
         online: profile?.online,
         lastSeenMs: profile?.lastSeenMs ?? null,
+        lastActiveMs: profile?.lastActiveMs ?? profile?.lastSeenMs ?? null,
         privacySettings: profile?.privacySettings,
         isHost: Boolean(room.hostId && room.hostId === uid),
         seatIndex: seatIndex !== null ? seatIndex : existing?.seatIndex ?? null,

@@ -4,7 +4,7 @@ import { OFFICIAL_SUPPORT_USER } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
-import { isOnlineStatusHidden } from '../services/firebaseService';
+import { isUserActivelyOnline } from '../services/firebaseService';
 import { compareUsersByVipPriority } from '../utils/vipPriority';
 import {
   MoreVertical,
@@ -209,7 +209,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                       frame={friend.frame}
                       vipTier={friend.vipTier}
                       size="md"
-                      online={!isOnlineStatusHidden(friend) && friend.isOnline === true}
+                      online={isUserActivelyOnline(friend)}
                       showOfflineDot
                     />
                     <div className="min-w-0 flex-1">

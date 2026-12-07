@@ -1,10 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
-import { formatSmartLastSeen, isOnlineStatusHidden } from '../services/firebaseService';
+import { formatSmartLastSeen, isOnlineStatusHidden, isUserActivelyOnline } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   ArrowRight,
@@ -73,6 +73,12 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   const [showReportBox, setShowReportBox] = useState(false);
   const [reportReason, setReportReason] = useState('محتوى غير لائق أو إزعاج');
   const [copiedId, setCopiedId] = useState(false);
+  const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setPresenceNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const galleryPhotos = useMemo(() => {
     if (!user) return [];
@@ -91,7 +97,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
     galleryPhotos.length > 0 ? Math.min(heroIndex, galleryPhotos.length - 1) : 0;
   const currentHeroPhoto = galleryPhotos[safeHeroIndex] || null;
   const hideOnline = isOnlineStatusHidden(user);
-  const visibleOnline = Boolean(user.isOfficialSupport || (!hideOnline && user.isOnline === true));
+  const activeTs = user.lastActiveMs ?? user.lastSeenMs;
+  const visibleOnline = Boolean(user.isOfficialSupport || isUserActivelyOnline(user, presenceNowMs));
   const showDistance = user.privacySettings?.showDistance ?? true;
   const showAge = user.privacySettings?.showAge ?? true;
 
@@ -338,7 +345,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     <span>
                       {visibleOnline
                         ? 'على الإنترنت الآن'
-                        : formatSmartLastSeen(user.isOnline, user.lastSeenMs, hideOnline)}
+                        : formatSmartLastSeen(user.isOnline, activeTs, hideOnline, presenceNowMs)}
                     </span>
                   </span>
                   {user.statusText && user.statusText !== 'على الإنترنت' && (

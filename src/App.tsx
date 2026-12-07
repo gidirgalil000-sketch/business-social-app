@@ -113,6 +113,7 @@ import {
   GroupMessagePayload,
   INVITEE_WELCOME_BONUS_POINTS,
   isFirebaseAdminEmail,
+  isUserActivelyOnline,
   joinGroupInFirestore,
   JoinGroupResult,
   joinVoiceRoomPresenceInFirestore,
@@ -125,6 +126,7 @@ import {
   markChatMessagesReadFirestore,
   MAX_BOTTLES_CAUGHT_PER_DAY,
   MAX_BOTTLES_SENT_PER_DAY,
+  ONLINE_ACTIVE_WINDOW_MS,
   ProfileVisitorRecord,
   purchaseVipSubscriptionInFirestore,
   recordBottleCatchAttemptInFirestore,
@@ -538,11 +540,14 @@ export default function App() {
     const applyCachedSession = (cached: { user: UserProfile; pointsBalance: number }) => {
       setSessionRestoreDelayed(false);
       setPendingFirebaseUser(null);
+      const nowTs = Date.now();
       setCurrentUser({
         ...cached.user,
         online: true,
         isOnline: true,
         lastActiveMinutes: 0,
+        lastSeenMs: nowTs,
+        lastActiveMs: nowTs,
         lastSeenLabel: 'على الإنترنت الآن',
         lastActiveLabel: 'على الإنترنت الآن',
       });
@@ -584,11 +589,14 @@ export default function App() {
             writePersistedSessionUid(fbUser.uid);
             writeCachedProfile(fbUser.uid, existing.user, existing.pointsBalance);
             setPendingFirebaseUser(null);
+            const nowTs = Date.now();
             setCurrentUser({
               ...existing.user,
               online: true,
               isOnline: true,
               lastActiveMinutes: 0,
+              lastSeenMs: nowTs,
+              lastActiveMs: nowTs,
               lastSeenLabel: 'على الإنترنت الآن',
               lastActiveLabel: 'على الإنترنت الآن',
             });
@@ -954,7 +962,7 @@ export default function App() {
     return () => unsub();
   }, [activeCall?.callId, authMode]);
 
-  // Real-time Online / Offline Presence Lifecycle (App open, visibilitychange, focus, 60s heartbeat, page leave)
+  // Real-time Online / Offline Presence Lifecycle tied strictly to genuine session activity
   useEffect(() => {
     if (!firebaseUid) {
       activePresenceUidRef.current = null;
@@ -962,47 +970,96 @@ export default function App() {
     }
 
     activePresenceUidRef.current = firebaseUid;
-    void setUserPresenceInFirestore(firebaseUid, true);
+    let lastInteractionAtMs = Date.now();
+    let isSessionMarkedActive = true;
+    let lastInteractionTouchAttemptMs = 0;
+
+    void setUserPresenceInFirestore(firebaseUid, true, { updateActivity: true });
     void touchUserActivityInFirestore(firebaseUid, true);
+
+    const recordUserInteraction = () => {
+      const now = Date.now();
+      lastInteractionAtMs = now;
+      if (document.visibilityState !== 'visible') return;
+      if (!isSessionMarkedActive) {
+        isSessionMarkedActive = true;
+        lastInteractionTouchAttemptMs = now;
+        void setUserPresenceInFirestore(firebaseUid, true, { updateActivity: true });
+        return;
+      }
+      if (now - lastInteractionTouchAttemptMs >= 45000) {
+        lastInteractionTouchAttemptMs = now;
+        void touchUserActivityInFirestore(firebaseUid);
+      }
+    };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        void setUserPresenceInFirestore(firebaseUid, false);
+        const recentlyInteracted = Date.now() - lastInteractionAtMs <= 30000;
+        isSessionMarkedActive = false;
+        void setUserPresenceInFirestore(firebaseUid, false, {
+          updateActivity: recentlyInteracted,
+        });
       } else if (document.visibilityState === 'visible') {
+        lastInteractionAtMs = Date.now();
+        isSessionMarkedActive = true;
         void auth.currentUser?.getIdToken(false).catch(() => {});
-        void setUserPresenceInFirestore(firebaseUid, true);
+        void setUserPresenceInFirestore(firebaseUid, true, { updateActivity: true });
         void touchUserActivityInFirestore(firebaseUid, true);
       }
     };
 
     const handleFocus = () => {
+      lastInteractionAtMs = Date.now();
+      isSessionMarkedActive = true;
       void auth.currentUser?.getIdToken(false).catch(() => {});
-      void setUserPresenceInFirestore(firebaseUid, true);
+      void setUserPresenceInFirestore(firebaseUid, true, { updateActivity: true });
       void touchUserActivityInFirestore(firebaseUid, true);
     };
 
     const handleOnline = () => {
+      lastInteractionAtMs = Date.now();
+      isSessionMarkedActive = true;
       void auth.currentUser?.getIdToken(false).catch(() => {});
-      void setUserPresenceInFirestore(firebaseUid, true);
+      void setUserPresenceInFirestore(firebaseUid, true, { updateActivity: true });
       void touchUserActivityInFirestore(firebaseUid, true);
     };
 
     const handlePageLeave = () => {
-      void setUserPresenceInFirestore(firebaseUid, false);
+      const recentlyInteracted = Date.now() - lastInteractionAtMs <= 30000;
+      isSessionMarkedActive = false;
+      void setUserPresenceInFirestore(firebaseUid, false, {
+        updateActivity: recentlyInteracted,
+      });
     };
 
     const heartbeatId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void setUserPresenceInFirestore(firebaseUid, true);
+      if (document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const now = Date.now();
+      const hasOngoingCall = Boolean(activeCallRef.current);
+      const isActiveWithinWindow =
+        hasOngoingCall || now - lastInteractionAtMs <= ONLINE_ACTIVE_WINDOW_MS;
+
+      if (isActiveWithinWindow) {
+        isSessionMarkedActive = true;
         void touchUserActivityInFirestore(firebaseUid);
+      } else if (isSessionMarkedActive) {
+        // User left tab open without interacting past the 2-minute window -> mark inactive without pushing lastActive forward
+        isSessionMarkedActive = false;
+        void setUserPresenceInFirestore(firebaseUid, false, { updateActivity: false });
       }
-    }, 60000);
+    }, 45000);
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleFocus);
     window.addEventListener('online', handleOnline);
     window.addEventListener('beforeunload', handlePageLeave);
     window.addEventListener('pagehide', handlePageLeave);
+    window.addEventListener('pointerdown', recordUserInteraction, { passive: true });
+    window.addEventListener('keydown', recordUserInteraction, { passive: true });
+    window.addEventListener('touchstart', recordUserInteraction, { passive: true });
+    window.addEventListener('scroll', recordUserInteraction, { passive: true });
 
     return () => {
       window.clearInterval(heartbeatId);
@@ -1011,6 +1068,10 @@ export default function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('beforeunload', handlePageLeave);
       window.removeEventListener('pagehide', handlePageLeave);
+      window.removeEventListener('pointerdown', recordUserInteraction);
+      window.removeEventListener('keydown', recordUserInteraction);
+      window.removeEventListener('touchstart', recordUserInteraction);
+      window.removeEventListener('scroll', recordUserInteraction);
     };
   }, [firebaseUid]);
 
@@ -2018,7 +2079,7 @@ export default function App() {
         realChatSummaries.some((c) => c.chatId === threadId))
     ) {
       const partner = realUsers.find((u) => u.id === targetThread.userId);
-      const initialStatus: MessageStatus = partner?.isOnline ? 'delivered' : 'sent';
+      const initialStatus: MessageStatus = isUserActivelyOnline(partner) ? 'delivered' : 'sent';
       await sendChatMessageFirestore(currentUser.id, targetThread.userId, {
         ...payload,
         initialStatus,
@@ -3172,6 +3233,9 @@ export default function App() {
       try {
         const result = await bookSuperstarSeatInFirestore(currentUser, tier, slotIndex, cost);
         setPointsBalance(result.nextBalance);
+        setCurrentUser((prev) =>
+          prev ? { ...prev, pointsBalance: result.nextBalance } : prev
+        );
         if (result.demotedUserName && result.demotedToRank) {
           showToast(
             `مبارك! تم حجز مقعدك لمدة 7 أيام ونقل ${result.demotedUserName} للمركز #${result.demotedToRank} ⭐`
@@ -3460,7 +3524,7 @@ export default function App() {
               if (authMode === 'firebase' && currentUser) {
                 markManualLogout(currentUser.id);
                 clearRememberedLoginData();
-                await setUserPresenceInFirestore(currentUser.id, false).catch(() => {});
+                await setUserPresenceInFirestore(currentUser.id, false, { updateActivity: false }).catch(() => {});
                 await signOutFirebase().catch(() => {});
               }
               activePresenceUidRef.current = null;
@@ -4222,7 +4286,7 @@ export default function App() {
                 clearRememberedLoginData();
                 if (authMode === 'firebase' && effectiveCurrentUser) {
                   markManualLogout(effectiveCurrentUser.id);
-                  await setUserPresenceInFirestore(effectiveCurrentUser.id, false).catch(() => {});
+                  await setUserPresenceInFirestore(effectiveCurrentUser.id, false, { updateActivity: false }).catch(() => {});
                   await signOutFirebase().catch(() => {});
                 }
                 activePresenceUidRef.current = null;

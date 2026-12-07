@@ -17,6 +17,7 @@ import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   formatSmartLastSeen,
   isOnlineStatusHidden,
+  isUserActivelyOnline,
   subscribeToChatDocumentTyping,
   uploadChatImageToStorage,
   uploadChatVideoToStorage,
@@ -263,6 +264,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [giftOverlayAnim, setGiftOverlayAnim] = useState<VirtualGift | null>(null);
 
   const [docIsPartnerTyping, setDocIsPartnerTyping] = useState(false);
+  const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setPresenceNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -846,8 +853,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   if (activeThread) {
     const partner = activeThread.user;
     const partnerHideOnline = isOnlineStatusHidden(partner);
+    const partnerActiveTs = partner.lastActiveMs ?? partner.lastSeenMs;
     const partnerVisibleOnline = Boolean(
-      partner.isOfficialSupport || (!partnerHideOnline && partner.isOnline === true)
+      partner.isOfficialSupport || isUserActivelyOnline(partner, presenceNowMs)
     );
     const threadOptimisticVoices = optimisticVoiceMsgs[activeThread.id] || [];
     const displayedMessages = [...activeThread.messages, ...threadOptimisticVoices];
@@ -897,8 +905,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         ? 'على الإنترنت الآن'
                         : formatSmartLastSeen(
                             partner.isOnline,
-                            partner.lastSeenMs,
-                            partnerHideOnline
+                            partnerActiveTs,
+                            partnerHideOnline,
+                            presenceNowMs
                           )}
                     </span>
                   </div>
@@ -2042,7 +2051,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     size="md"
                     online={Boolean(
                       thread.user.isOfficialSupport ||
-                        (!isOnlineStatusHidden(thread.user) && thread.user.isOnline === true)
+                        isUserActivelyOnline(thread.user, presenceNowMs)
                     )}
                     showOfflineDot={!thread.user.isOfficialSupport}
                     isOfficialSupport={thread.user.isOfficialSupport}
@@ -2114,7 +2123,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     </div>
                     {!thread.user.isOfficialSupport && (() => {
                       const hideOnline = isOnlineStatusHidden(thread.user);
-                      const visibleOnline = !hideOnline && thread.user.isOnline === true;
+                      const activeTs = thread.user.lastActiveMs ?? thread.user.lastSeenMs;
+                      const visibleOnline = isUserActivelyOnline(thread.user, presenceNowMs);
                       return (
                         <span
                           className={`text-[10px] shrink-0 font-semibold ${
@@ -2123,7 +2133,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                               : 'text-neutral-400'
                           }`}
                         >
-                          {formatSmartLastSeen(thread.user.isOnline, thread.user.lastSeenMs, hideOnline)}
+                          {formatSmartLastSeen(thread.user.isOnline, activeTs, hideOnline, presenceNowMs)}
                         </span>
                       );
                     })()}
@@ -2280,7 +2290,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         src={u.avatar}
                         name={u.name}
                         size="sm"
-                        online={!isOnlineStatusHidden(u) && (u.isOnline === true || u.online)}
+                        online={isUserActivelyOnline(u, presenceNowMs)}
                       />
                       <div className="text-right">
                         <div className="text-xs font-bold text-neutral-900 dark:text-white">

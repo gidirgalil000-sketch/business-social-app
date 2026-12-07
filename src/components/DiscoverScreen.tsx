@@ -22,7 +22,7 @@ import {
   VoiceRoomModal,
   VoiceRoomSeatToggleOptions,
 } from './VoiceRoomModal';
-import { isOnlineStatusHidden } from '../services/firebaseService';
+import { isUserActivelyOnline } from '../services/firebaseService';
 import { useVoiceRoomAudio } from '../hooks/useVoiceRoomAudio';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
@@ -617,7 +617,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         frame={v.user.frame}
                         vipTier={v.user.vipTier}
                         size="sm"
-                        online={!isOnlineStatusHidden(v.user) && v.user.isOnline === true}
+                        online={isUserActivelyOnline(v.user)}
                         showOfflineDot
                       />
                       <div>

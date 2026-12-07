@@ -45,6 +45,7 @@ export interface UserProfile {
   lastActiveLabel: string;
   lastSeenLabel?: string;
   lastSeenMs?: number | null;
+  lastActiveMs?: number | null;
   bio: string;
   vipTier: VipTierId;
   subscriptionCount?: number;

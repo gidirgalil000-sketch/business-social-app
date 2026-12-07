@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   NearbyGroup,
   PermissionState,
@@ -17,6 +17,7 @@ import {
   formatSmartLastSeen,
   getMaxNearbyGroupsForTier,
   isOnlineStatusHidden,
+  isUserActivelyOnline,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { compareUsersByVipPriority } from '../utils/vipPriority';
@@ -110,6 +111,12 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const [searchTab, setSearchTab] = useState<'basic' | 'advanced' | 'id'>('basic');
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
   const [locationBannerDismissed, setLocationBannerDismissed] = useState(false);
+  const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setPresenceNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useRegisterBackHandler(showSearchModal, () => setShowSearchModal(false), 46);
   useRegisterBackHandler(showCreateGroupModal, () => setShowCreateGroupModal(false), 46);
@@ -184,18 +191,19 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
         if (appliedFilters.lastActiveHours !== null) {
           const hideOnline = isOnlineStatusHidden(u);
           if (hideOnline) return false;
+          const activeTs = u.lastActiveMs ?? u.lastSeenMs;
           if (appliedFilters.lastActiveHours <= 0.25) {
             const isRecentOnline =
-              u.isOnline === true ||
-              (typeof u.lastSeenMs === 'number' && nowMs - u.lastSeenMs <= 15 * 60 * 1000) ||
-              (u.lastSeenMs == null && u.lastActiveMinutes <= 15);
+              isUserActivelyOnline(u, nowMs) ||
+              (typeof activeTs === 'number' && nowMs - activeTs <= 15 * 60 * 1000) ||
+              (activeTs == null && u.lastActiveMinutes <= 15);
             if (!isRecentOnline) return false;
           } else {
             const maxAgeMs = appliedFilters.lastActiveHours * 60 * 60 * 1000;
             const isWithinWindow =
-              u.isOnline === true ||
-              (typeof u.lastSeenMs === 'number' && nowMs - u.lastSeenMs <= maxAgeMs) ||
-              (u.lastSeenMs == null && u.lastActiveMinutes <= appliedFilters.lastActiveHours * 60);
+              isUserActivelyOnline(u, nowMs) ||
+              (typeof activeTs === 'number' && nowMs - activeTs <= maxAgeMs) ||
+              (activeTs == null && u.lastActiveMinutes <= appliedFilters.lastActiveHours * 60);
             if (!isWithinWindow) return false;
           }
         }
@@ -568,7 +576,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   >
                     {(() => {
                       const hideOnline = isOnlineStatusHidden(user);
-                      const visibleOnline = !hideOnline && user.isOnline === true;
+                      const activeTs = user.lastActiveMs ?? user.lastSeenMs;
+                      const visibleOnline = isUserActivelyOnline(user, presenceNowMs);
                       const showDistance = user.privacySettings?.showDistance !== false;
                       return (
                         <>
@@ -602,7 +611,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                     : 'text-neutral-400 dark:text-neutral-500'
                                 }`}
                               >
-                                {formatSmartLastSeen(user.isOnline, user.lastSeenMs, hideOnline)}
+                                {formatSmartLastSeen(user.isOnline, activeTs, hideOnline, presenceNowMs)}
                                 {showDistance ? ` • ${user.distanceLabel}` : ''}
                               </span>
                             </div>
@@ -809,7 +818,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       frame={user.frame}
                       vipTier={user.vipTier}
                       size="sm"
-                      online={!isOnlineStatusHidden(user) && user.isOnline === true}
+                      online={isUserActivelyOnline(user, presenceNowMs)}
                       showOfflineDot
                     />
 

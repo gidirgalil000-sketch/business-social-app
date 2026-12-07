@@ -29,6 +29,7 @@
         "photoVerified": { "type": "boolean" },
         "online": { "type": "boolean" },
         "isOnline": { "type": "boolean" },
+        "lastActive": { "type": "string", "format": "date-time" },
         "lastSeen": { "type": "string", "format": "date-time" },
         "isDiscoverable": { "type": "boolean" },
         "isBanned": { "type": "boolean" },

@@ -62,6 +62,7 @@ import {
   formatSmartLastSeen,
   getCurrentAuthUserEmail,
   isOnlineStatusHidden,
+  isUserActivelyOnline,
   ReferralRedeemResult,
   sendPasswordResetEmailInFirebaseAuth,
 } from '../services/firebaseService';
@@ -1432,21 +1433,15 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           aria-label="عرض ملفي الشخصي"
           title="عرض البروفايل والصور"
         >
-          {(() => {
-            const hideOwnOnline = isOnlineStatusHidden(currentUser);
-            const ownVisibleOnline = !hideOwnOnline && currentUser.isOnline === true;
-            return (
-              <AvatarWithFrame
-                src={currentUser.avatar}
-                name={currentUser.name}
-                frame={currentUser.frame}
-                vipTier={currentUser.vipTier}
-                size="xl"
-                online={ownVisibleOnline}
-                showOfflineDot
-              />
-            );
-          })()}
+          <AvatarWithFrame
+            src={currentUser.avatar}
+            name={currentUser.name}
+            frame={currentUser.frame}
+            vipTier={currentUser.vipTier}
+            size="xl"
+            online={isUserActivelyOnline(currentUser)}
+            showOfflineDot
+          />
         </button>
         <div className="mt-3 flex flex-col items-center gap-1.5">
           <div className="flex items-center justify-center gap-1.5 flex-wrap">
@@ -1466,7 +1461,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         <div className="mt-1 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400 flex-wrap justify-center">
           {(() => {
             const hideOwnOnline = isOnlineStatusHidden(currentUser);
-            const ownVisibleOnline = !hideOwnOnline && currentUser.isOnline === true;
+            const activeTs = currentUser.lastActiveMs ?? currentUser.lastSeenMs;
+            const ownVisibleOnline = isUserActivelyOnline(currentUser);
             return (
               <span
                 className={`inline-flex items-center gap-1 font-bold ${
@@ -1482,7 +1478,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 />
                 {hideOwnOnline
                   ? 'غير متصل · إخفاء الظهور مفعّل'
-                  : formatSmartLastSeen(currentUser.isOnline, currentUser.lastSeenMs)}
+                  : formatSmartLastSeen(currentUser.isOnline, activeTs, false)}
               </span>
             );
           })()}

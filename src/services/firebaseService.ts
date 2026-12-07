@@ -20,6 +20,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   setDoc,
   updateDoc,
@@ -421,26 +422,39 @@ export function mapFirestoreDocToUserProfile(
         }
       : { showOnline: true, showDistance: true, showAge: true };
 
-  const rawIsOnline = data.isOnline === true || data.online === true;
-  const updatedAtFallbackMs =
-    data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : null;
-  const createdAtFallbackMs =
-    data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : null;
+  const rawSessionOpen = data.isOnline === true || data.online === true;
+  const nowMs = Date.now();
+  const pickValidActivityTs = (val: unknown): number | null => {
+    if (!(val instanceof Timestamp)) return null;
+    const ms = val.toMillis();
+    return Number.isFinite(ms) && ms <= nowMs + 5 * 60 * 1000 ? ms : null;
+  };
+  const lastActiveTsMs = pickValidActivityTs(data.lastActive);
+  const lastSeenTsMs = pickValidActivityTs(data.lastSeen);
+  const updatedAtFallbackMs = pickValidActivityTs(data.updatedAt);
+  const createdAtFallbackMs = pickValidActivityTs(data.createdAt);
+  const activityCandidates = [lastActiveTsMs, lastSeenTsMs].filter(
+    (v): v is number => v !== null
+  );
   const rawLastSeenMs =
-    data.lastSeen instanceof Timestamp
-      ? data.lastSeen.toMillis()
-      : updatedAtFallbackMs ?? createdAtFallbackMs;
+    activityCandidates.length > 0
+      ? Math.max(...activityCandidates)
+      : createdAtFallbackMs ?? updatedAtFallbackMs;
+
   const hideForViewer =
     !isCurrentUser && isOnlineStatusHidden({ vipTier, privacySettings });
-  const isOnline = hideForViewer ? false : rawIsOnline;
+  const withinActiveWindow =
+    rawLastSeenMs !== null && nowMs - rawLastSeenMs <= ONLINE_ACTIVE_WINDOW_MS;
+  const isOnline = hideForViewer ? false : rawSessionOpen && withinActiveWindow;
   const lastSeenMs = hideForViewer ? null : rawLastSeenMs;
-  const lastSeenLabel = formatSmartLastSeen(isOnline, lastSeenMs, hideForViewer);
+  const lastActiveMs = hideForViewer ? null : rawLastSeenMs;
+  const lastSeenLabel = formatSmartLastSeen(isOnline, lastSeenMs, hideForViewer, nowMs);
   const lastActiveMinutes = hideForViewer
     ? 9999
     : isOnline
     ? 0
-    : lastSeenMs
-    ? Math.max(0, Math.floor(Math.max(0, Date.now() - lastSeenMs) / 60000))
+    : lastSeenMs !== null
+    ? Math.max(0, Math.floor(Math.max(0, nowMs - lastSeenMs) / 60000))
     : 9999;
   const pointsBalance =
     typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
@@ -510,6 +524,7 @@ export function mapFirestoreDocToUserProfile(
     isOnline,
     lastActiveMinutes,
     lastSeenMs,
+    lastActiveMs,
     lastSeenLabel,
     lastActiveLabel: lastSeenLabel,
     bio: typeof data.bio === 'string' ? data.bio : '',
@@ -645,7 +660,8 @@ export async function createUserProfileInFirestore(
     invitesCount: 0,
     online: true,
     isOnline: true,
-    lastActiveLabel: 'متصل الآن',
+    lastActiveLabel: 'على الإنترنت الآن',
+    lastActive: serverTimestamp(),
     lastSeen: serverTimestamp(),
     pointsBalance: 0,
     subscriptionCount: 0,
@@ -686,7 +702,7 @@ const REQUIRED_USER_DOC_KEYS = [
 
 const ALLOWED_USER_DOC_KEYS = new Set([
   ...REQUIRED_USER_DOC_KEYS,
-  'isOnline', 'lastSeen', 'isBanned', 'zodiac', 'heightCm', 'relationship',
+  'isOnline', 'lastActive', 'lastSeen', 'isBanned', 'zodiac', 'heightCm', 'relationship',
   'interests', 'photos', 'lastActiveLabel', 'interestedIn', 'statusText',
   'school', 'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
   'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor',
@@ -713,6 +729,7 @@ export async function updateUserProfileInFirestore(
       await setDoc(userRef, {
         ...payload,
         pointsBalance: 0,
+        lastActive: serverTimestamp(),
         lastSeen: serverTimestamp(),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -739,6 +756,8 @@ export async function updateUserProfileInFirestore(
       typeof existingData.numericId === 'string' &&
       /^[0-9]{4,16}$/.test(existingData.numericId);
     const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+    const hasValidLastActive =
+      !('lastActive' in existingData) || existingData.lastActive instanceof Timestamp;
     const hasValidLastSeen =
       !('lastSeen' in existingData) || existingData.lastSeen instanceof Timestamp;
     const hasValidLocationUpdatedAt =
@@ -754,6 +773,7 @@ export async function updateUserProfileInFirestore(
       hasValidUid &&
       hasValidNumericId &&
       hasValidCreatedAt &&
+      hasValidLastActive &&
       hasValidLastSeen &&
       hasValidLocationUpdatedAt &&
       hasValidLastCustomLocationAt &&
@@ -771,6 +791,7 @@ export async function updateUserProfileInFirestore(
       }
       await updateDoc(userRef, {
         ...updatePayload,
+        lastActive: serverTimestamp(),
         lastSeen: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -792,6 +813,7 @@ export async function updateUserProfileInFirestore(
         typeof existingData.invitesCount === 'number' && existingData.invitesCount >= 0
           ? existingData.invitesCount
           : 0,
+      lastActive: serverTimestamp(),
       lastSeen: serverTimestamp(),
       createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -854,8 +876,9 @@ export async function updateUserOwnFieldsInFirestore(
   if (typeof patch.online === 'boolean') {
     cleanPatch.online = patch.online;
     cleanPatch.isOnline = patch.online;
+    cleanPatch.lastActive = serverTimestamp();
     cleanPatch.lastSeen = serverTimestamp();
-    cleanPatch.lastActiveLabel = patch.online ? 'على الإنترنت الآن' : 'قبل دقيقة';
+    cleanPatch.lastActiveLabel = patch.online ? 'على الإنترنت الآن' : 'غير نشط';
   }
 
   try {
@@ -1447,23 +1470,26 @@ export async function claimDailySpinRewardInFirestore(
 
 export async function setUserPresenceInFirestore(
   uid: string,
-  isOnline: boolean
+  isOnline: boolean,
+  options?: { updateActivity?: boolean }
 ): Promise<void> {
   if (!uid) return;
   const userRef = doc(db, 'users', uid);
-  const lastActiveLabel = isOnline ? 'على الإنترنت الآن' : 'قبل دقيقة';
+  const shouldUpdateActivity = options?.updateActivity ?? isOnline;
+  const lastActiveLabel = isOnline ? 'على الإنترنت الآن' : 'غير نشط';
+  const presencePatch: Record<string, unknown> = {
+    isOnline,
+    online: isOnline,
+    lastActiveLabel,
+    updatedAt: serverTimestamp(),
+  };
+  if (shouldUpdateActivity) {
+    presencePatch.lastActive = serverTimestamp();
+    presencePatch.lastSeen = serverTimestamp();
+  }
+
   try {
-    await setDoc(
-      userRef,
-      {
-        isOnline,
-        online: isOnline,
-        lastSeen: serverTimestamp(),
-        lastActiveLabel,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
+    await updateDoc(userRef, presencePatch);
   } catch {
     if (auth.currentUser?.uid !== uid) return;
     try {
@@ -1476,6 +1502,12 @@ export async function setUserPresenceInFirestore(
         typeof existingData.numericId === 'string' &&
         /^[0-9]{4,16}$/.test(existingData.numericId);
       const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+      const existingLastActive =
+        existingData.lastActive instanceof Timestamp
+          ? existingData.lastActive
+          : existingData.lastSeen instanceof Timestamp
+          ? existingData.lastSeen
+          : null;
       const normalizedDoc: Record<string, unknown> = {
         ...payload,
         uid,
@@ -1493,10 +1525,22 @@ export async function setUserPresenceInFirestore(
         online: isOnline,
         isOnline,
         lastActiveLabel,
-        lastSeen: serverTimestamp(),
         createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (shouldUpdateActivity || !existingLastActive) {
+        normalizedDoc.lastActive = serverTimestamp();
+        normalizedDoc.lastSeen = serverTimestamp();
+      } else {
+        normalizedDoc.lastActive = existingLastActive;
+        normalizedDoc.lastSeen = existingLastActive;
+      }
+      if (typeof existingData.subscriptionCount === 'number' && existingData.subscriptionCount >= 0) {
+        normalizedDoc.subscriptionCount = Math.round(existingData.subscriptionCount);
+      }
+      if (existingData.lastSubscribedAt instanceof Timestamp) {
+        normalizedDoc.lastSubscribedAt = existingData.lastSubscribedAt;
+      }
       if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
         normalizedDoc.invitedBy = existingData.invitedBy.trim();
       }
@@ -1534,7 +1578,7 @@ export async function touchUserActivityInFirestore(uid: string, force = false): 
   const prev = lastActivityTouchByUid.get(uid) || 0;
   if (!force && now - prev < ACTIVITY_TOUCH_THROTTLE_MS) return;
   lastActivityTouchByUid.set(uid, now);
-  await setUserPresenceInFirestore(uid, true);
+  await setUserPresenceInFirestore(uid, true, { updateActivity: true });
 }
 
 export async function updateUserLocationInFirestore(
@@ -1596,10 +1640,15 @@ export async function updateUserLocationInFirestore(
         latitude: safeLat,
         longitude: safeLng,
         locationUpdatedAt: serverTimestamp(),
-        lastSeen: serverTimestamp(),
         createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (existingData.lastActive instanceof Timestamp) {
+        normalizedDoc.lastActive = existingData.lastActive;
+      }
+      if (existingData.lastSeen instanceof Timestamp) {
+        normalizedDoc.lastSeen = existingData.lastSeen;
+      }
       if (options?.clearCustomLocation) {
         normalizedDoc.isCustomLocation = false;
       } else if (
@@ -1943,6 +1992,8 @@ export function subscribeToDiscoverableUsers(
   );
 }
 
+export const ONLINE_ACTIVE_WINDOW_MS = 2 * 60 * 1000; // 2 minutes active window
+
 export function isOnlineStatusHidden(
   user?: {
     vipTier?: VipTierId;
@@ -1956,17 +2007,56 @@ export function isOnlineStatusHidden(
   return isSubscriber && user.privacySettings?.showOnline === false;
 }
 
+export function isUserActivelyOnline(
+  user?: {
+    isOnline?: boolean;
+    online?: boolean;
+    lastSeenMs?: number | null;
+    lastActiveMs?: number | null;
+    vipTier?: VipTierId;
+    privacySettings?: { showOnline?: boolean };
+    isOfficialSupport?: boolean;
+  } | null,
+  nowMs = Date.now()
+): boolean {
+  if (!user) return false;
+  if (user.isOfficialSupport) return true;
+  if (isOnlineStatusHidden(user)) return false;
+  const sessionOpen = user.isOnline === true || user.online === true;
+  if (!sessionOpen) return false;
+  const ts =
+    typeof user.lastActiveMs === 'number' && Number.isFinite(user.lastActiveMs)
+      ? user.lastActiveMs
+      : typeof user.lastSeenMs === 'number' && Number.isFinite(user.lastSeenMs)
+      ? user.lastSeenMs
+      : null;
+  if (ts === null) return false;
+  if (ts > nowMs + 5 * 60 * 1000) return false;
+  return nowMs - ts <= ONLINE_ACTIVE_WINDOW_MS;
+}
+
 export function formatSmartLastSeen(
   isOnline?: boolean,
   lastSeenMs?: number | null,
-  hideOnlineStatus = false
+  hideOnlineStatus = false,
+  nowMs = Date.now()
 ): string {
   if (hideOnlineStatus) return 'غير متصل';
-  if (isOnline === true) return 'على الإنترنت الآن';
-  if (typeof lastSeenMs === 'number' && !isNaN(lastSeenMs)) {
-    const diffMs = Math.max(0, Date.now() - lastSeenMs);
+  const hasValidTs =
+    typeof lastSeenMs === 'number' &&
+    Number.isFinite(lastSeenMs) &&
+    lastSeenMs <= nowMs + 5 * 60 * 1000;
+  if (
+    isOnline === true &&
+    hasValidTs &&
+    nowMs - (lastSeenMs as number) <= ONLINE_ACTIVE_WINDOW_MS
+  ) {
+    return 'على الإنترنت الآن';
+  }
+  if (hasValidTs) {
+    const diffMs = Math.max(0, nowMs - (lastSeenMs as number));
     const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return 'الآن';
+    if (diffMin < 1) return 'قبل لحظات';
     if (diffMin < 60) {
       if (diffMin === 1) return 'قبل دقيقة';
       if (diffMin === 2) return 'قبل دقيقتين';
@@ -2421,6 +2511,204 @@ export class VideoUploadCancelledError extends Error {
   }
 }
 
+let cachedBucketAvailability: { available: boolean; checkedAt: number } | null = null;
+
+async function isFirebaseStorageBucketAvailable(): Promise<boolean> {
+  const bucket =
+    typeof storage?.app?.options?.storageBucket === 'string'
+      ? storage.app.options.storageBucket.trim()
+      : '';
+  if (!bucket) return false;
+
+  const now = Date.now();
+  if (cachedBucketAvailability && now - cachedBucketAvailability.checkedAt < 60_000) {
+    return cachedBucketAvailability.available;
+  }
+
+  const controller = new AbortController();
+  const timerId = window.setTimeout(() => controller.abort(), 2500);
+  try {
+    const resp = await fetch(
+      `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o?maxResults=1`,
+      { method: 'GET', signal: controller.signal }
+    );
+    const available = resp.status !== 404;
+    cachedBucketAvailability = { available, checkedAt: Date.now() };
+    return available;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timerId);
+  }
+}
+
+async function uploadVideoViaAppServer(
+  file: File,
+  ext: string,
+  mimeType: string,
+  chatId: string,
+  options?: ChatVideoUploadOptions
+): Promise<string> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) {
+    throw new Error('يرجى تسجيل الدخول لحسابك لإرسال الفيديو.');
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('جهازك غير متصل بالإنترنت حالياً. يرجى التحقق من الشبكة والمحاولة مرة أخرى.');
+  }
+
+  let idToken = '';
+  try {
+    idToken = await fbUser.getIdToken(false);
+  } catch {
+    throw new Error('تعذر التحقق من جلسة الحساب، يرجى إعادة تسجيل الدخول والمحاولة مجدداً.');
+  }
+
+  return await new Promise<string>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    let userCancelled = false;
+    let lastLoaded = 0;
+    let stallTimer: number | null = null;
+
+    const clearStallTimer = () => {
+      if (stallTimer !== null) {
+        window.clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
+
+    const armStallTimer = () => {
+      clearStallTimer();
+      stallTimer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          xhr.abort();
+        } catch {
+          // ignore
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          reject(new Error('انقطع الاتصال بالإنترنت أثناء رفع الفيديو، يرجى المحاولة مجدداً.'));
+        } else {
+          reject(new Error('انتهت مهلة رفع الفيديو بسبب بطء استجابة الخادم، يرجى المحاولة مرة أخرى.'));
+        }
+      }, 45000);
+    };
+
+    options?.onTaskCreated?.(() => {
+      userCancelled = true;
+      clearStallTimer();
+      try {
+        xhr.abort();
+      } catch {
+        // ignore
+      }
+    });
+
+    xhr.open('POST', '/api/media/upload-video', true);
+    xhr.timeout = 180000;
+    xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
+    xhr.setRequestHeader('Content-Type', mimeType || 'video/mp4');
+    xhr.setRequestHeader('X-File-Ext', ext);
+    xhr.setRequestHeader('X-Chat-Id', chatId);
+
+    xhr.upload.onprogress = (ev) => {
+      if (settled) return;
+      if (ev.loaded > lastLoaded) {
+        lastLoaded = ev.loaded;
+        armStallTimer();
+      }
+      const total = ev.lengthComputable && ev.total > 0 ? ev.total : file.size || 1;
+      const pct = Math.min(99, Math.max(1, Math.round((ev.loaded / total) * 100)));
+      options?.onProgress?.(pct);
+    };
+
+    xhr.onabort = () => {
+      if (settled) return;
+      settled = true;
+      clearStallTimer();
+      if (userCancelled) {
+        reject(new VideoUploadCancelledError());
+      } else {
+        reject(new Error('تم إيقاف عملية رفع الفيديو قبل اكتمالها.'));
+      }
+    };
+
+    xhr.ontimeout = () => {
+      if (settled) return;
+      settled = true;
+      clearStallTimer();
+      reject(new Error('انتهت مهلة رفع الفيديو، يرجى المحاولة مرة أخرى.'));
+    };
+
+    xhr.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearStallTimer();
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        reject(new Error('جهازك غير متصل بالإنترنت، تعذر إرسال الفيديو.'));
+      } else {
+        reject(new Error('تعذر الاتصال بخادم رفع الفيديو حالياً، يرجى المحاولة بعد لحظات.'));
+      }
+    };
+
+    xhr.onload = () => {
+      if (settled) return;
+      settled = true;
+      clearStallTimer();
+
+      let parsed: { ok?: boolean; url?: string; error?: string; code?: string } | null = null;
+      try {
+        parsed = JSON.parse(xhr.responseText || '{}') as {
+          ok?: boolean;
+          url?: string;
+          error?: string;
+          code?: string;
+        };
+      } catch {
+        parsed = null;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300 && parsed?.url) {
+        options?.onProgress?.(100);
+        resolve(parsed.url);
+        return;
+      }
+
+      if (xhr.status === 413) {
+        reject(new Error('حجم الفيديو يتجاوز الحد الأقصى المسموح (50 ميغابايت).'));
+        return;
+      }
+      if (xhr.status === 415) {
+        reject(new Error('صيغة الفيديو غير مدعومة، يرجى اختيار ملف MP4 أو WebM أو MOV.'));
+        return;
+      }
+      if (xhr.status === 401 || xhr.status === 403) {
+        reject(new Error(parsed?.error || 'تعذر التحقق من صلاحية رفع الفيديو، يرجى إعادة تسجيل الدخول.'));
+        return;
+      }
+      if (xhr.status === 404 || xhr.status >= 500) {
+        reject(
+          new Error(
+            parsed?.error || `خدمة تخزين الفيديو غير متاحة حالياً (رمز ${xhr.status}).`
+          )
+        );
+        return;
+      }
+      reject(
+        new Error(
+          parsed?.error || `تعذر إتمام رفع الفيديو (رمز الاستجابة ${xhr.status}).`
+        )
+      );
+    };
+
+    armStallTimer();
+    xhr.send(file);
+  });
+}
+
 export async function uploadChatVideoToStorage(
   chatId: string,
   senderUid: string | null,
@@ -2470,6 +2758,10 @@ export async function uploadChatVideoToStorage(
     }
   }
 
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('جهازك غير متصل بالإنترنت حالياً. يرجى التحقق من الشبكة والمحاولة مرة أخرى.');
+  }
+
   const extMatch = safeName.match(/\.([a-zA-Z0-9]+)$/);
   const ext = extMatch
     ? extMatch[1].toLowerCase()
@@ -2480,6 +2772,12 @@ export async function uploadChatVideoToStorage(
     : 'mp4';
 
   const safeChatId = (chatId || 'group').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  const bucketReady = await isFirebaseStorageBucketAvailable();
+  if (!bucketReady) {
+    return await uploadVideoViaAppServer(file, ext, safeType || 'video/mp4', safeChatId, options);
+  }
+
   const safeUid = senderUid.replace(/[^a-zA-Z0-9_-]/g, '_');
   const filePath = `chat_videos/${safeChatId}/${safeUid}_${Date.now()}_${Math.random()
     .toString(36)
@@ -2498,101 +2796,131 @@ export async function uploadChatVideoToStorage(
     }
   });
 
-  return await new Promise<string>((resolve, reject) => {
-    let settled = false;
-    let lastBytes = 0;
-    let stallTimer: number | null = null;
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      let lastBytes = 0;
+      let stallTimer: number | null = null;
 
-    const clearStallTimer = () => {
-      if (stallTimer !== null) {
-        window.clearTimeout(stallTimer);
-        stallTimer = null;
-      }
-    };
-
-    const armStallTimer = () => {
-      clearStallTimer();
-      stallTimer = window.setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        try {
-          task.cancel();
-        } catch {
-          // ignore
+      const clearStallTimer = () => {
+        if (stallTimer !== null) {
+          window.clearTimeout(stallTimer);
+          stallTimer = null;
         }
-        const err = new Error('تعذر استكمال رفع الفيديو بسبب بطء أو انقطاع الاتصال، يرجى المحاولة مرة أخرى.');
-        console.error('uploadChatVideoToStorage stall timeout:', { filePath, lastBytes, size: file.size });
-        reject(err);
-      }, 30000);
-    };
+      };
 
-    armStallTimer();
-
-    task.on(
-      'state_changed',
-      (snapshot) => {
-        if (settled) return;
-        if (snapshot.bytesTransferred > lastBytes || snapshot.bytesTransferred === 0) {
-          lastBytes = snapshot.bytesTransferred;
-          armStallTimer();
-        }
-        const total = snapshot.totalBytes || file.size || 1;
-        const pct = Math.min(99, Math.max(0, Math.round((snapshot.bytesTransferred / total) * 100)));
-        options?.onProgress?.(pct);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
+      const armStallTimer = () => {
         clearStallTimer();
-
-        const code =
-          typeof error === 'object' && error !== null && 'code' in error
-            ? String((error as { code?: string }).code)
-            : '';
-
-        if (code === 'storage/canceled') {
-          reject(new VideoUploadCancelledError());
-          return;
-        }
-
-        console.error('uploadChatVideoToStorage failed:', error);
-
-        if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
-          reject(new Error('تعذر رفع الفيديو لعدم توفر صلاحية التخزين السحابي، يرجى التحقق من تسجيل الدخول.'));
-          return;
-        }
-        if (code === 'storage/quota-exceeded') {
-          reject(new Error('تم بلوغ الحد المسموح لتخزين الوسائط حالياً.'));
-          return;
-        }
-        if (code === 'storage/retry-limit-exceeded' || code === 'storage/unknown') {
-          reject(new Error('فشل رفع الفيديو بسبب ضعف أو انقطاع الاتصال بالإنترنت.'));
-          return;
-        }
-        reject(
-          new Error(
-            error instanceof Error && error.message
-              ? `فشل رفع الفيديو: ${error.message}`
-              : 'تعذّر رفع الفيديو، يرجى المحاولة مرة أخرى.'
-          )
-        );
-      },
-      async () => {
-        if (settled) return;
-        clearStallTimer();
-        try {
-          const downloadUrl = await getDownloadURL(task.snapshot.ref);
+        stallTimer = window.setTimeout(() => {
+          if (settled) return;
           settled = true;
-          options?.onProgress?.(100);
-          resolve(downloadUrl);
-        } catch (err) {
+          try {
+            task.cancel();
+          } catch {
+            // ignore
+          }
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            reject(new Error('انقطع الاتصال بالإنترنت أثناء رفع الفيديو، يرجى المحاولة مجدداً.'));
+          } else {
+            reject(new Error('انتهت مهلة رفع الفيديو بسبب بطء استجابة خدمة التخزين، يرجى المحاولة مرة أخرى.'));
+          }
+        }, 45000);
+      };
+
+      armStallTimer();
+
+      task.on(
+        'state_changed',
+        (snapshot) => {
+          if (settled) return;
+          if (snapshot.bytesTransferred > lastBytes || snapshot.bytesTransferred === 0) {
+            lastBytes = snapshot.bytesTransferred;
+            armStallTimer();
+          }
+          const total = snapshot.totalBytes || file.size || 1;
+          const pct = Math.min(99, Math.max(0, Math.round((snapshot.bytesTransferred / total) * 100)));
+          options?.onProgress?.(pct);
+        },
+        (error) => {
+          if (settled) return;
           settled = true;
-          console.error('uploadChatVideoToStorage getDownloadURL failed:', err);
-          reject(new Error('تم رفع الملف لكن تعذر الحصول على رابط الفيديو، يرجى المحاولة مرة أخرى.'));
+          clearStallTimer();
+
+          const code =
+            typeof error === 'object' && error !== null && 'code' in error
+              ? String((error as { code?: string }).code)
+              : '';
+
+          if (code === 'storage/canceled') {
+            reject(new VideoUploadCancelledError());
+            return;
+          }
+
+          const rawMsg = error instanceof Error ? error.message : String(error || '');
+          const serverStatus =
+            typeof error === 'object' && error !== null && 'status_' in error
+              ? Number((error as unknown as { status_?: number }).status_)
+              : NaN;
+
+          if (
+            code === 'storage/bucket-not-found' ||
+            code === 'storage/project-not-found' ||
+            serverStatus === 404 ||
+            rawMsg.includes('404')
+          ) {
+            cachedBucketAvailability = { available: false, checkedAt: Date.now() };
+            reject(new Error('__STORAGE_UNPROVISIONED__'));
+            return;
+          }
+
+          console.error('uploadChatVideoToStorage failed:', error);
+
+          if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
+            reject(new Error('تعذر رفع الفيديو لعدم توفر صلاحية التخزين السحابي، يرجى التحقق من تسجيل الدخول وقواعد التخزين.'));
+            return;
+          }
+          if (code === 'storage/quota-exceeded') {
+            reject(new Error('تم بلوغ الحد المسموح لتخزين الوسائط حالياً.'));
+            return;
+          }
+          if (code === 'storage/retry-limit-exceeded') {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              reject(new Error('تعذر استكمال رفع الفيديو لعدم وجود اتصال بالإنترنت.'));
+            } else {
+              reject(new Error('انتهت مهلة محاولات الرفع إلى التخزين السحابي، يرجى المحاولة مرة أخرى.'));
+            }
+            return;
+          }
+          reject(
+            new Error(
+              rawMsg
+                ? `فشل رفع الفيديو: ${rawMsg}`
+                : 'تعذّر رفع الفيديو إلى خدمة التخزين، يرجى المحاولة مرة أخرى.'
+            )
+          );
+        },
+        async () => {
+          if (settled) return;
+          clearStallTimer();
+          try {
+            const downloadUrl = await getDownloadURL(task.snapshot.ref);
+            settled = true;
+            options?.onProgress?.(100);
+            resolve(downloadUrl);
+          } catch (err) {
+            settled = true;
+            console.error('uploadChatVideoToStorage getDownloadURL failed:', err);
+            reject(new Error('تم رفع الملف لكن تعذر الحصول على رابط الفيديو، يرجى المحاولة مرة أخرى.'));
+          }
         }
-      }
-    );
-  });
+      );
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === '__STORAGE_UNPROVISIONED__') {
+      return await uploadVideoViaAppServer(file, ext, safeType || 'video/mp4', safeChatId, options);
+    }
+    throw err;
+  }
 }
 
 export async function sendChatMessageFirestore(
@@ -4356,7 +4684,33 @@ export async function bookSuperstarSeatInFirestore(
 
   const roundedCost = Math.min(1000000, Math.round(cost));
 
-  const executeBookingTx = async () => {
+  const syncServerNowMs = async (): Promise<number> => {
+    const userRef = doc(db, 'users', user.id);
+    try {
+      await updateDoc(userRef, { updatedAt: serverTimestamp() });
+      const clockSnap = await getDocFromServer(userRef);
+      const serverTs = clockSnap.data()?.updatedAt;
+      if (serverTs instanceof Timestamp) {
+        return serverTs.toMillis();
+      }
+    } catch {
+      try {
+        const clockSnap = await getDocFromServer(userRef);
+        const d = clockSnap.data();
+        const serverTs = d?.updatedAt ?? d?.lastActive ?? d?.lastSeen;
+        if (serverTs instanceof Timestamp) {
+          return serverTs.toMillis();
+        }
+      } catch {
+        // fallback to local clock below
+      }
+    }
+    return Date.now();
+  };
+
+  let serverNowMs = await syncServerNowMs();
+
+  const executeBookingTx = async (referenceNowMs: number) => {
     return await runTransaction(db, async (tx) => {
       const userRef = doc(db, 'users', user.id);
       const seatRefs = SUPERSTAR_SEAT_SLOTS.map((s) => doc(db, 'superstarSeats', s.seatId));
@@ -4375,7 +4729,7 @@ export async function bookSuperstarSeatInFirestore(
           ? Math.max(0, Math.round(userData.pointsBalance))
           : 0;
 
-      const nowMs = Date.now();
+      const nowMs = referenceNowMs;
 
       interface ActiveTxSeat {
         ref: ReturnType<typeof doc>;
@@ -4416,7 +4770,9 @@ export async function bookSuperstarSeatInFirestore(
         }
 
         const seatCost =
-          typeof d.cost === 'number' && d.cost > 0 ? Math.round(d.cost) : SUPERSTAR_BASE_COST[slot.tier];
+          typeof d.cost === 'number' && Number.isFinite(d.cost) && d.cost >= 1 && d.cost <= 1000000
+            ? d.cost
+            : SUPERSTAR_BASE_COST[slot.tier];
         const rawCC = typeof d.countryCode === 'string' ? d.countryCode.trim() : 'SA';
         const safeCC = rawCC.length >= 2 && rawCC.length <= 4 ? rawCC : 'SA';
         const rawCF = typeof d.countryFlag === 'string' ? d.countryFlag.trim() : '🇸🇦';
@@ -4521,7 +4877,7 @@ export async function bookSuperstarSeatInFirestore(
         updatedAt: serverTimestamp(),
       });
 
-      // 4. Write new 7-day reservation for booking user
+      // 4. Write new 7-day reservation for booking user using server-aligned expiration timestamp
       const rawCountryCode = clampString(user.countryCode, 4, 'SA').trim();
       const safeCountryCode = rawCountryCode.length >= 2 ? rawCountryCode : 'SA';
       const safeCountryFlag = clampString(user.countryFlag, 16, '🇸🇦').trim() || '🇸🇦';
@@ -4573,7 +4929,7 @@ export async function bookSuperstarSeatInFirestore(
   };
 
   try {
-    return await executeBookingTx();
+    return await executeBookingTx(serverNowMs);
   } catch (primaryError) {
     const code =
       typeof primaryError === 'object' && primaryError !== null && 'code' in primaryError
@@ -4589,13 +4945,10 @@ export async function bookSuperstarSeatInFirestore(
         if (userSnap.exists()) {
           const existingData = userSnap.data() as Record<string, unknown>;
           const mapped = mapFirestoreDocToUserProfile(user.id, existingData, true);
-          const hasAllRequired = REQUIRED_USER_DOC_KEYS.every((k) => k in existingData);
-          const hasUnknownKeys = Object.keys(existingData).some((k) => !ALLOWED_USER_DOC_KEYS.has(k));
-          if (!hasAllRequired || hasUnknownKeys) {
-            await updateUserProfileInFirestore(user.id, mapped.user, mapped.pointsBalance);
-            return await executeBookingTx();
-          }
+          await updateUserProfileInFirestore(user.id, mapped.user, mapped.pointsBalance);
         }
+        serverNowMs = await syncServerNowMs();
+        return await executeBookingTx(serverNowMs);
       } catch (retryError) {
         console.error('bookSuperstarSeatInFirestore retry failed:', retryError);
       }
@@ -4604,6 +4957,8 @@ export async function bookSuperstarSeatInFirestore(
     console.error('bookSuperstarSeatInFirestore failed:', {
       code,
       message: msg,
+      serverNowMs,
+      clientNowMs: Date.now(),
       targetSeatId,
       roundedCost,
       error: primaryError,
@@ -4611,7 +4966,7 @@ export async function bookSuperstarSeatInFirestore(
 
     if (isPermissionErr) {
       throw new Error(
-        'تعذر حفظ الحجز بسبب قيود الصلاحيات أو تزامن وقت الجهاز مع الخادم، يرجى المحاولة مجدداً.'
+        'تعذر حفظ الحجز بسبب قيود الصلاحيات في قاعدة البيانات، يرجى إعادة تسجيل الدخول والمحاولة مرة أخرى.'
       );
     }
     if (code === 'unavailable' || code === 'deadline-exceeded' || msg.includes('network')) {

@@ -56,10 +56,13 @@ export type VipComparableUser = Pick<UserProfile, 'vipTier'> &
       | 'isOnline'
       | 'online'
       | 'lastSeenMs'
+      | 'lastActiveMs'
       | 'lastSubscribedAtMs'
       | 'createdAtMs'
     >
   >;
+
+const VIP_ONLINE_ACTIVE_WINDOW_MS = 2 * 60 * 1000;
 
 export function getUserPriorityRecencyMs(
   user: VipComparableUser,
@@ -83,11 +86,17 @@ export function getUserPriorityRecencyMs(
     return Math.max(subTs, createdTs);
   }
 
-  const isVisiblyOnline = user.isOnline === true || user.online === true;
   const seenTs =
-    typeof user.lastSeenMs === 'number' && Number.isFinite(user.lastSeenMs)
+    typeof user.lastActiveMs === 'number' && Number.isFinite(user.lastActiveMs)
+      ? user.lastActiveMs
+      : typeof user.lastSeenMs === 'number' && Number.isFinite(user.lastSeenMs)
       ? user.lastSeenMs
       : 0;
+  const isVisiblyOnline =
+    (user.isOnline === true || user.online === true) &&
+    seenTs > 0 &&
+    seenTs <= nowMs + 5 * 60 * 1000 &&
+    nowMs - seenTs <= VIP_ONLINE_ACTIVE_WINDOW_MS;
 
   if (isVisiblyOnline) {
     return Math.max(nowMs, seenTs, subTs, createdTs);
