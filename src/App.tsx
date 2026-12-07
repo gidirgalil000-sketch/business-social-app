@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from './firebase';
+import { auth, clearRememberedLoginData } from './firebase';
 import {
   BottleChatMessage,
   BottleChatThread,
@@ -79,6 +79,7 @@ import {
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
   awardVideoAdRewardInFirestore,
+  banGroupMemberInFirestore,
   bookSuperstarSeatInFirestore,
   buildDefaultVoiceSeats,
   buildLeaderboardWithGifts,
@@ -113,6 +114,7 @@ import {
   INVITEE_WELCOME_BONUS_POINTS,
   isFirebaseAdminEmail,
   joinGroupInFirestore,
+  JoinGroupResult,
   joinVoiceRoomPresenceInFirestore,
   keepBottleAndStartChatInFirestore,
   kickGroupMemberInFirestore,
@@ -124,6 +126,7 @@ import {
   MAX_BOTTLES_CAUGHT_PER_DAY,
   MAX_BOTTLES_SENT_PER_DAY,
   ProfileVisitorRecord,
+  purchaseVipSubscriptionInFirestore,
   recordBottleCatchAttemptInFirestore,
   recordProfileVisitInFirestore,
   redeemReferralCodeInFirestore,
@@ -168,6 +171,7 @@ import {
   toggleVoiceRoomSeatInFirestore,
   toggleVoiceRoomSeatLockInFirestore,
   toggleVoiceRoomSeatMuteInFirestore,
+  touchUserActivityInFirestore,
   updateBottleGenderPreferenceInFirestore,
   updateCallStatusInFirestore,
   updateGroupPrivacyInFirestore,
@@ -184,6 +188,10 @@ import {
   resolveUserDistance,
   roundCoordinate,
 } from './utils/geolocation';
+import {
+  compareUsersByVipPriority,
+  getNextSubscriptionCount,
+} from './utils/vipPriority';
 import type {
   VoiceRoomGiftMeta,
   VoiceRoomSeatToggleOptions,
@@ -352,7 +360,7 @@ export default function App() {
       chatId: string;
       partnerUid: string;
       lastMessagePreview: string;
-      lastMessageType: 'text' | 'voice' | 'gift' | 'image';
+      lastMessageType: 'text' | 'voice' | 'gift' | 'image' | 'video';
       lastSenderId: string;
       lastMessageStatus: MessageStatus;
       isPartnerTyping: boolean;
@@ -955,6 +963,7 @@ export default function App() {
 
     activePresenceUidRef.current = firebaseUid;
     void setUserPresenceInFirestore(firebaseUid, true);
+    void touchUserActivityInFirestore(firebaseUid, true);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -962,17 +971,20 @@ export default function App() {
       } else if (document.visibilityState === 'visible') {
         void auth.currentUser?.getIdToken(false).catch(() => {});
         void setUserPresenceInFirestore(firebaseUid, true);
+        void touchUserActivityInFirestore(firebaseUid, true);
       }
     };
 
     const handleFocus = () => {
       void auth.currentUser?.getIdToken(false).catch(() => {});
       void setUserPresenceInFirestore(firebaseUid, true);
+      void touchUserActivityInFirestore(firebaseUid, true);
     };
 
     const handleOnline = () => {
       void auth.currentUser?.getIdToken(false).catch(() => {});
       void setUserPresenceInFirestore(firebaseUid, true);
+      void touchUserActivityInFirestore(firebaseUid, true);
     };
 
     const handlePageLeave = () => {
@@ -982,6 +994,7 @@ export default function App() {
     const heartbeatId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void setUserPresenceInFirestore(firebaseUid, true);
+        void touchUserActivityInFirestore(firebaseUid);
       }
     }, 60000);
 
@@ -1303,37 +1316,43 @@ export default function App() {
         }
 
         const updatedAtMs = Date.now();
-        setCurrentUser((prev) =>
-          prev
-            ? {
-                ...prev,
-                latitude: res.latitude ?? safeLat,
-                longitude: res.longitude ?? safeLng,
-                city: res.city || prev.city,
-                isCustomLocation: true,
-                lastCustomLocationAtMs: res.lastCustomLocationAtMs ?? updatedAtMs,
-                locationUpdatedAtMs: updatedAtMs,
-              }
-            : prev
-        );
+        setCurrentUser((prev) => {
+          if (!prev) return prev;
+          const nextUser: UserProfile = {
+            ...prev,
+            latitude: res.latitude ?? safeLat,
+            longitude: res.longitude ?? safeLng,
+            city: res.city || prev.city,
+            isCustomLocation: true,
+            lastCustomLocationAtMs: res.lastCustomLocationAtMs ?? updatedAtMs,
+            locationUpdatedAtMs: updatedAtMs,
+          };
+          const cachedPts =
+            readCachedProfile(activeUser.id)?.pointsBalance ?? nextUser.pointsBalance ?? 0;
+          writeCachedProfile(activeUser.id, nextUser, cachedPts);
+          return nextUser;
+        });
         showToast('تم تغيير موقعك على الخريطة وتحديث المسافات');
         return res;
       }
 
       // Demo mode
-      setCurrentUser((prev) =>
-        prev
-          ? {
-              ...prev,
-              latitude: safeLat,
-              longitude: safeLng,
-              city: cleanCity || prev.city,
-              isCustomLocation: true,
-              lastCustomLocationAtMs: nowMs,
-              locationUpdatedAtMs: nowMs,
-            }
-          : prev
-      );
+      setCurrentUser((prev) => {
+        if (!prev) return prev;
+        const nextUser: UserProfile = {
+          ...prev,
+          latitude: safeLat,
+          longitude: safeLng,
+          city: cleanCity || prev.city,
+          isCustomLocation: true,
+          lastCustomLocationAtMs: nowMs,
+          locationUpdatedAtMs: nowMs,
+        };
+        const cachedPts =
+          readCachedProfile(activeUser.id)?.pointsBalance ?? nextUser.pointsBalance ?? 0;
+        writeCachedProfile(activeUser.id, nextUser, cachedPts);
+        return nextUser;
+      });
       showToast('تم تغيير موقعك على الخريطة وتحديث المسافات');
       return {
         updated: true,
@@ -1487,7 +1506,8 @@ export default function App() {
             charismaScore: stats.charismaScore,
             receivedGiftsCount: stats.receivedGiftsCount,
           };
-        }),
+        })
+        .sort((a, b) => compareUsersByVipPriority(a, b)),
     [
       realUsers,
       activeGiftTxs,
@@ -1605,9 +1625,16 @@ export default function App() {
     [realLikedIds, localLikedIds]
   );
 
+  const leaderboardUsersMap = useMemo(() => {
+    const map = new Map<string, UserProfile>();
+    users.forEach((u) => map.set(u.id, u));
+    if (currentUser) map.set(currentUser.id, currentUser);
+    return map;
+  }, [users, currentUser]);
+
   const leaderboardGlobal = useMemo(
-    () => buildLeaderboardWithGifts([], activeGiftTxs),
-    [activeGiftTxs]
+    () => buildLeaderboardWithGifts([], activeGiftTxs, leaderboardUsersMap),
+    [activeGiftTxs, leaderboardUsersMap]
   );
 
   const leaderboardByTimeframe = useMemo(() => {
@@ -1618,11 +1645,11 @@ export default function App() {
         (tx) => tx.createdAtMs === undefined || tx.createdAtMs >= now - days * dayMs
       );
     return {
-      weekly: buildLeaderboardWithGifts([], filterSince(7)),
-      monthly: buildLeaderboardWithGifts([], filterSince(30)),
-      yearly: buildLeaderboardWithGifts([], filterSince(365)),
+      weekly: buildLeaderboardWithGifts([], filterSince(7), leaderboardUsersMap),
+      monthly: buildLeaderboardWithGifts([], filterSince(30), leaderboardUsersMap),
+      yearly: buildLeaderboardWithGifts([], filterSince(365), leaderboardUsersMap),
     };
-  }, [activeGiftTxs]);
+  }, [activeGiftTxs, leaderboardUsersMap]);
 
   const effectiveCurrentUser = useMemo(() => {
     if (!currentUser) return null;
@@ -1973,11 +2000,12 @@ export default function App() {
   const handleSendMessage = async (
     threadId: string,
     payload: {
-      type: 'text' | 'voice' | 'image';
+      type: 'text' | 'voice' | 'image' | 'video';
       text?: string;
       voiceDurationSec?: number;
       voiceUrl?: string;
       imageUrl?: string;
+      videoUrl?: string;
       replyTo?: MessageReplyTo;
     }
   ): Promise<void> => {
@@ -2007,6 +2035,7 @@ export default function App() {
       voiceDurationSec: payload.voiceDurationSec,
       voiceUrl: payload.voiceUrl,
       imageUrl: payload.imageUrl,
+      videoUrl: payload.videoUrl,
       replyTo: payload.replyTo,
       status: 'read',
       timestamp: nowLabel,
@@ -2017,6 +2046,8 @@ export default function App() {
         ? 'رسالة صوتية'
         : payload.type === 'image'
         ? '📷 صورة'
+        : payload.type === 'video'
+        ? '🎬 فيديو'
         : payload.text || '';
 
     setLocalThreads((prev) =>
@@ -2030,6 +2061,8 @@ export default function App() {
                   ? 'voice'
                   : payload.type === 'image'
                   ? 'image'
+                  : payload.type === 'video'
+                  ? 'video'
                   : 'text',
               lastSenderId: currentUser.id,
               lastMessageStatus: 'read',
@@ -2873,6 +2906,10 @@ export default function App() {
   };
 
   const handleOpenGroup = (group: NearbyGroup) => {
+    if (currentUser && group.bannedIds?.includes(currentUser.id)) {
+      showToast('تم حظرك من هذه المجموعة ولا يمكنك فتحها أو الانضمام إليها مجدداً.');
+      return;
+    }
     setActiveGroupId(group.id);
   };
 
@@ -2974,6 +3011,34 @@ export default function App() {
     showToast('تم طرد العضو من المجموعة');
   };
 
+  const handleBanGroupMember = async (
+    groupId: string,
+    targetUserId: string
+  ): Promise<void> => {
+    if (!currentUser) return;
+    if (authMode === 'firebase') {
+      await banGroupMemberInFirestore(groupId, targetUserId);
+      showToast('تم حظر العضو من المجموعة نهائياً');
+      return;
+    }
+    setLocalGroups((prev) =>
+      prev.map((g) => {
+        if (g.id !== groupId) return g;
+        const wasMember = (g.memberIds || []).includes(targetUserId);
+        const nextMembers = (g.memberIds || []).filter((id) => id !== targetUserId);
+        const nextBanned = Array.from(new Set([...(g.bannedIds || []), targetUserId]));
+        return {
+          ...g,
+          memberIds: nextMembers,
+          adminIds: (g.adminIds || []).filter((id) => id !== targetUserId),
+          bannedIds: nextBanned,
+          memberCount: wasMember ? Math.max(1, g.memberCount - 1) : g.memberCount,
+        };
+      })
+    );
+    showToast('تم حظر العضو من المجموعة نهائياً');
+  };
+
   const handleLeaveGroup = async (groupId: string): Promise<void> => {
     if (!currentUser) return;
     if (authMode === 'firebase') {
@@ -3021,15 +3086,31 @@ export default function App() {
   };
 
   const handleJoinGroup = async (group: NearbyGroup) => {
+    if (currentUser && group.bannedIds?.includes(currentUser.id)) {
+      showToast('تم حظرك من هذه المجموعة ولا يمكنك الانضمام إليها مجدداً.');
+      return;
+    }
+
     if (authMode === 'firebase' && currentUser && realGroups.some((g) => g.id === group.id)) {
       if (group.joined) {
         setActiveGroupId(group.id);
         return;
       }
-      const joined = await joinGroupInFirestore(group.id, currentUser.id);
-      showToast(
-        joined ? `انضممت إلى "${group.name}" بنجاح` : `أنت عضو بالفعل أو المجموعة ممتلئة`
-      );
+      const res: JoinGroupResult = await joinGroupInFirestore(group.id, currentUser.id);
+      if (res.ok) {
+        if (res.reason !== 'already_member') {
+          showToast(`انضممت إلى "${group.name}" بنجاح`);
+        }
+        setActiveGroupId(group.id);
+      } else if (res.reason === 'banned') {
+        showToast('تم حظرك من هذه المجموعة ولا يمكنك الانضمام إليها مجدداً.');
+      } else if (res.reason === 'full') {
+        showToast('عذراً، المجموعة ممتلئة ولا يمكن الانضمام حالياً');
+      } else if (res.reason === 'not_found') {
+        showToast('هذه المجموعة لم تعد موجودة');
+      } else {
+        showToast('تعذّر الانضمام إلى المجموعة، يرجى المحاولة مرة أخرى.');
+      }
       return;
     }
 
@@ -3052,20 +3133,32 @@ export default function App() {
     if (!group.joined) {
       showToast(`انضممت إلى "${group.name}" بنجاح`);
     }
+    setActiveGroupId(group.id);
   };
 
   const handlePurchaseVip = (tier: Exclude<VipTierId, 'none'>) => {
     if (!currentUser) return;
     const nextFrame: FrameId =
-      tier === 'ultimate' ? 'gold-crown' : tier === 'svip' ? 'flame-vip' : 'pink-rose';
-    setCurrentUser({ ...currentUser, vipTier: tier, frame: nextFrame });
+      tier === 'ultimate' ? 'gold-crown' : tier === 'svip' ? 'flame-vip' : 'emerald-glow';
+    const nextCount = getNextSubscriptionCount(currentUser.vipTier, currentUser.subscriptionCount);
+    const nowMs = Date.now();
+    setCurrentUser({
+      ...currentUser,
+      vipTier: tier,
+      frame: nextFrame,
+      subscriptionCount: nextCount,
+      lastSubscribedAtMs: nowMs,
+    });
     if (authMode === 'firebase') {
-      void updateUserOwnFieldsInFirestore(currentUser.id, {
-        vipTier: tier,
-        frame: nextFrame,
-      });
+      void purchaseVipSubscriptionInFirestore(currentUser.id, tier, nextFrame)
+        .then(({ subscriptionCount }) => {
+          setCurrentUser((prev) =>
+            prev ? { ...prev, subscriptionCount } : prev
+          );
+        })
+        .catch(() => {});
     }
-    showToast(`مبارك! تم تفعيل اشتراك ${tier.toUpperCase()} بنجاح`);
+    showToast(`مبارك! تم تفعيل اشتراك ${tier.toUpperCase()} بنجاح (#${nextCount})`);
   };
 
   const handleBookSuperstarSeat = async (
@@ -3088,10 +3181,12 @@ export default function App() {
         }
         return true;
       } catch (error) {
+        console.error('Superstar seat booking error:', error);
+        const rawMessage = error instanceof Error ? error.message.trim() : '';
         const msg =
-          error instanceof Error && !error.message.startsWith('{')
-            ? error.message
-            : 'تعذّر إتمام الحجز حالياً، تأكد من رصيدك وحاول مرة أخرى.';
+          rawMessage && !rawMessage.startsWith('{')
+            ? rawMessage
+            : 'تعذّر إتمام الحجز حالياً، يرجى المحاولة مرة أخرى.';
         showToast(msg);
         return false;
       }
@@ -3313,6 +3408,7 @@ export default function App() {
                 type="button"
                 onClick={async () => {
                   markManualLogout(auth.currentUser?.uid);
+                  clearRememberedLoginData();
                   await signOutFirebase().catch(() => {});
                   setSessionRestoreDelayed(false);
                   setAuthMode(null);
@@ -3363,6 +3459,7 @@ export default function App() {
             onClick={async () => {
               if (authMode === 'firebase' && currentUser) {
                 markManualLogout(currentUser.id);
+                clearRememberedLoginData();
                 await setUserPresenceInFirestore(currentUser.id, false).catch(() => {});
                 await signOutFirebase().catch(() => {});
               }
@@ -4122,6 +4219,7 @@ export default function App() {
                 }
               }}
               onLogout={async () => {
+                clearRememberedLoginData();
                 if (authMode === 'firebase' && effectiveCurrentUser) {
                   markManualLogout(effectiveCurrentUser.id);
                   await setUserPresenceInFirestore(effectiveCurrentUser.id, false).catch(() => {});
@@ -4134,6 +4232,7 @@ export default function App() {
                 setActiveThreadId(null);
               }}
               onDeleteAccount={() => {
+                clearRememberedLoginData();
                 if (authMode === 'firebase') {
                   markManualLogout(effectiveCurrentUser.id);
                   void deleteFirebaseAccountCompletely(effectiveCurrentUser.id).catch(() => {
@@ -4171,7 +4270,7 @@ export default function App() {
         {/* Bottom 5-Tab Navigation Bar (Hidden during full-screen inside-chat) */}
         {!activeThreadId && (
           <nav
-            className="mb-[70px] bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border-t border-b border-neutral-200 dark:border-neutral-800 pb-safe shrink-0 z-30"
+            className="mb-[65px] bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border-t border-b border-neutral-200 dark:border-neutral-800 pb-safe shrink-0 z-30"
             aria-label="التنقل الرئيسي"
           >
             <div className="grid grid-cols-5 h-[62px]">
@@ -4285,6 +4384,7 @@ export default function App() {
               onToggleGroupPrivacy={handleToggleGroupPrivacy}
               onToggleModerator={handleToggleGroupModerator}
               onKickMember={handleKickGroupMember}
+              onBanMember={handleBanGroupMember}
               onLeaveGroup={handleLeaveGroup}
               onDeleteGroup={handleDeleteGroup}
               onSendGiftToMember={handleSendGroupGiftToMember}
@@ -4403,18 +4503,39 @@ export default function App() {
                   : tier === 'svip'
                   ? 'flame-vip'
                   : tier === 'vip'
-                  ? 'pink-rose'
+                  ? 'emerald-glow'
                   : 'none';
+              const nextCount =
+                tier !== 'none'
+                  ? getNextSubscriptionCount(user.vipTier, user.subscriptionCount)
+                  : user.subscriptionCount;
+              const nowMs = Date.now();
               if (authMode === 'firebase') {
                 void adminUpdateUserInFirestore(user.id, { vipTier: tier, frame: nextFrame });
               } else if (user.id === effectiveCurrentUser.id) {
                 setCurrentUser((prev) =>
-                  prev ? { ...prev, vipTier: tier, frame: nextFrame } : prev
+                  prev
+                    ? {
+                        ...prev,
+                        vipTier: tier,
+                        frame: nextFrame,
+                        subscriptionCount: nextCount,
+                        lastSubscribedAtMs: tier !== 'none' ? nowMs : prev.lastSubscribedAtMs,
+                      }
+                    : prev
                 );
               } else {
                 setDemoUsersState((prev) =>
                   prev.map((x) =>
-                    x.id === user.id ? { ...x, vipTier: tier, frame: nextFrame } : x
+                    x.id === user.id
+                      ? {
+                          ...x,
+                          vipTier: tier,
+                          frame: nextFrame,
+                          subscriptionCount: nextCount,
+                          lastSubscribedAtMs: tier !== 'none' ? nowMs : x.lastSubscribedAtMs,
+                        }
+                      : x
                   )
                 );
               }

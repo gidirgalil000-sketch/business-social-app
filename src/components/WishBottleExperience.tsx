@@ -995,6 +995,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                         src={caughtBottle.authorAvatar}
                         name={caughtBottle.authorName}
                         frame={caughtBottle.authorFrame || 'none'}
+                        vipTier={caughtBottle.authorVipTier || 'none'}
                         size="sm"
                       />
                       <div className="min-w-0">
@@ -1002,7 +1003,11 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                           <span className={`text-sm font-extrabold truncate ${theme.textClass}`}>
                             {caughtBottle.authorName}
                           </span>
-                          <VipBadge tier={caughtBottle.authorVipTier || 'none'} compact />
+                          <VipBadge
+                            tier={caughtBottle.authorVipTier || 'none'}
+                            subscriptionCount={authorProfile.subscriptionCount}
+                            compact
+                          />
                         </div>
                         <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                           <CountryFlag

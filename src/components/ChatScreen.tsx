@@ -19,7 +19,9 @@ import {
   isOnlineStatusHidden,
   subscribeToChatDocumentTyping,
   uploadChatImageToStorage,
+  uploadChatVideoToStorage,
   uploadVoiceMessageAudio,
+  VideoUploadCancelledError,
 } from '../services/firebaseService';
 import {
   Search,
@@ -55,6 +57,7 @@ import {
   UserPlus,
   UserCheck,
   Plus,
+  Film,
 } from 'lucide-react';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
@@ -135,11 +138,12 @@ interface ChatScreenProps {
   onSendMessage: (
     threadId: string,
     payload: {
-      type: 'text' | 'voice' | 'image';
+      type: 'text' | 'voice' | 'image' | 'video';
       text?: string;
       voiceDurationSec?: number;
       voiceUrl?: string;
       imageUrl?: string;
+      videoUrl?: string;
       replyTo?: MessageReplyTo;
     }
   ) => void | Promise<void>;
@@ -221,8 +225,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
+  const [lightboxVideoUrl, setLightboxVideoUrl] = useState<string | null>(null);
   const chatGalleryInputRef = useRef<HTMLInputElement | null>(null);
   const chatCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const chatVideoInputRef = useRef<HTMLInputElement | null>(null);
+  const videoUploadCancelRef = useRef<(() => void) | null>(null);
   const plusMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Message quick actions, quoted reply & clear/delete confirmation states
@@ -279,6 +289,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const partnerIsTyping = Boolean(activeThread?.isPartnerTyping || docIsPartnerTyping);
 
   // Android Back Button handlers in strict priority order
+  useRegisterBackHandler(lightboxVideoUrl !== null, () => setLightboxVideoUrl(null), 73);
   useRegisterBackHandler(confirmDialog !== null, () => setConfirmDialog(null), 72);
   useRegisterBackHandler(callState !== null, () => setCallState(null), 71);
   useRegisterBackHandler(
@@ -363,6 +374,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       if (voiceAudioRef.current) {
         voiceAudioRef.current.pause();
       }
+      videoUploadCancelRef.current?.();
+      videoUploadCancelRef.current = null;
       setIsRecording(false);
       setRecordSeconds(0);
       setPlayingMsgId(null);
@@ -374,6 +387,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setShowChatMenu(false);
       setShowPlusMenu(false);
       setImageUploadError(null);
+      setVideoUploadError(null);
+      setUploadingVideo(false);
+      setVideoUploadProgress(0);
+      setLightboxVideoUrl(null);
     };
   }, [activeThreadId, onTypingChange]);
 
@@ -458,6 +475,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const getMessageSnippet = (m: ChatMessage): string => {
     if (m.type === 'voice') return '🎤 رسالة صوتية';
     if (m.type === 'image') return '📷 صورة';
+    if (m.type === 'video') return '🎬 فيديو';
     if (m.type === 'gift') return `🎁 ${m.giftName || 'هدية'}`;
     if (m.type === 'ai-song') return `🎵 ${m.songTitle || 'أغنية AI'}`;
     return m.text || '';
@@ -675,6 +693,62 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       onToast?.(reason);
     } finally {
       setUploadingImage(false);
+    }
+  };
+
+  const handleChatVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target?.files?.[0];
+    try {
+      e.target.value = '';
+    } catch {
+      // ignore input reset error
+    }
+    const targetThread = activeThreadRef.current;
+    if (!file || !targetThread) return;
+
+    const replySnapshot = replyTargetRef.current || undefined;
+    const isLikelyDemoThread =
+      !isActiveRealChatRef.current &&
+      (targetThread.userId === 'support-official' || /^u\d+$/.test(targetThread.userId));
+
+    setVideoUploadError(null);
+    setVideoUploadProgress(0);
+    setUploadingVideo(true);
+    setShowPlusMenu(false);
+    try {
+      const uploadedUrl = await uploadChatVideoToStorage(
+        targetThread.id,
+        isLikelyDemoThread ? null : currentUser.id || null,
+        file,
+        {
+          onProgress: (pct) => setVideoUploadProgress(pct),
+          onTaskCreated: (cancel) => {
+            videoUploadCancelRef.current = cancel;
+          },
+        }
+      );
+      await onSendMessage(targetThread.id, {
+        type: 'video',
+        videoUrl: uploadedUrl,
+        replyTo: replySnapshot,
+      });
+      setReplyTarget(null);
+    } catch (err) {
+      if (err instanceof VideoUploadCancelledError) {
+        onToast?.('تم إلغاء رفع الفيديو');
+      } else {
+        const reason =
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : 'تعذّر إرسال الفيديو المختار، يرجى المحاولة مرة أخرى.';
+        console.error('ChatScreen video upload error:', err);
+        setVideoUploadError(reason);
+        onToast?.(reason);
+      }
+    } finally {
+      videoUploadCancelRef.current = null;
+      setUploadingVideo(false);
+      setVideoUploadProgress(0);
     }
   };
 
@@ -1185,6 +1259,48 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           className="w-full h-44 object-cover"
                         />
                       </div>
+                    ) : m.type === 'video' && m.videoUrl ? (
+                      <div className="rounded-2xl overflow-hidden max-w-[210px] border border-neutral-200 dark:border-neutral-700 shadow-xs bg-white dark:bg-[#1E1E1E]">
+                        {m.replyTo && (
+                          <button
+                            type="button"
+                            onClick={() => scrollToOriginalMessage(m.replyTo!.id)}
+                            className="w-full px-2.5 py-1.5 text-right border-r-2 border-[#FF6B8B] bg-neutral-50 dark:bg-neutral-800 text-[11px] text-neutral-700 dark:text-neutral-200 block"
+                          >
+                            <div className="font-extrabold truncate">{m.replyTo.senderName}</div>
+                            <div className="truncate opacity-80">{m.replyTo.text}</div>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              if (voiceAudioRef.current) {
+                                voiceAudioRef.current.pause();
+                                setPlayingMsgId(null);
+                              }
+                            } catch {
+                              // ignore
+                            }
+                            setLightboxVideoUrl(m.videoUrl || null);
+                          }}
+                          className="relative block w-[150px] h-[200px] bg-black group focus:outline-none"
+                          aria-label="تشغيل الفيديو بالحجم الكامل"
+                        >
+                          <video
+                            src={m.videoUrl}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-cover pointer-events-none block"
+                          />
+                          <span className="absolute inset-0 bg-black/25 group-hover:bg-black/35 flex items-center justify-center transition-colors">
+                            <span className="w-10 h-10 rounded-full bg-white/90 text-[#FF6B8B] flex items-center justify-center shadow-md">
+                              <Play className="w-5 h-5 fill-current" />
+                            </span>
+                          </span>
+                        </button>
+                      </div>
                     ) : (
                       <div
                         className={`px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed shadow-xs ${
@@ -1317,6 +1433,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           className="hidden"
           onChange={handleChatImageFileChange}
         />
+        <input
+          ref={chatVideoInputRef}
+          type="file"
+          accept="video/*"
+          className="hidden"
+          onChange={handleChatVideoFileChange}
+        />
 
         {/* Image Upload Status / Error Banner */}
         {(uploadingImage || imageUploadError) && (
@@ -1344,6 +1467,53 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               >
                 <X className="w-4 h-4" />
               </button>
+            )}
+          </div>
+        )}
+
+        {/* Video Upload Progress & Error Banner */}
+        {(uploadingVideo || videoUploadError) && (
+          <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 space-y-1.5">
+            {uploadingVideo ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>جاري رفع الفيديو... {videoUploadProgress}%</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => videoUploadCancelRef.current?.()}
+                    className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-[#FF4D4F] text-[11px] font-extrabold hover:bg-rose-100 transition-colors"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-neutral-200 dark:bg-neutral-800 overflow-hidden">
+                  <div
+                    className="h-full bg-[#FF6B8B] transition-all duration-200"
+                    style={{ width: `${Math.min(100, Math.max(0, videoUploadProgress))}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  role="alert"
+                  className="flex-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#FF4D4F]"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{videoUploadError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setVideoUploadError(null)}
+                  aria-label="إغلاق"
+                  className="text-neutral-400 hover:text-neutral-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -1540,10 +1710,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
                 <button
                   type="button"
-                  disabled={uploadingImage}
+                  disabled={uploadingImage || uploadingVideo}
                   onClick={() => {
                     setShowPlusMenu(false);
                     setImageUploadError(null);
+                    setVideoUploadError(null);
                     chatGalleryInputRef.current?.click();
                   }}
                   className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
@@ -1554,14 +1725,33 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   </span>
                   <span>ألبوم الصور</span>
                 </button>
+
+                <button
+                  type="button"
+                  disabled={uploadingImage || uploadingVideo}
+                  onClick={() => {
+                    setShowPlusMenu(false);
+                    setVideoUploadError(null);
+                    setImageUploadError(null);
+                    chatVideoInputRef.current?.click();
+                  }}
+                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
+                  role="menuitem"
+                >
+                  <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <Film className="w-4 h-4" />
+                  </span>
+                  <span>إرسال فيديو</span>
+                </button>
               </div>
             )}
 
             <button
               type="button"
-              disabled={isRecording || uploadingImage}
+              disabled={isRecording || uploadingImage || uploadingVideo}
               onClick={() => {
                 setImageUploadError(null);
+                setVideoUploadError(null);
                 setShowPlusMenu((v) => !v);
               }}
               className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all disabled:opacity-40 ${
@@ -1572,7 +1762,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               aria-label="المزيد من الخيارات"
               aria-expanded={showPlusMenu}
             >
-              {uploadingImage ? (
+              {uploadingImage || uploadingVideo ? (
                 <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
               ) : (
                 <Plus
@@ -1655,6 +1845,31 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Fullscreen Video Lightbox */}
+        {lightboxVideoUrl && (
+          <div
+            className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4"
+            onClick={() => setLightboxVideoUrl(null)}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxVideoUrl(null)}
+              className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
+              aria-label="إغلاق الفيديو"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <video
+              src={lightboxVideoUrl}
+              controls
+              autoPlay
+              playsInline
+              className="max-w-full max-h-[82dvh] rounded-2xl bg-black"
+              onClick={(e) => e.stopPropagation()}
+            />
           </div>
         )}
       </div>
@@ -1823,6 +2038,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     src={thread.user.avatar}
                     name={thread.user.name}
                     frame={thread.user.frame}
+                    vipTier={thread.user.vipTier}
                     size="md"
                     online={Boolean(
                       thread.user.isOfficialSupport ||
@@ -1844,6 +2060,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
                         {thread.user.name}
                       </span>
+                      {!thread.user.isOfficialSupport && (
+                        <VipBadge
+                          tier={thread.user.vipTier}
+                          subscriptionCount={thread.user.subscriptionCount}
+                          compact
+                        />
+                      )}
                       {thread.user.isOfficialSupport && (
                         <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold shrink-0">
                           رسمي
@@ -1859,7 +2082,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
                       <CountryFlag code={thread.user.countryCode} flag={thread.user.countryFlag} size="xs" />
                       <AgeGenderBadge gender={thread.user.gender} age={thread.user.age} />
-                      <VipBadge tier={thread.user.vipTier} compact />
                     </div>
                   )}
 
@@ -1883,6 +2105,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           ? 'جاري الكتابة...'
                           : thread.lastMessageType === 'voice'
                           ? '🎤 رسالة صوتية'
+                          : thread.lastMessageType === 'video'
+                          ? '🎬 فيديو'
+                          : thread.lastMessageType === 'image'
+                          ? '📷 صورة'
                           : thread.lastMessagePreview}
                       </p>
                     </div>
@@ -1938,11 +2164,17 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
                   {/* Card Info */}
                   <div className="absolute bottom-5 inset-x-5 text-white">
-                    <h3 className="text-xl font-extrabold truncate">{currentCard.name}</h3>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <h3 className="text-xl font-extrabold truncate">{currentCard.name}</h3>
+                      <VipBadge
+                        tier={currentCard.vipTier}
+                        subscriptionCount={currentCard.subscriptionCount}
+                        compact
+                      />
+                    </div>
                     <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                       <CountryFlag code={currentCard.countryCode} flag={currentCard.countryFlag} size="md" />
                       <AgeGenderBadge gender={currentCard.gender} age={currentCard.age} />
-                      <VipBadge tier={currentCard.vipTier} compact />
                     </div>
                     <p className="text-xs text-white/85 mt-1">
                       {currentCard.city} · {currentCard.distanceLabel}

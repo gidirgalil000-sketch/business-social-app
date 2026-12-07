@@ -36,11 +36,13 @@ import {
   Timestamp,
   Unsubscribe,
 } from 'firebase/firestore';
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref as storageRef, uploadBytes, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import {
   auth,
   db,
   ensureAuthPersistence,
+  getRememberMePreference,
+  setFirebaseAuthPersistenceMode,
   storage,
   googleProvider,
   handleFirestoreError,
@@ -86,6 +88,7 @@ import {
   isValidCoordinates,
   roundCoordinate,
 } from '../utils/geolocation';
+import { getNextSubscriptionCount } from '../utils/vipPriority';
 
 export { CUSTOM_LOCATION_COOLDOWN_MS };
 
@@ -142,20 +145,30 @@ export function getFirebaseAuthErrorMessage(err: unknown): string {
   }
 }
 
-export async function signInWithEmail(email: string, password: string): Promise<FirebaseUser> {
-  await ensureAuthPersistence();
+export async function signInWithEmail(
+  email: string,
+  password: string,
+  rememberMe = getRememberMePreference()
+): Promise<FirebaseUser> {
+  await setFirebaseAuthPersistenceMode(rememberMe);
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   return cred.user;
 }
 
-export async function signUpWithEmail(email: string, password: string): Promise<FirebaseUser> {
-  await ensureAuthPersistence();
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  rememberMe = getRememberMePreference()
+): Promise<FirebaseUser> {
+  await setFirebaseAuthPersistenceMode(rememberMe);
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
   return cred.user;
 }
 
-export async function signInWithGooglePopup(): Promise<FirebaseUser> {
-  await ensureAuthPersistence();
+export async function signInWithGooglePopup(
+  rememberMe = getRememberMePreference()
+): Promise<FirebaseUser> {
+  await setFirebaseAuthPersistenceMode(rememberMe);
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
 }
@@ -391,6 +404,14 @@ export function mapFirestoreDocToUserProfile(
   const vipTier: VipTierId = ALLOWED_VIPS.includes(data.vipTier as VipTierId)
     ? (data.vipTier as VipTierId)
     : 'none';
+  const rawSubCount =
+    typeof data.subscriptionCount === 'number' && !isNaN(data.subscriptionCount)
+      ? Math.max(0, Math.round(data.subscriptionCount))
+      : undefined;
+  const subscriptionCount =
+    rawSubCount !== undefined ? rawSubCount : vipTier !== 'none' ? 1 : 0;
+  const lastSubscribedAtMs =
+    data.lastSubscribedAt instanceof Timestamp ? data.lastSubscribedAt.toMillis() : null;
   const privacySettings =
     typeof data.privacySettings === 'object' && data.privacySettings !== null
       ? {
@@ -400,9 +421,15 @@ export function mapFirestoreDocToUserProfile(
         }
       : { showOnline: true, showDistance: true, showAge: true };
 
-  const rawIsOnline = data.isOnline === true;
+  const rawIsOnline = data.isOnline === true || data.online === true;
+  const updatedAtFallbackMs =
+    data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : null;
+  const createdAtFallbackMs =
+    data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : null;
   const rawLastSeenMs =
-    data.lastSeen instanceof Timestamp ? data.lastSeen.toMillis() : null;
+    data.lastSeen instanceof Timestamp
+      ? data.lastSeen.toMillis()
+      : updatedAtFallbackMs ?? createdAtFallbackMs;
   const hideForViewer =
     !isCurrentUser && isOnlineStatusHidden({ vipTier, privacySettings });
   const isOnline = hideForViewer ? false : rawIsOnline;
@@ -413,8 +440,8 @@ export function mapFirestoreDocToUserProfile(
     : isOnline
     ? 0
     : lastSeenMs
-    ? Math.max(1, Math.floor(Math.max(0, Date.now() - lastSeenMs) / 60000))
-    : 15;
+    ? Math.max(0, Math.floor(Math.max(0, Date.now() - lastSeenMs) / 60000))
+    : 9999;
   const pointsBalance =
     typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
       ? data.pointsBalance
@@ -487,6 +514,8 @@ export function mapFirestoreDocToUserProfile(
     lastActiveLabel: lastSeenLabel,
     bio: typeof data.bio === 'string' ? data.bio : '',
     vipTier,
+    subscriptionCount,
+    lastSubscribedAtMs,
     photoVerified: Boolean(data.photoVerified),
     emailVerified: Boolean((data.linkedAccounts as { email?: boolean } | undefined)?.email),
     socialLinks: [],
@@ -619,6 +648,7 @@ export async function createUserProfileInFirestore(
     lastActiveLabel: 'متصل الآن',
     lastSeen: serverTimestamp(),
     pointsBalance: 0,
+    subscriptionCount: 0,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -663,6 +693,7 @@ const ALLOWED_USER_DOC_KEYS = new Set([
   'bloodType', 'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
   'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
   'linkedAccounts', 'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
+  'subscriptionCount', 'lastSubscribedAt',
   'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
   'isCustomLocation', 'lastCustomLocationAt',
 ]);
@@ -714,6 +745,8 @@ export async function updateUserProfileInFirestore(
       !('locationUpdatedAt' in existingData) || existingData.locationUpdatedAt instanceof Timestamp;
     const hasValidLastCustomLocationAt =
       !('lastCustomLocationAt' in existingData) || existingData.lastCustomLocationAt instanceof Timestamp;
+    const hasValidLastSubscribedAt =
+      !('lastSubscribedAt' in existingData) || existingData.lastSubscribedAt instanceof Timestamp;
 
     if (
       hasAllRequired &&
@@ -723,7 +756,8 @@ export async function updateUserProfileInFirestore(
       hasValidCreatedAt &&
       hasValidLastSeen &&
       hasValidLocationUpdatedAt &&
-      hasValidLastCustomLocationAt
+      hasValidLastCustomLocationAt &&
+      hasValidLastSubscribedAt
     ) {
       const updatePayload = { ...payload };
       delete updatePayload.uid;
@@ -762,6 +796,12 @@ export async function updateUserProfileInFirestore(
       createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (typeof existingData.subscriptionCount === 'number' && existingData.subscriptionCount >= 0) {
+      normalizedDoc.subscriptionCount = Math.round(existingData.subscriptionCount);
+    }
+    if (existingData.lastSubscribedAt instanceof Timestamp) {
+      normalizedDoc.lastSubscribedAt = existingData.lastSubscribedAt;
+    }
     if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
       normalizedDoc.invitedBy = existingData.invitedBy.trim();
     }
@@ -820,6 +860,45 @@ export async function updateUserOwnFieldsInFirestore(
 
   try {
     await updateDoc(doc(db, 'users', uid), cleanPatch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function purchaseVipSubscriptionInFirestore(
+  uid: string,
+  tier: Exclude<VipTierId, 'none'>,
+  frame: FrameId
+): Promise<{ subscriptionCount: number }> {
+  const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+
+  try {
+    const subscriptionCount = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        throw new Error('تعذّر العثور على حسابك في قاعدة البيانات.');
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const existingTier: VipTierId = ALLOWED_VIPS.includes(data.vipTier as VipTierId)
+        ? (data.vipTier as VipTierId)
+        : 'none';
+      const existingCount =
+        typeof data.subscriptionCount === 'number' && !isNaN(data.subscriptionCount)
+          ? Math.max(0, Math.round(data.subscriptionCount))
+          : undefined;
+      const nextCount = getNextSubscriptionCount(existingTier, existingCount);
+
+      tx.update(userRef, {
+        vipTier: tier,
+        frame: ALLOWED_FRAMES.includes(frame) ? frame : 'none',
+        subscriptionCount: nextCount,
+        lastSubscribedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return nextCount;
+    });
+    return { subscriptionCount };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1446,6 +1525,18 @@ export async function setUserPresenceInFirestore(
   }
 }
 
+const lastActivityTouchByUid = new Map<string, number>();
+const ACTIVITY_TOUCH_THROTTLE_MS = 45 * 1000;
+
+export async function touchUserActivityInFirestore(uid: string, force = false): Promise<void> {
+  if (!uid || auth.currentUser?.uid !== uid) return;
+  const now = Date.now();
+  const prev = lastActivityTouchByUid.get(uid) || 0;
+  if (!force && now - prev < ACTIVITY_TOUCH_THROTTLE_MS) return;
+  lastActivityTouchByUid.set(uid, now);
+  await setUserPresenceInFirestore(uid, true);
+}
+
 export async function updateUserLocationInFirestore(
   uid: string,
   latitude: number,
@@ -1875,8 +1966,9 @@ export function formatSmartLastSeen(
   if (typeof lastSeenMs === 'number' && !isNaN(lastSeenMs)) {
     const diffMs = Math.max(0, Date.now() - lastSeenMs);
     const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 1) return 'الآن';
     if (diffMin < 60) {
-      if (diffMin <= 1) return 'قبل دقيقة';
+      if (diffMin === 1) return 'قبل دقيقة';
       if (diffMin === 2) return 'قبل دقيقتين';
       if (diffMin <= 10) return `قبل ${diffMin} دقائق`;
       return `قبل ${diffMin} دقيقة`;
@@ -1888,9 +1980,11 @@ export function formatSmartLastSeen(
       if (diffHrs <= 10) return `قبل ${diffHrs} ساعات`;
       return `قبل ${diffHrs} ساعة`;
     }
-    if (diffHrs <= 48) {
-      return 'منذ الأمس';
-    }
+    const diffDays = Math.floor(diffHrs / 24);
+    if (diffDays === 1) return 'منذ الأمس';
+    if (diffDays === 2) return 'منذ يومين';
+    if (diffDays <= 10) return `منذ ${diffDays} أيام`;
+    if (diffDays <= 30) return `منذ ${diffDays} يوماً`;
     return 'منذ فترة طويلة';
   }
   return 'منذ فترة طويلة';
@@ -1947,7 +2041,7 @@ export function subscribeToUserChats(
       chatId: string;
       partnerUid: string;
       lastMessagePreview: string;
-      lastMessageType: 'text' | 'voice' | 'gift' | 'image';
+      lastMessageType: 'text' | 'voice' | 'video' | 'gift' | 'image';
       lastSenderId: string;
       lastMessageStatus: MessageStatus;
       isPartnerTyping: boolean;
@@ -1973,9 +2067,11 @@ export function subscribeToUserChats(
             : [];
           const partnerUid = participantIds.find((id) => id !== currentUid) || '';
           const rawType = String(data.lastMessageType || 'text');
-          const lastMessageType: 'text' | 'voice' | 'gift' | 'image' =
+          const lastMessageType: 'text' | 'voice' | 'video' | 'gift' | 'image' =
             rawType === 'voice'
               ? 'voice'
+              : rawType === 'video'
+              ? 'video'
               : rawType === 'gift' || rawType === 'ai-song'
               ? 'gift'
               : rawType === 'image'
@@ -2078,6 +2174,7 @@ export function subscribeToChatMessages(
             typeof data.voiceDurationSec === 'number' ? data.voiceDurationSec : undefined,
           voiceUrl: typeof data.voiceUrl === 'string' ? data.voiceUrl : undefined,
           imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+          videoUrl: typeof data.videoUrl === 'string' ? data.videoUrl : undefined,
           giftId: typeof data.giftId === 'string' ? data.giftId : undefined,
           giftName: typeof data.giftName === 'string' ? data.giftName : undefined,
           giftCost: typeof data.giftCost === 'number' ? data.giftCost : undefined,
@@ -2310,42 +2407,75 @@ export async function uploadChatImageToStorage(
   }
 }
 
+export const MAX_CHAT_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
+
+export interface ChatVideoUploadOptions {
+  onProgress?: (percent: number) => void;
+  onTaskCreated?: (cancel: () => void) => void;
+}
+
+export class VideoUploadCancelledError extends Error {
+  constructor() {
+    super('تم إلغاء رفع الفيديو.');
+    this.name = 'VideoUploadCancelledError';
+  }
+}
+
 export async function uploadChatVideoToStorage(
   chatId: string,
   senderUid: string | null,
-  file: File
+  file: File,
+  options?: ChatVideoUploadOptions
 ): Promise<string> {
   const safeType = typeof file.type === 'string' ? file.type : '';
   const safeName = typeof file.name === 'string' ? file.name : '';
   const isVideoMime = safeType.startsWith('video/');
   const hasVideoExt = /\.(mp4|webm|mov|m4v|3gp|mkv|avi)$/i.test(safeName);
   if (!isVideoMime && !hasVideoExt) {
-    throw new Error('يرجى اختيار ملف فيديو صالح (MP4 أو WebM أو MOV).');
+    throw new Error('صيغة الملف غير مدعومة. يرجى اختيار ملف فيديو صالح (MP4 أو WebM أو MOV).');
   }
-  if (file.size > 25 * 1024 * 1024) {
-    throw new Error('حجم الفيديو كبير جداً (الحد الأقصى 25 ميغابايت).');
+  if (!Number.isFinite(file.size) || file.size <= 0) {
+    throw new Error('ملف الفيديو فارغ أو تالف، يرجى اختيار ملف آخر.');
+  }
+  if (file.size > MAX_CHAT_VIDEO_BYTES) {
+    throw new Error('حجم الفيديو يتجاوز الحد الأقصى المسموح (50 ميغابايت).');
   }
 
+  options?.onProgress?.(0);
+
   if (!senderUid || !auth.currentUser || auth.currentUser.uid !== senderUid) {
+    let cancelled = false;
+    options?.onTaskCreated?.(() => {
+      cancelled = true;
+    });
+    options?.onProgress?.(45);
     if (file.size <= 350000) {
       const dataUrl = await blobToDataUrl(file);
+      if (cancelled) throw new VideoUploadCancelledError();
       if (dataUrl.length <= 495000) {
+        options?.onProgress?.(100);
         return dataUrl;
       }
     }
+    if (cancelled) throw new VideoUploadCancelledError();
     try {
-      return URL.createObjectURL(file);
+      const objUrl = URL.createObjectURL(file);
+      options?.onProgress?.(100);
+      return objUrl;
     } catch {
-      return await blobToDataUrl(file);
+      const dataUrl = await blobToDataUrl(file);
+      if (cancelled) throw new VideoUploadCancelledError();
+      options?.onProgress?.(100);
+      return dataUrl;
     }
   }
 
-  const extMatch = (file.name || '').match(/\.([a-zA-Z0-9]+)$/);
+  const extMatch = safeName.match(/\.([a-zA-Z0-9]+)$/);
   const ext = extMatch
     ? extMatch[1].toLowerCase()
-    : file.type.includes('webm')
+    : safeType.includes('webm')
     ? 'webm'
-    : file.type.includes('quicktime')
+    : safeType.includes('quicktime')
     ? 'mov'
     : 'mp4';
 
@@ -2355,46 +2485,126 @@ export async function uploadChatVideoToStorage(
     .toString(36)
     .slice(2, 7)}.${ext}`;
 
-  try {
-    const fileRef = storageRef(storage, filePath);
-    const uploadTask = uploadBytes(fileRef, file, {
-      contentType: file.type || 'video/mp4',
-    }).then(() => getDownloadURL(fileRef));
-    const downloadUrl = await Promise.race<string>([
-      uploadTask,
-      new Promise<string>((_, reject) =>
-        setTimeout(() => reject(new Error('انتهت مهلة رفع الفيديو، حاول مرة أخرى.')), 35000)
-      ),
-    ]);
-    return downloadUrl;
-  } catch (error) {
-    if (file.size <= 350000) {
-      try {
-        const dataUrl = await blobToDataUrl(file);
-        if (dataUrl.length <= 495000) {
-          return dataUrl;
-        }
-      } catch {
-        // fall through to error message
+  const fileRef = storageRef(storage, filePath);
+  const task = uploadBytesResumable(fileRef, file, {
+    contentType: safeType || 'video/mp4',
+  });
+
+  options?.onTaskCreated?.(() => {
+    try {
+      task.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+  });
+
+  return await new Promise<string>((resolve, reject) => {
+    let settled = false;
+    let lastBytes = 0;
+    let stallTimer: number | null = null;
+
+    const clearStallTimer = () => {
+      if (stallTimer !== null) {
+        window.clearTimeout(stallTimer);
+        stallTimer = null;
       }
-    }
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('unauthorized') || msg.includes('permission')) {
-      throw new Error('تعذّر رفع الفيديو لعدم توفر صلاحية التخزين السحابي، حاول فيديو أصغر حجماً.');
-    }
-    throw new Error(msg || 'تعذّر رفع الفيديو إلى التخزين السحابي، حاول مرة أخرى.');
-  }
+    };
+
+    const armStallTimer = () => {
+      clearStallTimer();
+      stallTimer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          task.cancel();
+        } catch {
+          // ignore
+        }
+        const err = new Error('تعذر استكمال رفع الفيديو بسبب بطء أو انقطاع الاتصال، يرجى المحاولة مرة أخرى.');
+        console.error('uploadChatVideoToStorage stall timeout:', { filePath, lastBytes, size: file.size });
+        reject(err);
+      }, 30000);
+    };
+
+    armStallTimer();
+
+    task.on(
+      'state_changed',
+      (snapshot) => {
+        if (settled) return;
+        if (snapshot.bytesTransferred > lastBytes || snapshot.bytesTransferred === 0) {
+          lastBytes = snapshot.bytesTransferred;
+          armStallTimer();
+        }
+        const total = snapshot.totalBytes || file.size || 1;
+        const pct = Math.min(99, Math.max(0, Math.round((snapshot.bytesTransferred / total) * 100)));
+        options?.onProgress?.(pct);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        clearStallTimer();
+
+        const code =
+          typeof error === 'object' && error !== null && 'code' in error
+            ? String((error as { code?: string }).code)
+            : '';
+
+        if (code === 'storage/canceled') {
+          reject(new VideoUploadCancelledError());
+          return;
+        }
+
+        console.error('uploadChatVideoToStorage failed:', error);
+
+        if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
+          reject(new Error('تعذر رفع الفيديو لعدم توفر صلاحية التخزين السحابي، يرجى التحقق من تسجيل الدخول.'));
+          return;
+        }
+        if (code === 'storage/quota-exceeded') {
+          reject(new Error('تم بلوغ الحد المسموح لتخزين الوسائط حالياً.'));
+          return;
+        }
+        if (code === 'storage/retry-limit-exceeded' || code === 'storage/unknown') {
+          reject(new Error('فشل رفع الفيديو بسبب ضعف أو انقطاع الاتصال بالإنترنت.'));
+          return;
+        }
+        reject(
+          new Error(
+            error instanceof Error && error.message
+              ? `فشل رفع الفيديو: ${error.message}`
+              : 'تعذّر رفع الفيديو، يرجى المحاولة مرة أخرى.'
+          )
+        );
+      },
+      async () => {
+        if (settled) return;
+        clearStallTimer();
+        try {
+          const downloadUrl = await getDownloadURL(task.snapshot.ref);
+          settled = true;
+          options?.onProgress?.(100);
+          resolve(downloadUrl);
+        } catch (err) {
+          settled = true;
+          console.error('uploadChatVideoToStorage getDownloadURL failed:', err);
+          reject(new Error('تم رفع الملف لكن تعذر الحصول على رابط الفيديو، يرجى المحاولة مرة أخرى.'));
+        }
+      }
+    );
+  });
 }
 
 export async function sendChatMessageFirestore(
   senderUid: string,
   partnerUid: string,
   payload: {
-    type: 'text' | 'voice' | 'image';
+    type: 'text' | 'voice' | 'image' | 'video';
     text?: string;
     voiceDurationSec?: number;
     voiceUrl?: string;
     imageUrl?: string;
+    videoUrl?: string;
     replyTo?: MessageReplyTo;
     initialStatus?: MessageStatus;
   }
@@ -2409,6 +2619,8 @@ export async function sendChatMessageFirestore(
       ? 'رسالة صوتية'
       : payload.type === 'image'
       ? '📷 صورة'
+      : payload.type === 'video'
+      ? '🎬 فيديو'
       : clampString(payload.text, 300, '');
 
   const msgData: Record<string, unknown> = {
@@ -2431,12 +2643,17 @@ export async function sendChatMessageFirestore(
   if (payload.type === 'image' && payload.imageUrl) {
     msgData.imageUrl = clampString(payload.imageUrl, 500);
   }
+  if (payload.type === 'video' && payload.videoUrl) {
+    msgData.videoUrl = payload.videoUrl.slice(0, 500000);
+  }
   if (payload.replyTo && payload.replyTo.id && payload.replyTo.senderId) {
     const replyPreview =
       payload.replyTo.type === 'voice'
         ? '🎤 رسالة صوتية'
         : payload.replyTo.type === 'image'
         ? '📷 صورة'
+        : payload.replyTo.type === 'video'
+        ? '🎬 فيديو'
         : clampString(payload.replyTo.text, 200, '');
     msgData.replyTo = {
       messageId: clampString(payload.replyTo.id, 128),
@@ -2473,6 +2690,7 @@ export async function sendChatMessageFirestore(
     }
     batch.set(msgRef, msgData);
     await batch.commit();
+    void touchUserActivityInFirestore(senderUid);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}/messages`);
   }
@@ -2660,6 +2878,10 @@ function mapFirestoreGroupDoc(
   const memberIds = Array.isArray(data.memberIds)
     ? data.memberIds.filter((x): x is string => typeof x === 'string')
     : undefined;
+  const bannedIds = Array.isArray(data.bannedIds)
+    ? data.bannedIds.filter((x): x is string => typeof x === 'string')
+    : [];
+  const isBannedHere = Boolean(currentUid && bannedIds.includes(currentUid));
   const isMemberFromArray = Boolean(
     creatorId === currentUid || (memberIds && memberIds.includes(currentUid))
   );
@@ -2676,7 +2898,8 @@ function mapFirestoreGroupDoc(
     isPublic: data.isPublic !== false,
     adminIds,
     memberIds: memberIds || (creatorId ? [creatorId] : []),
-    joined: isMemberFromArray || Boolean(joinedFallback),
+    bannedIds,
+    joined: !isBannedHere && (isMemberFromArray || Boolean(joinedFallback)),
   };
 }
 
@@ -2822,6 +3045,7 @@ export async function createGroupInFirestore(
     isPublic: Boolean(isPublic),
     adminIds: [],
     memberIds: [creator.id],
+    bannedIds: [],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -2911,6 +3135,56 @@ export async function kickGroupMemberInFirestore(
       const updates: Record<string, unknown> = {
         memberCount: nextCount,
         memberIds: nextMembers,
+        updatedAt: serverTimestamp(),
+      };
+      if (currentAdmins.includes(targetUid)) {
+        updates.adminIds = currentAdmins.filter((id) => id !== targetUid);
+      }
+
+      if (memberSnap.exists()) {
+        tx.delete(memberRef);
+      }
+      tx.update(groupRef, updates);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `groups/${groupId}`);
+  }
+}
+
+export async function banGroupMemberInFirestore(
+  groupId: string,
+  targetUid: string
+): Promise<void> {
+  const groupRef = doc(db, 'groups', groupId);
+  const memberRef = doc(db, 'groups', groupId, 'members', targetUid);
+  try {
+    await runTransaction(db, async (tx) => {
+      const [groupSnap, memberSnap] = await Promise.all([tx.get(groupRef), tx.get(memberRef)]);
+      if (!groupSnap.exists()) return;
+      const data = groupSnap.data() as Record<string, unknown>;
+      const creatorId = String(data.creatorId || '');
+      if (targetUid === creatorId) return;
+
+      const count = typeof data.memberCount === 'number' ? data.memberCount : 1;
+      const currentMembers = Array.isArray(data.memberIds)
+        ? data.memberIds.filter((x): x is string => typeof x === 'string')
+        : [creatorId];
+      const currentAdmins = Array.isArray(data.adminIds)
+        ? data.adminIds.filter((x): x is string => typeof x === 'string')
+        : [];
+      const currentBanned = Array.isArray(data.bannedIds)
+        ? data.bannedIds.filter((x): x is string => typeof x === 'string')
+        : [];
+
+      const wasMember = memberSnap.exists() || currentMembers.includes(targetUid);
+      const nextMembers = currentMembers.filter((id) => id !== targetUid);
+      const nextBanned = Array.from(new Set([...currentBanned, targetUid])).slice(0, 200);
+      const nextCount = wasMember ? Math.max(1, count - 1) : count;
+
+      const updates: Record<string, unknown> = {
+        memberCount: nextCount,
+        memberIds: nextMembers,
+        bannedIds: nextBanned,
         updatedAt: serverTimestamp(),
       };
       if (currentAdmins.includes(targetUid)) {
@@ -3113,23 +3387,38 @@ export async function sendGroupMessageFirestore(
   const msgRef = doc(collection(db, 'groups', groupId, 'messages'));
   try {
     await setDoc(msgRef, msgData);
+    void touchUserActivityInFirestore(sender.id);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `groups/${groupId}/messages/${msgRef.id}`);
   }
 }
 
-export async function joinGroupInFirestore(groupId: string, uid: string): Promise<boolean> {
+export interface JoinGroupResult {
+  ok: boolean;
+  reason?: 'banned' | 'full' | 'not_found' | 'already_member' | 'error';
+}
+
+export async function joinGroupInFirestore(
+  groupId: string,
+  uid: string
+): Promise<JoinGroupResult> {
   const groupRef = doc(db, 'groups', groupId);
   const memberRef = doc(db, 'groups', groupId, 'members', uid);
   try {
     return await runTransaction(db, async (tx) => {
       const [groupSnap, memberSnap] = await Promise.all([tx.get(groupRef), tx.get(memberRef)]);
-      if (!groupSnap.exists()) return false;
-      if (memberSnap.exists()) return false;
+      if (!groupSnap.exists()) return { ok: false, reason: 'not_found' };
       const data = groupSnap.data() as Record<string, unknown>;
+      const bannedIds = Array.isArray(data.bannedIds)
+        ? data.bannedIds.filter((x): x is string => typeof x === 'string')
+        : [];
+      if (bannedIds.includes(uid)) {
+        return { ok: false, reason: 'banned' };
+      }
+      if (memberSnap.exists()) return { ok: false, reason: 'already_member' };
       const count = typeof data.memberCount === 'number' ? data.memberCount : 1;
       const max = typeof data.maxMembers === 'number' ? data.maxMembers : 50;
-      if (count >= max) return false;
+      if (count >= max) return { ok: false, reason: 'full' };
       const creatorId = String(data.creatorId || '');
       const prevMembers = Array.isArray(data.memberIds)
         ? data.memberIds.filter((x): x is string => typeof x === 'string')
@@ -3147,7 +3436,7 @@ export async function joinGroupInFirestore(groupId: string, uid: string): Promis
         memberIds: nextMembers,
         updatedAt: serverTimestamp(),
       });
-      return true;
+      return { ok: true };
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `groups/${groupId}`);
@@ -3667,26 +3956,38 @@ export function buildLeaderboardWithGifts(
     senderCountryFlag: string;
     senderVipTier: VipTierId;
     cost: number;
-  }[]
+  }[],
+  usersById?: Map<string, Pick<UserProfile, 'vipTier' | 'subscriptionCount' | 'frame' | 'avatar' | 'name'>>
 ): LeaderboardEntry[] {
   const map = new Map<string, LeaderboardEntry>();
   for (const entry of baseLeaderboard) {
     map.set(entry.userId, { ...entry });
   }
   for (const tx of giftTxs) {
+    const liveUser = usersById?.get(tx.senderId);
+    const resolvedVipTier = liveUser?.vipTier ?? tx.senderVipTier;
+    const resolvedSubCount = liveUser?.subscriptionCount;
     const existing = map.get(tx.senderId);
     if (existing) {
       existing.totalPoints += tx.cost;
+      if (liveUser) {
+        existing.vipTier = resolvedVipTier;
+        existing.subscriptionCount = resolvedSubCount;
+        existing.frame = liveUser.frame;
+        if (liveUser.avatar) existing.avatar = liveUser.avatar;
+        if (liveUser.name) existing.name = liveUser.name;
+      }
     } else {
       map.set(tx.senderId, {
         rank: map.size + 1,
         userId: tx.senderId,
-        name: tx.senderName,
-        avatar: tx.senderAvatar,
-        frame: tx.senderFrame,
+        name: liveUser?.name || tx.senderName,
+        avatar: liveUser?.avatar || tx.senderAvatar,
+        frame: liveUser?.frame || tx.senderFrame,
         countryCode: tx.senderCountryCode,
         countryFlag: tx.senderCountryFlag,
-        vipTier: tx.senderVipTier,
+        vipTier: resolvedVipTier,
+        subscriptionCount: resolvedSubCount,
         totalPoints: tx.cost,
       });
     }
@@ -3760,6 +4061,27 @@ export async function adminUpdateUserInFirestore(
   }
 
   try {
+    if (patch.vipTier && patch.vipTier !== 'none') {
+      const userRef = doc(db, 'users', targetUid);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(userRef);
+        if (!snap.exists()) return;
+        const data = snap.data() as Record<string, unknown>;
+        const existingTier: VipTierId = ALLOWED_VIPS.includes(data.vipTier as VipTierId)
+          ? (data.vipTier as VipTierId)
+          : 'none';
+        const existingCount =
+          typeof data.subscriptionCount === 'number' && !isNaN(data.subscriptionCount)
+            ? Math.max(0, Math.round(data.subscriptionCount))
+            : undefined;
+        tx.update(userRef, {
+          ...cleanPatch,
+          subscriptionCount: getNextSubscriptionCount(existingTier, existingCount),
+          lastSubscribedAt: serverTimestamp(),
+        });
+      });
+      return;
+    }
     await updateDoc(doc(db, 'users', targetUid), cleanPatch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -4032,10 +4354,9 @@ export async function bookSuperstarSeatInFirestore(
     throw new Error('المقعد المختار غير صالح.');
   }
 
-  const path = `superstarSeats/${targetSeatId}`;
   const roundedCost = Math.min(1000000, Math.round(cost));
 
-  try {
+  const executeBookingTx = async () => {
     return await runTransaction(db, async (tx) => {
       const userRef = doc(db, 'users', user.id);
       const seatRefs = SUPERSTAR_SEAT_SLOTS.map((s) => doc(db, 'superstarSeats', s.seatId));
@@ -4074,7 +4395,7 @@ export async function bookSuperstarSeatInFirestore(
       }
 
       const activeSeatsById = new Map<string, ActiveTxSeat>();
-      const expiredSeatRefs: Array<{ seatId: string; ref: ReturnType<typeof doc> }> = [];
+      const ownExpiredSeatRefs: Array<{ seatId: string; ref: ReturnType<typeof doc> }> = [];
 
       seatSnaps.forEach((snap, idx) => {
         if (!snap.exists()) return;
@@ -4088,21 +4409,27 @@ export async function bookSuperstarSeatInFirestore(
         const expiresAtMs = expiresAtTs ? expiresAtTs.toMillis() : bookedAtMs + SUPERSTAR_STAY_MS;
 
         if (!occupantId || expiresAtMs <= nowMs) {
-          expiredSeatRefs.push({ seatId: slot.seatId, ref: snap.ref });
+          if (occupantId === user.id) {
+            ownExpiredSeatRefs.push({ seatId: slot.seatId, ref: snap.ref });
+          }
           return;
         }
 
         const seatCost =
           typeof d.cost === 'number' && d.cost > 0 ? Math.round(d.cost) : SUPERSTAR_BASE_COST[slot.tier];
+        const rawCC = typeof d.countryCode === 'string' ? d.countryCode.trim() : 'SA';
+        const safeCC = rawCC.length >= 2 && rawCC.length <= 4 ? rawCC : 'SA';
+        const rawCF = typeof d.countryFlag === 'string' ? d.countryFlag.trim() : '🇸🇦';
+        const safeCF = rawCF.length >= 1 && rawCF.length <= 16 ? rawCF : '🇸🇦';
 
         activeSeatsById.set(slot.seatId, {
           ref: snap.ref,
           slot,
           userId: occupantId,
-          name: typeof d.name === 'string' && d.name.trim() ? d.name : 'عضو',
+          name: typeof d.name === 'string' && d.name.trim() ? d.name.trim() : 'عضو',
           avatar: typeof d.avatar === 'string' ? d.avatar : '',
-          countryCode: typeof d.countryCode === 'string' ? d.countryCode : 'SA',
-          countryFlag: typeof d.countryFlag === 'string' ? d.countryFlag : '🇸🇦',
+          countryCode: safeCC,
+          countryFlag: safeCF,
           vipTier: ALLOWED_VIPS.includes(d.vipTier as VipTierId)
             ? (d.vipTier as VipTierId)
             : 'none',
@@ -4164,7 +4491,6 @@ export async function bookSuperstarSeatInFirestore(
           }
         }
 
-        // If target was already in Tier 3 and trailing Tier 3 slots were full, check earlier Tier 3 slots
         if (!demotedTargetSlot && targetActive.slot.tier === 3) {
           for (let i = 0; i < targetIndex; i++) {
             const candidate = SUPERSTAR_SEAT_SLOTS[i];
@@ -4176,8 +4502,8 @@ export async function bookSuperstarSeatInFirestore(
         }
       }
 
-      // 1. Delete expired seats that aren't being overwritten by this transaction
-      expiredSeatRefs.forEach(({ seatId, ref }) => {
+      // 1. Delete only this user's own expired seats inside the transaction
+      ownExpiredSeatRefs.forEach(({ seatId, ref }) => {
         if (seatId !== targetSeatId && seatId !== demotedTargetSlot?.seatId) {
           tx.delete(ref);
         }
@@ -4196,16 +4522,21 @@ export async function bookSuperstarSeatInFirestore(
       });
 
       // 4. Write new 7-day reservation for booking user
+      const rawCountryCode = clampString(user.countryCode, 4, 'SA').trim();
+      const safeCountryCode = rawCountryCode.length >= 2 ? rawCountryCode : 'SA';
+      const safeCountryFlag = clampString(user.countryFlag, 16, '🇸🇦').trim() || '🇸🇦';
+      const safeName = clampString(user.name, 60, 'عضو').trim() || 'عضو';
       const newExpiresAt = Timestamp.fromMillis(nowMs + SUPERSTAR_STAY_MS);
+
       tx.set(doc(db, 'superstarSeats', targetSeatId), {
         seatId: targetSeatId,
         tier,
         slotIndex,
         userId: user.id,
-        name: clampString(user.name, 60, 'عضو'),
+        name: safeName,
         avatar: clampString(user.avatar || '', 500, ''),
-        countryCode: clampString(user.countryCode, 4, 'SA'),
-        countryFlag: clampString(user.countryFlag, 16, '🇸🇦'),
+        countryCode: safeCountryCode,
+        countryFlag: safeCountryFlag,
         vipTier: ALLOWED_VIPS.includes(user.vipTier) ? user.vipTier : 'none',
         frame: tier === 1 ? 'gold-crown' : ALLOWED_FRAMES.includes(user.frame) ? user.frame : 'none',
         cost: roundedCost,
@@ -4220,10 +4551,10 @@ export async function bookSuperstarSeatInFirestore(
           tier: demotedTargetSlot.tier,
           slotIndex: demotedTargetSlot.slotIndex,
           userId: targetActive.userId,
-          name: clampString(targetActive.name, 60, 'عضو'),
+          name: clampString(targetActive.name, 60, 'عضو').trim() || 'عضو',
           avatar: clampString(targetActive.avatar, 500, ''),
-          countryCode: clampString(targetActive.countryCode, 4, 'SA'),
-          countryFlag: clampString(targetActive.countryFlag, 16, '🇸🇦'),
+          countryCode: targetActive.countryCode,
+          countryFlag: targetActive.countryFlag,
           vipTier: targetActive.vipTier,
           frame: targetActive.frame,
           cost: targetActive.cost,
@@ -4239,15 +4570,57 @@ export async function bookSuperstarSeatInFirestore(
         demotedToRank: demotedTargetSlot?.rank,
       };
     });
-  } catch (error) {
+  };
+
+  try {
+    return await executeBookingTx();
+  } catch (primaryError) {
+    const code =
+      typeof primaryError === 'object' && primaryError !== null && 'code' in primaryError
+        ? String((primaryError as { code?: string }).code)
+        : '';
+    const msg = primaryError instanceof Error ? primaryError.message : '';
     const isPermissionErr =
-      error instanceof Error &&
-      (error.message.includes('Missing or insufficient permissions') ||
-        (error as { code?: string }).code === 'permission-denied');
+      code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
+
     if (isPermissionErr) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      try {
+        const userSnap = await getDoc(doc(db, 'users', user.id));
+        if (userSnap.exists()) {
+          const existingData = userSnap.data() as Record<string, unknown>;
+          const mapped = mapFirestoreDocToUserProfile(user.id, existingData, true);
+          const hasAllRequired = REQUIRED_USER_DOC_KEYS.every((k) => k in existingData);
+          const hasUnknownKeys = Object.keys(existingData).some((k) => !ALLOWED_USER_DOC_KEYS.has(k));
+          if (!hasAllRequired || hasUnknownKeys) {
+            await updateUserProfileInFirestore(user.id, mapped.user, mapped.pointsBalance);
+            return await executeBookingTx();
+          }
+        }
+      } catch (retryError) {
+        console.error('bookSuperstarSeatInFirestore retry failed:', retryError);
+      }
     }
-    throw error;
+
+    console.error('bookSuperstarSeatInFirestore failed:', {
+      code,
+      message: msg,
+      targetSeatId,
+      roundedCost,
+      error: primaryError,
+    });
+
+    if (isPermissionErr) {
+      throw new Error(
+        'تعذر حفظ الحجز بسبب قيود الصلاحيات أو تزامن وقت الجهاز مع الخادم، يرجى المحاولة مجدداً.'
+      );
+    }
+    if (code === 'unavailable' || code === 'deadline-exceeded' || msg.includes('network')) {
+      throw new Error('تعذر إتمام الحجز بسبب انقطاع الاتصال بالشبكة، يرجى المحاولة مرة أخرى.');
+    }
+    if (msg && !msg.startsWith('{')) {
+      throw primaryError;
+    }
+    throw new Error('حدث خطأ في الخادم أثناء تأكيد الحجز، يرجى المحاولة مرة أخرى.');
   }
 }
 
@@ -5080,6 +5453,7 @@ export async function sendVoiceRoomMessageFirestore(
   }
   try {
     await setDoc(msgRef, payload);
+    void touchUserActivityInFirestore(sender.id);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `voiceRooms/${roomId}/messages/${msgRef.id}`);
   }
@@ -6009,6 +6383,7 @@ export async function sendBottleChatMessageInFirestore(
 
   try {
     await batch.commit();
+    void touchUserActivityInFirestore(sender.id);
   } catch (error) {
     const reason = formatFirestoreErrorReason(error);
     console.error('sendBottleChatMessageInFirestore failed:', reason, error);

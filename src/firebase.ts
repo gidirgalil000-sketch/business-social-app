@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
+  browserSessionPersistence,
   getAuth,
   GoogleAuthProvider,
   indexedDBLocalPersistence,
@@ -14,10 +15,57 @@ import firebaseConfig from '../firebase-applet-config.json';
 
 export const app = initializeApp(firebaseConfig);
 
+const REMEMBER_ME_STORAGE_KEY = 'biz_remember_me_v1';
+const REMEMBERED_EMAIL_STORAGE_KEY = 'biz_remembered_email_v1';
+
+export function getRememberMePreference(): boolean {
+  try {
+    const raw = localStorage.getItem(REMEMBER_ME_STORAGE_KEY);
+    if (raw === '0') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function getRememberedEmail(): string {
+  try {
+    if (!getRememberMePreference()) return '';
+    return localStorage.getItem(REMEMBERED_EMAIL_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setRememberMePreference(remember: boolean, email?: string): void {
+  try {
+    localStorage.setItem(REMEMBER_ME_STORAGE_KEY, remember ? '1' : '0');
+    if (remember) {
+      const cleanEmail = typeof email === 'string' ? email.trim() : '';
+      if (cleanEmail) {
+        localStorage.setItem(REMEMBERED_EMAIL_STORAGE_KEY, cleanEmail);
+      }
+    } else {
+      localStorage.removeItem(REMEMBERED_EMAIL_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearRememberedLoginData(): void {
+  try {
+    localStorage.removeItem(REMEMBERED_EMAIL_STORAGE_KEY);
+    localStorage.removeItem(REMEMBER_ME_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function createPersistentAuth() {
   try {
     return initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
       popupRedirectResolver: browserPopupRedirectResolver,
     });
   } catch {
@@ -27,7 +75,15 @@ function createPersistentAuth() {
 
 export const auth = createPersistentAuth();
 
-export async function ensureAuthPersistence(): Promise<void> {
+export async function setFirebaseAuthPersistenceMode(rememberMe: boolean): Promise<void> {
+  if (!rememberMe) {
+    try {
+      await setPersistence(auth, browserSessionPersistence);
+    } catch {
+      // Ignore if environment restricts session storage
+    }
+    return;
+  }
   try {
     await setPersistence(auth, indexedDBLocalPersistence);
   } catch {
@@ -37,6 +93,10 @@ export async function ensureAuthPersistence(): Promise<void> {
       // Ignore if environment restricts client storage persistence
     }
   }
+}
+
+export async function ensureAuthPersistence(): Promise<void> {
+  await setFirebaseAuthPersistenceMode(getRememberMePreference());
 }
 
 export const googleProvider = new GoogleAuthProvider();

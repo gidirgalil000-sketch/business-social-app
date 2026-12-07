@@ -21,25 +21,58 @@ import {
   Flag,
 } from 'lucide-react';
 
-export const VipBadge: React.FC<{ tier: VipTierId; compact?: boolean }> = ({ tier, compact }) => {
+import { getDisplaySubscriptionCount } from '../utils/vipPriority';
+
+export const VipBadge: React.FC<{
+  tier: VipTierId;
+  compact?: boolean;
+  subscriptionCount?: number;
+  showCount?: boolean;
+}> = ({ tier, compact, subscriptionCount, showCount = true }) => {
   if (tier === 'none') return null;
+  const count = showCount ? getDisplaySubscriptionCount(tier, subscriptionCount) : 0;
+
   if (tier === 'vip') {
     return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-gradient-to-r from-emerald-500 to-lime-500 text-white whitespace-nowrap shrink-0">
-        VIP
+      <span
+        dir="ltr"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-gradient-to-r from-emerald-500 to-lime-500 text-white whitespace-nowrap shrink-0 tabular-nums leading-none shadow-2xs"
+      >
+        <span>VIP</span>
+        {count > 0 && (
+          <span className="px-1 py-[1px] rounded bg-white/25 text-[9.5px] font-black leading-none">
+            {count}
+          </span>
+        )}
       </span>
     );
   }
   if (tier === 'svip') {
     return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-gradient-to-r from-orange-500 to-red-500 text-white whitespace-nowrap shrink-0">
-        SVIP
+      <span
+        dir="ltr"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-gradient-to-r from-orange-500 to-red-500 text-white whitespace-nowrap shrink-0 tabular-nums leading-none shadow-2xs"
+      >
+        <span>SVIP</span>
+        {count > 0 && (
+          <span className="px-1 py-[1px] rounded bg-white/25 text-[9.5px] font-black leading-none">
+            {count}
+          </span>
+        )}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-gradient-to-r from-neutral-900 via-amber-700 to-amber-500 text-amber-200 border border-amber-400/50 whitespace-nowrap shrink-0">
-      {compact ? 'UVIP' : 'ultimate VIP'}
+    <span
+      dir="ltr"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-gradient-to-r from-neutral-900 via-amber-800 to-amber-500 text-amber-200 border border-amber-400/60 whitespace-nowrap shrink-0 tabular-nums leading-none shadow-2xs"
+    >
+      <span>{compact ? 'UVIP' : 'ultimate VIP'}</span>
+      {count > 0 && (
+        <span className="px-1 py-[1px] rounded bg-amber-300/20 text-amber-100 text-[9.5px] font-black leading-none">
+          {count}
+        </span>
+      )}
     </span>
   );
 };
@@ -137,6 +170,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               src={user.avatar}
               name={user.name}
               frame={user.frame}
+              vipTier={user.vipTier}
               size="xl"
               online={
                 !isOnlineStatusHidden(user) &&
@@ -145,11 +179,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               isOfficialSupport={user.isOfficialSupport}
             />
             <div className="mt-3 flex flex-col items-center gap-1.5">
-              <h3 className="text-xl font-bold text-neutral-900 dark:text-white">{user.name}</h3>
+              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                <h3 className="text-xl font-bold text-neutral-900 dark:text-white">{user.name}</h3>
+                <VipBadge tier={user.vipTier} subscriptionCount={user.subscriptionCount} />
+              </div>
               <div className="flex items-center gap-1.5 flex-wrap justify-center">
                 <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
                 <AgeGenderBadge gender={user.gender} age={user.age} />
-                <VipBadge tier={user.vipTier} />
               </div>
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 tabular-nums">

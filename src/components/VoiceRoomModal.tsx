@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
+  FrameId,
   UserProfile,
+  VipTierId,
   VirtualGift,
   VoiceChatRoom,
   VoiceRoomMessage,
@@ -8,6 +10,8 @@ import {
 import { OFFICIAL_SUPPORT_USER, VIRTUAL_GIFTS } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { GiftIllustration } from './GiftArt';
+import { VipBadge } from './SharedModals';
+import { compareUsersByVipPriority } from '../utils/vipPriority';
 import { fetchUserProfile, subscribeToVoiceRoomMessages } from '../services/firebaseService';
 import {
   extractAudioTitleFromUrl,
@@ -448,6 +452,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         userId: string;
         name: string;
         avatar: string;
+        frame: FrameId;
+        vipTier: VipTierId;
+        subscriptionCount?: number;
+        lastSubscribedAtMs?: number | null;
+        isOnline?: boolean;
+        online?: boolean;
+        lastSeenMs?: number | null;
+        privacySettings?: UserProfile['privacySettings'];
         isHost: boolean;
         seatIndex: number | null;
       }
@@ -469,6 +481,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         userId: uid,
         name: profile?.name || fallbackName || existing?.name || 'عضو الغرفة',
         avatar: profile?.avatar || fallbackAvatar || existing?.avatar || room.avatar,
+        frame: profile?.frame || existing?.frame || 'none',
+        vipTier: profile?.vipTier || existing?.vipTier || 'none',
+        subscriptionCount: profile?.subscriptionCount ?? existing?.subscriptionCount,
+        lastSubscribedAtMs: profile?.lastSubscribedAtMs ?? existing?.lastSubscribedAtMs ?? null,
+        isOnline: profile?.isOnline,
+        online: profile?.online,
+        lastSeenMs: profile?.lastSeenMs ?? null,
+        privacySettings: profile?.privacySettings,
         isHost: Boolean(room.hostId && room.hostId === uid),
         seatIndex: seatIndex !== null ? seatIndex : existing?.seatIndex ?? null,
       });
@@ -492,6 +512,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     });
 
     return Array.from(byId.values()).sort((a, b) => {
+      const vipDiff = compareUsersByVipPriority(a, b);
+      if (vipDiff !== 0) return vipDiff;
       if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
       if ((a.seatIndex !== null) !== (b.seatIndex !== null)) {
         return a.seatIndex !== null ? -1 : 1;
@@ -1279,13 +1301,31 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 </button>
 
                 <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={handleOpenSenderProfile}
-                    className="block text-[11px] font-semibold text-[#FF8CA4]/95 hover:underline leading-tight truncate max-w-full"
-                  >
-                    {msg.sender}
-                  </button>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleOpenSenderProfile}
+                      className="text-[11px] font-semibold text-[#FF8CA4]/95 hover:underline leading-tight truncate max-w-[160px]"
+                    >
+                      {msg.sender}
+                    </button>
+                    {(() => {
+                      const senderProfile =
+                        msg.senderId === currentUser.id
+                          ? currentUser
+                          : msg.senderId
+                          ? users.find((u) => u.id === msg.senderId) ||
+                            resolvedProfiles[msg.senderId]
+                          : undefined;
+                      return senderProfile ? (
+                        <VipBadge
+                          tier={senderProfile.vipTier}
+                          subscriptionCount={senderProfile.subscriptionCount}
+                          compact
+                        />
+                      ) : null;
+                    })()}
+                  </div>
                   {msg.replyTo && (
                     <div className="mt-0.5 text-[10px] text-neutral-500 truncate">
                       رداً على {msg.replyTo.sender}: {msg.replyTo.text}
@@ -1646,12 +1686,23 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                       }}
                       className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
                     >
-                      <AvatarWithFrame src={member.avatar} name={member.name} size="sm" />
+                      <AvatarWithFrame
+                        src={member.avatar}
+                        name={member.name}
+                        frame={member.frame}
+                        vipTier={member.vipTier}
+                        size="sm"
+                      />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-extrabold text-white truncate">
                             {member.name}
                           </span>
+                          <VipBadge
+                            tier={member.vipTier}
+                            subscriptionCount={member.subscriptionCount}
+                            compact
+                          />
                           {member.isHost && (
                             <span className="px-1.5 py-0.5 rounded-full bg-[#FF6B8B]/25 text-[#FF6B8B] text-[9px] font-extrabold inline-flex items-center gap-0.5 shrink-0">
                               <Crown className="w-2.5 h-2.5" />
@@ -1738,10 +1789,23 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     className="w-full p-3 rounded-2xl bg-white/6 hover:bg-white/12 border border-white/10 flex items-center justify-between gap-3 text-right transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <AvatarWithFrame src={candidate.avatar} name={candidate.name} size="sm" />
+                      <AvatarWithFrame
+                        src={candidate.avatar}
+                        name={candidate.name}
+                        frame={candidate.frame}
+                        vipTier={candidate.vipTier}
+                        size="sm"
+                      />
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-white truncate">
-                          {candidate.name}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-extrabold text-white truncate">
+                            {candidate.name}
+                          </span>
+                          <VipBadge
+                            tier={candidate.vipTier}
+                            subscriptionCount={candidate.subscriptionCount}
+                            compact
+                          />
                         </div>
                         <div className="text-[10px] text-neutral-400">
                           {candidate.id === room.hostId ? 'مضيف الغرفة' : 'على المقعد'}

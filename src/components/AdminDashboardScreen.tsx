@@ -259,14 +259,20 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                           src={u.avatar}
                           name={u.name}
                           frame={u.frame}
+                          vipTier={u.vipTier}
                           size="sm"
                           online={u.online && !u.isBanned}
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-sm font-extrabold text-neutral-900 dark:text-white truncate max-w-[160px]">
+                            <span className="text-sm font-extrabold text-neutral-900 dark:text-white truncate max-w-[150px]">
                               {u.name}
                             </span>
+                            <VipBadge
+                              tier={u.vipTier}
+                              subscriptionCount={u.subscriptionCount}
+                              compact
+                            />
                             {u.isBanned && (
                               <span className="px-1.5 py-0.5 rounded bg-[#FF4D4F] text-white text-[10px] font-bold">
                                 محظور
@@ -280,7 +286,6 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                               size="xs"
                             />
                             <AgeGenderBadge gender={u.gender} age={u.age} />
-                            <VipBadge tier={u.vipTier} compact />
                           </div>
                           <div className="text-[11px] text-neutral-500 dark:text-neutral-400 flex items-center gap-2 mt-0.5 tabular-nums">
                             <span dir="ltr">ID: {u.numericId}</span>

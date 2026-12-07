@@ -12,7 +12,7 @@ import {
   VoiceChatRoom,
 } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
-import { AgeGenderBadge } from './SharedModals';
+import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { ActiveVoiceRoomsList } from './ActiveVoiceRoomsList';
 import { SuperstarScreen, SuperstarStageState } from './SuperstarScreen';
@@ -615,13 +615,21 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         src={v.user.avatar}
                         name={v.user.name}
                         frame={v.user.frame}
+                        vipTier={v.user.vipTier}
                         size="sm"
                         online={!isOnlineStatusHidden(v.user) && v.user.isOnline === true}
                         showOfflineDot
                       />
                       <div>
-                        <div className="text-sm font-bold text-neutral-900 dark:text-white">
-                          {v.user.name}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-bold text-neutral-900 dark:text-white">
+                            {v.user.name}
+                          </span>
+                          <VipBadge
+                            tier={v.user.vipTier}
+                            subscriptionCount={v.user.subscriptionCount}
+                            compact
+                          />
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
                           <CountryFlag code={v.user.countryCode} flag={v.user.countryFlag} size="xs" />

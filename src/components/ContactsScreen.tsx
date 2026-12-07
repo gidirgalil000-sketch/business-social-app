@@ -5,6 +5,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { isOnlineStatusHidden } from '../services/firebaseService';
+import { compareUsersByVipPriority } from '../utils/vipPriority';
 import {
   MoreVertical,
   UserPlus,
@@ -46,9 +47,10 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchBar, setShowSearchBar] = useState(false);
 
-  const filteredFriends = friends.filter((f) =>
-    f.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
-  );
+  const filteredFriends = friends
+    .filter((f) => f.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    .slice()
+    .sort((a, b) => compareUsersByVipPriority(a, b));
 
   const joinedGroups = groups.filter((g) => g.joined);
 
@@ -205,18 +207,25 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                       src={friend.avatar}
                       name={friend.name}
                       frame={friend.frame}
+                      vipTier={friend.vipTier}
                       size="md"
                       online={!isOnlineStatusHidden(friend) && friend.isOnline === true}
                       showOfflineDot
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="font-bold text-sm text-neutral-900 dark:text-white truncate">
-                        {friend.name}
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
+                          {friend.name}
+                        </span>
+                        <VipBadge
+                          tier={friend.vipTier}
+                          subscriptionCount={friend.subscriptionCount}
+                          compact
+                        />
                       </div>
                       <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                         <CountryFlag code={friend.countryCode} flag={friend.countryFlag} size="sm" />
                         <AgeGenderBadge gender={friend.gender} age={friend.age} />
-                        <VipBadge tier={friend.vipTier} compact />
                       </div>
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1">
                         {friend.bio}

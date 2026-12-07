@@ -47,6 +47,8 @@ export interface UserProfile {
   lastSeenMs?: number | null;
   bio: string;
   vipTier: VipTierId;
+  subscriptionCount?: number;
+  lastSubscribedAtMs?: number | null;
   photoVerified: boolean;
   emailVerified?: boolean;
   socialLinks: SocialLink[];
@@ -125,6 +127,7 @@ export interface NearbyGroup {
   isPublic?: boolean;
   adminIds?: string[];
   memberIds?: string[];
+  bannedIds?: string[];
   joined?: boolean;
 }
 
@@ -163,7 +166,7 @@ export interface ChatThread {
   user: UserProfile;
   unreadCount: number;
   lastMessagePreview: string;
-  lastMessageType: 'text' | 'voice' | 'gift' | 'image';
+  lastMessageType: 'text' | 'voice' | 'gift' | 'image' | 'video';
   lastSenderId?: string;
   lastMessageStatus?: MessageStatus;
   lastTimestamp: string;
@@ -192,6 +195,7 @@ export interface LeaderboardEntry {
   countryCode: string;
   countryFlag: string;
   vipTier: VipTierId;
+  subscriptionCount?: number;
   totalPoints: number;
 }
 

@@ -19,6 +19,7 @@ import {
   isOnlineStatusHidden,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { compareUsersByVipPriority } from '../utils/vipPriority';
 import { NativeFeedAdCard } from './NativeFeedAdCard';
 import {
   User,
@@ -258,6 +259,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
         return true;
       })
       .sort((a, b) => {
+        const priorityDiff = compareUsersByVipPriority(a, b, nowMs);
+        if (priorityDiff !== 0) return priorityDiff;
         const aHidden = a.privacySettings?.showDistance === false;
         const bHidden = b.privacySettings?.showDistance === false;
         if (aHidden !== bHidden) return aHidden ? 1 : -1;
@@ -269,15 +272,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   }, [users, blockedIds, appliedFilters, currentUser.city, currentUser.countryCode]);
 
   const vipUsers = useMemo(() => {
-    const tierOrder: Record<VipTierId, number> = {
-      ultimate: 3,
-      svip: 2,
-      vip: 1,
-      none: 0,
-    };
+    const nowMs = Date.now();
     return users
       .filter((u) => u.vipTier !== 'none' && !blockedIds.includes(u.id))
-      .sort((a, b) => tierOrder[b.vipTier] - tierOrder[a.vipTier]);
+      .sort((a, b) => compareUsersByVipPriority(a, b, nowMs));
   }, [users, blockedIds]);
 
   const groupedByRegion = useMemo(() => {
@@ -578,6 +576,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                             src={user.avatar}
                             name={user.name}
                             frame={user.frame}
+                            vipTier={user.vipTier}
                             size="md"
                             online={visibleOnline}
                             showOfflineDot
@@ -585,9 +584,16 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
-                                {user.name}
-                              </span>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
+                                  {user.name}
+                                </span>
+                                <VipBadge
+                                  tier={user.vipTier}
+                                  subscriptionCount={user.subscriptionCount}
+                                  compact
+                                />
+                              </div>
 
                               <span
                                 className={`text-[11px] whitespace-nowrap shrink-0 tabular-nums font-semibold ${
@@ -604,7 +610,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                         <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
                         <AgeGenderBadge gender={user.gender} age={user.age} />
-                        <VipBadge tier={user.vipTier} compact />
                       </div>
 
                       {user.socialLinks.length > 0 && (
@@ -689,12 +694,15 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
                     {items.map((grp) => {
                       const isGrpPublic = grp.isPublic !== false;
+                      const isBannedFromGroup = Boolean(grp.bannedIds?.includes(currentUser.id));
                       return (
                         <button
                           type="button"
                           key={grp.id}
                           onClick={() => (onOpenGroup ? onOpenGroup(grp) : onJoinGroup(grp))}
-                          className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer"
+                          className={`w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer ${
+                            isBannedFromGroup ? 'opacity-65' : ''
+                          }`}
                         >
                           <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
                           <div className="flex-1 min-w-0">
@@ -717,6 +725,11 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                   )}
                                   <span>{isGrpPublic ? 'عامة' : 'خاصة'}</span>
                                 </span>
+                                {isBannedFromGroup && (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-rose-500/10 text-rose-500 text-[10px] font-bold shrink-0">
+                                    محظور
+                                  </span>
+                                )}
                               </div>
                               <span className="px-2 py-0.5 rounded-full bg-[#FF6B8B]/10 text-[#FF6B8B] text-[11px] font-bold tabular-nums shrink-0 flex items-center gap-1">
                                 <Users className="w-3 h-3" />
@@ -741,7 +754,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 setCreateGroupError('');
                 setShowCreateGroupModal(true);
               }}
-              className="fixed bottom-[150px] left-5 sm:absolute sm:bottom-5 sm:left-5 z-20 w-13 h-13 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white shadow-lg shadow-[#FF6B8B]/35 flex items-center justify-center transition-transform active:scale-95"
+              className="fixed bottom-[145px] left-5 sm:absolute sm:bottom-5 sm:left-5 z-20 w-13 h-13 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white shadow-lg shadow-[#FF6B8B]/35 flex items-center justify-center transition-transform active:scale-95"
               aria-label="إنشاء مجموعة جديدة"
             >
               <Plus className="w-6 h-6" strokeWidth={2.5} />
@@ -794,25 +807,32 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       src={user.avatar}
                       name={user.name}
                       frame={user.frame}
+                      vipTier={user.vipTier}
                       size="sm"
                       online={!isOnlineStatusHidden(user) && user.isOnline === true}
                       showOfflineDot
                     />
 
                     <div className="flex-1 min-w-0">
-                      <div
-                        className={`text-sm font-bold truncate ${
-                          user.vipTier === 'ultimate'
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-[#FF6B8B]'
-                        }`}
-                      >
-                        {user.name}
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`text-sm font-bold truncate ${
+                            user.vipTier === 'ultimate'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-[#FF6B8B]'
+                          }`}
+                        >
+                          {user.name}
+                        </span>
+                        <VipBadge
+                          tier={user.vipTier}
+                          subscriptionCount={user.subscriptionCount}
+                          compact
+                        />
                       </div>
                       <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                         <CountryFlag code={user.countryCode} flag={user.countryFlag} size="sm" />
                         <AgeGenderBadge gender={user.gender} age={user.age} />
-                        <VipBadge tier={user.vipTier} compact />
                       </div>
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1">
                         {user.city}

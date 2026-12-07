@@ -560,7 +560,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               }}
               className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums"
             >
-              {activeTier.priceDisplay}
+              {currentUser.vipTier === activeTier.tierId
+                ? `تجديد الاشتراك (+1) · ${activeTier.priceDisplay}`
+                : activeTier.priceDisplay}
             </button>
           </div>
         </div>
@@ -1438,6 +1440,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 src={currentUser.avatar}
                 name={currentUser.name}
                 frame={currentUser.frame}
+                vipTier={currentUser.vipTier}
                 size="xl"
                 online={ownVisibleOnline}
                 showOfflineDot
@@ -1446,13 +1449,18 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           })()}
         </button>
         <div className="mt-3 flex flex-col items-center gap-1.5">
-          <h2 className="text-xl font-extrabold text-neutral-900 dark:text-white">
-            {currentUser.name}
-          </h2>
+          <div className="flex items-center justify-center gap-1.5 flex-wrap">
+            <h2 className="text-xl font-extrabold text-neutral-900 dark:text-white">
+              {currentUser.name}
+            </h2>
+            <VipBadge
+              tier={currentUser.vipTier}
+              subscriptionCount={currentUser.subscriptionCount}
+            />
+          </div>
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
             <CountryFlag code={currentUser.countryCode} flag={currentUser.countryFlag} size="md" />
             <AgeGenderBadge gender={currentUser.gender} age={currentUser.age} />
-            <VipBadge tier={currentUser.vipTier} />
           </div>
         </div>
         <div className="mt-1 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400 flex-wrap justify-center">

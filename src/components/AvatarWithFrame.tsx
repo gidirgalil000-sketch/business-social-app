@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { FrameId } from '../types/app';
+import { FrameId, VipTierId } from '../types/app';
 import { Crown, Sparkles, ShieldCheck } from 'lucide-react';
 
 interface AvatarWithFrameProps {
   src: string;
   name: string;
   frame?: FrameId;
+  vipTier?: VipTierId;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   online?: boolean;
   showOfflineDot?: boolean;
@@ -39,6 +40,7 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   src,
   name,
   frame = 'none',
+  vipTier = 'none',
   size = 'md',
   online = false,
   showOfflineDot = false,
@@ -51,7 +53,23 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   }, [src]);
   const isImageUrl = src.startsWith('/') || src.startsWith('http') || src.startsWith('data:');
 
+  const hasVipTierFrame =
+    !isOfficialSupport &&
+    (vipTier === 'ultimate' || vipTier === 'svip' || vipTier === 'vip');
+
   const frameRingClass = (() => {
+    if (!isOfficialSupport) {
+      if (vipTier === 'ultimate') {
+        return 'p-[2.5px] bg-gradient-to-tr from-amber-500 via-yellow-200 to-amber-600 ring-2 ring-amber-400/55 shadow-[0_0_10px_rgba(245,158,11,0.35)]';
+      }
+      if (vipTier === 'svip') {
+        return 'p-[2.5px] bg-gradient-to-tr from-orange-500 via-rose-400 to-red-600 ring-2 ring-rose-500/40 shadow-[0_0_8px_rgba(244,63,94,0.28)]';
+      }
+      if (vipTier === 'vip') {
+        return 'p-[2.5px] bg-gradient-to-tr from-emerald-500 via-lime-300 to-teal-500 ring-1 ring-emerald-400/50 shadow-xs';
+      }
+    }
+
     switch (frame) {
       case 'gold-crown':
         return 'p-[2.5px] bg-gradient-to-tr from-amber-500 via-yellow-300 to-amber-600 shadow-sm';
@@ -68,16 +86,21 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
     }
   })();
 
+  const showGoldCrownAccent =
+    !isOfficialSupport && (vipTier === 'ultimate' || (vipTier === 'none' && frame === 'gold-crown'));
+  const showDiamondAccent =
+    !isOfficialSupport && vipTier === 'none' && frame === 'royal-diamond';
+
   const initials = name.trim().slice(0, 2);
 
   return (
     <div className={`relative inline-flex shrink-0 items-center justify-center ${className}`}>
-      {frame === 'gold-crown' && (
-        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 text-amber-400 drop-shadow">
-          <Crown className="w-4 h-4 fill-amber-400 stroke-amber-700" strokeWidth={1.8} />
+      {showGoldCrownAccent && (
+        <span className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-amber-400 drop-shadow">
+          <Crown className="w-3.5 h-3.5 fill-amber-400 stroke-amber-700" strokeWidth={1.8} />
         </span>
       )}
-      {frame === 'royal-diamond' && !isOfficialSupport && (
+      {showDiamondAccent && (
         <span className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-sky-400 drop-shadow">
           <Sparkles className="w-3.5 h-3.5 fill-sky-300" />
         </span>
@@ -85,29 +108,35 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
 
       <div className={`rounded-full ${frameRingClass}`}>
         <div
-          className={`${SIZE_MAP[size]} rounded-full overflow-hidden bg-white dark:bg-[#1E1E1E] flex items-center justify-center`}
+          className={`rounded-full ${
+            hasVipTierFrame ? 'p-[1.5px] bg-white dark:bg-[#1E1E1E]' : ''
+          }`}
         >
-          {isOfficialSupport ? (
-            <div className="w-full h-full bg-gradient-to-br from-[#FF6B8B] to-rose-500 flex items-center justify-center text-white">
-              <ShieldCheck className="w-1/2 h-1/2" strokeWidth={2.2} />
-            </div>
-          ) : isImageUrl && !imgError ? (
-            <img
-              src={src}
-              alt={name}
-              referrerPolicy="no-referrer"
-              onError={() => setImgError(true)}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div
-              className={`w-full h-full bg-gradient-to-br ${getPaletteForName(
-                name
-              )} flex items-center justify-center text-white font-bold select-none`}
-            >
-              {initials}
-            </div>
-          )}
+          <div
+            className={`${SIZE_MAP[size]} rounded-full overflow-hidden bg-white dark:bg-[#1E1E1E] flex items-center justify-center`}
+          >
+            {isOfficialSupport ? (
+              <div className="w-full h-full bg-gradient-to-br from-[#FF6B8B] to-rose-500 flex items-center justify-center text-white">
+                <ShieldCheck className="w-1/2 h-1/2" strokeWidth={2.2} />
+              </div>
+            ) : isImageUrl && !imgError ? (
+              <img
+                src={src}
+                alt={name}
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div
+                className={`w-full h-full bg-gradient-to-br ${getPaletteForName(
+                  name
+                )} flex items-center justify-center text-white font-bold select-none`}
+              >
+                {initials}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

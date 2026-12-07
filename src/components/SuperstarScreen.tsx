@@ -432,6 +432,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                       src={seat.avatar}
                       name={seat.name}
                       frame={seat.userId === currentUser.id ? 'gold-crown' : seat.frame}
+                      vipTier={seat.vipTier}
                       size="sm"
                     />
                     <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white text-[#FF6B8B] text-[9px] font-black flex items-center justify-center shadow">
@@ -533,6 +534,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                         src={selectedSeat.avatar}
                         name={selectedSeat.name}
                         frame={selectedSeat.frame}
+                        vipTier={selectedSeat.vipTier}
                         size="md"
                       />
                       <div className="min-w-0">

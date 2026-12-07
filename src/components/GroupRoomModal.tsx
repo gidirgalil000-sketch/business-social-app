@@ -8,6 +8,8 @@ import {
 import { OFFICIAL_SUPPORT_USER, VIRTUAL_GIFTS } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { GiftIllustration } from './GiftArt';
+import { VipBadge } from './SharedModals';
+import { compareUsersByVipPriority } from '../utils/vipPriority';
 import {
   fetchGroupMemberIdsFromFirestore,
   fetchUserProfile,
@@ -18,10 +20,13 @@ import {
   uploadChatImageToStorage,
   uploadChatVideoToStorage,
   uploadVoiceMessageAudio,
+  VideoUploadCancelledError,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
+  AlertCircle,
   ArrowRight,
+  Ban,
   Flag,
   Gift,
   Globe,
@@ -64,6 +69,7 @@ interface GroupRoomModalProps {
     makeModerator: boolean
   ) => Promise<void> | void;
   onKickMember: (groupId: string, targetUserId: string) => Promise<void> | void;
+  onBanMember?: (groupId: string, targetUserId: string) => Promise<void> | void;
   onLeaveGroup: (groupId: string) => Promise<void> | void;
   onDeleteGroup: (groupId: string) => Promise<void> | void;
   onSendGiftToMember: (
@@ -144,6 +150,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   onToggleGroupPrivacy,
   onToggleModerator,
   onKickMember,
+  onBanMember,
   onLeaveGroup,
   onDeleteGroup,
   onSendGiftToMember,
@@ -188,6 +195,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   // Media / Image / Video / Voice recording
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
+  const [moderationConfirm, setModerationConfirm] = useState<{
+    mode: 'kick' | 'ban';
+    member: UserProfile;
+  } | null>(null);
+  const [moderationBusy, setModerationBusy] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -200,6 +214,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   const plusMenuRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  const videoUploadCancelRef = useRef<(() => void) | null>(null);
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const playingMsgDurationRef = useRef<number>(1);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -209,6 +224,10 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   const voiceCancelledRef = useRef<boolean>(false);
 
   const closeActiveOverlay = () => {
+    if (moderationConfirm) {
+      setModerationConfirm(null);
+      return;
+    }
     if (lightboxVideoUrl) {
       setLightboxVideoUrl(null);
       return;
@@ -250,20 +269,39 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
   useRegisterBackHandler(Boolean(group), closeActiveOverlay, 55);
 
+  const isBanned = Boolean(group && group.bannedIds?.includes(currentUser.id));
   const isMember = Boolean(
     group &&
+      !isBanned &&
       (group.joined ||
         group.creatorId === currentUser.id ||
         group.memberIds?.includes(currentUser.id))
   );
   const isCreator = Boolean(group && group.creatorId === currentUser.id);
   const adminIds = group?.adminIds || [];
-  const isAdmin = Boolean(group && !isCreator && adminIds.includes(currentUser.id));
+  const isModerator = !isCreator && adminIds.includes(currentUser.id);
   const isGroupPublic = group ? group.isPublic !== false : true;
   const messages = isFirebaseMode ? firestoreMessages : demoMessages;
 
+  // Automatically close group view if current user is banned from this group
+  useEffect(() => {
+    if (!group || !isBanned) return;
+    onToast?.('تم حظرك من هذه المجموعة ولا يمكنك الوصول إليها.');
+    onClose();
+  }, [group?.id, isBanned, onClose, onToast]);
+
   // Reset transient state when switching groups
   useEffect(() => {
+    try {
+      videoUploadCancelRef.current?.();
+    } catch {
+      // ignore
+    }
+    videoUploadCancelRef.current = null;
+    setUploadingVideo(false);
+    setVideoUploadProgress(0);
+    setVideoUploadError(null);
+    setModerationConfirm(null);
     setReplyTarget(null);
     setSwipeOffset(null);
     setShowTopMenu(false);
@@ -359,7 +397,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
   const memberProfiles = useMemo(() => {
     if (!group) return [];
-    return combinedMemberIds.map((uid): UserProfile => {
+    const list = combinedMemberIds.map((uid): UserProfile => {
       if (uid === currentUser.id) return currentUser;
       const known = allUsers.find((u) => u.id === uid) || resolvedProfiles[uid];
       if (known) return known;
@@ -376,7 +414,19 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
         isOnline: false,
       };
     });
+    return list.sort((a, b) => {
+      const aIsCreator = a.id === group.creatorId;
+      const bIsCreator = b.id === group.creatorId;
+      if (aIsCreator !== bIsCreator) return aIsCreator ? -1 : 1;
+      return compareUsersByVipPriority(a, b);
+    });
   }, [group, combinedMemberIds, currentUser, allUsers, resolvedProfiles, messages]);
+
+  const memberById = useMemo(() => {
+    const map = new Map<string, UserProfile>();
+    memberProfiles.forEach((m) => map.set(m.id, m));
+    return map;
+  }, [memberProfiles]);
 
   const giftRecipientCandidates = useMemo(
     () => memberProfiles.filter((m) => m.id !== currentUser.id),
@@ -412,9 +462,14 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     return () => document.removeEventListener('mousedown', handler);
   }, [showTopMenu, showPlusMenu]);
 
-  // Stop active recording & playback on unmount
+  // Stop active recording, video uploads, & playback on unmount
   useEffect(() => {
     return () => {
+      try {
+        videoUploadCancelRef.current?.();
+      } catch {
+        // ignore cancel errors
+      }
       try {
         if (voiceAudioRef.current) {
           voiceAudioRef.current.pause();
@@ -554,13 +609,21 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     if (!file || !isMember) return;
 
     const replySnapshot = replyTarget || undefined;
+    setVideoUploadError(null);
+    setVideoUploadProgress(0);
     setUploadingVideo(true);
     setShowPlusMenu(false);
     try {
       const videoUrl = await uploadChatVideoToStorage(
         `group_${group.id}`,
         isFirebaseMode ? currentUser.id : null,
-        file
+        file,
+        {
+          onProgress: (pct) => setVideoUploadProgress(pct),
+          onTaskCreated: (cancel) => {
+            videoUploadCancelRef.current = cancel;
+          },
+        }
       );
       await dispatchMessage({
         type: 'video',
@@ -570,13 +633,21 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       });
       setReplyTarget(null);
     } catch (err) {
-      const msg =
-        err instanceof Error && err.message.trim()
-          ? err.message
-          : 'تعذر إرسال الفيديو، يرجى المحاولة مرة أخرى.';
-      onToast?.(msg);
+      if (err instanceof VideoUploadCancelledError) {
+        onToast?.('تم إلغاء رفع الفيديو');
+      } else {
+        const msg =
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : 'تعذر إرسال الفيديو، يرجى المحاولة مرة أخرى.';
+        console.error('GroupRoomModal video upload error:', err);
+        setVideoUploadError(msg);
+        onToast?.(msg);
+      }
     } finally {
+      videoUploadCancelRef.current = null;
       setUploadingVideo(false);
+      setVideoUploadProgress(0);
     }
   };
 
@@ -860,7 +931,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     المنشئ
                   </span>
                 )}
-                {isAdmin && (
+                {isModerator && (
                   <span className="px-1.5 py-0.5 rounded bg-white/25 text-white text-[10px] font-bold shrink-0">
                     مشرف
                   </span>
@@ -1080,7 +1151,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     className="shrink-0 rounded-full focus:outline-none"
                     aria-label={`عرض ملف ${msg.senderName}`}
                   >
-                    <AvatarWithFrame src={msg.senderAvatar} name={msg.senderName} size="xs" />
+                    <AvatarWithFrame
+                      src={msg.senderAvatar}
+                      name={msg.senderName}
+                      frame={memberById.get(msg.senderId)?.frame}
+                      vipTier={memberById.get(msg.senderId)?.vipTier}
+                      size="xs"
+                    />
                   </button>
                 )}
 
@@ -1112,7 +1189,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     }`}
                   >
                     {!isMine && (
-                      <div className="flex items-center gap-1.5 mb-1">
+                      <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                         <span
                           className={`text-[10px] font-extrabold ${
                             msg.type === 'gift' ? 'text-white' : 'text-[#FF6B8B]'
@@ -1120,6 +1197,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         >
                           {msg.senderName}
                         </span>
+                        {memberById.get(msg.senderId) && (
+                          <VipBadge
+                            tier={memberById.get(msg.senderId)!.vipTier}
+                            subscriptionCount={memberById.get(msg.senderId)!.subscriptionCount}
+                            compact
+                          />
+                        )}
                         {isMsgCreator && (
                           <span className="px-1 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[9px] font-bold">
                             المنشئ
@@ -1304,11 +1388,56 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
         </div>
       )}
 
-      {/* Media Upload Status Banner */}
-      {(uploadingImage || uploadingVideo) && (
-        <div className="px-4 py-1.5 bg-[#FF6B8B]/10 border-t border-[#FF6B8B]/20 flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
-          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-          <span>{uploadingVideo ? 'جاري رفع الفيديو وإرساله...' : 'جاري رفع الصورة...'}</span>
+      {/* Media Upload Status / Error Banner */}
+      {(uploadingImage || uploadingVideo || videoUploadError) && (
+        <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 space-y-1.5 shrink-0">
+          {uploadingVideo ? (
+            <>
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#FF6B8B]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <span className="truncate">جاري رفع الفيديو...</span>
+                  <span className="tabular-nums shrink-0">{videoUploadProgress}%</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => videoUploadCancelRef.current?.()}
+                  className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold hover:bg-rose-100 shrink-0"
+                >
+                  إلغاء
+                </button>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
+                <div
+                  className="h-full bg-[#FF6B8B] transition-all duration-200"
+                  style={{ width: `${Math.max(4, videoUploadProgress)}%` }}
+                />
+              </div>
+            </>
+          ) : uploadingImage ? (
+            <div className="flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>جاري رفع الصورة...</span>
+            </div>
+          ) : (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#FF4D4F]"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="break-words">{videoUploadError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVideoUploadError(null)}
+                aria-label="إغلاق"
+                className="text-neutral-400 hover:text-neutral-600 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1514,15 +1643,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
               {memberProfiles.map((member) => {
                 const memberIsCreator = member.id === group.creatorId;
                 const memberIsAdmin = !memberIsCreator && adminIds.includes(member.id);
-                const canKick =
-                  member.id !== currentUser.id &&
-                  !memberIsCreator &&
-                  (isCreator || (isAdmin && !memberIsAdmin));
+                const canCreatorModerate =
+                  isCreator && member.id !== currentUser.id && !memberIsCreator;
 
                 return (
                   <div
                     key={member.id}
-                    className="px-2.5 py-2.5 flex items-center justify-between gap-2.5"
+                    className="px-2.5 py-2.5 flex items-center justify-between gap-2"
                   >
                     <button
                       type="button"
@@ -1532,12 +1659,23 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       }}
                       className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
                     >
-                      <AvatarWithFrame src={member.avatar} name={member.name} size="sm" />
+                      <AvatarWithFrame
+                        src={member.avatar}
+                        name={member.name}
+                        frame={member.frame}
+                        vipTier={member.vipTier}
+                        size="sm"
+                      />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-neutral-900 dark:text-white truncate">
                             {member.name}
                           </span>
+                          <VipBadge
+                            tier={member.vipTier}
+                            subscriptionCount={member.subscriptionCount}
+                            compact
+                          />
                           {memberIsCreator && (
                             <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold shrink-0">
                               المنشئ
@@ -1555,14 +1693,15 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {isCreator && !memberIsCreator && (
+                    {canCreatorModerate && (
+                      <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
                         <button
                           type="button"
                           onClick={() =>
                             void onToggleModerator(group.id, member.id, !memberIsAdmin)
                           }
-                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-colors ${
+                          title={memberIsAdmin ? 'إزالة إشراف' : 'تعيين مشرف'}
+                          className={`px-2 py-1.5 rounded-xl text-[10.5px] font-bold flex items-center gap-1 transition-colors ${
                             memberIsAdmin
                               ? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200'
                               : 'bg-amber-500/12 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20'
@@ -1570,29 +1709,40 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         >
                           {memberIsAdmin ? (
                             <>
-                              <ShieldOff className="w-3.5 h-3.5" />
+                              <ShieldOff className="w-3 h-3" />
                               <span>إزالة إشراف</span>
                             </>
                           ) : (
                             <>
-                              <ShieldCheck className="w-3.5 h-3.5" />
-                              <span>تعيين مشرف</span>
+                              <ShieldCheck className="w-3 h-3" />
+                              <span>مشرف</span>
                             </>
                           )}
                         </button>
-                      )}
 
-                      {canKick && (
                         <button
                           type="button"
-                          onClick={() => void onKickMember(group.id, member.id)}
-                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                          onClick={() => setModerationConfirm({ mode: 'kick', member })}
+                          className="px-2 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 text-[10.5px] font-bold flex items-center gap-1 transition-colors"
+                          title="طرد من المجموعة"
                         >
-                          <UserMinus className="w-3.5 h-3.5" />
+                          <UserMinus className="w-3 h-3" />
                           <span>طرد</span>
                         </button>
-                      )}
-                    </div>
+
+                        {onBanMember && (
+                          <button
+                            type="button"
+                            onClick={() => setModerationConfirm({ mode: 'ban', member })}
+                            className="px-2 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-[10.5px] font-bold flex items-center gap-1 transition-colors"
+                            title="حظر من المجموعة"
+                          >
+                            <Ban className="w-3 h-3" />
+                            <span>حظر</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1641,10 +1791,23 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         className="p-2.5 rounded-2xl bg-neutral-50 dark:bg-[#141414] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <AvatarWithFrame src={mod.avatar} name={mod.name} size="xs" />
+                          <AvatarWithFrame
+                            src={mod.avatar}
+                            name={mod.name}
+                            frame={mod.frame}
+                            vipTier={mod.vipTier}
+                            size="xs"
+                          />
                           <div className="min-w-0">
-                            <div className="text-xs font-bold text-neutral-900 dark:text-white truncate">
-                              {mod.name}
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold text-neutral-900 dark:text-white truncate">
+                                {mod.name}
+                              </span>
+                              <VipBadge
+                                tier={mod.vipTier}
+                                subscriptionCount={mod.subscriptionCount}
+                                compact
+                              />
                             </div>
                             <span className="text-[10px] font-bold text-[#FF6B8B]">
                               {modIsCreator ? 'منشئ المجموعة' : 'مشرف المجموعة'}
@@ -1687,10 +1850,23 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                           className="p-2.5 rounded-2xl bg-neutral-50 dark:bg-[#141414] flex items-center justify-between gap-2"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <AvatarWithFrame src={mem.avatar} name={mem.name} size="xs" />
-                            <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100 truncate">
-                              {mem.name}
-                            </span>
+                            <AvatarWithFrame
+                              src={mem.avatar}
+                              name={mem.name}
+                              frame={mem.frame}
+                              vipTier={mem.vipTier}
+                              size="xs"
+                            />
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100 truncate">
+                                {mem.name}
+                              </span>
+                              <VipBadge
+                                tier={mem.vipTier}
+                                subscriptionCount={mem.subscriptionCount}
+                                compact
+                              />
+                            </div>
                           </div>
                           <button
                             type="button"
@@ -1747,10 +1923,23 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     className="w-full px-3 py-2.5 flex items-center justify-between gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 rounded-xl text-right transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <AvatarWithFrame src={candidate.avatar} name={candidate.name} size="sm" />
+                      <AvatarWithFrame
+                        src={candidate.avatar}
+                        name={candidate.name}
+                        frame={candidate.frame}
+                        vipTier={candidate.vipTier}
+                        size="sm"
+                      />
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-neutral-900 dark:text-white truncate">
-                          {candidate.name}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-neutral-900 dark:text-white truncate">
+                            {candidate.name}
+                          </span>
+                          <VipBadge
+                            tier={candidate.vipTier}
+                            subscriptionCount={candidate.subscriptionCount}
+                            compact
+                          />
                         </div>
                         <div className="text-[11px] text-neutral-400">
                           {candidate.id === group.creatorId
@@ -1882,6 +2071,79 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                   {reason}
                 </button>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Kick / Ban Member Confirmation Modal (Creator Only) */}
+      {moderationConfirm && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !moderationBusy && setModerationConfirm(null)}
+        >
+          <div
+            className="w-full max-w-[340px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center ${
+                moderationConfirm.mode === 'ban'
+                  ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-500'
+                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-500'
+              }`}
+            >
+              {moderationConfirm.mode === 'ban' ? (
+                <Ban className="w-6 h-6" />
+              ) : (
+                <UserMinus className="w-6 h-6" />
+              )}
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                {moderationConfirm.mode === 'ban' ? 'حظر من المجموعة' : 'طرد من المجموعة'}
+              </h3>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1.5 leading-relaxed">
+                {moderationConfirm.mode === 'ban'
+                  ? `هل أنت متأكد من حظر «${moderationConfirm.member.name}»؟ سيتم إخراجه ومنعه من إعادة الانضمام أو عرض المجموعة.`
+                  : `هل أنت متأكد من طرد «${moderationConfirm.member.name}» من المجموعة؟ يمكنه الانضمام مجدداً لاحقاً.`}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={moderationBusy}
+                onClick={() => setModerationConfirm(null)}
+                className="py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold disabled:opacity-50"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={moderationBusy}
+                onClick={async () => {
+                  if (moderationBusy) return;
+                  setModerationBusy(true);
+                  try {
+                    if (moderationConfirm.mode === 'ban' && onBanMember) {
+                      await onBanMember(group.id, moderationConfirm.member.id);
+                    } else {
+                      await onKickMember(group.id, moderationConfirm.member.id);
+                    }
+                    setModerationConfirm(null);
+                  } finally {
+                    setModerationBusy(false);
+                  }
+                }}
+                className={`py-2.5 rounded-xl text-white text-xs font-extrabold disabled:opacity-50 flex items-center justify-center gap-1.5 ${
+                  moderationConfirm.mode === 'ban'
+                    ? 'bg-rose-500 hover:bg-rose-600'
+                    : 'bg-amber-500 hover:bg-amber-600'
+                }`}
+              >
+                {moderationBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{moderationConfirm.mode === 'ban' ? 'تأكيد الحظر' : 'تأكيد الطرد'}</span>
+              </button>
             </div>
           </div>
         </div>

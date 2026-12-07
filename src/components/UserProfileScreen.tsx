@@ -269,6 +269,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   src={user.avatar}
                   name={user.name}
                   frame={user.frame}
+                  vipTier={user.vipTier}
                   size="xl"
                   online={visibleOnline}
                   showOfflineDot={!user.isOfficialSupport}
@@ -281,6 +282,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   <h2 className="text-lg font-extrabold text-neutral-900 dark:text-white truncate">
                     {user.name}
                   </h2>
+                  <VipBadge tier={user.vipTier} subscriptionCount={user.subscriptionCount} />
                   {user.isOfficialSupport && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">
                       رسمي
@@ -291,7 +293,6 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                   <CountryFlag code={user.countryCode} flag={user.countryFlag} size="md" />
                   {showAge && <AgeGenderBadge gender={user.gender} age={user.age} />}
-                  <VipBadge tier={user.vipTier} />
                 </div>
 
                 <div className="mt-1.5 flex items-center gap-2 flex-wrap text-[11px] text-neutral-500 dark:text-neutral-400">

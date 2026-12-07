@@ -17,7 +17,12 @@ import {
   verifyReferralCodeInFirestore,
   sendPasswordResetEmailInFirebaseAuth,
 } from '../services/firebaseService';
-import { auth } from '../firebase';
+import {
+  auth,
+  getRememberMePreference,
+  getRememberedEmail,
+  setRememberMePreference,
+} from '../firebase';
 import {
   Mail,
   Lock,
@@ -99,7 +104,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [authMode, setAuthMode] = useState<'login' | 'register'>(() =>
     initialCapturedReferral ? 'register' : 'login'
   );
-  const [email, setEmail] = useState(pendingFirebaseUser?.email || '');
+  const [rememberMe, setRememberMe] = useState<boolean>(() => getRememberMePreference());
+  const [email, setEmail] = useState(
+    () => pendingFirebaseUser?.email || (getRememberMePreference() ? getRememberedEmail() : '')
+  );
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState(pendingFirebaseUser?.displayName || '');
   const [authedUser, setAuthedUser] = useState<PendingFirebaseAuthUser | null>(
@@ -205,10 +213,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         if (auth.currentUser) {
           await signOutFirebase().catch(() => {});
         }
+        setRememberMePreference(rememberMe, email.trim());
         fbUser =
           authMode === 'login'
-            ? await signInWithEmail(email, password)
-            : await signUpWithEmail(email, password);
+            ? await signInWithEmail(email, password, rememberMe)
+            : await signUpWithEmail(email, password, rememberMe);
+      } else {
+        setRememberMePreference(rememberMe, email.trim());
       }
 
       const existingProfile = await fetchUserProfile(fbUser.uid);
@@ -239,7 +250,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     setErrorMsg('');
     setIsLoading(true);
     try {
-      const fbUser = await signInWithGooglePopup();
+      const fbUser = await signInWithGooglePopup(rememberMe);
+      setRememberMePreference(rememberMe, fbUser.email || undefined);
       const existingProfile = await fetchUserProfile(fbUser.uid);
       if (existingProfile) {
         onComplete(existingProfile.user, false, {
@@ -537,6 +549,32 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   />
                 </div>
               </div>
+
+              {authMode === 'login' && (
+                <label className="flex items-center justify-between gap-2 pt-0.5 cursor-pointer select-none">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-neutral-600 dark:text-neutral-300">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      disabled={isLoading}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setRememberMe(checked);
+                        if (!checked) {
+                          setRememberMePreference(false);
+                        } else if (email.trim()) {
+                          setRememberMePreference(true, email.trim());
+                        }
+                      }}
+                      className="w-4 h-4 rounded accent-[#FF6B8B] cursor-pointer"
+                    />
+                    <span>تذكرني</span>
+                  </span>
+                  <span className="text-[11px] text-neutral-400">
+                    حفظ البريد وإبقاء الجلسة نشطة
+                  </span>
+                </label>
+              )}
 
               {authMode === 'register' && (
                 <div>

@@ -1,0 +1,122 @@
+import { UserProfile, VipTierId } from '../types/app';
+
+export const VIP_TIER_RANK: Record<VipTierId, number> = {
+  ultimate: 3,
+  svip: 2,
+  vip: 1,
+  none: 0,
+};
+
+export function getVipTierRank(tier: VipTierId | undefined | null): number {
+  if (!tier) return 0;
+  return VIP_TIER_RANK[tier] ?? 0;
+}
+
+/**
+ * Returns the subscriber's counter for display and priority comparison.
+ * Active subscribers without a persisted counter yet default to 1.
+ */
+export function getDisplaySubscriptionCount(
+  tier: VipTierId | undefined | null,
+  subscriptionCount?: number | null
+): number {
+  if (!tier || tier === 'none') return 0;
+  if (typeof subscriptionCount === 'number' && Number.isFinite(subscriptionCount) && subscriptionCount >= 1) {
+    return Math.round(subscriptionCount);
+  }
+  return 1;
+}
+
+/**
+ * Computes the next persisted subscriptionCount when subscribing or renewing.
+ * Starts at 1 on first subscription and increments by +1 on every renewal/new subscription.
+ */
+export function getNextSubscriptionCount(
+  currentTier: VipTierId | undefined | null,
+  currentCount?: number | null
+): number {
+  const hasStoredCount =
+    typeof currentCount === 'number' && Number.isFinite(currentCount) && currentCount >= 1;
+  if (hasStoredCount) {
+    return Math.round(currentCount) + 1;
+  }
+  if (currentTier && currentTier !== 'none') {
+    return 2;
+  }
+  return 1;
+}
+
+export type VipComparableUser = Pick<UserProfile, 'vipTier'> &
+  Partial<
+    Pick<
+      UserProfile,
+      | 'subscriptionCount'
+      | 'privacySettings'
+      | 'isOfficialSupport'
+      | 'isOnline'
+      | 'online'
+      | 'lastSeenMs'
+      | 'lastSubscribedAtMs'
+      | 'createdAtMs'
+    >
+  >;
+
+export function getUserPriorityRecencyMs(
+  user: VipComparableUser,
+  nowMs = Date.now()
+): number {
+  const isSubscriber =
+    user.vipTier === 'vip' || user.vipTier === 'svip' || user.vipTier === 'ultimate';
+  const hideOnline =
+    !user.isOfficialSupport && isSubscriber && user.privacySettings?.showOnline === false;
+
+  const subTs =
+    typeof user.lastSubscribedAtMs === 'number' && Number.isFinite(user.lastSubscribedAtMs)
+      ? user.lastSubscribedAtMs
+      : 0;
+  const createdTs =
+    typeof user.createdAtMs === 'number' && Number.isFinite(user.createdAtMs)
+      ? user.createdAtMs
+      : 0;
+
+  if (hideOnline) {
+    return Math.max(subTs, createdTs);
+  }
+
+  const isVisiblyOnline = user.isOnline === true || user.online === true;
+  const seenTs =
+    typeof user.lastSeenMs === 'number' && Number.isFinite(user.lastSeenMs)
+      ? user.lastSeenMs
+      : 0;
+
+  if (isVisiblyOnline) {
+    return Math.max(nowMs, seenTs, subTs, createdTs);
+  }
+
+  return Math.max(seenTs, subTs, createdTs);
+}
+
+/**
+ * Priority comparator:
+ * 1. Subscription tier rank: ultimate (3) > svip (2) > vip (1) > none (0)
+ * 2. Subscription/renewal count (descending)
+ * 3. Most recently active or most recently subscribed (descending)
+ */
+export function compareUsersByVipPriority(
+  a: VipComparableUser,
+  b: VipComparableUser,
+  nowMs = Date.now()
+): number {
+  const tierDiff = getVipTierRank(b.vipTier) - getVipTierRank(a.vipTier);
+  if (tierDiff !== 0) return tierDiff;
+
+  const countDiff =
+    getDisplaySubscriptionCount(b.vipTier, b.subscriptionCount) -
+    getDisplaySubscriptionCount(a.vipTier, a.subscriptionCount);
+  if (countDiff !== 0) return countDiff;
+
+  const recencyDiff = getUserPriorityRecencyMs(b, nowMs) - getUserPriorityRecencyMs(a, nowMs);
+  if (recencyDiff !== 0) return recencyDiff;
+
+  return 0;
+}

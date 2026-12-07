@@ -61,7 +61,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'uid', 'numericId', 'name', 'avatar', 'frame', 'gender', 'age',
         'countryCode', 'countryFlag', 'countryNameAr', 'city', 'bio',
-        'vipTier', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
+        'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
         'isDiscoverable', 'isBanned', 'zodiac', 'heightCm', 'relationship', 'interests',
         'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
         'schoolVerified', 'birthDate', 'heightRange', 'annualIncome', 'jobTitle',
@@ -87,6 +87,8 @@ service cloud.firestore {
       isValidString(data.city, 0, 80) &&
       isValidString(data.bio, 0, 400) &&
       data.vipTier in ['none', 'vip', 'svip', 'ultimate'] &&
+      (!('subscriptionCount' in data) || (data.subscriptionCount is number && data.subscriptionCount >= 0 && data.subscriptionCount <= 10000)) &&
+      (!('lastSubscribedAt' in data) || data.lastSubscribedAt is timestamp) &&
       data.pointsBalance is number && data.pointsBalance >= 0 && data.pointsBalance <= 10000000 &&
       data.photoVerified is bool &&
       data.online is bool &&
@@ -207,6 +209,31 @@ service cloud.firestore {
           );
     }
 
+    function isValidSubscriptionUpdate(inc, ext) {
+      return (
+        (
+          (!('subscriptionCount' in inc) ? !('subscriptionCount' in ext) : (('subscriptionCount' in ext) && inc.subscriptionCount == ext.subscriptionCount)) &&
+          (!('lastSubscribedAt' in inc) ? !('lastSubscribedAt' in ext) : (('lastSubscribedAt' in ext) && inc.lastSubscribedAt == ext.lastSubscribedAt))
+        ) ||
+        (
+          inc.vipTier in ['vip', 'svip', 'ultimate'] &&
+          ('lastSubscribedAt' in inc) &&
+          inc.lastSubscribedAt == request.time &&
+          ('subscriptionCount' in inc) &&
+          inc.subscriptionCount is number &&
+          (
+            (('subscriptionCount' in ext) && ext.subscriptionCount is number && ext.subscriptionCount >= 1)
+              ? inc.subscriptionCount == ext.subscriptionCount + 1
+              : (
+                  ext.vipTier in ['vip', 'svip', 'ultimate']
+                    ? inc.subscriptionCount == 2
+                    : inc.subscriptionCount == 1
+                )
+          )
+        )
+      );
+    }
+
     function isValidProfileVisitor(data) {
       return data.keys().hasAll([
         'visitedUserId', 'visitorId', 'visitorName', 'visitorAvatar',
@@ -248,7 +275,7 @@ service cloud.firestore {
       isValidId(data.participantIds[1]) &&
       data.participantIds[0] != data.participantIds[1] &&
       isValidString(data.lastMessagePreview, 0, 300) &&
-      data.lastMessageType in ['text', 'voice', 'gift', 'image', 'ai-song', 'system'] &&
+      data.lastMessageType in ['text', 'voice', 'video', 'gift', 'image', 'ai-song', 'system'] &&
       isValidId(data.lastSenderId) &&
       (!('lastMessageStatus' in data) || data.lastMessageStatus in ['sent', 'delivered', 'read']) &&
       (!('isTyping' in data) || (data.isTyping is map && data.isTyping.keys().hasOnly(data.participantIds))) &&
@@ -282,16 +309,17 @@ service cloud.firestore {
     function isValidChatMessage(data) {
       return data.keys().hasAll(['senderId', 'type', 'createdAt']) &&
       data.keys().hasOnly([
-        'senderId', 'type', 'text', 'voiceDurationSec', 'voiceUrl', 'imageUrl',
+        'senderId', 'type', 'text', 'voiceDurationSec', 'voiceUrl', 'imageUrl', 'videoUrl',
         'giftId', 'giftName', 'giftCost', 'songTitle', 'status', 'reactions', 'replyTo', 'createdAt'
       ]) &&
       isValidId(data.senderId) &&
-      data.type in ['text', 'voice', 'image', 'gift', 'ai-song', 'system'] &&
+      data.type in ['text', 'voice', 'image', 'video', 'gift', 'ai-song', 'system'] &&
       data.createdAt is timestamp &&
       isValidOptString(data, 'text', 1000) &&
       (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
       isValidOptString(data, 'voiceUrl', 500000) &&
       isValidOptString(data, 'imageUrl', 500) &&
+      isValidOptString(data, 'videoUrl', 500000) &&
       isValidOptString(data, 'giftId', 64) &&
       isValidOptString(data, 'giftName', 100) &&
       (!('giftCost' in data) || (data.giftCost is number && data.giftCost >= 0 && data.giftCost <= 100000)) &&
@@ -308,7 +336,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'name', 'avatar', 'regionHeader', 'distanceKm', 'memberCount',
-        'maxMembers', 'description', 'creatorId', 'isPublic', 'adminIds', 'memberIds',
+        'maxMembers', 'description', 'creatorId', 'isPublic', 'adminIds', 'memberIds', 'bannedIds',
         'createdAt', 'updatedAt'
       ]) &&
       isValidString(data.name, 1, 80) &&
@@ -322,6 +350,7 @@ service cloud.firestore {
       data.isPublic is bool &&
       (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 20)) &&
       (!('memberIds' in data) || (data.memberIds is list && data.memberIds.size() <= 50)) &&
+      isValidOptStringList(data, 'bannedIds', 200) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -718,6 +747,8 @@ service cloud.firestore {
         isValidUserProfile(incoming()) &&
         incoming().uid == request.auth.uid &&
         incoming().pointsBalance == 0 &&
+        (!('subscriptionCount' in incoming()) || incoming().subscriptionCount == 0) &&
+        !('lastSubscribedAt' in incoming()) &&
         (!('invitesCount' in incoming()) || incoming().invitesCount == 0) &&
         !('invitedBy' in incoming()) &&
         !('usedInviteCode' in incoming()) &&
@@ -786,10 +817,12 @@ service cloud.firestore {
                 ) &&
                 isValidDailySpinUpdate(incoming(), existing()) &&
                 isValidCustomLocationUpdate(incoming(), existing()) &&
+                isValidSubscriptionUpdate(incoming(), existing()) &&
                 incoming().diff(existing()).addedKeys().hasOnly([
                   'uid', 'numericId', 'createdAt',
                   'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
                   'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
+                  'subscriptionCount', 'lastSubscribedAt',
                   'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
                   'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
                   'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
@@ -806,6 +839,7 @@ service cloud.firestore {
                   'numericId', 'inviteCode',
                   'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
                   'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
+                  'subscriptionCount', 'lastSubscribedAt',
                   'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastSeen',
                   'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
                   'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
@@ -824,7 +858,7 @@ service cloud.firestore {
                 incoming().numericId == existing().numericId &&
                 incoming().createdAt == existing().createdAt &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
-                  'pointsBalance', 'vipTier', 'frame', 'photoVerified', 'isBanned', 'updatedAt'
+                  'pointsBalance', 'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'frame', 'photoVerified', 'isBanned', 'updatedAt'
                 ])
               ) ||
               (
@@ -1005,6 +1039,7 @@ service cloud.firestore {
         incoming().creatorId == request.auth.uid &&
         incoming().memberCount == 1 &&
         (!('adminIds' in incoming()) || incoming().adminIds.size() == 0) &&
+        (!('bannedIds' in incoming()) || incoming().bannedIds.size() == 0) &&
         (!('memberIds' in incoming()) || (incoming().memberIds.size() == 1 && request.auth.uid in incoming().memberIds)) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
@@ -1017,6 +1052,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           (
+            !(request.auth.uid in existing().get('bannedIds', [])) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'memberIds', 'updatedAt']) &&
             incoming().memberCount == existing().memberCount + 1 &&
             incoming().memberCount <= existing().maxMembers &&
@@ -1034,16 +1070,9 @@ service cloud.firestore {
           (
             existing().creatorId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'isPublic', 'name', 'description', 'adminIds', 'memberIds', 'memberCount', 'updatedAt'
-            ])
-          ) ||
-          (
-            ('adminIds' in existing()) &&
-            request.auth.uid in existing().adminIds &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'memberIds', 'updatedAt']) &&
-            incoming().memberCount >= 1 &&
-            incoming().memberCount == existing().memberCount - 1 &&
-            (!('memberIds' in incoming()) || existing().creatorId in incoming().memberIds)
+              'isPublic', 'name', 'description', 'adminIds', 'memberIds', 'bannedIds', 'memberCount', 'updatedAt'
+            ]) &&
+            (!('bannedIds' in incoming()) || !(existing().creatorId in incoming().bannedIds))
           )
         );
       allow delete: if isSignedIn() &&
@@ -1059,7 +1088,8 @@ service cloud.firestore {
           isValidGroupMember(incoming()) &&
           incoming().userId == request.auth.uid &&
           incoming().joinedAt == request.time &&
-          existsAfter(/databases/$(database)/documents/groups/$(groupId));
+          existsAfter(/databases/$(database)/documents/groups/$(groupId)) &&
+          !(request.auth.uid in getAfter(/databases/$(database)/documents/groups/$(groupId)).data.get('bannedIds', []));
         allow delete: if isSignedIn() &&
           isValidId(groupId) &&
           isValidId(memberId) &&
@@ -1067,15 +1097,7 @@ service cloud.firestore {
             memberId == request.auth.uid ||
             (
               exists(/databases/$(database)/documents/groups/$(groupId)) &&
-              (
-                get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
-                (
-                  ('adminIds' in get(/databases/$(database)/documents/groups/$(groupId)).data) &&
-                  request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.adminIds &&
-                  memberId != get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId &&
-                  !(memberId in get(/databases/$(database)/documents/groups/$(groupId)).data.adminIds)
-                )
-              )
+              get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid
             )
           );
       }
@@ -1085,6 +1107,7 @@ service cloud.firestore {
           isValidId(groupId) &&
           isValidId(messageId) &&
           exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.get('bannedIds', [])) &&
           (
             get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
             exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
@@ -1092,6 +1115,7 @@ service cloud.firestore {
         allow list: if isSignedIn() &&
           isValidId(groupId) &&
           exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.get('bannedIds', [])) &&
           (
             get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
             exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
@@ -1103,6 +1127,7 @@ service cloud.firestore {
           incoming().senderId == request.auth.uid &&
           incoming().createdAt == request.time &&
           exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.get('bannedIds', [])) &&
           (
             get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
             exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))

@@ -142,22 +142,29 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
                   src={entry.avatar}
                   name={entry.name}
                   frame={entry.frame}
+                  vipTier={entry.vipTier}
                   size="sm"
                 />
 
                 <div className="min-w-0">
-                  <div
-                    className={`text-sm font-bold truncate max-w-[150px] ${
-                      entry.vipTier === 'ultimate'
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-[#FF6B8B]'
-                    }`}
-                  >
-                    {entry.name}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`text-sm font-bold truncate max-w-[140px] ${
+                        entry.vipTier === 'ultimate'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-[#FF6B8B]'
+                      }`}
+                    >
+                      {entry.name}
+                    </span>
+                    <VipBadge
+                      tier={entry.vipTier}
+                      subscriptionCount={entry.subscriptionCount}
+                      compact
+                    />
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
                     <CountryFlag code={entry.countryCode} flag={entry.countryFlag} size="sm" />
-                    <VipBadge tier={entry.vipTier} compact />
                   </div>
                 </div>
               </div>
