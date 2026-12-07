@@ -2542,6 +2542,278 @@ async function isFirebaseStorageBucketAvailable(): Promise<boolean> {
   }
 }
 
+const MAX_INLINE_VIDEO_DATAURL_CHARS = 495_000;
+
+function pickSupportedVideoRecorderMime(): string {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidates = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+    'video/mp4',
+  ];
+  for (const mime of candidates) {
+    try {
+      if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(mime)) {
+        return mime;
+      }
+    } catch {
+      // continue
+    }
+  }
+  return '';
+}
+
+async function compressVideoToInlineDataUrl(
+  file: File,
+  options?: ChatVideoUploadOptions
+): Promise<string> {
+  if (typeof document === 'undefined' || typeof MediaRecorder === 'undefined') {
+    throw new Error('المتصفح الحالي لا يدعم ضغط الفيديو تلقائياً، يرجى اختيار مقطع أصغر حجماً.');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = objectUrl;
+
+  let cancelled = false;
+  let rafId = 0;
+  let recorder: MediaRecorder | null = null;
+  let audioCtx: AudioContext | null = null;
+  let canvasStream: MediaStream | null = null;
+
+  const cleanup = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    try {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    } catch {
+      // ignore
+    }
+    if (canvasStream) {
+      canvasStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      canvasStream = null;
+    }
+    if (audioCtx) {
+      try {
+        void audioCtx.close();
+      } catch {
+        // ignore
+      }
+      audioCtx = null;
+    }
+    URL.revokeObjectURL(objectUrl);
+  };
+
+  options?.onTaskCreated?.(() => {
+    cancelled = true;
+    try {
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.stop();
+      }
+    } catch {
+      // ignore
+    }
+    cleanup();
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        reject(new Error('تعذرت قراءة بيانات الفيديو لضغطه، يرجى اختيار ملف MP4 أو WebM أقصر.'));
+      }, 8000);
+
+      video.onloadedmetadata = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        window.clearTimeout(timer);
+        reject(new Error('تعذّر تشغيل ملف الفيديو المختار لضغطه، يرجى اختيار مقطع آخر.'));
+      };
+    });
+
+    if (cancelled) throw new VideoUploadCancelledError();
+
+    const durationSec =
+      Number.isFinite(video.duration) && video.duration > 0.3 ? video.duration : 10;
+    if (durationSec > 25) {
+      throw new Error(
+        'الفيديو أطول من الحد المتاح للحفظ المباشر بدون تخزين سحابي. يرجى اختيار مقطع أقصر (أقل من 20 ثانية).'
+      );
+    }
+
+    const srcW = video.videoWidth || 360;
+    const srcH = video.videoHeight || 640;
+    const maxDim = durationSec > 12 ? 280 : 360;
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const targetW = Math.max(2, Math.round((srcW * scale) / 2) * 2);
+    const targetH = Math.max(2, Math.round((srcH * scale) / 2) * 2);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof canvas.captureStream !== 'function') {
+      throw new Error('المتصفح الحالي لا يدعم معالجة الفيديو، يرجى اختيار مقطع بحجم أقل من 350 كيلوبايت.');
+    }
+
+    canvasStream = canvas.captureStream(18);
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        audioCtx = new AudioCtx();
+        const source = audioCtx.createMediaElementSource(video);
+        const dest = audioCtx.createMediaStreamDestination();
+        source.connect(dest);
+        dest.stream.getAudioTracks().forEach((track) => {
+          canvasStream?.addTrack(track);
+        });
+      }
+    } catch {
+      video.muted = true;
+    }
+
+    const mime = pickSupportedVideoRecorderMime();
+    const targetTotalBytes = 320 * 1024;
+    const videoBps = Math.max(
+      65_000,
+      Math.min(340_000, Math.floor((targetTotalBytes * 8) / durationSec) - 28_000)
+    );
+
+    const recorderOptions: MediaRecorderOptions = mime
+      ? { mimeType: mime, videoBitsPerSecond: videoBps, audioBitsPerSecond: 24_000 }
+      : { videoBitsPerSecond: videoBps };
+
+    recorder = new MediaRecorder(canvasStream, recorderOptions);
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) {
+        chunks.push(ev.data);
+      }
+    };
+
+    const recordedBlob = await new Promise<Blob>((resolve, reject) => {
+      if (!recorder) {
+        reject(new Error('تعذّر بدء ضغط الفيديو.'));
+        return;
+      }
+
+      recorder.onerror = () => {
+        reject(new Error('حدث خطأ أثناء ضغط الفيديو لإرساله.'));
+      };
+
+      recorder.onstop = () => {
+        if (cancelled) {
+          reject(new VideoUploadCancelledError());
+          return;
+        }
+        const finalType = mime ? mime.split(';')[0] : 'video/webm';
+        resolve(new Blob(chunks, { type: finalType }));
+      };
+
+      const drawFrame = () => {
+        if (cancelled) return;
+        if (!video.paused && !video.ended) {
+          ctx.drawImage(video, 0, 0, targetW, targetH);
+          const pct = Math.min(92, Math.max(5, Math.round((video.currentTime / durationSec) * 88) + 4));
+          options?.onProgress?.(pct);
+          rafId = requestAnimationFrame(drawFrame);
+        }
+      };
+
+      video.onended = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        try {
+          if (recorder && recorder.state !== 'inactive') {
+            recorder.stop();
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      recorder.start(250);
+      video
+        .play()
+        .then(() => {
+          drawFrame();
+        })
+        .catch(() => {
+          // Retry muted if browser blocked unmuted offscreen playback
+          video.muted = true;
+          video
+            .play()
+            .then(() => {
+              drawFrame();
+            })
+            .catch(() => {
+              try {
+                if (recorder && recorder.state !== 'inactive') {
+                  recorder.stop();
+                }
+              } catch {
+                // ignore
+              }
+              reject(new Error('تعذّر تشغيل الفيديو لضغطه على هذا المتصفح، يرجى اختيار مقطع أصغر حجماً.'));
+            });
+        });
+    });
+
+    if (cancelled) throw new VideoUploadCancelledError();
+    options?.onProgress?.(96);
+
+    const dataUrl = await blobToDataUrl(recordedBlob);
+    if (dataUrl.length > MAX_INLINE_VIDEO_DATAURL_CHARS) {
+      throw new Error(
+        'حجم الفيديو لا يزال أكبر من الحد المتاح للإرسال المباشر. يرجى اختيار مقطع أقصر (أقل من 12 ثانية).'
+      );
+    }
+
+    options?.onProgress?.(100);
+    return dataUrl;
+  } finally {
+    cleanup();
+  }
+}
+
+async function prepareInlineVideoFallback(
+  file: File,
+  options?: ChatVideoUploadOptions
+): Promise<string> {
+  if (file.size <= 360_000) {
+    let cancelled = false;
+    options?.onTaskCreated?.(() => {
+      cancelled = true;
+    });
+    options?.onProgress?.(40);
+    const dataUrl = await blobToDataUrl(file);
+    if (cancelled) throw new VideoUploadCancelledError();
+    if (dataUrl.length <= MAX_INLINE_VIDEO_DATAURL_CHARS) {
+      options?.onProgress?.(100);
+      return dataUrl;
+    }
+  }
+  return await compressVideoToInlineDataUrl(file, options);
+}
+
 async function uploadVideoViaAppServer(
   file: File,
   ext: string,
@@ -2650,7 +2922,7 @@ async function uploadVideoViaAppServer(
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         reject(new Error('جهازك غير متصل بالإنترنت، تعذر إرسال الفيديو.'));
       } else {
-        reject(new Error('تعذر الاتصال بخادم رفع الفيديو حالياً، يرجى المحاولة بعد لحظات.'));
+        reject(new Error('__APP_SERVER_VIDEO_FALLBACK__'));
       }
     };
 
@@ -2659,13 +2931,20 @@ async function uploadVideoViaAppServer(
       settled = true;
       clearStallTimer();
 
-      let parsed: { ok?: boolean; url?: string; error?: string; code?: string } | null = null;
+      let parsed: {
+        ok?: boolean;
+        url?: string;
+        error?: string;
+        code?: string;
+        canCompressFallback?: boolean;
+      } | null = null;
       try {
         parsed = JSON.parse(xhr.responseText || '{}') as {
           ok?: boolean;
           url?: string;
           error?: string;
           code?: string;
+          canCompressFallback?: boolean;
         };
       } catch {
         parsed = null;
@@ -2677,6 +2956,16 @@ async function uploadVideoViaAppServer(
         return;
       }
 
+      if (
+        xhr.status === 404 ||
+        xhr.status === 405 ||
+        xhr.status === 501 ||
+        xhr.status === 503 ||
+        (xhr.status === 413 && (parsed?.canCompressFallback || file.size <= MAX_CHAT_VIDEO_BYTES))
+      ) {
+        reject(new Error('__APP_SERVER_VIDEO_FALLBACK__'));
+        return;
+      }
       if (xhr.status === 413) {
         reject(new Error('حجم الفيديو يتجاوز الحد الأقصى المسموح (50 ميغابايت).'));
         return;
@@ -2689,12 +2978,8 @@ async function uploadVideoViaAppServer(
         reject(new Error(parsed?.error || 'تعذر التحقق من صلاحية رفع الفيديو، يرجى إعادة تسجيل الدخول.'));
         return;
       }
-      if (xhr.status === 404 || xhr.status >= 500) {
-        reject(
-          new Error(
-            parsed?.error || `خدمة تخزين الفيديو غير متاحة حالياً (رمز ${xhr.status}).`
-          )
-        );
+      if (xhr.status >= 500) {
+        reject(new Error('__APP_SERVER_VIDEO_FALLBACK__'));
         return;
       }
       reject(
@@ -2707,6 +2992,23 @@ async function uploadVideoViaAppServer(
     armStallTimer();
     xhr.send(file);
   });
+}
+
+async function uploadVideoWithServerOrFallback(
+  file: File,
+  ext: string,
+  mimeType: string,
+  chatId: string,
+  options?: ChatVideoUploadOptions
+): Promise<string> {
+  try {
+    return await uploadVideoViaAppServer(file, ext, mimeType, chatId, options);
+  } catch (err) {
+    if (err instanceof Error && err.message === '__APP_SERVER_VIDEO_FALLBACK__') {
+      return await prepareInlineVideoFallback(file, options);
+    }
+    throw err;
+  }
 }
 
 export async function uploadChatVideoToStorage(
@@ -2775,7 +3077,7 @@ export async function uploadChatVideoToStorage(
 
   const bucketReady = await isFirebaseStorageBucketAvailable();
   if (!bucketReady) {
-    return await uploadVideoViaAppServer(file, ext, safeType || 'video/mp4', safeChatId, options);
+    return await uploadVideoWithServerOrFallback(file, ext, safeType || 'video/mp4', safeChatId, options);
   }
 
   const safeUid = senderUid.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -2917,7 +3219,7 @@ export async function uploadChatVideoToStorage(
     });
   } catch (err) {
     if (err instanceof Error && err.message === '__STORAGE_UNPROVISIONED__') {
-      return await uploadVideoViaAppServer(file, ext, safeType || 'video/mp4', safeChatId, options);
+      return await uploadVideoWithServerOrFallback(file, ext, safeType || 'video/mp4', safeChatId, options);
     }
     throw err;
   }

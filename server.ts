@@ -17,7 +17,7 @@ const ZEGO_APP_ID =
 
 const MAX_CHAT_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_VIDEO_CACHE_BYTES = 600 * 1024 * 1024; // 600 MB temp directory cap
-const VIDEO_UPLOAD_DIR = path.join(os.tmpdir(), 'biz-chat-videos');
+const VIDEO_UPLOAD_DIR = path.resolve(os.tmpdir(), 'biz-chat-videos');
 const ALLOWED_VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v', '3gp', 'mkv', 'avi']);
 const VIDEO_MIME_BY_EXT: Record<string, string> = {
   mp4: 'video/mp4',
@@ -248,7 +248,11 @@ async function startServer() {
 
     const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'user';
     const fileName = `${safeUid}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
-    const targetPath = path.join(VIDEO_UPLOAD_DIR, fileName);
+    const targetPath = path.resolve(VIDEO_UPLOAD_DIR, fileName);
+    if (!targetPath.startsWith(VIDEO_UPLOAD_DIR + path.sep)) {
+      res.status(400).json({ ok: false, code: 'invalid-path', error: 'مسار الملف غير صالح.' });
+      return;
+    }
 
     let receivedBytes = 0;
     let settled = false;
@@ -332,8 +336,8 @@ async function startServer() {
     });
   });
 
-  // HTTP 206 Range-enabled video streaming playback
-  app.get('/api/media/video/:fileName', async (req, res) => {
+  // HTTP 206 Range-enabled video streaming playback (supports GET & HEAD)
+  const handleServeVideo = async (req: express.Request, res: express.Response) => {
     const rawName = String(req.params.fileName || '');
     const match = rawName.match(/^([a-zA-Z0-9_-]{4,140})\.(mp4|webm|mov|m4v|3gp|mkv|avi)$/i);
     if (!match) {
@@ -341,7 +345,12 @@ async function startServer() {
       return;
     }
 
-    const filePath = path.join(VIDEO_UPLOAD_DIR, rawName);
+    const filePath = path.resolve(VIDEO_UPLOAD_DIR, rawName);
+    if (!filePath.startsWith(VIDEO_UPLOAD_DIR + path.sep)) {
+      res.status(400).json({ ok: false, error: 'Invalid video path' });
+      return;
+    }
+
     let stat: fs.Stats;
     try {
       stat = await fs.promises.stat(filePath);
@@ -378,14 +387,25 @@ async function startServer() {
       res.status(206);
       res.setHeader('Content-Range', `bytes ${start}-${end}/${fileSize}`);
       res.setHeader('Content-Length', String(end - start + 1));
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
       fs.createReadStream(filePath, { start, end }).pipe(res);
       return;
     }
 
     res.status(200);
     res.setHeader('Content-Length', String(fileSize));
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
     fs.createReadStream(filePath).pipe(res);
-  });
+  };
+
+  app.get('/api/media/video/:fileName', handleServeVideo);
+  app.head('/api/media/video/:fileName', handleServeVideo);
 
   // Secure server-side call token endpoint (keeps ZEGO_SERVER_SECRET off the browser)
   // Supports both POST (JSON body) and GET (query params) in case of proxy redirects
