@@ -2521,7 +2521,7 @@ async function isFirebaseStorageBucketAvailable(): Promise<boolean> {
   if (!bucket) return false;
 
   const now = Date.now();
-  if (cachedBucketAvailability && now - cachedBucketAvailability.checkedAt < 60_000) {
+  if (cachedBucketAvailability && now - cachedBucketAvailability.checkedAt < 600_000) {
     return cachedBucketAvailability.available;
   }
 

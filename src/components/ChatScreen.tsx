@@ -226,14 +226,26 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
-  const [uploadingVideo, setUploadingVideo] = useState(false);
-  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [optimisticVideos, setOptimisticVideos] = useState<
+    Record<
+      string,
+      Array<{
+        id: string;
+        localUrl: string;
+        progress: number;
+        replyTo?: MessageReplyTo;
+        timestamp: string;
+      }>
+    >
+  >({});
   const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
   const [lightboxVideoUrl, setLightboxVideoUrl] = useState<string | null>(null);
+  const lightboxVideoUrlRef = useRef<string | null>(null);
+  lightboxVideoUrlRef.current = lightboxVideoUrl;
   const chatGalleryInputRef = useRef<HTMLInputElement | null>(null);
   const chatCameraInputRef = useRef<HTMLInputElement | null>(null);
   const chatVideoInputRef = useRef<HTMLInputElement | null>(null);
-  const videoUploadCancelRef = useRef<(() => void) | null>(null);
+  const videoCancelMapRef = useRef<Record<string, () => void>>({});
   const plusMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Message quick actions, quoted reply & clear/delete confirmation states
@@ -381,8 +393,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       if (voiceAudioRef.current) {
         voiceAudioRef.current.pause();
       }
-      videoUploadCancelRef.current?.();
-      videoUploadCancelRef.current = null;
+      Object.values(videoCancelMapRef.current).forEach((cancelFn) => {
+        try {
+          cancelFn();
+        } catch {
+          // ignore
+        }
+      });
+      videoCancelMapRef.current = {};
       setIsRecording(false);
       setRecordSeconds(0);
       setPlayingMsgId(null);
@@ -395,18 +413,18 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setShowPlusMenu(false);
       setImageUploadError(null);
       setVideoUploadError(null);
-      setUploadingVideo(false);
-      setVideoUploadProgress(0);
+      setOptimisticVideos({});
       setLightboxVideoUrl(null);
     };
   }, [activeThreadId, onTypingChange]);
 
   const pendingVoiceCount = activeThread ? (optimisticVoiceMsgs[activeThread.id]?.length || 0) : 0;
+  const pendingVideoCount = activeThread ? (optimisticVideos[activeThread.id]?.length || 0) : 0;
   useEffect(() => {
     if (activeThread) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activeThread?.messages.length, pendingVoiceCount, activeThreadId, partnerIsTyping]);
+  }, [activeThread?.messages.length, pendingVoiceCount, pendingVideoCount, activeThreadId, partnerIsTyping]);
 
   useEffect(() => {
     if (!isRecording) return;
@@ -703,7 +721,30 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     }
   };
 
-  const handleChatVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const cancelOptimisticVideo = (threadId: string, tempId: string, localUrl?: string) => {
+    const cancelFn = videoCancelMapRef.current[tempId];
+    if (cancelFn) {
+      try {
+        cancelFn();
+      } catch {
+        // ignore
+      }
+      delete videoCancelMapRef.current[tempId];
+    }
+    setOptimisticVideos((prev) => ({
+      ...prev,
+      [threadId]: (prev[threadId] || []).filter((item) => item.id !== tempId),
+    }));
+    if (localUrl && lightboxVideoUrlRef.current !== localUrl) {
+      try {
+        URL.revokeObjectURL(localUrl);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleChatVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target?.files?.[0];
     try {
       e.target.value = '';
@@ -713,50 +754,128 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     const targetThread = activeThreadRef.current;
     if (!file || !targetThread) return;
 
+    const safeType = typeof file.type === 'string' ? file.type : '';
+    const safeName = typeof file.name === 'string' ? file.name : '';
+    const isVideoMime = safeType.startsWith('video/');
+    const hasVideoExt = /\.(mp4|webm|mov|m4v|3gp|mkv|avi)$/i.test(safeName);
+    if (!isVideoMime && !hasVideoExt) {
+      const msg = 'صيغة الملف غير مدعومة. يرجى اختيار ملف فيديو صالح (MP4 أو WebM أو MOV).';
+      setVideoUploadError(msg);
+      onToast?.(msg);
+      return;
+    }
+    if (!Number.isFinite(file.size) || file.size <= 0) {
+      const msg = 'ملف الفيديو فارغ أو تالف، يرجى اختيار ملف آخر.';
+      setVideoUploadError(msg);
+      onToast?.(msg);
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      const msg = 'حجم الفيديو يتجاوز الحد الأقصى المسموح (50 ميغابايت).';
+      setVideoUploadError(msg);
+      onToast?.(msg);
+      return;
+    }
+
+    const threadId = targetThread.id;
     const replySnapshot = replyTargetRef.current || undefined;
     const isLikelyDemoThread =
       !isActiveRealChatRef.current &&
       (targetThread.userId === 'support-official' || /^u\d+$/.test(targetThread.userId));
 
+    const localUrl = URL.createObjectURL(file);
+    const tempId = `opt-video-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
     setVideoUploadError(null);
-    setVideoUploadProgress(0);
-    setUploadingVideo(true);
     setShowPlusMenu(false);
-    try {
-      const uploadedUrl = await uploadChatVideoToStorage(
-        targetThread.id,
-        isLikelyDemoThread ? null : currentUser.id || null,
-        file,
+    setReplyTarget(null);
+    setOptimisticVideos((prev) => ({
+      ...prev,
+      [threadId]: [
+        ...(prev[threadId] || []),
         {
-          onProgress: (pct) => setVideoUploadProgress(pct),
-          onTaskCreated: (cancel) => {
-            videoUploadCancelRef.current = cancel;
-          },
+          id: tempId,
+          localUrl,
+          progress: 2,
+          replyTo: replySnapshot,
+          timestamp: 'الآن',
+        },
+      ],
+    }));
+
+    void (async () => {
+      try {
+        const uploadedUrl = await uploadChatVideoToStorage(
+          threadId,
+          isLikelyDemoThread ? null : currentUser.id || null,
+          file,
+          {
+            onProgress: (pct) => {
+              setOptimisticVideos((prev) => ({
+                ...prev,
+                [threadId]: (prev[threadId] || []).map((item) =>
+                  item.id === tempId ? { ...item, progress: Math.max(2, pct) } : item
+                ),
+              }));
+            },
+            onTaskCreated: (cancel) => {
+              videoCancelMapRef.current[tempId] = cancel;
+            },
+          }
+        );
+
+        await onSendMessage(threadId, {
+          type: 'video',
+          videoUrl: uploadedUrl,
+          replyTo: replySnapshot,
+        });
+
+        if (lightboxVideoUrlRef.current === localUrl) {
+          setLightboxVideoUrl(uploadedUrl);
         }
-      );
-      await onSendMessage(targetThread.id, {
-        type: 'video',
-        videoUrl: uploadedUrl,
-        replyTo: replySnapshot,
-      });
-      setReplyTarget(null);
-    } catch (err) {
-      if (err instanceof VideoUploadCancelledError) {
-        onToast?.('تم إلغاء رفع الفيديو');
-      } else {
-        const reason =
-          err instanceof Error && err.message.trim()
-            ? err.message
-            : 'تعذّر إرسال الفيديو المختار، يرجى المحاولة مرة أخرى.';
-        console.error('ChatScreen video upload error:', err);
-        setVideoUploadError(reason);
-        onToast?.(reason);
+
+        window.setTimeout(() => {
+          delete videoCancelMapRef.current[tempId];
+          setOptimisticVideos((prev) => ({
+            ...prev,
+            [threadId]: (prev[threadId] || []).filter((item) => item.id !== tempId),
+          }));
+          if (lightboxVideoUrlRef.current !== localUrl) {
+            try {
+              URL.revokeObjectURL(localUrl);
+            } catch {
+              // ignore
+            }
+          }
+        }, 250);
+      } catch (err) {
+        delete videoCancelMapRef.current[tempId];
+        setOptimisticVideos((prev) => ({
+          ...prev,
+          [threadId]: (prev[threadId] || []).filter((item) => item.id !== tempId),
+        }));
+        if (lightboxVideoUrlRef.current === localUrl) {
+          setLightboxVideoUrl(null);
+        }
+        try {
+          URL.revokeObjectURL(localUrl);
+        } catch {
+          // ignore
+        }
+
+        if (err instanceof VideoUploadCancelledError) {
+          onToast?.('تم إلغاء رفع الفيديو');
+        } else {
+          const reason =
+            err instanceof Error && err.message.trim()
+              ? err.message
+              : 'تعذّر إرسال الفيديو المختار، يرجى المحاولة مرة أخرى.';
+          console.error('ChatScreen video upload error:', err);
+          setVideoUploadError(reason);
+          onToast?.(reason);
+        }
       }
-    } finally {
-      videoUploadCancelRef.current = null;
-      setUploadingVideo(false);
-      setVideoUploadProgress(0);
-    }
+    })();
   };
 
   const finishVoiceRecording = (cancel = false) => {
@@ -858,7 +977,25 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       partner.isOfficialSupport || isUserActivelyOnline(partner, presenceNowMs)
     );
     const threadOptimisticVoices = optimisticVoiceMsgs[activeThread.id] || [];
-    const displayedMessages = [...activeThread.messages, ...threadOptimisticVoices];
+    const threadOptimisticVideos: (ChatMessage & {
+      isSending?: boolean;
+      uploadProgress?: number;
+    })[] = (optimisticVideos[activeThread.id] || []).map((v) => ({
+      id: v.id,
+      senderId: currentUser.id,
+      type: 'video',
+      videoUrl: v.localUrl,
+      replyTo: v.replyTo,
+      status: 'sent',
+      timestamp: v.timestamp,
+      isSending: true,
+      uploadProgress: v.progress,
+    }));
+    const displayedMessages = [
+      ...activeThread.messages,
+      ...threadOptimisticVoices,
+      ...threadOptimisticVideos,
+    ];
     return (
       <div className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
         {/* Pink Chat Top Bar */}
@@ -1025,6 +1162,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           {displayedMessages.map((m) => {
             const isMine = m.senderId === currentUser.id;
             const isSendingVoice = Boolean((m as { isSending?: boolean }).isSending);
+            const uploadProgress = (m as { uploadProgress?: number }).uploadProgress;
             const isMenuOpen = actionMenuMsgId === m.id;
             const isHighlighted = highlightedMsgId === m.id;
             const reactionEntries = m.reactions
@@ -1280,35 +1418,65 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             <div className="truncate opacity-80">{m.replyTo.text}</div>
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            try {
-                              if (voiceAudioRef.current) {
-                                voiceAudioRef.current.pause();
-                                setPlayingMsgId(null);
+                        <div className="relative w-[150px] h-[200px] bg-black">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              try {
+                                if (voiceAudioRef.current) {
+                                  voiceAudioRef.current.pause();
+                                  setPlayingMsgId(null);
+                                }
+                              } catch {
+                                // ignore
                               }
-                            } catch {
-                              // ignore
-                            }
-                            setLightboxVideoUrl(m.videoUrl || null);
-                          }}
-                          className="relative block w-[150px] h-[200px] bg-black group focus:outline-none"
-                          aria-label="تشغيل الفيديو بالحجم الكامل"
-                        >
-                          <video
-                            src={m.videoUrl}
-                            muted
-                            playsInline
-                            preload="metadata"
-                            className="w-full h-full object-cover pointer-events-none block"
-                          />
-                          <span className="absolute inset-0 bg-black/25 group-hover:bg-black/35 flex items-center justify-center transition-colors">
-                            <span className="w-10 h-10 rounded-full bg-white/90 text-[#FF6B8B] flex items-center justify-center shadow-md">
-                              <Play className="w-5 h-5 fill-current" />
+                              setLightboxVideoUrl(m.videoUrl || null);
+                            }}
+                            className="relative block w-full h-full group focus:outline-none"
+                            aria-label="تشغيل الفيديو بالحجم الكامل"
+                          >
+                            <video
+                              src={m.videoUrl}
+                              muted
+                              playsInline
+                              preload="metadata"
+                              className="w-full h-full object-cover pointer-events-none block"
+                            />
+                            <span className="absolute inset-0 bg-black/20 group-hover:bg-black/30 flex items-center justify-center transition-colors">
+                              <span className="w-10 h-10 rounded-full bg-white/90 text-[#FF6B8B] flex items-center justify-center shadow-md">
+                                <Play className="w-5 h-5 fill-current" />
+                              </span>
                             </span>
-                          </span>
-                        </button>
+                          </button>
+
+                          {isSendingVoice && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  cancelOptimisticVideo(activeThread.id, m.id, m.videoUrl);
+                                }}
+                                aria-label="إلغاء إرسال الفيديو"
+                                className="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-black/70 hover:bg-black/85 text-white text-[10px] font-extrabold flex items-center gap-1 backdrop-blur-xs transition-colors"
+                              >
+                                <X className="w-3 h-3" />
+                                <span>إلغاء</span>
+                              </button>
+                              <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
+                                {Math.min(99, Math.max(1, uploadProgress ?? 0))}%
+                              </span>
+                              <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40">
+                                <div
+                                  className="h-full bg-[#FF6B8B] transition-all duration-200"
+                                  style={{
+                                    width: `${Math.min(100, Math.max(4, uploadProgress ?? 0))}%`,
+                                  }}
+                                />
+                              </div>
+                            </>
+                          )}
+                        </div>
                       </div>
                     ) : (
                       <div
@@ -1380,10 +1548,16 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
                 <div className="flex items-center gap-1 mt-1 px-1">
                   {isSendingVoice ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#FF6B8B]">
-                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                      <span>جاري الإرسال...</span>
-                    </span>
+                    m.type === 'video' ? (
+                      <span className="text-[10px] font-semibold text-[#FF6B8B] tabular-nums">
+                        جاري الإرسال {Math.min(99, Math.max(1, uploadProgress ?? 0))}%
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#FF6B8B]">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                        <span>جاري الإرسال...</span>
+                      </span>
+                    )
                   ) : (
                     <>
                       <span className="text-[10px] text-neutral-400">{m.timestamp}</span>
@@ -1480,50 +1654,26 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           </div>
         )}
 
-        {/* Video Upload Progress & Error Banner */}
-        {(uploadingVideo || videoUploadError) && (
-          <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 space-y-1.5">
-            {uploadingVideo ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span>جاري رفع الفيديو... {videoUploadProgress}%</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => videoUploadCancelRef.current?.()}
-                    className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-[#FF4D4F] text-[11px] font-extrabold hover:bg-rose-100 transition-colors"
-                  >
-                    إلغاء
-                  </button>
-                </div>
-                <div className="w-full h-1.5 rounded-full bg-neutral-200 dark:bg-neutral-800 overflow-hidden">
-                  <div
-                    className="h-full bg-[#FF6B8B] transition-all duration-200"
-                    style={{ width: `${Math.min(100, Math.max(0, videoUploadProgress))}%` }}
-                  />
-                </div>
+        {/* Video Upload Error Banner */}
+        {videoUploadError && (
+          <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800">
+            <div className="flex items-center justify-between gap-2">
+              <div
+                role="alert"
+                className="flex-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#FF4D4F]"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{videoUploadError}</span>
               </div>
-            ) : (
-              <div className="flex items-center justify-between gap-2">
-                <div
-                  role="alert"
-                  className="flex-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#FF4D4F]"
-                >
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{videoUploadError}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setVideoUploadError(null)}
-                  aria-label="إغلاق"
-                  className="text-neutral-400 hover:text-neutral-600"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={() => setVideoUploadError(null)}
+                aria-label="إغلاق"
+                className="text-neutral-400 hover:text-neutral-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -1719,7 +1869,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
                 <button
                   type="button"
-                  disabled={uploadingImage || uploadingVideo}
+                  disabled={uploadingImage}
                   onClick={() => {
                     setShowPlusMenu(false);
                     setImageUploadError(null);
@@ -1737,14 +1887,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
                 <button
                   type="button"
-                  disabled={uploadingImage || uploadingVideo}
                   onClick={() => {
                     setShowPlusMenu(false);
                     setVideoUploadError(null);
                     setImageUploadError(null);
                     chatVideoInputRef.current?.click();
                   }}
-                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
+                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
                   role="menuitem"
                 >
                   <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
@@ -1757,7 +1906,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
             <button
               type="button"
-              disabled={isRecording || uploadingImage || uploadingVideo}
+              disabled={isRecording || uploadingImage}
               onClick={() => {
                 setImageUploadError(null);
                 setVideoUploadError(null);
@@ -1771,7 +1920,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               aria-label="المزيد من الخيارات"
               aria-expanded={showPlusMenu}
             >
-              {uploadingImage || uploadingVideo ? (
+              {uploadingImage ? (
                 <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
               ) : (
                 <Plus
