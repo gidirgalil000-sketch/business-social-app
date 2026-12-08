@@ -113,6 +113,9 @@ interface MeScreenProps {
     latitude: number;
     longitude: number;
     city?: string;
+    countryCode?: string;
+    countryNameAr?: string;
+    countryFlag?: string;
   }) => Promise<CustomLocationUpdateResult | void>;
   onResetToRealGps?: () => Promise<void> | void;
 }
@@ -772,8 +775,46 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               <span>أذونات التطبيق</span>
             </div>
             <div className="flex items-center justify-between text-xs py-1 gap-2">
-              <span className="text-neutral-800 dark:text-neutral-200 font-semibold">الموقع الجغرافي</span>
-              <div className="flex items-center gap-2">
+              <div className="min-w-0">
+                <div className="text-neutral-800 dark:text-neutral-200 font-semibold">
+                  الموقع الجغرافي
+                </div>
+                {currentUser.isCustomLocation ? (
+                  <div className="text-[11px] font-bold text-[#FF6B8B] truncate mt-0.5">
+                    موقع مخصص
+                    {[currentUser.city, currentUser.countryNameAr]
+                      .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
+                      .join('، ')
+                      ? `: ${[currentUser.city, currentUser.countryNameAr]
+                          .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
+                          .join('، ')}`
+                      : ''}
+                  </div>
+                ) : (
+                  <div className="text-[11px] font-bold text-[#FF6B8B] mt-0.5">
+                    {permissions.location === 'granted' ? 'مسموح' : 'عند الطلب'}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {currentUser.isCustomLocation && onResetToRealGps && (
+                  <button
+                    type="button"
+                    disabled={isSyncingLocation}
+                    onClick={() => {
+                      void Promise.resolve(onResetToRealGps()).catch((err) => {
+                        onToast(
+                          err instanceof Error && err.message.trim()
+                            ? err.message
+                            : 'تعذّر العودة إلى الموقع الحقيقي حالياً.'
+                        );
+                      });
+                    }}
+                    className="px-2 py-1 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold transition-colors disabled:opacity-60"
+                  >
+                    العودة لـ GPS
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleOpenMapFromSettings}
@@ -781,13 +822,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 >
                   تغيير على الخريطة
                 </button>
-                <span className="font-bold text-[#FF6B8B]">
-                  {currentUser.isCustomLocation
-                    ? 'موقع مخصص'
-                    : permissions.location === 'granted'
-                    ? 'مسموح'
-                    : 'عند الطلب'}
-                </span>
               </div>
             </div>
             <div className="flex items-center justify-between text-xs py-1">

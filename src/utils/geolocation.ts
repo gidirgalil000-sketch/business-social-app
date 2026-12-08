@@ -1,8 +1,22 @@
 import { UserProfile } from '../types/app';
+import { ALL_COUNTRIES } from '../data/countries';
 
 export interface Coordinates {
   latitude: number;
   longitude: number;
+}
+
+export interface CountryLocationMeta {
+  countryCode: string;
+  countryNameAr: string;
+  countryFlag: string;
+}
+
+export interface ResolvedLocationDetails extends Coordinates {
+  city?: string;
+  countryCode?: string;
+  countryNameAr?: string;
+  countryFlag?: string;
 }
 
 const EARTH_RADIUS_KM = 6371;
@@ -353,4 +367,329 @@ export function resolveUserDistance(
     distanceLabel: target.city?.trim() ? target.city.trim() : target.countryNameAr || 'غير محدد',
     usedRealGps: false,
   };
+}
+
+function normalizeArabicText(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[\u064B-\u065F]/g, '');
+}
+
+function isoCodeToFlagEmoji(code: string): string {
+  const upper = code.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(upper)) return '🌍';
+  if (upper === 'SY') return 'SY';
+  return String.fromCodePoint(
+    127397 + upper.charCodeAt(0),
+    127397 + upper.charCodeAt(1)
+  );
+}
+
+export function resolveCountryMeta(
+  countryCode?: string | null,
+  countryNameHint?: string | null
+): CountryLocationMeta | null {
+  const cleanCode = (countryCode || '').trim().toUpperCase();
+  if (cleanCode) {
+    const byCode = ALL_COUNTRIES.find((c) => c.code.toUpperCase() === cleanCode);
+    if (byCode) {
+      return {
+        countryCode: byCode.code,
+        countryNameAr: byCode.nameAr,
+        countryFlag: byCode.flag,
+      };
+    }
+  }
+
+  const cleanHint = (countryNameHint || '').trim();
+  if (cleanHint) {
+    const normHint = normalizeArabicText(cleanHint);
+    const byName = ALL_COUNTRIES.find(
+      (c) =>
+        normalizeArabicText(c.nameAr) === normHint ||
+        c.nameEn.trim().toLowerCase() === cleanHint.toLowerCase() ||
+        normalizeArabicText(c.nameAr).includes(normHint) ||
+        normHint.includes(normalizeArabicText(c.nameAr))
+    );
+    if (byName) {
+      return {
+        countryCode: byName.code,
+        countryNameAr: byName.nameAr,
+        countryFlag: byName.flag,
+      };
+    }
+  }
+
+  if (/^[A-Z]{2}$/.test(cleanCode)) {
+    return {
+      countryCode: cleanCode,
+      countryNameAr: cleanHint || cleanCode,
+      countryFlag: isoCodeToFlagEmoji(cleanCode),
+    };
+  }
+
+  return null;
+}
+
+export function resolvePresetCityDetails(city: MapPresetCity): ResolvedLocationDetails {
+  const countryMeta = resolveCountryMeta(city.countryCode, city.countryAr);
+  return {
+    latitude: clampLatLng(city.latitude, city.longitude).latitude,
+    longitude: clampLatLng(city.latitude, city.longitude).longitude,
+    city: city.nameAr,
+    countryCode: countryMeta?.countryCode || city.countryCode,
+    countryNameAr: countryMeta?.countryNameAr || city.countryAr,
+    countryFlag: countryMeta?.countryFlag || isoCodeToFlagEmoji(city.countryCode),
+  };
+}
+
+export function findNearestPresetCity(
+  lat: number,
+  lng: number,
+  maxDistanceKm = 250
+): { city: MapPresetCity; distanceKm: number } | null {
+  if (!isValidCoordinates(lat, lng)) return null;
+  let best: MapPresetCity | null = null;
+  let minDist = Infinity;
+  for (const c of MAP_PRESET_CITIES) {
+    const d = calculateHaversineDistanceKm(lat, lng, c.latitude, c.longitude);
+    if (d < minDist) {
+      minDist = d;
+      best = c;
+    }
+  }
+  if (best && minDist <= maxDistanceKm) {
+    return { city: best, distanceKm: minDist };
+  }
+  return null;
+}
+
+export function matchPresetCityOrCountry(rawQuery: string): ResolvedLocationDetails | null {
+  const norm = normalizeArabicText(rawQuery);
+  if (!norm) return null;
+
+  const exactCity = MAP_PRESET_CITIES.find(
+    (c) =>
+      normalizeArabicText(c.nameAr) === norm ||
+      c.nameEn.trim().toLowerCase() === rawQuery.trim().toLowerCase()
+  );
+  if (exactCity) return resolvePresetCityDetails(exactCity);
+
+  const partialCity = MAP_PRESET_CITIES.find(
+    (c) =>
+      normalizeArabicText(c.nameAr).includes(norm) ||
+      c.nameEn.toLowerCase().includes(rawQuery.trim().toLowerCase()) ||
+      normalizeArabicText(c.countryAr) === norm ||
+      normalizeArabicText(c.countryAr).includes(norm)
+  );
+  if (partialCity) return resolvePresetCityDetails(partialCity);
+
+  const matchedCountry = ALL_COUNTRIES.find(
+    (c) =>
+      normalizeArabicText(c.nameAr) === norm ||
+      c.nameEn.trim().toLowerCase() === rawQuery.trim().toLowerCase()
+  );
+  if (matchedCountry) {
+    const presetForCountry = MAP_PRESET_CITIES.find(
+      (p) => p.countryCode.toUpperCase() === matchedCountry.code.toUpperCase()
+    );
+    if (presetForCountry) {
+      return resolvePresetCityDetails(presetForCountry);
+    }
+    const fallbackCoords = COUNTRY_COORDS[matchedCountry.code.toUpperCase()];
+    if (fallbackCoords) {
+      return {
+        latitude: fallbackCoords.latitude,
+        longitude: fallbackCoords.longitude,
+        city: matchedCountry.cities[0] || matchedCountry.nameAr,
+        countryCode: matchedCountry.code,
+        countryNameAr: matchedCountry.nameAr,
+        countryFlag: matchedCountry.flag,
+      };
+    }
+  }
+
+  return null;
+}
+
+interface NominatimAddress {
+  city?: string;
+  town?: string;
+  village?: string;
+  municipality?: string;
+  county?: string;
+  state?: string;
+  region?: string;
+  country?: string;
+  country_code?: string;
+}
+
+export async function reverseGeocodeCoordinates(
+  lat: number,
+  lng: number,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<ResolvedLocationDetails> {
+  const clamped = clampLatLng(lat, lng);
+  const nearest = findNearestPresetCity(clamped.latitude, clamped.longitude, 250);
+  const fallbackPreset = nearest ? resolvePresetCityDetails(nearest.city) : null;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const externalSignal = options?.signal;
+  const onExternalAbort = () => {
+    try {
+      controller?.abort();
+    } catch {
+      // ignore
+    }
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      return {
+        ...clamped,
+        city: fallbackPreset?.city,
+        countryCode: fallbackPreset?.countryCode,
+        countryNameAr: fallbackPreset?.countryNameAr,
+        countryFlag: fallbackPreset?.countryFlag,
+      };
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  const timeoutId = window.setTimeout(() => {
+    try {
+      controller?.abort();
+    } catch {
+      // ignore
+    }
+  }, options?.timeoutMs ?? 4000);
+
+  try {
+    const resp = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${encodeURIComponent(
+        clamped.latitude
+      )}&lon=${encodeURIComponent(clamped.longitude)}&zoom=10&accept-language=ar`,
+      controller ? { signal: controller.signal } : undefined
+    );
+    if (!resp.ok) {
+      throw new Error('reverse_geo_failed');
+    }
+    const data = (await resp.json()) as {
+      name?: string;
+      display_name?: string;
+      address?: NominatimAddress;
+    };
+    const addr = data.address;
+    const rawCity =
+      addr?.city ||
+      addr?.town ||
+      addr?.village ||
+      addr?.municipality ||
+      addr?.county ||
+      addr?.state ||
+      addr?.region ||
+      data.name ||
+      addr?.country ||
+      '';
+    const countryMeta = resolveCountryMeta(addr?.country_code, addr?.country);
+    const cleanCity = rawCity.trim().slice(0, 80);
+
+    return {
+      latitude: clamped.latitude,
+      longitude: clamped.longitude,
+      city: cleanCity || fallbackPreset?.city || countryMeta?.countryNameAr || 'موقع مخصص',
+      countryCode: countryMeta?.countryCode || fallbackPreset?.countryCode,
+      countryNameAr: countryMeta?.countryNameAr || fallbackPreset?.countryNameAr,
+      countryFlag: countryMeta?.countryFlag || fallbackPreset?.countryFlag,
+    };
+  } catch {
+    return {
+      latitude: clamped.latitude,
+      longitude: clamped.longitude,
+      city: fallbackPreset?.city || 'موقع مخصص',
+      countryCode: fallbackPreset?.countryCode,
+      countryNameAr: fallbackPreset?.countryNameAr,
+      countryFlag: fallbackPreset?.countryFlag,
+    };
+  } finally {
+    window.clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
+export async function forwardGeocodeLocation(
+  rawQuery: string,
+  options?: { timeoutMs?: number }
+): Promise<ResolvedLocationDetails | null> {
+  const clean = rawQuery.trim();
+  if (!clean) return null;
+
+  const presetMatch = matchPresetCityOrCountry(clean);
+  if (presetMatch) return presetMatch;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = window.setTimeout(() => {
+    try {
+      controller?.abort();
+    } catch {
+      // ignore
+    }
+  }, options?.timeoutMs ?? 4500);
+
+  try {
+    const resp = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&accept-language=ar&q=${encodeURIComponent(
+        clean
+      )}`,
+      controller ? { signal: controller.signal } : undefined
+    );
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as Array<{
+      lat?: string;
+      lon?: string;
+      name?: string;
+      display_name?: string;
+      address?: NominatimAddress;
+    }>;
+    if (!Array.isArray(data) || data.length === 0) return null;
+
+    const first = data[0];
+    const parsedLat = Number(first.lat);
+    const parsedLng = Number(first.lon);
+    if (!isValidCoordinates(parsedLat, parsedLng)) return null;
+
+    const clamped = clampLatLng(parsedLat, parsedLng);
+    const addr = first.address;
+    const rawCity =
+      addr?.city ||
+      addr?.town ||
+      addr?.village ||
+      addr?.municipality ||
+      addr?.state ||
+      first.name ||
+      first.display_name?.split(',')[0] ||
+      clean;
+    const countryMeta = resolveCountryMeta(addr?.country_code, addr?.country);
+    const nearest = findNearestPresetCity(clamped.latitude, clamped.longitude, 180);
+
+    return {
+      latitude: clamped.latitude,
+      longitude: clamped.longitude,
+      city: rawCity.trim().slice(0, 80),
+      countryCode: countryMeta?.countryCode || nearest?.city.countryCode,
+      countryNameAr: countryMeta?.countryNameAr || nearest?.city.countryAr,
+      countryFlag:
+        countryMeta?.countryFlag ||
+        (nearest ? isoCodeToFlagEmoji(nearest.city.countryCode) : undefined),
+    };
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 }

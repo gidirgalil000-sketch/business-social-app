@@ -188,6 +188,7 @@ import {
   getFallbackCityCoordinates,
   isValidCoordinates,
   resolveUserDistance,
+  reverseGeocodeCoordinates,
   roundCoordinate,
 } from './utils/geolocation';
 import {
@@ -1237,6 +1238,11 @@ export default function App() {
             setIsSyncingLocation(false);
             lastLocationSyncMsRef.current = Date.now();
 
+            // Prevent an in-flight background GPS callback from overwriting a custom map location
+            if (!clearCustomLocation && currentUserRef.current?.isCustomLocation) {
+              return;
+            }
+
             const safeLat = roundCoordinate(position.coords.latitude);
             const safeLng = roundCoordinate(position.coords.longitude);
             const updatedAtMs = Date.now();
@@ -1244,17 +1250,23 @@ export default function App() {
             setPermissions((prev) =>
               prev.location === 'granted' ? prev : { ...prev, location: 'granted' }
             );
-            setCurrentUser((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    latitude: safeLat,
-                    longitude: safeLng,
-                    locationUpdatedAtMs: updatedAtMs,
-                    ...(clearCustomLocation ? { isCustomLocation: false } : {}),
-                  }
-                : prev
-            );
+            setCurrentUser((prev) => {
+              if (!prev) return prev;
+              if (!clearCustomLocation && prev.isCustomLocation) return prev;
+              const nextUser: UserProfile = {
+                ...prev,
+                latitude: safeLat,
+                longitude: safeLng,
+                locationUpdatedAtMs: updatedAtMs,
+                ...(clearCustomLocation ? { isCustomLocation: false } : {}),
+              };
+              if (authModeRef.current === 'firebase' && prev.id) {
+                const cachedPts =
+                  readCachedProfile(prev.id)?.pointsBalance ?? nextUser.pointsBalance ?? 0;
+                writeCachedProfile(prev.id, nextUser, cachedPts);
+              }
+              return nextUser;
+            });
 
             const activeUser = currentUserRef.current;
             if (authModeRef.current === 'firebase' && activeUser?.id) {
@@ -1318,6 +1330,9 @@ export default function App() {
       latitude: number;
       longitude: number;
       city?: string;
+      countryCode?: string;
+      countryNameAr?: string;
+      countryFlag?: string;
     }): Promise<CustomLocationUpdateResult> => {
       const activeUser = currentUserRef.current;
       if (!activeUser?.id || !isValidCoordinates(coords.latitude, coords.longitude)) {
@@ -1332,6 +1347,9 @@ export default function App() {
       const safeLat = roundCoordinate(coords.latitude);
       const safeLng = roundCoordinate(coords.longitude);
       const cleanCity = coords.city?.trim() || undefined;
+      const cleanCountryCode = coords.countryCode?.trim().toUpperCase() || undefined;
+      const cleanCountryNameAr = coords.countryNameAr?.trim() || undefined;
+      const cleanCountryFlag = coords.countryFlag?.trim() || undefined;
       const isPaidVip =
         activeUser.vipTier === 'vip' ||
         activeUser.vipTier === 'svip' ||
@@ -1358,7 +1376,12 @@ export default function App() {
           safeLat,
           safeLng,
           activeUser.vipTier,
-          cleanCity
+          cleanCity,
+          {
+            countryCode: cleanCountryCode,
+            countryNameAr: cleanCountryNameAr,
+            countryFlag: cleanCountryFlag,
+          }
         );
         if (!res.updated) {
           if (res.lastCustomLocationAtMs) {
@@ -1377,13 +1400,19 @@ export default function App() {
         }
 
         const updatedAtMs = Date.now();
+        const appliedCity = res.city || cleanCity || activeUser.city;
+        const appliedCountryName =
+          res.countryNameAr || cleanCountryNameAr || activeUser.countryNameAr;
         setCurrentUser((prev) => {
           if (!prev) return prev;
           const nextUser: UserProfile = {
             ...prev,
             latitude: res.latitude ?? safeLat,
             longitude: res.longitude ?? safeLng,
-            city: res.city || prev.city,
+            city: res.city || cleanCity || prev.city,
+            countryCode: res.countryCode || cleanCountryCode || prev.countryCode,
+            countryNameAr: res.countryNameAr || cleanCountryNameAr || prev.countryNameAr,
+            countryFlag: res.countryFlag || cleanCountryFlag || prev.countryFlag,
             isCustomLocation: true,
             lastCustomLocationAtMs: res.lastCustomLocationAtMs ?? updatedAtMs,
             locationUpdatedAtMs: updatedAtMs,
@@ -1393,11 +1422,21 @@ export default function App() {
           writeCachedProfile(activeUser.id, nextUser, cachedPts);
           return nextUser;
         });
-        showToast('تم تغيير موقعك على الخريطة وتحديث المسافات');
+        const labelParts = [
+          appliedCity,
+          appliedCountryName && appliedCountryName !== appliedCity ? appliedCountryName : '',
+        ].filter(Boolean);
+        showToast(
+          labelParts.length > 0
+            ? `تم تغيير موقعك إلى ${labelParts.join('، ')} وتحديث القريبين والملف الشخصي`
+            : 'تم تغيير موقعك على الخريطة وتحديث القريبين والملف الشخصي'
+        );
         return res;
       }
 
       // Demo mode
+      const appliedCity = cleanCity || activeUser.city;
+      const appliedCountryName = cleanCountryNameAr || activeUser.countryNameAr;
       setCurrentUser((prev) => {
         if (!prev) return prev;
         const nextUser: UserProfile = {
@@ -1405,6 +1444,9 @@ export default function App() {
           latitude: safeLat,
           longitude: safeLng,
           city: cleanCity || prev.city,
+          countryCode: cleanCountryCode || prev.countryCode,
+          countryNameAr: cleanCountryNameAr || prev.countryNameAr,
+          countryFlag: cleanCountryFlag || prev.countryFlag,
           isCustomLocation: true,
           lastCustomLocationAtMs: nowMs,
           locationUpdatedAtMs: nowMs,
@@ -1414,12 +1456,23 @@ export default function App() {
         writeCachedProfile(activeUser.id, nextUser, cachedPts);
         return nextUser;
       });
-      showToast('تم تغيير موقعك على الخريطة وتحديث المسافات');
+      const labelParts = [
+        appliedCity,
+        appliedCountryName && appliedCountryName !== appliedCity ? appliedCountryName : '',
+      ].filter(Boolean);
+      showToast(
+        labelParts.length > 0
+          ? `تم تغيير موقعك إلى ${labelParts.join('، ')} وتحديث القريبين والملف الشخصي`
+          : 'تم تغيير موقعك على الخريطة وتحديث القريبين والملف الشخصي'
+      );
       return {
         updated: true,
         latitude: safeLat,
         longitude: safeLng,
         city: cleanCity,
+        countryCode: cleanCountryCode,
+        countryNameAr: cleanCountryNameAr,
+        countryFlag: cleanCountryFlag,
         lastCustomLocationAtMs: nowMs,
         nextEligibleAtMs: isPaidVip ? null : nowMs + CUSTOM_LOCATION_COOLDOWN_MS,
       };
@@ -1431,47 +1484,87 @@ export default function App() {
     const activeUser = currentUserRef.current;
     if (!activeUser?.id) return;
 
+    const persistRealLocation = async (
+      safeLat: number,
+      safeLng: number,
+      message: string,
+      resolvedDetails?: {
+        city?: string;
+        countryCode?: string;
+        countryNameAr?: string;
+        countryFlag?: string;
+      }
+    ) => {
+      if (authModeRef.current === 'firebase') {
+        await updateUserLocationInFirestore(activeUser.id, safeLat, safeLng, {
+          clearCustomLocation: true,
+          city: resolvedDetails?.city,
+          countryCode: resolvedDetails?.countryCode,
+          countryNameAr: resolvedDetails?.countryNameAr,
+          countryFlag: resolvedDetails?.countryFlag,
+          throwOnError: true,
+        });
+      }
+      const updatedAtMs = Date.now();
+      setCurrentUser((prev) => {
+        if (!prev) return prev;
+        const nextUser: UserProfile = {
+          ...prev,
+          latitude: safeLat,
+          longitude: safeLng,
+          city: resolvedDetails?.city || prev.city,
+          countryCode: resolvedDetails?.countryCode || prev.countryCode,
+          countryNameAr: resolvedDetails?.countryNameAr || prev.countryNameAr,
+          countryFlag: resolvedDetails?.countryFlag || prev.countryFlag,
+          isCustomLocation: false,
+          locationUpdatedAtMs: updatedAtMs,
+        };
+        const cachedPts =
+          readCachedProfile(activeUser.id)?.pointsBalance ?? nextUser.pointsBalance ?? 0;
+        writeCachedProfile(activeUser.id, nextUser, cachedPts);
+        return nextUser;
+      });
+      showToast(message);
+    };
+
     const applyFallbackRealLocation = async (message: string) => {
       const cityFallback = getFallbackCityCoordinates(activeUser.city, activeUser.countryCode);
       const targetLat = cityFallback?.latitude ?? activeUser.latitude ?? 24.7136;
       const targetLng = cityFallback?.longitude ?? activeUser.longitude ?? 46.6753;
       const safeLat = roundCoordinate(targetLat);
       const safeLng = roundCoordinate(targetLng);
-      const updatedAtMs = Date.now();
-
-      setCurrentUser((prev) =>
-        prev
-          ? {
-              ...prev,
-              latitude: safeLat,
-              longitude: safeLng,
-              isCustomLocation: false,
-              locationUpdatedAtMs: updatedAtMs,
-            }
-          : prev
-      );
-
-      if (authModeRef.current === 'firebase') {
-        await updateUserLocationInFirestore(activeUser.id, safeLat, safeLng, {
-          clearCustomLocation: true,
-        });
-      }
-      showToast(message);
+      await persistRealLocation(safeLat, safeLng, message);
     };
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      await applyFallbackRealLocation('تمت العودة لموقع مدينتك المسجل (GPS غير مدعوم في المتصفح)');
+      try {
+        await applyFallbackRealLocation('تمت العودة لموقع مدينتك المسجل (GPS غير مدعوم في المتصفح)');
+      } catch (err) {
+        const errObj =
+          err instanceof Error ? err : new Error('تعذّر حفظ الموقع الحقيقي في قاعدة البيانات.');
+        showToast(errObj.message);
+        throw errObj;
+      }
       return;
     }
 
     setIsSyncingLocation(true);
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
       let settled = false;
-      const finish = () => {
+      const finishOk = () => {
         if (settled) return;
         settled = true;
         setIsSyncingLocation(false);
         resolve();
+      };
+      const finishErr = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        setIsSyncingLocation(false);
+        const errObj =
+          err instanceof Error ? err : new Error('تعذّر حفظ الموقع الحقيقي في قاعدة البيانات.');
+        showToast(errObj.message);
+        reject(errObj);
       };
 
       try {
@@ -1480,30 +1573,29 @@ export default function App() {
             lastLocationSyncMsRef.current = Date.now();
             const safeLat = roundCoordinate(position.coords.latitude);
             const safeLng = roundCoordinate(position.coords.longitude);
-            const updatedAtMs = Date.now();
 
             setPermissions((prev) =>
               prev.location === 'granted' ? prev : { ...prev, location: 'granted' }
             );
-            setCurrentUser((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    latitude: safeLat,
-                    longitude: safeLng,
-                    isCustomLocation: false,
-                    locationUpdatedAtMs: updatedAtMs,
-                  }
-                : prev
-            );
 
-            if (authModeRef.current === 'firebase') {
-              void updateUserLocationInFirestore(activeUser.id, safeLat, safeLng, {
-                clearCustomLocation: true,
-              });
-            }
-            showToast('تمت العودة إلى موقعك الحقيقي (GPS) وتحديث المسافات');
-            finish();
+            void reverseGeocodeCoordinates(safeLat, safeLng, { timeoutMs: 3000 })
+              .catch(() => null)
+              .then((resolved) =>
+                persistRealLocation(
+                  safeLat,
+                  safeLng,
+                  'تمت العودة إلى موقعك الحقيقي (GPS) وتحديث القريبين والملف الشخصي',
+                  resolved
+                    ? {
+                        city: resolved.city,
+                        countryCode: resolved.countryCode,
+                        countryNameAr: resolved.countryNameAr,
+                        countryFlag: resolved.countryFlag,
+                      }
+                    : undefined
+                )
+              )
+              .then(finishOk, finishErr);
           },
           (geoErr) => {
             if (geoErr?.code === 1) {
@@ -1513,7 +1605,7 @@ export default function App() {
               geoErr?.code === 1
                 ? 'إذن GPS مغلق — تمت العودة إلى موقع مدينتك المسجل'
                 : 'تعذّر قراءة GPS الآن — تمت العودة إلى موقع مدينتك المسجل'
-            ).finally(finish);
+            ).then(finishOk, finishErr);
           },
           {
             enableHighAccuracy: false,
@@ -1522,8 +1614,9 @@ export default function App() {
           }
         );
       } catch {
-        void applyFallbackRealLocation('تعذّر قراءة GPS الآن — تمت العودة إلى موقع مدينتك المسجل').finally(
-          finish
+        void applyFallbackRealLocation('تعذّر قراءة GPS الآن — تمت العودة إلى موقع مدينتك المسجل').then(
+          finishOk,
+          finishErr
         );
       }
     });
@@ -1576,6 +1669,8 @@ export default function App() {
       currentUser?.longitude,
       currentUser?.city,
       currentUser?.countryCode,
+      currentUser?.countryNameAr,
+      currentUser?.isCustomLocation,
     ]
   );
 
@@ -3712,6 +3807,8 @@ export default function App() {
               locationPermission={permissions.location}
               isSyncingLocation={isSyncingLocation}
               onRequestLocationPermission={() => syncCurrentUserLocation({ interactive: true })}
+              onConfirmCustomLocation={handleConfirmCustomMapLocation}
+              onResetToRealGps={handleResetToRealGpsLocation}
               onSelectUser={handleSelectProfileUser}
               onCreateGroup={handleCreateGroup}
               onJoinGroup={handleJoinGroup}

@@ -15,15 +15,21 @@ import {
 } from 'lucide-react';
 import { UserProfile } from '../types/app';
 import {
+  CountryLocationMeta,
   CUSTOM_LOCATION_COOLDOWN_MS,
   MAP_PRESET_CITIES,
   MapPresetCity,
-  calculateHaversineDistanceKm,
+  ResolvedLocationDetails,
   clampLatLng,
+  findNearestPresetCity,
   formatCooldownClock,
   formatCooldownRemainingArabic,
+  forwardGeocodeLocation,
   getFallbackCityCoordinates,
   isValidCoordinates,
+  resolveCountryMeta,
+  resolvePresetCityDetails,
+  reverseGeocodeCoordinates,
 } from '../utils/geolocation';
 import { CustomLocationUpdateResult } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
@@ -37,6 +43,9 @@ interface LocationPickerModalProps {
     latitude: number;
     longitude: number;
     city?: string;
+    countryCode?: string;
+    countryNameAr?: string;
+    countryFlag?: string;
   }) => Promise<CustomLocationUpdateResult | void>;
   onResetToRealGps: () => Promise<void> | void;
   onOpenVipCarousel: () => void;
@@ -66,6 +75,16 @@ function createPinkPinIcon(): L.DivIcon {
   });
 }
 
+function getInitialCenterFromUser(user: UserProfile) {
+  if (isValidCoordinates(user.latitude, user.longitude)) {
+    return clampLatLng(user.latitude!, user.longitude!);
+  }
+  const fallback = getFallbackCityCoordinates(user.city, user.countryCode);
+  return fallback
+    ? clampLatLng(fallback.latitude, fallback.longitude)
+    : { latitude: 24.7136, longitude: 46.6753 };
+}
+
 export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   open,
   onClose,
@@ -77,18 +96,22 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
 }) => {
   useRegisterBackHandler(open, onClose, 52);
 
-  const initialCenter = useMemo(() => {
-    if (isValidCoordinates(currentUser.latitude, currentUser.longitude)) {
-      return clampLatLng(currentUser.latitude!, currentUser.longitude!);
-    }
-    const fallback = getFallbackCityCoordinates(currentUser.city, currentUser.countryCode);
-    return fallback
-      ? clampLatLng(fallback.latitude, fallback.longitude)
-      : { latitude: 24.7136, longitude: 46.6753 };
-  }, [currentUser.latitude, currentUser.longitude, currentUser.city, currentUser.countryCode]);
+  const initialSeed = useMemo(() => {
+    const center = getInitialCenterFromUser(currentUser);
+    const countryMeta = resolveCountryMeta(currentUser.countryCode, currentUser.countryNameAr);
+    return {
+      center,
+      city: currentUser.city || '',
+      countryMeta,
+    };
+  }, [currentUser]);
 
-  const [selectedPin, setSelectedPin] = useState(initialCenter);
-  const [selectedCityName, setSelectedCityName] = useState<string>(currentUser.city || '');
+  const [selectedPin, setSelectedPin] = useState(initialSeed.center);
+  const [selectedCityName, setSelectedCityName] = useState<string>(initialSeed.city);
+  const [selectedCountryMeta, setSelectedCountryMeta] = useState<CountryLocationMeta | null>(
+    initialSeed.countryMeta
+  );
+  const [resolvingPlaceLabel, setResolvingPlaceLabel] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchingRemote, setSearchingRemote] = useState(false);
@@ -99,67 +122,119 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [mapInitError, setMapInitError] = useState(false);
 
+  const wasOpenRef = useRef(false);
+  const openSeedRef = useRef(initialSeed);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const leafletMapRef = useRef<L.Map | null>(null);
   const leafletMarkerRef = useRef<L.Marker | null>(null);
   const reverseGeoAbortRef = useRef<AbortController | null>(null);
+  const reverseGeoSeqRef = useRef(0);
+  const pendingReverseGeoRef = useRef<Promise<ResolvedLocationDetails> | null>(null);
+  const hasUserModifiedPinRef = useRef(false);
+  const isSearchInputPendingRef = useRef(false);
 
-  const resolveCityLabelForCoords = useCallback(async (lat: number, lng: number) => {
-    // Immediate nearest preset fallback so city label is never blanked
-    let nearestName = '';
-    let minDist = Infinity;
-    for (const c of MAP_PRESET_CITIES) {
-      const d = calculateHaversineDistanceKm(lat, lng, c.latitude, c.longitude);
-      if (d < minDist) {
-        minDist = d;
-        nearestName = c.nameAr;
+  const moveMapToCoordinates = useCallback((lat: number, lng: number, zoomLevel = 11) => {
+    const clamped = clampLatLng(lat, lng);
+    setSelectedPin(clamped);
+    try {
+      if (leafletMarkerRef.current) {
+        leafletMarkerRef.current.setLatLng([clamped.latitude, clamped.longitude]);
       }
-    }
-    if (nearestName && minDist <= 250) {
-      setSelectedCityName(nearestName);
-    }
-
-    try {
-      reverseGeoAbortRef.current?.abort();
-    } catch {
-      // ignore abort
-    }
-    const controller = new AbortController();
-    reverseGeoAbortRef.current = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(), 3500);
-    try {
-      const resp = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
-          lat
-        )}&lon=${encodeURIComponent(lng)}&zoom=10&accept-language=ar`,
-        { signal: controller.signal }
-      );
-      if (!resp.ok) return;
-      const data = (await resp.json()) as {
-        address?: {
-          city?: string;
-          town?: string;
-          village?: string;
-          state?: string;
-          country?: string;
-        };
-      };
-      const resolved =
-        data.address?.city ||
-        data.address?.town ||
-        data.address?.village ||
-        data.address?.state ||
-        data.address?.country ||
-        '';
-      if (resolved.trim()) {
-        setSelectedCityName(resolved.trim().slice(0, 80));
+      if (leafletMapRef.current) {
+        leafletMapRef.current.setView([clamped.latitude, clamped.longitude], zoomLevel, {
+          animate: true,
+        });
       }
     } catch {
-      // Keep nearest fallback silently on network/abort errors
-    } finally {
-      window.clearTimeout(timeoutId);
+      // Non-fatal map pan error
     }
+    return clamped;
   }, []);
+
+  const applyResolvedLocationDetails = useCallback(
+    (resolved: ResolvedLocationDetails, options?: { panMap?: boolean; zoomLevel?: number }) => {
+      const clamped = options?.panMap
+        ? moveMapToCoordinates(resolved.latitude, resolved.longitude, options.zoomLevel ?? 11)
+        : clampLatLng(resolved.latitude, resolved.longitude);
+      if (!options?.panMap) {
+        setSelectedPin(clamped);
+      }
+      if (resolved.city?.trim()) {
+        setSelectedCityName(resolved.city.trim().slice(0, 80));
+      } else if (resolved.countryNameAr?.trim()) {
+        setSelectedCityName(resolved.countryNameAr.trim().slice(0, 80));
+      }
+      const nextMeta = resolveCountryMeta(resolved.countryCode, resolved.countryNameAr);
+      if (nextMeta) {
+        setSelectedCountryMeta(nextMeta);
+      }
+    },
+    [moveMapToCoordinates]
+  );
+
+  const resolveLocationForCoords = useCallback(
+    (lat: number, lng: number) => {
+      const clamped = clampLatLng(lat, lng);
+      hasUserModifiedPinRef.current = true;
+      isSearchInputPendingRef.current = false;
+      setSelectedPin(clamped);
+      setActionError('');
+      setSearchNotice('');
+
+      const nearest = findNearestPresetCity(clamped.latitude, clamped.longitude, 160);
+      if (nearest) {
+        const presetDetails = resolvePresetCityDetails(nearest.city);
+        setSelectedCityName(presetDetails.city || '');
+        setSelectedCountryMeta(
+          resolveCountryMeta(presetDetails.countryCode, presetDetails.countryNameAr)
+        );
+      } else {
+        setSelectedCityName('');
+        setSelectedCountryMeta(null);
+      }
+
+      try {
+        reverseGeoAbortRef.current?.abort();
+      } catch {
+        // ignore abort
+      }
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      reverseGeoAbortRef.current = controller;
+      const seq = ++reverseGeoSeqRef.current;
+      setResolvingPlaceLabel(true);
+
+      const lookupPromise = reverseGeocodeCoordinates(clamped.latitude, clamped.longitude, {
+        signal: controller?.signal,
+        timeoutMs: 3500,
+      })
+        .then((details) => {
+          if (seq === reverseGeoSeqRef.current) {
+            if (details.city?.trim()) {
+              setSelectedCityName(details.city.trim().slice(0, 80));
+            }
+            const resolvedMeta = resolveCountryMeta(details.countryCode, details.countryNameAr);
+            if (resolvedMeta) {
+              setSelectedCountryMeta(resolvedMeta);
+            }
+          }
+          return details;
+        })
+        .finally(() => {
+          if (seq === reverseGeoSeqRef.current) {
+            setResolvingPlaceLabel(false);
+            pendingReverseGeoRef.current = null;
+          }
+        });
+
+      pendingReverseGeoRef.current = lookupPromise;
+    },
+    []
+  );
+
+  const resolveLocationForCoordsRef = useRef(resolveLocationForCoords);
+  useEffect(() => {
+    resolveLocationForCoordsRef.current = resolveLocationForCoords;
+  }, [resolveLocationForCoords]);
 
   const isPaidVip =
     currentUser.vipTier === 'vip' ||
@@ -174,17 +249,34 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
 
   const isCooldownLocked = !isPaidVip && remainingCooldownMs > 0;
 
-  // Reset modal internal state cleanly when opened
+  // Reset modal internal state ONLY when transitioning from closed -> open
   useEffect(() => {
-    if (!open) return;
-    setSelectedPin(initialCenter);
-    setSelectedCityName(currentUser.city || '');
-    setSearchQuery('');
-    setSearchNotice('');
-    setActionError('');
-    setMapInitError(false);
-    setNowMs(Date.now());
-  }, [open, initialCenter, currentUser.city]);
+    if (open && !wasOpenRef.current) {
+      wasOpenRef.current = true;
+      const freshSeed = {
+        center: getInitialCenterFromUser(currentUser),
+        city: currentUser.city || '',
+        countryMeta: resolveCountryMeta(currentUser.countryCode, currentUser.countryNameAr),
+      };
+      openSeedRef.current = freshSeed;
+      hasUserModifiedPinRef.current = false;
+      isSearchInputPendingRef.current = false;
+      pendingReverseGeoRef.current = null;
+      reverseGeoSeqRef.current += 1;
+
+      setSelectedPin(freshSeed.center);
+      setSelectedCityName(freshSeed.city);
+      setSelectedCountryMeta(freshSeed.countryMeta);
+      setResolvingPlaceLabel(false);
+      setSearchQuery('');
+      setSearchNotice('');
+      setActionError('');
+      setMapInitError(false);
+      setNowMs(Date.now());
+    } else if (!open && wasOpenRef.current) {
+      wasOpenRef.current = false;
+    }
+  }, [open, currentUser]);
 
   // Live 1s countdown ticker while cooldown is active
   useEffect(() => {
@@ -195,18 +287,19 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
     return () => window.clearInterval(timer);
   }, [open, isCooldownLocked]);
 
-  // Initialize free OpenStreetMap Leaflet map safely when modal opens
+  // Initialize OpenStreetMap Leaflet map strictly once per modal open
   useEffect(() => {
     if (!open) return;
     const container = mapContainerRef.current;
     if (!container) return;
 
+    const startCenter = openSeedRef.current.center;
     let mapInstance: L.Map | null = null;
     let markerInstance: L.Marker | null = null;
 
     try {
       mapInstance = L.map(container, {
-        center: [initialCenter.latitude, initialCenter.longitude],
+        center: [startCenter.latitude, startCenter.longitude],
         zoom: 11,
         zoomControl: true,
         attributionControl: true,
@@ -218,7 +311,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
         attribution: '© OpenStreetMap',
       }).addTo(mapInstance);
 
-      markerInstance = L.marker([initialCenter.latitude, initialCenter.longitude], {
+      markerInstance = L.marker([startCenter.latitude, startCenter.longitude], {
         icon: createPinkPinIcon(),
         draggable: true,
       }).addTo(mapInstance);
@@ -227,10 +320,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
         if (!markerInstance) return;
         const pos = markerInstance.getLatLng();
         const clamped = clampLatLng(pos.lat, pos.lng);
-        setSelectedPin(clamped);
-        setActionError('');
-        setSearchNotice('');
-        void resolveCityLabelForCoords(clamped.latitude, clamped.longitude);
+        resolveLocationForCoordsRef.current(clamped.latitude, clamped.longitude);
       });
 
       mapInstance.on('click', (e: L.LeafletMouseEvent) => {
@@ -238,16 +328,12 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
         if (markerInstance) {
           markerInstance.setLatLng([clamped.latitude, clamped.longitude]);
         }
-        setSelectedPin(clamped);
-        setActionError('');
-        setSearchNotice('');
-        void resolveCityLabelForCoords(clamped.latitude, clamped.longitude);
+        resolveLocationForCoordsRef.current(clamped.latitude, clamped.longitude);
       });
 
       leafletMapRef.current = mapInstance;
       leafletMarkerRef.current = markerInstance;
 
-      // Ensure proper sizing once modal finishes opening animation
       const rafId = window.requestAnimationFrame(() => {
         mapInstance?.invalidateSize();
       });
@@ -275,24 +361,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       setMapInitError(true);
       return undefined;
     }
-  }, [open, initialCenter.latitude, initialCenter.longitude, resolveCityLabelForCoords]);
-
-  const moveMapToCoordinates = useCallback((lat: number, lng: number, zoomLevel = 11) => {
-    const clamped = clampLatLng(lat, lng);
-    setSelectedPin(clamped);
-    try {
-      if (leafletMarkerRef.current) {
-        leafletMarkerRef.current.setLatLng([clamped.latitude, clamped.longitude]);
-      }
-      if (leafletMapRef.current) {
-        leafletMapRef.current.setView([clamped.latitude, clamped.longitude], zoomLevel, {
-          animate: true,
-        });
-      }
-    } catch {
-      // Non-fatal map pan error
-    }
-  }, []);
+  }, [open]);
 
   const matchingPresetCities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -312,18 +381,30 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
 
   const selectCityPreset = useCallback(
     (city: MapPresetCity) => {
-      moveMapToCoordinates(city.latitude, city.longitude, 11);
-      setSelectedCityName(city.nameAr);
+      try {
+        reverseGeoAbortRef.current?.abort();
+      } catch {
+        // ignore
+      }
+      pendingReverseGeoRef.current = null;
+      reverseGeoSeqRef.current += 1;
+      setResolvingPlaceLabel(false);
+
+      hasUserModifiedPinRef.current = true;
+      isSearchInputPendingRef.current = false;
+
+      const details = resolvePresetCityDetails(city);
+      applyResolvedLocationDetails(details, { panMap: true, zoomLevel: 11 });
       setSearchNotice('');
       setActionError('');
     },
-    [moveMapToCoordinates]
+    [applyResolvedLocationDetails]
   );
 
   const handleCitySearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = searchQuery.trim();
-    if (!raw) return;
+    if (!raw || searchingRemote) return;
     setSearchNotice('');
     setActionError('');
 
@@ -332,41 +413,23 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       return;
     }
 
-    setSearchingRemote(true);
-    let timeoutId: number | null = null;
     try {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      if (controller) {
-        timeoutId = window.setTimeout(() => controller.abort(), 3500);
-      }
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ar&q=${encodeURIComponent(
-          raw
-        )}`,
-        controller ? { signal: controller.signal } : undefined
-      );
-      if (!res.ok) {
-        throw new Error('search_failed');
-      }
-      const data = (await res.json()) as Array<{
-        lat?: string;
-        lon?: string;
-        display_name?: string;
-        name?: string;
-      }>;
-      if (Array.isArray(data) && data.length > 0) {
-        const parsedLat = Number(data[0].lat);
-        const parsedLng = Number(data[0].lon);
-        if (isValidCoordinates(parsedLat, parsedLng)) {
-          const resolvedName = (
-            data[0].name ||
-            data[0].display_name?.split(',')[0] ||
-            raw
-          ).trim();
-          moveMapToCoordinates(parsedLat, parsedLng, 11);
-          setSelectedCityName(resolvedName);
-          return;
-        }
+      reverseGeoAbortRef.current?.abort();
+    } catch {
+      // ignore
+    }
+    pendingReverseGeoRef.current = null;
+    reverseGeoSeqRef.current += 1;
+    setResolvingPlaceLabel(false);
+
+    setSearchingRemote(true);
+    try {
+      const resolved = await forwardGeocodeLocation(raw, { timeoutMs: 4500 });
+      if (resolved) {
+        hasUserModifiedPinRef.current = true;
+        isSearchInputPendingRef.current = false;
+        applyResolvedLocationDetails(resolved, { panMap: true, zoomLevel: 11 });
+        return;
       }
       setSearchNotice(
         'لم يتم العثور على المدينة أو الدولة، يمكنك النقر مباشرة على الخريطة لتحديد الموقع.'
@@ -376,7 +439,6 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
         'تعذّر البحث الإلكتروني حالياً، اختر من القائمة السريعة أو انقر مباشرة على الخريطة.'
       );
     } finally {
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
       setSearchingRemote(false);
     }
   };
@@ -394,11 +456,89 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
     setActionError('');
     setSubmitting(true);
     try {
+      let finalPin = selectedPin;
+      let finalCity = selectedCityName.trim();
+      let finalCountryMeta = selectedCountryMeta;
+
+      // If user typed a city/country directly and clicked Confirm without tapping Search or a suggestion chip
+      if (isSearchInputPendingRef.current && searchQuery.trim()) {
+        const raw = searchQuery.trim();
+        if (matchingPresetCities.length > 0) {
+          const presetDetails = resolvePresetCityDetails(matchingPresetCities[0]);
+          applyResolvedLocationDetails(presetDetails, { panMap: true, zoomLevel: 11 });
+          finalPin = { latitude: presetDetails.latitude, longitude: presetDetails.longitude };
+          finalCity = presetDetails.city || '';
+          finalCountryMeta = resolveCountryMeta(
+            presetDetails.countryCode,
+            presetDetails.countryNameAr
+          );
+          isSearchInputPendingRef.current = false;
+          hasUserModifiedPinRef.current = true;
+        } else {
+          const searched = await forwardGeocodeLocation(raw, { timeoutMs: 4500 });
+          if (!searched) {
+            setActionError(
+              'لم يتم العثور على المدينة أو الدولة المكتوبة. اختر من الاقتراحات أو حدّد موقعك على الخريطة أولاً.'
+            );
+            return;
+          }
+          applyResolvedLocationDetails(searched, { panMap: true, zoomLevel: 11 });
+          finalPin = { latitude: searched.latitude, longitude: searched.longitude };
+          finalCity = searched.city || raw;
+          finalCountryMeta = resolveCountryMeta(searched.countryCode, searched.countryNameAr);
+          isSearchInputPendingRef.current = false;
+          hasUserModifiedPinRef.current = true;
+        }
+      } else if (pendingReverseGeoRef.current) {
+        // Wait for an in-flight reverse-geocode lookup after dragging/clicking the map pin
+        try {
+          const resolved = await Promise.race([
+            pendingReverseGeoRef.current,
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2600)),
+          ]);
+          if (resolved) {
+            if (resolved.city?.trim()) {
+              finalCity = resolved.city.trim().slice(0, 80);
+            }
+            const meta = resolveCountryMeta(resolved.countryCode, resolved.countryNameAr);
+            if (meta) {
+              finalCountryMeta = meta;
+            }
+          }
+        } catch {
+          // Non-fatal; fallback logic below handles missing city/country
+        }
+      } else if (hasUserModifiedPinRef.current && (!finalCity || !finalCountryMeta?.countryCode)) {
+        const resolved = await reverseGeocodeCoordinates(finalPin.latitude, finalPin.longitude, {
+          timeoutMs: 2500,
+        });
+        if (resolved.city?.trim()) {
+          finalCity = resolved.city.trim().slice(0, 80);
+        }
+        const meta = resolveCountryMeta(resolved.countryCode, resolved.countryNameAr);
+        if (meta) {
+          finalCountryMeta = meta;
+        }
+      }
+
+      if (!finalCountryMeta && finalCity) {
+        const matchedCity = MAP_PRESET_CITIES.find(
+          (c) => c.nameAr === finalCity || c.nameEn.toLowerCase() === finalCity.toLowerCase()
+        );
+        if (matchedCity) {
+          finalCountryMeta = resolveCountryMeta(matchedCity.countryCode, matchedCity.countryAr);
+        }
+      }
+
       const res = await onConfirmLocation({
-        latitude: selectedPin.latitude,
-        longitude: selectedPin.longitude,
-        city: selectedCityName.trim() || undefined,
+        latitude: finalPin.latitude,
+        longitude: finalPin.longitude,
+        city: finalCity || undefined,
+        countryCode: finalCountryMeta?.countryCode,
+        countryNameAr: finalCountryMeta?.countryNameAr,
+        countryFlag: finalCountryMeta?.countryFlag,
       });
+
       if (res && !res.updated) {
         if (res.reason === 'cooldown') {
           setNowMs(Date.now());
@@ -412,6 +552,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
         }
         return;
       }
+
       onClose();
     } catch (err) {
       setActionError(
@@ -450,6 +591,16 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       : currentUser.vipTier === 'svip'
       ? 'SVIP'
       : 'VIP';
+
+  const selectedLocationDisplay = [
+    selectedCityName.trim(),
+    selectedCountryMeta?.countryNameAr?.trim() &&
+    selectedCountryMeta.countryNameAr.trim() !== selectedCityName.trim()
+      ? selectedCountryMeta.countryNameAr.trim()
+      : '',
+  ]
+    .filter(Boolean)
+    .join('، ');
 
   return (
     <div
@@ -551,8 +702,11 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => {
-                  setSearchQuery(e.target.value);
+                  const val = e.target.value;
+                  setSearchQuery(val);
+                  isSearchInputPendingRef.current = val.trim().length > 0;
                   if (searchNotice) setSearchNotice('');
+                  if (actionError) setActionError('');
                 }}
                 placeholder="ابحث عن اسم المدينة أو الدولة (الرياض، دبي، السعودية، مصر...)"
                 className="w-full pr-9 pl-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
@@ -650,10 +804,15 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <MapPin className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
               <span className="font-bold text-neutral-800 dark:text-neutral-100 truncate">
-                {selectedCityName
-                  ? `الموقع المختار: ${selectedCityName}`
+                {selectedLocationDisplay
+                  ? `الموقع المختار: ${selectedLocationDisplay}`
+                  : resolvingPlaceLabel
+                  ? 'جاري تحديد المدينة والدولة...'
                   : 'موقع مخصص على الخريطة'}
               </span>
+              {resolvingPlaceLabel && selectedLocationDisplay && (
+                <Loader2 className="w-3 h-3 animate-spin text-[#FF6B8B] shrink-0" />
+              )}
             </div>
             <span
               dir="ltr"
@@ -686,7 +845,11 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                 <Check className="w-4 h-4" />
               )}
               <span>
-                {isCooldownLocked ? 'تغيير الموقع مقفول مؤقتاً' : 'تأكيد الموقع'}
+                {isCooldownLocked
+                  ? 'تغيير الموقع مقفول مؤقتاً'
+                  : submitting
+                  ? 'جاري حفظ الموقع...'
+                  : 'تأكيد الموقع'}
               </span>
             </button>
             <button

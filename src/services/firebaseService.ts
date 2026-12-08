@@ -1585,13 +1585,40 @@ export async function updateUserLocationInFirestore(
   uid: string,
   latitude: number,
   longitude: number,
-  options?: { clearCustomLocation?: boolean }
-): Promise<{ latitude: number; longitude: number }> {
+  options?: {
+    clearCustomLocation?: boolean;
+    city?: string;
+    countryCode?: string;
+    countryNameAr?: string;
+    countryFlag?: string;
+    throwOnError?: boolean;
+  }
+): Promise<{
+  latitude: number;
+  longitude: number;
+  city?: string;
+  countryCode?: string;
+  countryNameAr?: string;
+  countryFlag?: string;
+}> {
   if (!uid || !isValidCoordinates(latitude, longitude)) {
     throw new Error('إحداثيات الموقع غير صالحة.');
   }
   const safeLat = roundCoordinate(latitude);
   const safeLng = roundCoordinate(longitude);
+  const cleanCity = typeof options?.city === 'string' ? clampString(options.city, 80, '').trim() : '';
+  const cleanCountryCode =
+    typeof options?.countryCode === 'string'
+      ? clampString(options.countryCode, 4, '').trim().toUpperCase()
+      : '';
+  const cleanCountryNameAr =
+    typeof options?.countryNameAr === 'string'
+      ? clampString(options.countryNameAr, 80, '').trim()
+      : '';
+  const cleanCountryFlag =
+    typeof options?.countryFlag === 'string'
+      ? clampString(options.countryFlag, 16, '').trim()
+      : '';
   const userRef = doc(db, 'users', uid);
 
   const patchData: Record<string, unknown> = {
@@ -1603,17 +1630,42 @@ export async function updateUserLocationInFirestore(
   if (options?.clearCustomLocation) {
     patchData.isCustomLocation = false;
   }
+  if (cleanCity) {
+    patchData.city = cleanCity;
+  }
+  if (cleanCountryCode.length >= 2) {
+    patchData.countryCode = cleanCountryCode;
+  }
+  if (cleanCountryNameAr) {
+    patchData.countryNameAr = cleanCountryNameAr;
+  }
+  if (cleanCountryFlag) {
+    patchData.countryFlag = cleanCountryFlag;
+  }
 
   try {
     await setDoc(userRef, patchData, { merge: true });
-    return { latitude: safeLat, longitude: safeLng };
-  } catch {
+    return {
+      latitude: safeLat,
+      longitude: safeLng,
+      ...(cleanCity ? { city: cleanCity } : {}),
+      ...(cleanCountryCode.length >= 2 ? { countryCode: cleanCountryCode } : {}),
+      ...(cleanCountryNameAr ? { countryNameAr: cleanCountryNameAr } : {}),
+      ...(cleanCountryFlag ? { countryFlag: cleanCountryFlag } : {}),
+    };
+  } catch (primaryError) {
     if (auth.currentUser?.uid !== uid) {
+      if (options?.throwOnError) {
+        throw new Error('انتهت جلسة تسجيل الدخول، يرجى إعادة المحاولة.');
+      }
       return { latitude: safeLat, longitude: safeLng };
     }
     try {
       const snap = await getDoc(userRef);
       if (!snap.exists()) {
+        if (options?.throwOnError) {
+          throw new Error('لم يتم العثور على مستند المستخدم في قاعدة البيانات.');
+        }
         return { latitude: safeLat, longitude: safeLng };
       }
       const existingData = snap.data() as Record<string, unknown>;
@@ -1628,7 +1680,9 @@ export async function updateUserLocationInFirestore(
         uid,
         numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
         inviteCode:
-          typeof existingData.inviteCode === 'string' && existingData.inviteCode.trim().length >= 4
+          typeof existingData.inviteCode === 'string' &&
+          existingData.inviteCode.trim().length >= 4 &&
+          existingData.inviteCode.trim().length <= 32
             ? existingData.inviteCode.trim()
             : hasValidNumericId
             ? existingData.numericId
@@ -1639,10 +1693,20 @@ export async function updateUserLocationInFirestore(
             : 0,
         latitude: safeLat,
         longitude: safeLng,
+        ...(cleanCity ? { city: cleanCity } : {}),
+        ...(cleanCountryCode.length >= 2 ? { countryCode: cleanCountryCode } : {}),
+        ...(cleanCountryNameAr ? { countryNameAr: cleanCountryNameAr } : {}),
+        ...(cleanCountryFlag ? { countryFlag: cleanCountryFlag } : {}),
         locationUpdatedAt: serverTimestamp(),
         createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (typeof existingData.subscriptionCount === 'number' && existingData.subscriptionCount >= 0) {
+        normalizedDoc.subscriptionCount = Math.round(existingData.subscriptionCount);
+      }
+      if (existingData.lastSubscribedAt instanceof Timestamp) {
+        normalizedDoc.lastSubscribedAt = existingData.lastSubscribedAt;
+      }
       if (existingData.lastActive instanceof Timestamp) {
         normalizedDoc.lastActive = existingData.lastActive;
       }
@@ -1673,10 +1737,22 @@ export async function updateUserLocationInFirestore(
         normalizedDoc.lastCustomLocationAt = existingData.lastCustomLocationAt;
       }
       await setDoc(userRef, normalizedDoc);
-    } catch {
-      // Keep UI smooth and non-blocking even if Firestore write fails transiently
+      return {
+        latitude: safeLat,
+        longitude: safeLng,
+        ...(cleanCity ? { city: cleanCity } : {}),
+        ...(cleanCountryCode.length >= 2 ? { countryCode: cleanCountryCode } : {}),
+        ...(cleanCountryNameAr ? { countryNameAr: cleanCountryNameAr } : {}),
+        ...(cleanCountryFlag ? { countryFlag: cleanCountryFlag } : {}),
+      };
+    } catch (fallbackError) {
+      if (options?.throwOnError) {
+        throw new Error(
+          formatFirestoreErrorReason(fallbackError instanceof Error ? fallbackError : primaryError)
+        );
+      }
+      return { latitude: safeLat, longitude: safeLng };
     }
-    return { latitude: safeLat, longitude: safeLng };
   }
 }
 
@@ -1686,6 +1762,9 @@ export interface CustomLocationUpdateResult {
   latitude?: number;
   longitude?: number;
   city?: string;
+  countryCode?: string;
+  countryNameAr?: string;
+  countryFlag?: string;
   lastCustomLocationAtMs: number | null;
   nextEligibleAtMs: number | null;
 }
@@ -1695,7 +1774,12 @@ export async function setCustomMapLocationInFirestore(
   latitude: number,
   longitude: number,
   vipTier: VipTierId,
-  cityName?: string
+  cityName?: string,
+  countryMeta?: {
+    countryCode?: string;
+    countryNameAr?: string;
+    countryFlag?: string;
+  }
 ): Promise<CustomLocationUpdateResult> {
   if (!uid || !isValidCoordinates(latitude, longitude)) {
     return {
@@ -1711,7 +1795,19 @@ export async function setCustomMapLocationInFirestore(
 
   const safeLat = roundCoordinate(latitude);
   const safeLng = roundCoordinate(longitude);
-  const cleanCity = typeof cityName === 'string' ? clampString(cityName, 80, '') : '';
+  const cleanCity = typeof cityName === 'string' ? clampString(cityName, 80, '').trim() : '';
+  const cleanCountryCode =
+    typeof countryMeta?.countryCode === 'string'
+      ? clampString(countryMeta.countryCode, 4, '').trim().toUpperCase()
+      : '';
+  const cleanCountryNameAr =
+    typeof countryMeta?.countryNameAr === 'string'
+      ? clampString(countryMeta.countryNameAr, 80, '').trim()
+      : '';
+  const cleanCountryFlag =
+    typeof countryMeta?.countryFlag === 'string'
+      ? clampString(countryMeta.countryFlag, 16, '').trim()
+      : '';
   const userRef = doc(db, 'users', uid);
 
   const runCustomLocationTx = async (): Promise<CustomLocationUpdateResult> => {
@@ -1757,6 +1853,15 @@ export async function setCustomMapLocationInFirestore(
       if (cleanCity) {
         patch.city = cleanCity;
       }
+      if (cleanCountryCode.length >= 2) {
+        patch.countryCode = cleanCountryCode;
+      }
+      if (cleanCountryNameAr) {
+        patch.countryNameAr = cleanCountryNameAr;
+      }
+      if (cleanCountryFlag) {
+        patch.countryFlag = cleanCountryFlag;
+      }
 
       tx.update(userRef, patch);
 
@@ -1765,6 +1870,9 @@ export async function setCustomMapLocationInFirestore(
         latitude: safeLat,
         longitude: safeLng,
         city: cleanCity || undefined,
+        countryCode: cleanCountryCode.length >= 2 ? cleanCountryCode : undefined,
+        countryNameAr: cleanCountryNameAr || undefined,
+        countryFlag: cleanCountryFlag || undefined,
         lastCustomLocationAtMs: nowMs,
         nextEligibleAtMs: isPaidVip ? null : nowMs + CUSTOM_LOCATION_COOLDOWN_MS,
       };
@@ -1774,7 +1882,7 @@ export async function setCustomMapLocationInFirestore(
   try {
     return await runCustomLocationTx();
   } catch (primaryError) {
-    // Fallback for legacy/incomplete user documents
+    // Fallback for legacy/incomplete user documents or transient tx contention
     try {
       const snap = await getDoc(userRef);
       if (!snap.exists()) {
@@ -1831,6 +1939,9 @@ export async function setCustomMapLocationInFirestore(
         latitude: safeLat,
         longitude: safeLng,
         ...(cleanCity ? { city: cleanCity } : {}),
+        ...(cleanCountryCode.length >= 2 ? { countryCode: cleanCountryCode } : {}),
+        ...(cleanCountryNameAr ? { countryNameAr: cleanCountryNameAr } : {}),
+        ...(cleanCountryFlag ? { countryFlag: cleanCountryFlag } : {}),
         isCustomLocation: true,
         lastCustomLocationAt: serverTimestamp(),
         locationUpdatedAt: serverTimestamp(),
@@ -1838,6 +1949,17 @@ export async function setCustomMapLocationInFirestore(
         createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (typeof existingData.subscriptionCount === 'number' && existingData.subscriptionCount >= 0) {
+        normalizedDoc.subscriptionCount = Math.round(existingData.subscriptionCount);
+      }
+      if (existingData.lastSubscribedAt instanceof Timestamp) {
+        normalizedDoc.lastSubscribedAt = existingData.lastSubscribedAt;
+      }
+      if (existingData.lastActive instanceof Timestamp) {
+        normalizedDoc.lastActive = existingData.lastActive;
+      } else {
+        normalizedDoc.lastActive = serverTimestamp();
+      }
       if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
         normalizedDoc.invitedBy = existingData.invitedBy.trim();
       }
@@ -1860,6 +1982,9 @@ export async function setCustomMapLocationInFirestore(
         latitude: safeLat,
         longitude: safeLng,
         city: cleanCity || undefined,
+        countryCode: cleanCountryCode.length >= 2 ? cleanCountryCode : undefined,
+        countryNameAr: cleanCountryNameAr || undefined,
+        countryFlag: cleanCountryFlag || undefined,
         lastCustomLocationAtMs: nowMs,
         nextEligibleAtMs: isPaidVip ? null : nowMs + CUSTOM_LOCATION_COOLDOWN_MS,
       };
