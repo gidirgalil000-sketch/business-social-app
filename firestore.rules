@@ -202,6 +202,48 @@ service cloud.firestore {
         inc.pointsBalance < ext.pointsBalance;
     }
 
+    function isValidLocationWrite(inc, ext) {
+      return inc.diff(ext).affectedKeys().hasOnly([
+        'latitude', 'longitude', 'city', 'countryCode', 'countryNameAr', 'countryFlag',
+        'isCustomLocation', 'lastCustomLocationAt', 'locationUpdatedAt', 'updatedAt'
+      ]) &&
+        inc.updatedAt == request.time &&
+        ('locationUpdatedAt' in inc) &&
+        inc.locationUpdatedAt == request.time &&
+        ('latitude' in inc) &&
+        inc.latitude is number &&
+        inc.latitude >= -90 &&
+        inc.latitude <= 90 &&
+        ('longitude' in inc) &&
+        inc.longitude is number &&
+        inc.longitude >= -180 &&
+        inc.longitude <= 180 &&
+        (!('city' in inc.diff(ext).affectedKeys()) || isValidString(inc.city, 0, 80)) &&
+        (!('countryCode' in inc.diff(ext).affectedKeys()) || isValidString(inc.countryCode, 2, 4)) &&
+        (!('countryNameAr' in inc.diff(ext).affectedKeys()) || isValidString(inc.countryNameAr, 1, 80)) &&
+        (!('countryFlag' in inc.diff(ext).affectedKeys()) || isValidString(inc.countryFlag, 1, 16)) &&
+        (
+          (
+            ('isCustomLocation' in inc) &&
+            inc.isCustomLocation == true &&
+            ('lastCustomLocationAt' in inc) &&
+            inc.lastCustomLocationAt == request.time &&
+            (
+              (('vipTier' in ext) && ext.vipTier in ['vip', 'svip', 'ultimate']) ||
+              !('lastCustomLocationAt' in ext) ||
+              !(ext.lastCustomLocationAt is timestamp) ||
+              request.time >= ext.lastCustomLocationAt + duration.value(24, 'h')
+            )
+          ) ||
+          (
+            (!('lastCustomLocationAt' in inc)
+              ? !('lastCustomLocationAt' in ext)
+              : (('lastCustomLocationAt' in ext) && inc.lastCustomLocationAt == ext.lastCustomLocationAt)) &&
+            (!('isCustomLocation' in inc) || inc.isCustomLocation == false)
+          )
+        );
+    }
+
     function isValidCustomLocationUpdate(inc, ext) {
       return !('lastCustomLocationAt' in inc)
         ? (!('lastCustomLocationAt' in ext) && (!('isCustomLocation' in inc) || inc.isCustomLocation == false))
@@ -797,6 +839,10 @@ service cloud.firestore {
           (
             isOwner(userId) &&
             isValidPointsSpendWrite(incoming(), existing())
+          ) ||
+          (
+            isOwner(userId) &&
+            isValidLocationWrite(incoming(), existing())
           ) ||
           (
             isValidUserProfile(incoming()) &&

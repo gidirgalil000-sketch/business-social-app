@@ -1724,8 +1724,8 @@ export async function updateUserLocationInFirestore(
       if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
         normalizedDoc.invitedBy = existingData.invitedBy.trim();
       }
-      if (typeof existingData.usedInviteCode === 'string' && existingData.usedInviteCode.trim().length > 0) {
-        normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+      if (typeof existingData.usedInviteCode === 'string') {
+        normalizedDoc.usedInviteCode = existingData.usedInviteCode.slice(0, 32);
       }
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
@@ -1963,11 +1963,8 @@ export async function setCustomMapLocationInFirestore(
       if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
         normalizedDoc.invitedBy = existingData.invitedBy.trim();
       }
-      if (
-        typeof existingData.usedInviteCode === 'string' &&
-        existingData.usedInviteCode.trim().length > 0
-      ) {
-        normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+      if (typeof existingData.usedInviteCode === 'string') {
+        normalizedDoc.usedInviteCode = existingData.usedInviteCode.slice(0, 32);
       }
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
