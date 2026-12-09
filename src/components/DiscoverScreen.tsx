@@ -33,6 +33,7 @@ import {
   Lock,
   Trophy,
   ChevronLeft,
+  Gift,
 } from 'lucide-react';
 
 interface DiscoverScreenProps {
@@ -87,6 +88,7 @@ interface DiscoverScreenProps {
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
   onOpenVipCarousel?: () => void;
   onOpenStore: () => void;
+  onOpenLeaderboard?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -141,6 +143,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onRequestCameraMic,
   onOpenVipCarousel,
   onOpenStore,
+  onOpenLeaderboard,
   onToast,
 }) => {
   const isVipSubscriber =
@@ -371,6 +374,43 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               </div>
             </button>
           ))}
+
+          {/* 4. Gift Senders Leaderboard Card */}
+          {onOpenLeaderboard && (
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              style={{
+                backgroundImage: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 100%)',
+              }}
+              className="col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 text-right shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden"
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-10 -left-8 w-36 h-36 rounded-full bg-white/15"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-10 right-16 w-24 h-24 rounded-full bg-amber-200/15"
+              />
+
+              <div className="relative flex items-center gap-3.5 min-w-0">
+                <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-xs">
+                  <Gift className="w-7 h-7 text-amber-200" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-extrabold leading-snug">ترتيب إرسال الهدايا</h2>
+                  <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
+                    لوحة المتصدرين العالمية · أسبوعياً وشهرياً وسنوياً
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                <ChevronLeft className="w-5 h-5 text-white" />
+              </div>
+            </button>
+          )}
         </div>
 
         {/* Active Voice Chat Rooms List Component */}

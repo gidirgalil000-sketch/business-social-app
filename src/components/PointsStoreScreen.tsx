@@ -35,7 +35,6 @@ interface PointsStoreScreenProps {
   claimedTaskIds: string[];
   initialTab?: StoreTab;
   onBack: () => void;
-  onOpenLeaderboard: () => void;
   onOpenVipCarousel: () => void;
   onTopUpPoints: (amount: number) => void;
   onClaimTask: (taskId: string, points: number, label: string) => void;
@@ -120,7 +119,6 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   claimedTaskIds,
   initialTab = 'store',
   onBack,
-  onOpenLeaderboard,
   onOpenVipCarousel,
   onTopUpPoints,
   onClaimTask,
@@ -254,14 +252,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
             </div>
           </div>
 
-          <button
-            onClick={onOpenLeaderboard}
-            className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center hover:bg-white/25 transition-colors"
-            aria-label="ترتيب إرسال الهدايا"
-            title="ترتيب إرسال الهدايا"
-          >
-            <Gift className="w-5 h-5 text-white" />
-          </button>
+          <div className="w-10 h-10" aria-hidden="true" />
         </div>
 
         {/* 3 Main Tabs */}

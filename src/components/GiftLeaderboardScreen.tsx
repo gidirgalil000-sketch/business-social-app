@@ -7,9 +7,6 @@ import { CountryFlag } from './CountryFlag';
 import { ArrowRight } from 'lucide-react';
 
 interface GiftLeaderboardScreenProps {
-  currentUserCountryCode: string;
-  currentUserCountryFlag: string;
-  currentUserCountryNameAr: string;
   leaderboardGlobal: LeaderboardEntry[];
   leaderboardByTimeframe?: {
     weekly: LeaderboardEntry[];
@@ -28,16 +25,12 @@ function formatArabicDaysRemaining(days: number): string {
 }
 
 export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
-  currentUserCountryCode,
-  currentUserCountryFlag,
-  currentUserCountryNameAr,
   leaderboardGlobal,
   leaderboardByTimeframe,
   onBack,
   onSelectUserById,
 }) => {
   const [lbTimeframe, setLbTimeframe] = useState<'weekly' | 'monthly' | 'yearly'>('weekly');
-  const [lbScope, setLbScope] = useState<'global' | 'local'>('global');
 
   const periodEndLabel = useMemo(() => {
     const now = new Date();
@@ -58,15 +51,12 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
     const sourceList = leaderboardByTimeframe
       ? leaderboardByTimeframe[lbTimeframe]
       : leaderboardGlobal;
-    let list = sourceList.map((item) => ({ ...item }));
-    if (lbScope === 'local') {
-      list = list.filter((i) => i.countryCode === currentUserCountryCode);
-    }
-    return list
+    return sourceList
+      .map((item) => ({ ...item }))
       .sort((a, b) => b.totalPoints - a.totalPoints)
       .slice(0, 20)
       .map((item, idx) => ({ ...item, rank: idx + 1 }));
-  }, [leaderboardByTimeframe, leaderboardGlobal, lbTimeframe, lbScope, currentUserCountryCode]);
+  }, [leaderboardByTimeframe, leaderboardGlobal, lbTimeframe]);
 
   return (
     <div className="fixed inset-0 z-[60] bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
@@ -177,29 +167,11 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
         )}
       </div>
 
-      {/* Bottom Switcher Bar: Global vs Local Country */}
-      <div className="p-3 pb-safe bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 grid grid-cols-2 gap-2 shrink-0">
-        <button
-          onClick={() => setLbScope('global')}
-          className={`py-2.5 rounded-2xl text-xs font-extrabold transition-colors ${
-            lbScope === 'global'
-              ? 'bg-[#FF6B8B] text-white'
-              : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
-          }`}
-        >
+      {/* Bottom Scope Bar: Global Only */}
+      <div className="p-3 pb-safe bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-center shrink-0">
+        <div className="w-full max-w-[220px] py-2.5 px-5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold text-center shadow-xs">
           🌍 عالمي
-        </button>
-        <button
-          onClick={() => setLbScope('local')}
-          className={`py-2.5 rounded-2xl text-xs font-extrabold transition-colors flex items-center justify-center gap-1.5 ${
-            lbScope === 'local'
-              ? 'bg-[#FF6B8B] text-white'
-              : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
-          }`}
-        >
-          <CountryFlag code={currentUserCountryCode} flag={currentUserCountryFlag} size="xs" />
-          <span>{currentUserCountryNameAr}</span>
-        </button>
+        </div>
       </div>
     </div>
   );

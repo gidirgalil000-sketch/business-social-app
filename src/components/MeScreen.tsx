@@ -92,7 +92,6 @@ interface MeScreenProps {
   onTopUpPoints: (amount: number) => void;
   onBookSuperstarSeat: (tier: 1 | 2 | 3, slotIndex: number, cost: number) => Promise<boolean>;
   onCleanupExpiredSuperstarSeats?: (seatIds: string[]) => void;
-  onOpenLeaderboard: () => void;
   onToggleDarkMode: () => void;
   onSelectUserById: (userId: string) => void;
   onLogout: () => void;
@@ -144,7 +143,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onTopUpPoints,
   onBookSuperstarSeat,
   onCleanupExpiredSuperstarSeats,
-  onOpenLeaderboard,
   onToggleDarkMode,
   onSelectUserById,
   onLogout,
@@ -1626,10 +1624,6 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           onBack={() => {
             setSubScreen(null);
             onCloseWalletModalExternal();
-          }}
-          onOpenLeaderboard={() => {
-            onCloseWalletModalExternal();
-            onOpenLeaderboard();
           }}
           onOpenVipCarousel={() => setVipModalOpen(true)}
           onTopUpPoints={onTopUpPoints}

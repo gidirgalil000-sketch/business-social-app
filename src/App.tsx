@@ -4213,6 +4213,7 @@ export default function App() {
                 setActiveTab('me');
                 setWalletModalExternal(true);
               }}
+              onOpenLeaderboard={() => setLeaderboardOpen(true)}
               onToast={showToast}
             />
           )}
@@ -4356,7 +4357,6 @@ export default function App() {
                   void cleanupExpiredSuperstarSeatsInFirestore(seatIds);
                 }
               }}
-              onOpenLeaderboard={() => setLeaderboardOpen(true)}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
               onSelectUserById={(uid) => {
                 if (uid === effectiveCurrentUser.id) {
@@ -4512,9 +4512,6 @@ export default function App() {
         {/* Gift Senders Top 20 Leaderboard Overlay */}
         {leaderboardOpen && (
           <GiftLeaderboardScreen
-            currentUserCountryCode={effectiveCurrentUser.countryCode}
-            currentUserCountryFlag={effectiveCurrentUser.countryFlag}
-            currentUserCountryNameAr={effectiveCurrentUser.countryNameAr}
             leaderboardGlobal={leaderboardGlobal}
             leaderboardByTimeframe={leaderboardByTimeframe}
             onBack={() => setLeaderboardOpen(false)}
