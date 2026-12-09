@@ -329,8 +329,10 @@ export interface GooglePlayBillingProduct {
   tierId: Exclude<VipTierId, 'none'>;
   title: string;
   subtitle: string;
+  basePriceUsd: number;
   priceDisplay: string;
   periodLabel: string;
+  isOfficialStorePrice?: boolean;
 }
 
 export interface VoiceChatRoom {

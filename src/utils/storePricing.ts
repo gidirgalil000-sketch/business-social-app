@@ -1,4 +1,5 @@
-import { GooglePlayBillingProduct, VipTierId } from '../types/app';
+import { useEffect, useMemo, useState } from 'react';
+import { GooglePlayBillingProduct } from '../types/app';
 import { VIP_PRODUCTS } from '../data/mockData';
 
 export type SupportedStoreCurrency =
@@ -17,10 +18,21 @@ export type SupportedStoreCurrency =
   | 'GBP';
 
 export interface LocalizedPointsPackage {
+  sku: string;
   points: number;
+  basePriceUsd: number;
   priceDisplay: string;
   discount: string | null;
   bestValue?: boolean;
+  isOfficialStorePrice?: boolean;
+}
+
+export interface OfficialStoreSkuPrice {
+  sku: string;
+  /** Localized display string directly from Google Play / App Store (e.g. "$9.99", "TRY 349.99") */
+  formattedPrice: string;
+  currencyCode?: string;
+  priceAmountMicros?: number;
 }
 
 const EUROZONE_COUNTRIES = new Set([
@@ -87,107 +99,194 @@ const TIMEZONE_TO_COUNTRY: Record<string, string> = {
   'Europe/Helsinki': 'FI',
 };
 
-const POINTS_PACK_META: {
+/**
+ * Fixed USD base catalog — revenue anchor protecting against local currency devaluation.
+ */
+export const POINTS_BASE_PACKAGES: readonly {
+  sku: string;
   points: number;
+  basePriceUsd: number;
   discount: string | null;
   bestValue?: boolean;
 }[] = [
-  { points: 100, discount: null },
-  { points: 550, discount: '39% OFF' },
-  { points: 1200, discount: '58% OFF', bestValue: true },
-  { points: 6600, discount: '75% OFF' },
-  { points: 15000, discount: '80% OFF' },
+  { sku: 'business_points_100', points: 100, basePriceUsd: 1.99, discount: null },
+  { sku: 'business_points_550', points: 550, basePriceUsd: 5.99, discount: '39% OFF' },
+  {
+    sku: 'business_points_1200',
+    points: 1200,
+    basePriceUsd: 8.99,
+    discount: '58% OFF',
+    bestValue: true,
+  },
+  { sku: 'business_points_6600', points: 6600, basePriceUsd: 29.99, discount: '75% OFF' },
+  { sku: 'business_points_15000', points: 15000, basePriceUsd: 54.99, discount: '80% OFF' },
 ];
 
-const POINTS_PRICES_BY_CURRENCY: Record<
-  SupportedStoreCurrency,
-  readonly [string, string, string, string, string]
-> = {
-  USD: ['$1.99', '$5.99', '$8.99', '$29.99', '$54.99'],
-  TRY: ['TRY 59.99', 'TRY 199.99', 'TRY 299.99', 'TRY 999.99', 'TRY 1,799.99'],
-  SAR: ['7.99 SAR', '22.99 SAR', '34.99 SAR', '114.99 SAR', '209.99 SAR'],
-  AED: ['7.49 AED', '21.99 AED', '32.99 AED', '109.99 AED', '199.99 AED'],
-  EGP: ['99.99 EGP', '299.99 EGP', '449.99 EGP', '1,499.99 EGP', '2,699.99 EGP'],
-  KWD: ['0.60 KWD', '1.80 KWD', '2.75 KWD', '9.25 KWD', '16.99 KWD'],
-  QAR: ['7.49 QAR', '21.99 QAR', '32.99 QAR', '109.99 QAR', '199.99 QAR'],
-  BHD: ['0.75 BHD', '2.25 BHD', '3.40 BHD', '11.29 BHD', '20.99 BHD'],
-  OMR: ['0.75 OMR', '2.30 OMR', '3.45 OMR', '11.49 OMR', '20.99 OMR'],
-  JOD: ['1.40 JOD', '4.25 JOD', '6.39 JOD', '21.29 JOD', '38.99 JOD'],
-  MAD: ['19.99 MAD', '59.99 MAD', '89.99 MAD', '299.99 MAD', '549.99 MAD'],
-  EUR: ['€1.99', '€5.99', '€8.99', '€29.99', '€54.99'],
-  GBP: ['£1.79', '£4.99', '£7.99', '£24.99', '£44.99'],
+/**
+ * Baseline reference rates per 1 USD used synchronously before any live FX refresh
+ * or when offline. Local prices are ALWAYS calculated from `basePriceUsd * rate`.
+ */
+export const USD_REFERENCE_RATES: Record<SupportedStoreCurrency, number> = {
+  USD: 1,
+  TRY: 35.5,
+  SAR: 3.75,
+  AED: 3.6725,
+  EGP: 50.5,
+  KWD: 0.308,
+  QAR: 3.64,
+  BHD: 0.376,
+  OMR: 0.385,
+  JOD: 0.709,
+  MAD: 10.05,
+  EUR: 0.94,
+  GBP: 0.79,
 };
 
-const VIP_PRICES_BY_CURRENCY: Record<
-  SupportedStoreCurrency,
-  Record<Exclude<VipTierId, 'none'>, string>
-> = {
-  USD: {
-    vip: 'ابتداءً من $9.99',
-    svip: 'ابتداءً من $19.99',
-    ultimate: 'ابتداءً من $59.99',
-  },
-  TRY: {
-    vip: 'ابتداءً من 334.99 TRY',
-    svip: 'ابتداءً من 669.99 TRY',
-    ultimate: 'ابتداءً من TRY 1,999.99',
-  },
-  SAR: {
-    vip: 'ابتداءً من 37.99 SAR',
-    svip: 'ابتداءً من 74.99 SAR',
-    ultimate: 'ابتداءً من 224.99 SAR',
-  },
-  AED: {
-    vip: 'ابتداءً من 36.99 AED',
-    svip: 'ابتداءً من 72.99 AED',
-    ultimate: 'ابتداءً من 219.99 AED',
-  },
-  EGP: {
-    vip: 'ابتداءً من 499.99 EGP',
-    svip: 'ابتداءً من 999.99 EGP',
-    ultimate: 'ابتداءً من 2,999.99 EGP',
-  },
-  KWD: {
-    vip: 'ابتداءً من 2.99 KWD',
-    svip: 'ابتداءً من 5.99 KWD',
-    ultimate: 'ابتداءً من 17.99 KWD',
-  },
-  QAR: {
-    vip: 'ابتداءً من 36.99 QAR',
-    svip: 'ابتداءً من 72.99 QAR',
-    ultimate: 'ابتداءً من 219.99 QAR',
-  },
-  BHD: {
-    vip: 'ابتداءً من 3.79 BHD',
-    svip: 'ابتداءً من 7.49 BHD',
-    ultimate: 'ابتداءً من 22.49 BHD',
-  },
-  OMR: {
-    vip: 'ابتداءً من 3.85 OMR',
-    svip: 'ابتداءً من 7.69 OMR',
-    ultimate: 'ابتداءً من 22.99 OMR',
-  },
-  JOD: {
-    vip: 'ابتداءً من 6.99 JOD',
-    svip: 'ابتداءً من 13.99 JOD',
-    ultimate: 'ابتداءً من 41.99 JOD',
-  },
-  MAD: {
-    vip: 'ابتداءً من 99.99 MAD',
-    svip: 'ابتداءً من 199.99 MAD',
-    ultimate: 'ابتداءً من 599.99 MAD',
-  },
-  EUR: {
-    vip: 'ابتداءً من €9.99',
-    svip: 'ابتداءً من €19.99',
-    ultimate: 'ابتداءً من €59.99',
-  },
-  GBP: {
-    vip: 'ابتداءً من £8.99',
-    svip: 'ابتداءً من £17.99',
-    ultimate: 'ابتداءً من £49.99',
-  },
-};
+const THREE_DECIMAL_CURRENCIES = new Set<SupportedStoreCurrency>(['KWD', 'BHD', 'OMR', 'JOD']);
+const HIGH_NOMINAL_CURRENCIES = new Set<SupportedStoreCurrency>(['TRY', 'EGP', 'MAD']);
+
+const FX_CACHE_STORAGE_KEY = 'business_usd_fx_rates_v1';
+const FX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+
+let activeExchangeRates: Record<SupportedStoreCurrency, number> = { ...USD_REFERENCE_RATES };
+let lastFxSyncAtMs = 0;
+let inFlightFxSync: Promise<void> | null = null;
+const officialStorePricesBySku = new Map<string, OfficialStoreSkuPrice>();
+const storePricingListeners = new Set<() => void>();
+
+function notifyStorePricingListeners(): void {
+  storePricingListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+}
+
+function hydrateCachedFxRates(): void {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  try {
+    const raw = window.localStorage.getItem(FX_CACHE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as {
+      updatedAtMs?: number;
+      rates?: Partial<Record<SupportedStoreCurrency, number>>;
+    };
+    if (!parsed || typeof parsed.updatedAtMs !== 'number' || !parsed.rates) return;
+    if (Date.now() - parsed.updatedAtMs > FX_CACHE_TTL_MS) return;
+
+    const merged: Record<SupportedStoreCurrency, number> = { ...USD_REFERENCE_RATES };
+    (Object.keys(USD_REFERENCE_RATES) as SupportedStoreCurrency[]).forEach((code) => {
+      const val = parsed.rates?.[code];
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0 && val < 100000) {
+        merged[code] = code === 'USD' ? 1 : val;
+      }
+    });
+    activeExchangeRates = merged;
+    lastFxSyncAtMs = parsed.updatedAtMs;
+  } catch {
+    // Ignore invalid storage data
+  }
+}
+
+hydrateCachedFxRates();
+
+/**
+ * Allows Google Play Billing / App Store StoreKit integration layers to register
+ * official localized SKU prices directly without altering store UI components.
+ */
+export function registerOfficialStorePrices(prices: readonly OfficialStoreSkuPrice[]): void {
+  let changed = false;
+  for (const entry of prices) {
+    if (!entry.sku || !entry.formattedPrice) continue;
+    const prev = officialStorePricesBySku.get(entry.sku);
+    if (!prev || prev.formattedPrice !== entry.formattedPrice) {
+      officialStorePricesBySku.set(entry.sku, { ...entry });
+      changed = true;
+    }
+  }
+  if (changed) notifyStorePricingListeners();
+}
+
+export function clearOfficialStorePrices(): void {
+  if (officialStorePricesBySku.size === 0) return;
+  officialStorePricesBySku.clear();
+  notifyStorePricingListeners();
+}
+
+export function getOfficialStorePrice(sku: string): OfficialStoreSkuPrice | undefined {
+  return officialStorePricesBySku.get(sku);
+}
+
+/**
+ * Refreshes USD-pegged reference FX rates in the background (12h cache, silent fallback).
+ * Guarantees local prices track USD value if currencies like TRY or EGP fluctuate.
+ */
+export async function syncUsdExchangeRates(force = false): Promise<void> {
+  if (typeof fetch !== 'function') return;
+  if (!force && lastFxSyncAtMs > 0 && Date.now() - lastFxSyncAtMs < FX_CACHE_TTL_MS) return;
+  if (inFlightFxSync) return inFlightFxSync;
+
+  inFlightFxSync = (async () => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
+    try {
+      const response = await fetch('https://open.er-api.com/v6/latest/USD', {
+        signal: controller?.signal,
+      });
+      if (!response.ok) return;
+      const payload = (await response.json()) as {
+        result?: string;
+        rates?: Record<string, unknown>;
+      };
+      if (!payload || payload.result !== 'success' || !payload.rates) return;
+
+      const nextRates: Record<SupportedStoreCurrency, number> = { ...USD_REFERENCE_RATES };
+      let updatedAny = false;
+      (Object.keys(USD_REFERENCE_RATES) as SupportedStoreCurrency[]).forEach((code) => {
+        if (code === 'USD') {
+          nextRates.USD = 1;
+          return;
+        }
+        const candidate = payload.rates?.[code];
+        const baseline = USD_REFERENCE_RATES[code];
+        // Sanity check: rate must be positive and within 0.25x..4x of baseline to reject corrupt feeds
+        if (
+          typeof candidate === 'number' &&
+          Number.isFinite(candidate) &&
+          candidate >= baseline * 0.25 &&
+          candidate <= baseline * 4
+        ) {
+          nextRates[code] = candidate;
+          updatedAny = true;
+        }
+      });
+
+      if (!updatedAny) return;
+      activeExchangeRates = nextRates;
+      lastFxSyncAtMs = Date.now();
+      if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+        try {
+          window.localStorage.setItem(
+            FX_CACHE_STORAGE_KEY,
+            JSON.stringify({ updatedAtMs: lastFxSyncAtMs, rates: nextRates })
+          );
+        } catch {
+          // Ignore storage quota issues
+        }
+      }
+      notifyStorePricingListeners();
+    } catch {
+      // Silent fallback to cached / USD_REFERENCE_RATES
+    } finally {
+      if (timer) clearTimeout(timer);
+      inFlightFxSync = null;
+    }
+  })();
+
+  return inFlightFxSync;
+}
 
 function mapCountryToCurrency(countryCode?: string): SupportedStoreCurrency | null {
   if (!countryCode) return null;
@@ -254,20 +353,148 @@ export function resolveStoreCurrency(userCountryCode?: string): SupportedStoreCu
   return 'USD';
 }
 
+/**
+ * Converts a fixed USD base price into local store currency using upward psychological
+ * rounding so converted local values never drop below the USD revenue floor.
+ */
+export function calculateLocalAmountFromUsd(
+  basePriceUsd: number,
+  currency: SupportedStoreCurrency,
+  rates: Record<SupportedStoreCurrency, number> = activeExchangeRates
+): number {
+  if (currency === 'USD') {
+    return Number(basePriceUsd.toFixed(2));
+  }
+
+  const rate = rates[currency] ?? USD_REFERENCE_RATES[currency] ?? 1;
+  const raw = basePriceUsd * rate;
+
+  if (THREE_DECIMAL_CURRENCIES.has(currency)) {
+    // Round UP to nearest 0.05 (e.g. 0.65 KWD, 3.10 KWD) preserving USD margin
+    return Number((Math.ceil(raw * 20 - 1e-6) / 20).toFixed(2));
+  }
+
+  if (HIGH_NOMINAL_CURRENCIES.has(currency)) {
+    if (raw >= 1000) {
+      return Number((Math.ceil((raw + 0.01) / 10) * 10 - 0.01).toFixed(2));
+    }
+    if (raw >= 100) {
+      return Number((Math.ceil((raw + 0.01) / 5) * 5 - 0.01).toFixed(2));
+    }
+    return Number((Math.ceil(raw) - 0.01).toFixed(2));
+  }
+
+  if (raw < 2) {
+    return Number((Math.ceil(raw * 10) / 10 - 0.01).toFixed(2));
+  }
+  return Number((Math.ceil(raw) - 0.01).toFixed(2));
+}
+
+export function formatStoreCurrencyAmount(
+  amount: number,
+  currency: SupportedStoreCurrency
+): string {
+  const formattedNumber = amount.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+  switch (currency) {
+    case 'USD':
+      return `$${formattedNumber}`;
+    case 'EUR':
+      return `€${formattedNumber}`;
+    case 'GBP':
+      return `£${formattedNumber}`;
+    case 'TRY':
+      return `TRY ${formattedNumber}`;
+    default:
+      return `${formattedNumber} ${currency}`;
+  }
+}
+
+export function getUsdPeggedPriceDisplay(
+  sku: string,
+  basePriceUsd: number,
+  currency: SupportedStoreCurrency
+): { priceDisplay: string; isOfficialStorePrice: boolean } {
+  const official = officialStorePricesBySku.get(sku);
+  if (official?.formattedPrice) {
+    return {
+      priceDisplay: official.formattedPrice,
+      isOfficialStorePrice: true,
+    };
+  }
+
+  const localAmount = calculateLocalAmountFromUsd(basePriceUsd, currency);
+  return {
+    priceDisplay: formatStoreCurrencyAmount(localAmount, currency),
+    isOfficialStorePrice: false,
+  };
+}
+
 export function getPointsPackagesForCountry(userCountryCode?: string): LocalizedPointsPackage[] {
   const currency = resolveStoreCurrency(userCountryCode);
-  const priceList = POINTS_PRICES_BY_CURRENCY[currency] ?? POINTS_PRICES_BY_CURRENCY.USD;
-  return POINTS_PACK_META.map((meta, index) => ({
-    ...meta,
-    priceDisplay: priceList[index],
-  }));
+  return POINTS_BASE_PACKAGES.map((pack) => {
+    const { priceDisplay, isOfficialStorePrice } = getUsdPeggedPriceDisplay(
+      pack.sku,
+      pack.basePriceUsd,
+      currency
+    );
+    return {
+      sku: pack.sku,
+      points: pack.points,
+      basePriceUsd: pack.basePriceUsd,
+      priceDisplay,
+      discount: pack.discount,
+      bestValue: pack.bestValue,
+      isOfficialStorePrice,
+    };
+  });
 }
 
 export function getVipProductsForCountry(userCountryCode?: string): GooglePlayBillingProduct[] {
   const currency = resolveStoreCurrency(userCountryCode);
-  const priceMap = VIP_PRICES_BY_CURRENCY[currency] ?? VIP_PRICES_BY_CURRENCY.USD;
-  return VIP_PRODUCTS.map((product) => ({
-    ...product,
-    priceDisplay: priceMap[product.tierId] ?? product.priceDisplay,
-  }));
+  return VIP_PRODUCTS.map((product) => {
+    const { priceDisplay, isOfficialStorePrice } = getUsdPeggedPriceDisplay(
+      product.sku,
+      product.basePriceUsd,
+      currency
+    );
+    return {
+      ...product,
+      priceDisplay: `ابتداءً من ${priceDisplay}`,
+      isOfficialStorePrice,
+    };
+  });
+}
+
+/**
+ * React hook returning USD-anchored localized store & VIP pricing, automatically
+ * updating if live reference FX rates refresh or official store SKU prices arrive.
+ */
+export function useLocalizedStoreCatalog(userCountryCode?: string): {
+  currency: SupportedStoreCurrency;
+  pointsPackages: LocalizedPointsPackage[];
+  vipProducts: GooglePlayBillingProduct[];
+} {
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    const listener = () => setVersion((v) => v + 1);
+    storePricingListeners.add(listener);
+    void syncUsdExchangeRates();
+    return () => {
+      storePricingListeners.delete(listener);
+    };
+  }, []);
+
+  return useMemo(
+    () => ({
+      currency: resolveStoreCurrency(userCountryCode),
+      pointsPackages: getPointsPackagesForCountry(userCountryCode),
+      vipProducts: getVipProductsForCountry(userCountryCode),
+    }),
+    [userCountryCode, version]
+  );
 }

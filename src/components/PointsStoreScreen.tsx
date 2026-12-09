@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { FrameId, UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { RewardedAdModal } from './RewardedAdModal';
 import { DailySpinWheelModal } from './DailySpinWheelModal';
-import { getPointsPackagesForCountry } from '../utils/storePricing';
+import { useLocalizedStoreCatalog } from '../utils/storePricing';
 import {
   captureReferralFromUrl,
   DAILY_SPIN_COOLDOWN_MS,
@@ -142,10 +142,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   const [isRewardedAdBusy, setIsRewardedAdBusy] = useState(false);
   const [dailyWheelOpen, setDailyWheelOpen] = useState(false);
 
-  const pointsPackages = useMemo(
-    () => getPointsPackagesForCountry(currentUser.countryCode),
-    [currentUser.countryCode]
-  );
+  const { pointsPackages } = useLocalizedStoreCatalog(currentUser.countryCode);
 
   const inviteCode = currentUser.inviteCode || currentUser.numericId || currentUser.id;
   const inviteLink =

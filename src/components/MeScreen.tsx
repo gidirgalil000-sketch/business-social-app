@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FrameId,
   PermissionState,
@@ -6,7 +6,7 @@ import {
   VipTierId,
 } from '../types/app';
 import { VIP_FEATURE_ROWS } from '../data/mockData';
-import { getVipProductsForCountry } from '../utils/storePricing';
+import { useLocalizedStoreCatalog } from '../utils/storePricing';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, LegalDocKind, LegalDocModal, VipBadge } from './SharedModals';
 import { PointsStoreScreen, StoreTab } from './PointsStoreScreen';
@@ -426,10 +426,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     }
   };
 
-  const localizedVipProducts = useMemo(
-    () => getVipProductsForCountry(currentUser.countryCode),
-    [currentUser.countryCode]
-  );
+  const { vipProducts: localizedVipProducts } = useLocalizedStoreCatalog(currentUser.countryCode);
 
   const activeTier = localizedVipProducts[activeVipSlide];
 
