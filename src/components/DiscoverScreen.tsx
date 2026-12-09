@@ -35,6 +35,9 @@ import {
   Trophy,
   ChevronLeft,
   Gift,
+  BookOpen,
+  MessageCircle,
+  Coins,
 } from 'lucide-react';
 
 interface DiscoverScreenProps {
@@ -93,14 +96,14 @@ interface DiscoverScreenProps {
   onToast: (msg: string) => void;
 }
 
-type ActiveModal = null | 'superstar' | 'chat-room' | 'create-room' | 'bottle' | 'visitors';
+type ActiveModal = null | 'superstar' | 'chat-room' | 'create-room' | 'bottle' | 'visitors' | 'guide';
 
 const ROOM_TOPICS = [
-  'دردشة عامة',
-  'أعمال وتقنية',
-  'موسيقى وسهر',
-  'ثقافة وكتب',
-  'تحديات وألعاب',
+  { value: 'دردشة عامة', labelKey: 'roomTopicGeneral' as const },
+  { value: 'أعمال وتقنية', labelKey: 'roomTopicBizTech' as const },
+  { value: 'موسيقى وسهر', labelKey: 'roomTopicMusic' as const },
+  { value: 'ثقافة وكتب', labelKey: 'roomTopicCulture' as const },
+  { value: 'تحديات وألعاب', labelKey: 'roomTopicGames' as const },
 ];
 
 export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
@@ -147,7 +150,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onOpenLeaderboard,
   onToast,
 }) => {
-  const { t, isRtl } = useI18n();
+  const { t, dir, isRtl } = useI18n();
   const isVipSubscriber =
     currentUser.vipTier === 'vip' ||
     currentUser.vipTier === 'svip' ||
@@ -160,7 +163,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
   // Create Voice Room Modal State
   const [newRoomName, setNewRoomName] = useState('');
-  const [newRoomTopic, setNewRoomTopic] = useState(ROOM_TOPICS[0]);
+  const [newRoomTopic, setNewRoomTopic] = useState(ROOM_TOPICS[0].value);
   const [creatingRoom, setCreatingRoom] = useState(false);
 
   const activeRoom =
@@ -202,9 +205,9 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
       setActiveModal(null);
       setActiveRoomId(null);
       setLocalRoomSnapshot(null);
-      onToast('تم طردك من الغرفة الصوتية من قِبل صاحب الغرفة');
+      onToast(t('discoverKickedToast'));
     }
-  }, [activeModal, activeRoom, currentUser.id, onToast]);
+  }, [activeModal, activeRoom, currentUser.id, onToast, t]);
 
   useEffect(() => {
     if (activeModal !== 'chat-room' || !activeRoom) return;
@@ -227,7 +230,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
   const handleJoinVoiceRoom = (room: VoiceChatRoom) => {
     if (room.kickedUserIds?.includes(currentUser.id)) {
-      onToast('تم طردك من هذه الغرفة ولا يمكنك الدخول إليها');
+      onToast(t('discoverCannotEnterKicked'));
       return;
     }
     setActiveRoomId(room.id);
@@ -239,7 +242,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           setActiveModal(null);
           setActiveRoomId(null);
           setLocalRoomSnapshot(null);
-          onToast(res.reason || 'تم طردك من هذه الغرفة ولا يمكنك الدخول إليها');
+          onToast(res.reason || t('discoverCannotEnterKicked'));
         }
       });
     }
@@ -413,6 +416,41 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               </div>
             </button>
           )}
+
+          {/* 5. About App & User Guide Card */}
+          <button
+            type="button"
+            onClick={() => setActiveModal('guide')}
+            style={{
+              backgroundImage: 'linear-gradient(135deg, #334155 0%, #1E293B 100%)',
+            }}
+            className={`col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-10 -left-8 w-36 h-36 rounded-full bg-white/10"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-10 right-16 w-24 h-24 rounded-full bg-sky-300/10"
+            />
+
+            <div className="relative flex items-center gap-3.5 min-w-0">
+              <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-xs">
+                <BookOpen className="w-7 h-7 text-sky-200" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold leading-snug">{t('aboutAppGuideTitle')}</h2>
+                <p className="text-[11px] text-white/85 mt-0.5 leading-relaxed">
+                  {t('aboutAppGuideSubtitle')}
+                </p>
+              </div>
+            </div>
+
+            <div className="relative w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+              <ChevronLeft className={`w-5 h-5 text-white ${!isRtl ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
         </div>
 
         {/* Active Voice Chat Rooms List Component */}
@@ -421,7 +459,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           onJoinRoom={handleJoinVoiceRoom}
           onCreateRoom={() => {
             setNewRoomName('');
-            setNewRoomTopic(ROOM_TOPICS[0]);
+            setNewRoomTopic(ROOM_TOPICS[0].value);
             setActiveModal('create-room');
           }}
         />
@@ -475,16 +513,16 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                 <div className="flex flex-wrap gap-2">
                   {ROOM_TOPICS.map((topic) => (
                     <button
-                      key={topic}
+                      key={topic.value}
                       type="button"
-                      onClick={() => setNewRoomTopic(topic)}
+                      onClick={() => setNewRoomTopic(topic.value)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors leading-snug ${
-                        newRoomTopic === topic
+                        newRoomTopic === topic.value
                           ? 'bg-[#FF6B8B] text-white border-[#FF6B8B]'
                           : 'bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
                       }`}
                     >
-                      {topic}
+                      {t(topic.labelKey)}
                     </button>
                   ))}
                 </div>
@@ -679,17 +717,120 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                           <CountryFlag code={v.user.countryCode} flag={v.user.countryFlag} size="xs" />
                           <AgeGenderBadge gender={v.user.gender} age={v.user.age} />
                         </div>
-                        <div className="text-[11px] text-neutral-500 mt-0.5">
-                          زار ملفك {v.visitedAt}
+                        <div className="text-[11px] text-neutral-500 mt-0.5 leading-snug">
+                          {t('visitorsVisitedAt', { time: v.visitedAt })}
                           {v.user.distanceLabel ? ` · ${v.user.distanceLabel}` : ''}
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-[#FF6B8B]">عرض</span>
+                    <span className="text-xs font-bold text-[#FF6B8B]">{t('viewBtn')}</span>
                   </button>
                 ))
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* About App & User Guide Modal */}
+      {activeModal === 'guide' && (
+        <div
+          dir={dir}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          onClick={() => setActiveModal(null)}
+        >
+          <div
+            className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl p-5 max-h-[85dvh] flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-neutral-100 dark:border-neutral-800">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                  <BookOpen className="w-5 h-5 text-slate-700 dark:text-sky-300" />
+                </div>
+                <h3 className="text-base font-extrabold text-neutral-900 dark:text-white leading-snug">
+                  {t('aboutAppGuideTitle')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                aria-label={t('close')}
+                className="w-9 h-9 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto mt-3.5 space-y-3 pr-0.5">
+              <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed bg-neutral-50 dark:bg-neutral-800/50 rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800">
+                {t('aboutAppGuideIntro')}
+              </p>
+
+              <div className="rounded-2xl p-3.5 bg-violet-50/70 dark:bg-violet-950/25 border border-violet-100 dark:border-violet-900/40 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+                  <Mic className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('guideVoiceRoomsTitle')}
+                  </h4>
+                  <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1 leading-relaxed">
+                    {t('guideVoiceRoomsDesc')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl p-3.5 bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-100 dark:border-emerald-900/40 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                  <MessageCircle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('guideFreeChatTitle')}
+                  </h4>
+                  <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1 leading-relaxed">
+                    {t('guideFreeChatDesc')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl p-3.5 bg-amber-50/70 dark:bg-amber-950/25 border border-amber-100 dark:border-amber-900/40 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <Coins className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('guidePointsGiftsTitle')}
+                  </h4>
+                  <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1 leading-relaxed">
+                    {t('guidePointsGiftsDesc')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl p-3.5 bg-rose-50/70 dark:bg-rose-950/25 border border-rose-100 dark:border-rose-900/40 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#FF6B8B]/15 text-[#FF6B8B] flex items-center justify-center shrink-0">
+                  <Crown className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('guideMembershipsTitle')}
+                  </h4>
+                  <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1 leading-relaxed">
+                    {t('guideMembershipsDesc')}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveModal(null)}
+              className="mt-4 w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-sm font-extrabold shadow-sm transition-colors leading-snug"
+            >
+              {t('legalUnderstoodBtn')}
+            </button>
           </div>
         </div>
       )}

@@ -1,9 +1,11 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { UserProfile } from '../types/app';
 import { COUNTRIES } from '../data/mockData';
+import { getLocalizedCountryName } from '../data/countries';
 import { uploadProfilePhotoToStorage } from '../services/firebaseService';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
+import { useI18n } from '../i18n/index.tsx';
 import {
   X,
   Plus,
@@ -133,6 +135,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   onPersistPhotos,
   onToast,
 }) => {
+  const { t, dir, isRtl } = useI18n();
   const [form, setForm] = useState<UserProfile>(() => ({
     ...user,
     photos: user.photos && user.photos.length > 0 ? user.photos : [user.avatar],
@@ -213,7 +216,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   const handleCopyId = () => {
     navigator.clipboard?.writeText(form.numericId).catch(() => {});
     setCopiedId(true);
-    onToast(`تم نسخ المعرف ${form.numericId}`);
+    onToast(t('editCopyIdToast', { id: form.numericId }));
     setTimeout(() => setCopiedId(false), 1800);
   };
 
@@ -240,39 +243,48 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors text-right"
+      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:bg-neutral-100 dark:active:bg-neutral-800 transition-colors text-start"
     >
-      <span className="text-sm font-bold text-neutral-900 dark:text-white shrink-0">
+      <span className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
         {label}
       </span>
-      <div className="flex items-center gap-1.5 min-w-0">
-        <div className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 truncate max-w-[190px]">
+      <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+        <div className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 truncate max-w-[180px]">
           {value}
         </div>
-        {!hideArrow && <ChevronLeft className="w-4 h-4 text-neutral-400 shrink-0" />}
+        {!hideArrow && (
+          <ChevronLeft
+            className={`w-4 h-4 text-neutral-400 shrink-0 ${!isRtl ? 'rotate-180' : ''}`}
+          />
+        )}
       </div>
     </button>
   );
 
   return (
-    <div className="fixed inset-0 z-40 bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
-      {/* Top Pink Header (#FF6B8B) with Title & Close (×) on the Right */}
-      <header className="bg-[#FF6B8B] text-white pt-safe px-4 h-[calc(54px+env(safe-area-inset-top,0px))] flex items-center justify-between shrink-0 shadow-xs">
+    <div
+      dir={dir}
+      className="fixed inset-0 z-40 bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
+    >
+      {/* Top Pink Header (#FF6B8B) with Title & Close (×) */}
+      <header className="bg-[#FF6B8B] text-white pt-safe px-4 min-h-[calc(54px+env(safe-area-inset-top,0px))] py-2 flex items-center justify-between gap-2 shrink-0 shadow-xs">
         <button
           onClick={() => onSaveAndClose(form)}
-          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
-          aria-label="إغلاق وحفظ"
+          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors shrink-0"
+          aria-label={t('editInfoCloseSaveAria')}
         >
           <X className="w-5 h-5" />
         </button>
 
-        <h1 className="text-base font-extrabold">تعديل المعلومات</h1>
+        <h1 className="text-base font-extrabold leading-snug text-center">
+          {t('editInfoHeaderTitle')}
+        </h1>
 
         <button
           onClick={() => onSaveAndClose(form)}
-          className="px-3 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-extrabold"
+          className="px-3 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-extrabold leading-snug shrink-0"
         >
-          حفظ
+          {t('save')}
         </button>
       </header>
 
@@ -301,13 +313,13 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     <>
                       <img
                         src={imgUrl}
-                        alt={`صورة ${idx + 1}`}
+                        alt={`${idx + 1}`}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
                       {idx === 0 && (
-                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#FF6B8B] text-white text-[9px] font-extrabold">
-                          رئيسية
+                        <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-[#FF6B8B] text-white text-[9px] font-extrabold leading-snug">
+                          {t('profilePrimaryBadge')}
                         </span>
                       )}
                     </>
@@ -342,17 +354,19 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
         <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
           {/* 1. الاسم */}
           <FieldRow
-            label="الاسم"
+            label={t('editFieldName')}
             value={form.name}
-            onClick={() => openTextEditor('name', 'تعديل الاسم', 'أدخل اسمك')}
+            onClick={() =>
+              openTextEditor('name', t('editFieldNameTitle'), t('editFieldNamePlaceholder'))
+            }
           />
 
           {/* 2. الرغبة في التعرف على */}
           <FieldRow
-            label="الرغبة في التعرف على"
+            label={t('editFieldInterestedIn')}
             value={form.interestedIn}
             onClick={() =>
-              openSelectEditor('interestedIn', 'الرغبة في التعرف على', [
+              openSelectEditor('interestedIn', t('editFieldInterestedIn'), [
                 'ذكر',
                 'أنثى',
                 'لا أفضلية',
@@ -362,11 +376,13 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 3. الدولة والعلم */}
           <FieldRow
-            label="الدولة والعلم"
+            label={t('editFieldCountry')}
             value={
               <span className="inline-flex items-center gap-1.5">
                 <CountryFlag code={form.countryCode} flag={form.countryFlag} size="sm" />
-                <span>{form.countryNameAr}</span>
+                <span>
+                  {getLocalizedCountryName(form.countryCode, form.countryNameAr, isRtl)}
+                </span>
               </span>
             }
             onClick={() => setEditor({ type: 'country' })}
@@ -374,23 +390,29 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 4. الحالة النصية */}
           <FieldRow
-            label="الحالة النصية"
-            value={form.statusText || 'مع ذكر لا شيء'}
+            label={t('editFieldStatus')}
+            value={form.statusText || t('editNotSet')}
             onClick={() =>
-              openTextEditor('statusText', 'الحالة النصية', 'مثال: على الإنترنت / أبحث عن أصدقاء')
+              openTextEditor(
+                'statusText',
+                t('editFieldStatus'),
+                t('editFieldStatusPlaceholder')
+              )
             }
           />
 
           {/* 6. تسجيل تعريف صوتي */}
           <FieldRow
-            label="تسجيل تعريف صوتي"
+            label={t('editFieldVoice')}
             value={
               form.voiceIntroSec ? (
                 <span className="text-[#FF6B8B] font-bold tabular-nums">
-                  تعريف مسجل (0:{String(form.voiceIntroSec).padStart(2, '0')})
+                  {t('editFieldVoiceRecorded', {
+                    sec: String(form.voiceIntroSec).padStart(2, '0'),
+                  })}
                 </span>
               ) : (
-                'انقر هنا للضبط'
+                t('editFieldTapToSet')
               )
             }
             onClick={() => setEditor({ type: 'voice' })}
@@ -398,14 +420,14 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 7. المدرسة / الجامعة */}
           <FieldRow
-            label="المدرسة / الجامعة"
-            value={form.school || 'غير محدد'}
+            label={t('editFieldSchool')}
+            value={form.school || t('editNotSet')}
             onClick={() => setEditor({ type: 'school' })}
           />
 
-          {/* 8. تاريخ الميلاد (مع شارة ملونة تحسب العمر والبرج تلقائياً مثل: برج الميزان 20 ♀) */}
+          {/* 8. تاريخ الميلاد */}
           <FieldRow
-            label="تاريخ الميلاد"
+            label={t('editFieldDob')}
             value={
               <span
                 className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold text-white tabular-nums"
@@ -413,7 +435,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   backgroundColor: form.gender === 'male' ? '#4A90E2' : '#FF5C8A',
                 }}
               >
-                <span>برج {form.zodiac}</span>
+                <span>
+                  {t('editFieldZodiacPrefix')} {form.zodiac}
+                </span>
                 <span>{form.age}</span>
                 <span>{form.gender === 'male' ? '♂' : '♀'}</span>
               </span>
@@ -423,19 +447,24 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 9. تعريف */}
           <FieldRow
-            label="تعريف"
-            value={form.bio || 'أضف نبذة عنك'}
+            label={t('editFieldBio')}
+            value={form.bio || t('editFieldBioEmpty')}
             onClick={() =>
-              openTextEditor('bio', 'تعريف (النبذة الشخصية)', 'اكتب نبذة جذابة عن نفسك...', true)
+              openTextEditor(
+                'bio',
+                t('editFieldBioTitle'),
+                t('editFieldBioPlaceholder'),
+                true
+              )
             }
           />
 
           {/* 10. الطول */}
           <FieldRow
-            label="الطول"
+            label={t('editFieldHeight')}
             value={form.heightRange}
             onClick={() =>
-              openSelectEditor('heightRange', 'الطول', [
+              openSelectEditor('heightRange', t('editFieldHeight'), [
                 '150-155cm',
                 '156-160cm',
                 '161-165cm',
@@ -450,8 +479,8 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 11. مدينة */}
           <FieldRow
-            label="مدينة"
-            value={form.city || 'اكتب مدينتك'}
+            label={t('editFieldCity')}
+            value={form.city || t('editFieldCityPlaceholder')}
             onClick={() => {
               setTempText(form.city || '');
               setEditor({ type: 'city' });
@@ -460,10 +489,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 12. الدخل السنوي */}
           <FieldRow
-            label="الدخل السنوي"
+            label={t('editFieldIncome')}
             value={form.annualIncome}
             onClick={() =>
-              openSelectEditor('annualIncome', 'الدخل السنوي', [
+              openSelectEditor('annualIncome', t('editFieldIncome'), [
                 '$0 - $20,000',
                 '$20,000 - $50,000',
                 '$50,000 - $100,000',
@@ -475,24 +504,32 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 13. الوظيفة */}
           <FieldRow
-            label="الوظيفة"
-            value={form.jobTitle || 'غير محدد'}
-            onClick={() => openTextEditor('jobTitle', 'الوظيفة', 'مثال: مهندس برمجيات / مصمم')}
+            label={t('editFieldJob')}
+            value={form.jobTitle || t('editNotSet')}
+            onClick={() =>
+              openTextEditor('jobTitle', t('editFieldJob'), t('editFieldJobPlaceholder'))
+            }
           />
 
           {/* 14. اسم الشركة */}
           <FieldRow
-            label="اسم الشركة"
-            value={form.companyName || 'غير محدد'}
-            onClick={() => openTextEditor('companyName', 'اسم الشركة', 'اكتب اسم الشركة أو جهة العمل')}
+            label={t('editFieldCompany')}
+            value={form.companyName || t('editNotSet')}
+            onClick={() =>
+              openTextEditor(
+                'companyName',
+                t('editFieldCompany'),
+                t('editFieldCompanyPlaceholder')
+              )
+            }
           />
 
           {/* 15. شكل الجسم */}
           <FieldRow
-            label="شكل الجسم"
+            label={t('editFieldBody')}
             value={form.bodyType}
             onClick={() =>
-              openSelectEditor('bodyType', 'شكل الجسم', [
+              openSelectEditor('bodyType', t('editFieldBody'), [
                 'نحيف',
                 'متوسط الطول',
                 'رياضي',
@@ -504,10 +541,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 16. الهيئة */}
           <FieldRow
-            label="الهيئة"
+            label={t('editFieldAppearance')}
             value={form.appearance}
             onClick={() =>
-              openSelectEditor('appearance', 'الهيئة', [
+              openSelectEditor('appearance', t('editFieldAppearance'), [
                 'الشرق الاوسط',
                 'عربي',
                 'متوسطي',
@@ -520,10 +557,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 17. لون الشعر */}
           <FieldRow
-            label="لون الشعر"
+            label={t('editFieldHair')}
             value={form.hairColor}
             onClick={() =>
-              openSelectEditor('hairColor', 'لون الشعر', [
+              openSelectEditor('hairColor', t('editFieldHair'), [
                 'أسود',
                 'بني داكن',
                 'بني فاتح',
@@ -536,10 +573,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 18. لون العيون */}
           <FieldRow
-            label="لون العيون"
+            label={t('editFieldEye')}
             value={form.eyeColor}
             onClick={() =>
-              openSelectEditor('eyeColor', 'لون العيون', [
+              openSelectEditor('eyeColor', t('editFieldEye'), [
                 'بني',
                 'أسود',
                 'عسلي',
@@ -551,10 +588,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 19. فصيلة الدم */}
           <FieldRow
-            label="فصيلة الدم"
+            label={t('editFieldBlood')}
             value={form.bloodType}
             onClick={() =>
-              openSelectEditor('bloodType', 'فصيلة الدم', [
+              openSelectEditor('bloodType', t('editFieldBlood'), [
                 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
               ])
             }
@@ -562,10 +599,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 20. الارتباط العاطفي */}
           <FieldRow
-            label="الارتباط العاطفي"
+            label={t('editFieldRelationship')}
             value={form.relationship}
             onClick={() =>
-              openSelectEditor('relationship', 'الارتباط العاطفي', [
+              openSelectEditor('relationship', t('editFieldRelationship'), [
                 'أعزب',
                 'الوضع معقد',
                 'متزوج',
@@ -577,10 +614,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 21. الاطفال */}
           <FieldRow
-            label="الاطفال"
+            label={t('editFieldChildren')}
             value={form.childrenStatus}
             onClick={() =>
-              openSelectEditor('childrenStatus', 'الاطفال', [
+              openSelectEditor('childrenStatus', t('editFieldChildren'), [
                 'لايوجد',
                 'نعيش معا',
                 'منفصلين',
@@ -590,24 +627,28 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 22. تدخين */}
           <FieldRow
-            label="تدخين"
+            label={t('editFieldSmoking')}
             value={form.smoking}
-            onClick={() => openSelectEditor('smoking', 'تدخين', ['نعم', 'لا', 'أحياناً'])}
+            onClick={() =>
+              openSelectEditor('smoking', t('editFieldSmoking'), ['نعم', 'لا', 'أحياناً'])
+            }
           />
 
           {/* 23. الشرب */}
           <FieldRow
-            label="الشرب"
+            label={t('editFieldDrinking')}
             value={form.drinking}
-            onClick={() => openSelectEditor('drinking', 'الشرب', ['نعم', 'لا', 'أحياناً'])}
+            onClick={() =>
+              openSelectEditor('drinking', t('editFieldDrinking'), ['نعم', 'لا', 'أحياناً'])
+            }
           />
 
           {/* 24. حمية */}
           <FieldRow
-            label="حمية"
+            label={t('editFieldDiet')}
             value={form.diet}
             onClick={() =>
-              openSelectEditor('diet', 'حمية', [
+              openSelectEditor('diet', t('editFieldDiet'), [
                 'أي شيء',
                 'حلال',
                 'نباتي',
@@ -619,10 +660,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 25. الخلفية الاكاديمية */}
           <FieldRow
-            label="الخلفية الاكاديمية"
+            label={t('editFieldEducation')}
             value={form.education}
             onClick={() =>
-              openSelectEditor('education', 'الخلفية الاكاديمية', [
+              openSelectEditor('education', t('editFieldEducation'), [
                 'الثانوية العليا',
                 'دبلوم',
                 'بكالوريوس',
@@ -634,19 +675,20 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 26. شخصية */}
           <FieldRow
-            label="شخصية"
+            label={t('editFieldTraits')}
             value={
-              (form.personalityTraits || []).slice(0, 3).join('، ') || 'اختر صفاتك'
+              (form.personalityTraits || []).slice(0, 3).join(', ') ||
+              t('editFieldTraitsSelect')
             }
             onClick={() => setEditor({ type: 'personality' })}
           />
 
           {/* 27. النمط */}
           <FieldRow
-            label="النمط"
+            label={t('editFieldStyle')}
             value={form.styleType}
             onClick={() =>
-              openSelectEditor('styleType', 'النمط', [
+              openSelectEditor('styleType', t('editFieldStyle'), [
                 'مثالي',
                 'عصري',
                 'كلاسيكي',
@@ -658,14 +700,17 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
 
           {/* 28. هواية */}
           <FieldRow
-            label="هواية"
-            value={(form.interests || []).slice(0, 3).join('، ') || 'اختر هواياتك'}
+            label={t('editFieldHobbies')}
+            value={
+              (form.interests || []).slice(0, 3).join(', ') ||
+              t('editFieldHobbiesSelect')
+            }
             onClick={() => setEditor({ type: 'hobbies' })}
           />
 
           {/* 29. الهدايا المتلقاة */}
           <FieldRow
-            label="الهدايا المتلقاة"
+            label={t('editFieldReceivedGifts')}
             value={
               <span className="inline-flex items-center gap-1.5">
                 <Gift className="w-4 h-4 text-[#FF4D4F]" />
@@ -693,15 +738,15 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'photo-slot' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    تحديث الصورة ({editor.index + 1}/9)
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('editUpdatePhotoTitle', { index: editor.index + 1 })}
                   </h3>
                   <button
                     type="button"
                     disabled={uploadingPhoto}
                     onClick={() => setEditor(null)}
                     className="disabled:opacity-40"
-                    aria-label="إغلاق"
+                    aria-label={t('close')}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -740,7 +785,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       const reason =
                         err instanceof Error && err.message.trim()
                           ? err.message
-                          : 'تعذّر رفع الصورة المختارة، يرجى المحاولة مرة أخرى.';
+                          : t('editPhotoUploadErr');
                       setPhotoUploadError(reason);
                       onToast(reason);
                     } finally {
@@ -783,7 +828,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       const reason =
                         err instanceof Error && err.message.trim()
                           ? err.message
-                          : 'تعذّر التقاط أو رفع الصورة، يرجى المحاولة مرة أخرى.';
+                          : t('editCameraUploadErr');
                       setPhotoUploadError(reason);
                       onToast(reason);
                     } finally {
@@ -798,27 +843,27 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       <div className="relative w-28 h-28 rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800">
                         <img
                           src={photos[editor.index]}
-                          alt="الصورة الحالية"
+                          alt=""
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
                         {editor.index === 0 && (
-                          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#FF6B8B] text-white text-[9px] font-extrabold">
-                            رئيسية
+                          <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-[#FF6B8B] text-white text-[9px] font-extrabold leading-snug">
+                            {t('profilePrimaryBadge')}
                           </span>
                         )}
                       </div>
                     </div>
                   )}
 
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center">
-                    اختر صورة من جهازك أو التقط صورة جديدة لتحديث هذه الخانة
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center leading-relaxed">
+                    {t('editPhotoSubtitle')}
                   </p>
 
                   {photoUploadError && (
                     <div
                       role="alert"
-                      className="p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-300 text-xs font-semibold flex items-start gap-2"
+                      className="p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-300 text-xs font-semibold flex items-start gap-2 leading-relaxed"
                     >
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{photoUploadError}</span>
@@ -829,17 +874,17 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     type="button"
                     disabled={uploadingPhoto}
                     onClick={() => galleryInputRef.current?.click()}
-                    className="w-full py-3 px-4 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                    className="w-full py-3 px-4 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.98] leading-snug"
                   >
                     {uploadingPhoto ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>جاري رفع الصورة...</span>
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        <span>{t('editUploadingPhoto')}</span>
                       </>
                     ) : (
                       <>
-                        <ImagePlus className="w-4 h-4" />
-                        <span>اختيار صورة من الجهاز / المعرض</span>
+                        <ImagePlus className="w-4 h-4 shrink-0" />
+                        <span>{t('editUploadFromGallery')}</span>
                       </>
                     )}
                   </button>
@@ -848,10 +893,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     type="button"
                     disabled={uploadingPhoto}
                     onClick={() => cameraInputRef.current?.click()}
-                    className="w-full py-3 px-4 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-60 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                    className="w-full py-3 px-4 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-60 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.98] leading-snug"
                   >
-                    <Camera className="w-4 h-4 text-[#FF6B8B]" />
-                    <span>التقاط صورة بالكاميرا</span>
+                    <Camera className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                    <span>{t('editTakeCameraPhoto')}</span>
                   </button>
 
                   {photos[editor.index] && (
@@ -869,10 +914,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         setEditor(null);
                         await onPersistPhotos?.(nextForm);
                       }}
-                      className="w-full py-2.5 px-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/50 disabled:opacity-60 text-[#FF4D4F] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      className="w-full py-2.5 px-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/50 disabled:opacity-60 text-[#FF4D4F] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors leading-snug"
                     >
-                      <Trash2 className="w-4 h-4" />
-                      <span>إزالة الصورة الحالية</span>
+                      <Trash2 className="w-4 h-4 shrink-0" />
+                      <span>{t('editRemovePhoto')}</span>
                     </button>
                   )}
                 </div>
@@ -883,10 +928,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'text' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
                     {editor.title}
                   </h3>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -914,9 +959,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       setForm((f) => ({ ...f, [editor.key]: tempText.trim() }));
                       setEditor(null);
                     }}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-sm font-extrabold"
+                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-sm font-extrabold leading-snug"
                   >
-                    تأكيد
+                    {t('confirm')}
                   </button>
                 </div>
               </>
@@ -926,10 +971,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'select' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
                     {editor.title}
                   </h3>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -944,16 +989,16 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                           setForm((f) => ({ ...f, [editor.key]: opt }));
                           setEditor(null);
                         }}
-                        className="w-full py-3 px-2 flex items-center justify-between text-right"
+                        className="w-full py-3 px-2 flex items-center justify-between text-start"
                       >
                         <span
-                          className={`text-sm font-bold ${
+                          className={`text-sm font-bold leading-snug ${
                             selected ? 'text-[#FF6B8B]' : 'text-neutral-800 dark:text-neutral-200'
                           }`}
                         >
                           {opt}
                         </span>
-                        {selected && <Check className="w-4 h-4 text-[#FF6B8B]" />}
+                        {selected && <Check className="w-4 h-4 text-[#FF6B8B] shrink-0" />}
                       </button>
                     );
                   })}
@@ -965,21 +1010,21 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'country' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    اختر الدولة والعلم
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('editFieldCountryTitle')}
                   </h3>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
                 <div className="relative my-3">
-                  <Search className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-neutral-400 absolute start-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={countrySearch}
                     onChange={(e) => setCountrySearch(e.target.value)}
-                    placeholder="ابحث عن الدولة..."
-                    className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white focus:outline-none"
+                    placeholder={t('searchCountryPlaceholder')}
+                    className="w-full ps-9 pe-3 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white focus:outline-none"
                   />
                 </div>
                 <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800">
@@ -1003,7 +1048,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       <span className="flex items-center gap-2.5">
                         <CountryFlag code={c.code} flag={c.flag} size="md" />
                         <span className="text-sm font-bold text-neutral-900 dark:text-white">
-                          {c.nameAr}
+                          {isRtl ? c.nameAr : c.nameEn}
                         </span>
                       </span>
                       {form.countryCode === c.code && (
@@ -1019,10 +1064,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'city' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    المدينة
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('editFieldCity')}
                   </h3>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -1031,7 +1076,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     type="text"
                     value={tempText}
                     onChange={(e) => setTempText(e.target.value)}
-                    placeholder="اكتب اسم مدينتك..."
+                    placeholder={t('editFieldCityPlaceholder')}
                     className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
                   />
                   <button
@@ -1040,9 +1085,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       setForm((f) => ({ ...f, city: tempText.trim() }));
                       setEditor(null);
                     }}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-sm font-extrabold"
+                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-sm font-extrabold leading-snug"
                   >
-                    حفظ
+                    {t('save')}
                   </button>
                 </div>
               </>
@@ -1052,14 +1097,15 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'voice' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    تسجيل تعريف صوتي
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('editFieldVoice')}
                   </h3>
                   <button
                     onClick={() => {
                       setIsRecordingVoice(false);
                       setEditor(null);
                     }}
+                    aria-label={t('close')}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1074,7 +1120,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       } else {
                         setIsRecordingVoice(false);
                         setForm((f) => ({ ...f, voiceIntroSec: Math.max(3, voiceSecs) }));
-                        onToast('تم حفظ التعريف الصوتي بنجاح');
+                        onToast(t('editVoiceSavedToast'));
                         setEditor(null);
                       }
                     }}
@@ -1088,19 +1134,25 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       <Mic className="w-8 h-8" />
                     )}
                   </button>
-                  <p className="text-xs font-bold text-neutral-700 dark:text-neutral-200 mt-3 tabular-nums">
+                  <p className="text-xs font-bold text-neutral-700 dark:text-neutral-200 mt-3 tabular-nums leading-relaxed">
                     {isRecordingVoice
-                      ? `جارٍ التسجيل... 0:${String(voiceSecs).padStart(2, '0')}`
-                      : 'اضغط لبدء تسجيل تعريف صوتي (حتى 15 ثانية)'}
+                      ? t('editVoiceRecording', { sec: String(voiceSecs).padStart(2, '0') })
+                      : t('editVoicePrompt')}
                   </p>
                   {form.voiceIntroSec && !isRecordingVoice && (
                     <button
                       type="button"
-                      onClick={() => onToast(`تشغيل التعريف الصوتي (0:${String(form.voiceIntroSec).padStart(2, '0')})`)}
-                      className="mt-4 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FF6B8B] flex items-center gap-1.5"
+                      onClick={() =>
+                        onToast(
+                          t('editVoicePlayingToast', {
+                            sec: String(form.voiceIntroSec).padStart(2, '0'),
+                          })
+                        )
+                      }
+                      className="mt-4 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FF6B8B] flex items-center gap-1.5 leading-snug"
                     >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>تشغيل المقطع الحالي</span>
+                      <Play className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('editVoicePlayCurrent')}</span>
                     </button>
                   )}
                 </div>
@@ -1111,10 +1163,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'school' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    المدرسة / الجامعة
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('editFieldSchool')}
                   </h3>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -1123,7 +1175,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     type="text"
                     value={form.school || ''}
                     onChange={(e) => setForm((f) => ({ ...f, school: e.target.value }))}
-                    placeholder="اكتب اسم الجامعة أو المدرسة"
+                    placeholder={t('editFieldSchoolPlaceholder')}
                     className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white"
                   />
                   <button
@@ -1136,9 +1188,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       }));
                       setEditor(null);
                     }}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
+                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold leading-snug"
                   >
-                    حفظ
+                    {t('save')}
                   </button>
                 </div>
               </>
@@ -1148,10 +1200,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'dob' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    تاريخ الميلاد
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('editFieldDob')}
                   </h3>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -1167,8 +1219,8 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white tabular-nums"
                   />
                   <div className="flex items-center justify-between p-3 rounded-2xl bg-neutral-50 dark:bg-[#121212]">
-                    <span className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
-                      الشارة التلقائية:
+                    <span className="text-xs font-bold text-neutral-600 dark:text-neutral-300 leading-snug">
+                      {t('editAutoBadgeLabel')}
                     </span>
                     <span
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold text-white tabular-nums"
@@ -1176,7 +1228,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         backgroundColor: form.gender === 'male' ? '#4A90E2' : '#FF5C8A',
                       }}
                     >
-                      <span>برج {form.zodiac}</span>
+                      <span>
+                        {t('editFieldZodiacPrefix')} {form.zodiac}
+                      </span>
                       <span>{form.age}</span>
                       <span>{form.gender === 'male' ? '♂' : '♀'}</span>
                     </span>
@@ -1184,9 +1238,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditor(null)}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
+                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold leading-snug"
                   >
-                    حفظ
+                    {t('save')}
                   </button>
                 </div>
               </>
@@ -1197,14 +1251,14 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                   <div>
-                    <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                      شخصية
+                    <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                      {t('editFieldTraits')}
                     </h3>
-                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
-                      يمكنك اختيار 5 على الأكثر ({(form.personalityTraits || []).length}/5)
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums leading-snug">
+                      {t('editMaxSelectHint', { count: (form.personalityTraits || []).length })}
                     </p>
                   </div>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -1218,7 +1272,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         type="button"
                         onClick={() => {
                           if (!active && curr.length >= 5) {
-                            onToast('يمكنك اختيار 5 على الأكثر');
+                            onToast(t('editMaxSelectToast'));
                             return;
                           }
                           setForm((f) => {
@@ -1232,7 +1286,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                             };
                           });
                         }}
-                        className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors ${
+                        className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors leading-snug ${
                           active
                             ? 'bg-[#FF6B8B] text-white'
                             : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
@@ -1246,9 +1300,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditor(null)}
-                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
+                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold leading-snug"
                 >
-                  حفظ
+                  {t('save')}
                 </button>
               </>
             )}
@@ -1258,14 +1312,14 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                   <div>
-                    <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                      اختر هواياتك
+                    <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                      {t('editFieldHobbiesSelect')}
                     </h3>
-                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
-                      يمكنك اختيار 5 على الأكثر ({form.interests.length}/5)
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums leading-snug">
+                      {t('editMaxSelectHint', { count: form.interests.length })}
                     </p>
                   </div>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -1278,7 +1332,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         type="button"
                         onClick={() => {
                           if (!active && form.interests.length >= 5) {
-                            onToast('يمكنك اختيار 5 على الأكثر');
+                            onToast(t('editMaxSelectToast'));
                             return;
                           }
                           setForm((f) => ({
@@ -1288,7 +1342,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                               : [...f.interests, hobby].slice(0, 5),
                           }));
                         }}
-                        className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors ${
+                        className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors leading-snug ${
                           active
                             ? 'bg-[#FF6B8B] text-white'
                             : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
@@ -1302,9 +1356,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditor(null)}
-                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
+                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold leading-snug"
                 >
-                  حفظ الهوايات
+                  {t('editSaveHobbiesBtn')}
                 </button>
               </>
             )}
@@ -1313,10 +1367,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             {editor.type === 'gifts' && (
               <>
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    الهدايا المتلقاة ({totalReceivedGifts})
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('editFieldReceivedGifts')} ({totalReceivedGifts})
                   </h3>
-                  <button onClick={() => setEditor(null)}>
+                  <button onClick={() => setEditor(null)} aria-label={t('close')}>
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -1332,7 +1386,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                           <div className="text-xs font-extrabold text-neutral-900 dark:text-white">
                             {g.nameAr}
                           </div>
-                          <div className="text-[11px] text-neutral-500">من {g.fromName}</div>
+                          <div className="text-[11px] text-neutral-500">
+                            {t('profileGiftFrom', { name: g.fromName })}
+                          </div>
                         </div>
                       </div>
                       <span className="text-xs font-black text-[#FF6B8B] tabular-nums">

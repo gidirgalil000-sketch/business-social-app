@@ -5,6 +5,7 @@ import { CountryFlag } from './CountryFlag';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
 import { formatSmartLastSeen, isOnlineStatusHidden, isUserActivelyOnline } from '../services/firebaseService';
+import { getLocalizedCountryName } from '../data/countries';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
 import {
@@ -69,11 +70,11 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   onReport,
   onEditOwnProfile,
 }) => {
-  const { t, dir, isRtl } = useI18n();
+  const { t, dir, isRtl, language } = useI18n();
   const [heroIndex, setHeroIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [showReportBox, setShowReportBox] = useState(false);
-  const [reportReason, setReportReason] = useState('محتوى غير لائق أو إزعاج');
+  const [reportReason, setReportReason] = useState('');
   const [copiedId, setCopiedId] = useState(false);
   const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
 
@@ -103,23 +104,25 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   const visibleOnline = Boolean(user.isOfficialSupport || isUserActivelyOnline(user, presenceNowMs));
   const showDistance = user.privacySettings?.showDistance ?? true;
   const showAge = user.privacySettings?.showAge ?? true;
+  const countryLabel = getLocalizedCountryName(user.countryCode, user.countryNameAr, isRtl);
+  const effectiveReportReason = reportReason || t('reportReasonInappropriate');
 
   const detailItems: { label: string; value: string }[] = [
-    user.jobTitle ? { label: 'المهنة', value: user.jobTitle } : null,
-    user.companyName ? { label: 'جهة العمل', value: user.companyName } : null,
-    user.education ? { label: 'التعليم', value: user.education } : null,
-    user.school ? { label: 'الجامعة / المدرسة', value: user.school } : null,
-    user.interestedIn ? { label: 'مهتم بـ', value: user.interestedIn } : null,
-    user.styleType ? { label: 'الأسلوب', value: user.styleType } : null,
-    user.appearance ? { label: 'المظهر', value: user.appearance } : null,
-    user.bodyType ? { label: 'البنية', value: user.bodyType } : null,
-    user.hairColor ? { label: 'لون الشعر', value: user.hairColor } : null,
-    user.eyeColor ? { label: 'لون العينين', value: user.eyeColor } : null,
-    user.bloodType ? { label: 'فصيلة الدم', value: user.bloodType } : null,
-    user.childrenStatus ? { label: 'الأطفال', value: user.childrenStatus } : null,
-    user.smoking ? { label: 'التدخين', value: user.smoking } : null,
-    user.drinking ? { label: 'المشروبات', value: user.drinking } : null,
-    user.diet ? { label: 'النظام الغذائي', value: user.diet } : null,
+    user.jobTitle ? { label: t('detailJob'), value: user.jobTitle } : null,
+    user.companyName ? { label: t('detailCompany'), value: user.companyName } : null,
+    user.education ? { label: t('detailEducation'), value: user.education } : null,
+    user.school ? { label: t('detailSchool'), value: user.school } : null,
+    user.interestedIn ? { label: t('detailInterestedIn'), value: user.interestedIn } : null,
+    user.styleType ? { label: t('detailStyle'), value: user.styleType } : null,
+    user.appearance ? { label: t('detailAppearance'), value: user.appearance } : null,
+    user.bodyType ? { label: t('detailBodyType'), value: user.bodyType } : null,
+    user.hairColor ? { label: t('detailHairColor'), value: user.hairColor } : null,
+    user.eyeColor ? { label: t('detailEyeColor'), value: user.eyeColor } : null,
+    user.bloodType ? { label: t('detailBloodType'), value: user.bloodType } : null,
+    user.childrenStatus ? { label: t('detailChildren'), value: user.childrenStatus } : null,
+    user.smoking ? { label: t('detailSmoking'), value: user.smoking } : null,
+    user.drinking ? { label: t('detailDrinking'), value: user.drinking } : null,
+    user.diet ? { label: t('detailDiet'), value: user.diet } : null,
   ].filter((item): item is { label: string; value: string } => Boolean(item && item.value.trim()));
 
   const handleCopyId = () => {
@@ -193,10 +196,10 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       onClose();
                       onEditOwnProfile();
                     }}
-                    className="px-3 py-1.5 rounded-full bg-white/90 text-[#FF6B8B] text-xs font-extrabold flex items-center gap-1 shadow"
+                    className="px-3 py-1.5 rounded-full bg-white/90 text-[#FF6B8B] text-xs font-extrabold flex items-center gap-1 shadow leading-snug"
                   >
-                    <Pencil className="w-3.5 h-3.5" />
-                    <span>تعديل</span>
+                    <Pencil className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('profileEditBtn')}</span>
                   </button>
                 ) : (
                   !user.isOfficialSupport && (
@@ -205,7 +208,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                         type="button"
                         onClick={() => setShowReportBox((v) => !v)}
                         className="w-9 h-9 rounded-full bg-black/35 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/55 transition-colors"
-                        aria-label="إبلاغ"
+                        aria-label={t('reportAction')}
                       >
                         <Flag className="w-4 h-4" />
                       </button>
@@ -217,7 +220,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                             ? 'bg-red-600 text-white'
                             : 'bg-black/35 text-white hover:bg-black/55'
                         }`}
-                        aria-label={isBlocked ? 'إلغاء الحظر' : 'حظر المستخدم'}
+                        aria-label={isBlocked ? t('unblockAction') : t('blockAction')}
                       >
                         <Ban className="w-4 h-4" />
                       </button>
@@ -236,7 +239,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     setHeroIndex((prev) => (prev - 1 + galleryPhotos.length) % galleryPhotos.length)
                   }
                   className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/35 backdrop-blur-xs text-white flex items-center justify-center hover:bg-black/55"
-                  aria-label="الصورة السابقة"
+                  aria-label={t('profilePrevPhotoAria')}
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -244,7 +247,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   type="button"
                   onClick={() => setHeroIndex((prev) => (prev + 1) % galleryPhotos.length)}
                   className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/35 backdrop-blur-xs text-white flex items-center justify-center hover:bg-black/55"
-                  aria-label="الصورة التالية"
+                  aria-label={t('profileNextPhotoAria')}
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -257,7 +260,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       className={`h-1.5 rounded-full transition-all duration-300 ${
                         idx === safeHeroIndex ? 'w-6 bg-white' : 'w-1.5 bg-white/50'
                       }`}
-                      aria-label={`صورة ${idx + 1}`}
+                      aria-label={t('profilePhotoIndexAria', { index: idx + 1 })}
                     />
                   ))}
                 </div>
@@ -272,7 +275,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 type="button"
                 onClick={() => galleryPhotos.length > 0 && setLightboxIndex(0)}
                 className="-mt-12 shrink-0 rounded-full focus:outline-none"
-                aria-label="تكبير الصورة الشخصية"
+                aria-label={t('profileZoomAvatarAria')}
               >
                 <AvatarWithFrame
                   src={user.avatar}
@@ -294,7 +297,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   <VipBadge tier={user.vipTier} subscriptionCount={user.subscriptionCount} />
                   {user.isOfficialSupport && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">
-                      رسمي
+                      {t('profileOfficialBadge')}
                     </span>
                   )}
                 </div>
@@ -319,10 +322,11 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   </button>
 
                   <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-[#FF6B8B]" />
+                    <MapPin className="w-3 h-3 text-[#FF6B8B] shrink-0" />
                     <span>
-                      {user.city ? `${user.city}، ` : ''}
-                      {user.countryNameAr}
+                      {user.city && countryLabel
+                        ? `${user.city}, ${countryLabel}`
+                        : user.city || countryLabel}
                     </span>
                   </span>
 
@@ -346,8 +350,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     />
                     <span>
                       {visibleOnline
-                        ? 'على الإنترنت الآن'
-                        : formatSmartLastSeen(user.isOnline, activeTs, hideOnline, presenceNowMs)}
+                        ? t('nearbyOnlineNow')
+                        : formatSmartLastSeen(user.isOnline, activeTs, hideOnline, presenceNowMs, language)}
                     </span>
                   </span>
                   {user.statusText && user.statusText !== 'على الإنترنت' && (
@@ -362,7 +366,9 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Bio */}
             {user.bio && (
               <div className="mt-4 pt-3.5 border-t border-neutral-100 dark:border-neutral-800">
-                <div className="text-[11px] font-bold text-neutral-400 mb-1">نبذة عني</div>
+                <div className="text-[11px] font-bold text-neutral-400 mb-1 leading-snug">
+                  {t('profileBioLabel')}
+                </div>
                 <p className="text-sm text-neutral-800 dark:text-neutral-100 leading-relaxed whitespace-pre-line">
                   {user.bio}
                 </p>
@@ -372,38 +378,36 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Report Box */}
             {showReportBox && (
               <div className="mt-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900">
-                <p className="text-xs font-bold text-rose-700 dark:text-rose-300 mb-2">
-                  الإبلاغ عن {user.name}
+                <p className="text-xs font-bold text-rose-700 dark:text-rose-300 mb-2 leading-snug">
+                  {t('reportTitle', { name: user.name })}
                 </p>
                 <select
-                  value={reportReason}
+                  value={effectiveReportReason}
                   onChange={(e) => setReportReason(e.target.value)}
                   className="w-full text-xs p-2 rounded-xl bg-white dark:bg-[#121212] border border-rose-200 dark:border-rose-800 text-neutral-800 dark:text-neutral-100 mb-2"
                 >
-                  <option value="محتوى غير لائق أو إزعاج">محتوى غير لائق أو إزعاج</option>
-                  <option value="حساب مزيف أو انتحال شخصية">حساب مزيف أو انتحال شخصية</option>
-                  <option value="مخالفة معايير سلامة الأطفال (CSAE)">
-                    مخالفة معايير سلامة الأطفال (CSAE)
-                  </option>
-                  <option value="احتيال أو رسائل عشوائية">احتيال أو رسائل عشوائية</option>
+                  <option value={t('reportReasonInappropriate')}>{t('reportReasonInappropriate')}</option>
+                  <option value={t('reportReasonFake')}>{t('reportReasonFake')}</option>
+                  <option value={t('reportReasonCsae')}>{t('reportReasonCsae')}</option>
+                  <option value={t('reportReasonSpam')}>{t('reportReasonSpam')}</option>
                 </select>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      onReport(user, reportReason);
+                      onReport(user, effectiveReportReason);
                       setShowReportBox(false);
                     }}
-                    className="flex-1 py-2 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold"
+                    className="flex-1 py-2 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold leading-snug"
                   >
-                    إرسال البلاغ
+                    {t('reportSubmitBtn')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowReportBox(false)}
-                    className="px-4 py-2 rounded-xl bg-neutral-200 dark:bg-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
+                    className="px-4 py-2 rounded-xl bg-neutral-200 dark:bg-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 leading-snug"
                   >
-                    إلغاء
+                    {t('cancel')}
                   </button>
                 </div>
               </div>
@@ -418,22 +422,22 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   <Flame className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                    الشعبية / الكاريزما
+                  <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('meCharismaTitle')}
                   </div>
-                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                    ترتفع تلقائياً عبر الهدايا المعنوية المستلمة
+                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                    {t('profileCharismaDesc')}
                   </div>
                 </div>
               </div>
-              <div className="text-left shrink-0">
+              <div className={`${isRtl ? 'text-left' : 'text-right'} shrink-0`}>
                 <div className="text-base font-black text-[#FF6B8B] tabular-nums">
                   {(user.charismaScore ?? 0).toLocaleString('en-US')}
                 </div>
                 <div className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 tabular-nums">
                   {user.receivedGiftsCount ??
                     (user.receivedGifts?.reduce((sum, g) => sum + g.count, 0) ?? 0)}{' '}
-                  هدية
+                  {t('profileGiftsUnit')}
                 </div>
               </div>
             </div>
@@ -441,22 +445,22 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Core Highlights */}
             <div className="grid grid-cols-3 gap-2 bg-white dark:bg-[#1E1E1E] p-3.5 rounded-2xl border border-neutral-100 dark:border-neutral-800 text-center shadow-2xs">
               <div>
-                <div className="text-[11px] text-neutral-400">البرج</div>
-                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 flex items-center justify-center gap-1">
-                  <Sparkles className="w-3 h-3 text-[#FF6B8B]" />
+                <div className="text-[11px] text-neutral-400">{t('profileZodiacLabel')}</div>
+                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 flex items-center justify-center gap-1 leading-snug">
+                  <Sparkles className="w-3 h-3 text-[#FF6B8B] shrink-0" />
                   <span>{user.zodiac}</span>
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-neutral-400">الطول</div>
-                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 tabular-nums flex items-center justify-center gap-1">
-                  <Ruler className="w-3 h-3 text-[#FF6B8B]" />
-                  <span>{user.heightRange || `${user.heightCm} سم`}</span>
+                <div className="text-[11px] text-neutral-400">{t('profileHeightLabel')}</div>
+                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 tabular-nums flex items-center justify-center gap-1 leading-snug">
+                  <Ruler className="w-3 h-3 text-[#FF6B8B] shrink-0" />
+                  <span>{user.heightRange || `${user.heightCm} ${t('profileCmUnit')}`}</span>
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-neutral-400">الحالة</div>
-                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate">
+                <div className="text-[11px] text-neutral-400">{t('profileStatusLabel')}</div>
+                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate leading-snug">
                   {user.relationship}
                 </div>
               </div>
@@ -465,12 +469,13 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Photos Gallery Section */}
             <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-[#FF6B8B]" />
-                  <span>ألبوم الصور</span>
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5 leading-snug">
+                  <ImageIcon className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                  <span>{t('profilePhotoAlbumTitle')}</span>
                 </h3>
                 <span className="text-[11px] font-bold text-neutral-400 tabular-nums">
-                  {galleryPhotos.length} {galleryPhotos.length === 1 ? 'صورة' : 'صور'}
+                  {galleryPhotos.length}{' '}
+                  {galleryPhotos.length === 1 ? t('profilePhotoSingle') : t('profilePhotosPlural')}
                 </span>
               </div>
 
@@ -491,15 +496,15 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       />
                       {idx === 0 && (
                         <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/55 text-white text-[9px] font-bold">
-                          رئيسية
+                          {t('profilePrimaryBadge')}
                         </span>
                       )}
                     </button>
                   ))}
                 </div>
               ) : (
-                <div className="py-5 text-center text-xs text-neutral-400 bg-neutral-50 dark:bg-[#151515] rounded-xl">
-                  لا توجد صور إضافية في الألبوم حالياً
+                <div className="py-5 text-center text-xs text-neutral-400 bg-neutral-50 dark:bg-[#151515] rounded-xl leading-relaxed">
+                  {t('profileNoExtraPhotos')}
                 </div>
               )}
             </div>
@@ -507,11 +512,11 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Work / Education Highlight */}
             {(user.jobTitle || user.companyName || user.education || user.school) && (
               <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs space-y-2.5">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                  العمل والدراسة
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                  {t('profileWorkStudyTitle')}
                 </h3>
                 {(user.jobTitle || user.companyName) && (
-                  <div className="flex items-center gap-2.5 text-xs text-neutral-700 dark:text-neutral-200">
+                  <div className="flex items-center gap-2.5 text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed">
                     <Briefcase className="w-4 h-4 text-[#FF6B8B] shrink-0" />
                     <span>
                       {[user.jobTitle, user.companyName].filter(Boolean).join(' • ')}
@@ -519,7 +524,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   </div>
                 )}
                 {(user.education || user.school) && (
-                  <div className="flex items-center gap-2.5 text-xs text-neutral-700 dark:text-neutral-200">
+                  <div className="flex items-center gap-2.5 text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed">
                     <GraduationCap className="w-4 h-4 text-[#FF6B8B] shrink-0" />
                     <span>
                       {[user.education, user.school].filter(Boolean).join(' • ')}
@@ -532,8 +537,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Personal Details Grid */}
             {detailItems.length > 0 && (
               <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-3">
-                  البيانات والتفاصيل الشخصية
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-3 leading-snug">
+                  {t('profilePersonalDetailsTitle')}
                 </h3>
                 <div className="grid grid-cols-2 gap-2.5">
                   {detailItems.map((item) => (
@@ -541,8 +546,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       key={item.label}
                       className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#141414]"
                     >
-                      <div className="text-[10px] text-neutral-400">{item.label}</div>
-                      <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate">
+                      <div className="text-[10px] text-neutral-400 leading-snug">{item.label}</div>
+                      <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate leading-snug">
                         {item.value}
                       </div>
                     </div>
@@ -554,14 +559,14 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Personality Traits */}
             {user.personalityTraits && user.personalityTraits.length > 0 && (
               <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2">
-                  سمات الشخصية
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2 leading-snug">
+                  {t('profileTraitsTitle')}
                 </h3>
                 <div className="flex flex-wrap gap-2">
                   {user.personalityTraits.map((trait) => (
                     <span
                       key={trait}
-                      className="px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-xs font-bold"
+                      className="px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-xs font-bold leading-snug"
                     >
                       {trait}
                     </span>
@@ -573,14 +578,14 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Interests */}
             {user.interests.length > 0 && (
               <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2">
-                  الاهتمامات والهوايات
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2 leading-snug">
+                  {t('profileInterestsLabel')}
                 </h3>
                 <div className="flex flex-wrap gap-2">
                   {user.interests.map((interest) => (
                     <span
                       key={interest}
-                      className="px-2.5 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-semibold"
+                      className="px-2.5 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-semibold leading-snug"
                     >
                       {interest}
                     </span>
@@ -592,8 +597,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Social Links */}
             {user.socialLinks.length > 0 && (
               <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2.5">
-                  حسابات التواصل
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2.5 leading-snug">
+                  {t('profileSocialTitle')}
                 </h3>
                 <div className="flex flex-wrap gap-2">
                   {user.socialLinks.map((s) => (
@@ -602,9 +607,9 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-50 dark:bg-[#141414] border border-neutral-200/60 dark:border-neutral-700 text-xs font-bold text-neutral-700 dark:text-neutral-200"
                     >
                       {s.platform === 'instagram' ? (
-                        <Instagram className="w-3.5 h-3.5 text-pink-500" />
+                        <Instagram className="w-3.5 h-3.5 text-pink-500 shrink-0" />
                       ) : (
-                        <Share2 className="w-3.5 h-3.5 text-amber-500" />
+                        <Share2 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                       )}
                       <span dir="ltr">{s.handle}</span>
                     </span>
@@ -616,29 +621,29 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             {/* Verification & Trust Badges */}
             {user.emailVerified && (
               <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2.5 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-sky-500" />
-                  <span>التوثيقات</span>
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white mb-2.5 flex items-center gap-1.5 leading-snug">
+                  <ShieldCheck className="w-4 h-4 text-sky-500 shrink-0" />
+                  <span>{t('profileVerificationsTitle')}</span>
                 </h3>
                 <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-300 font-bold">
-                    بريد موثق ✓
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-300 font-bold leading-snug">
+                    {t('profileEmailVerifiedBadge')}
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Received Gifts Gallery ("معرض الهدايا المستلمة") */}
+            {/* Received Gifts Gallery */}
             <div className="bg-white dark:bg-[#1E1E1E] p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800 shadow-2xs">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
-                  <Gift className="w-4 h-4 text-amber-500" />
-                  <span>معرض الهدايا المستلمة</span>
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5 leading-snug">
+                  <Gift className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>{t('profileReceivedGiftsTitle')}</span>
                 </h3>
                 <span className="text-[11px] font-bold text-[#FF6B8B] tabular-nums">
                   {user.receivedGiftsCount ??
                     (user.receivedGifts?.reduce((sum, g) => sum + g.count, 0) ?? 0)}{' '}
-                  هدية
+                  {t('profileGiftsUnit')}
                 </span>
               </div>
               {user.receivedGifts && user.receivedGifts.length > 0 ? (
@@ -653,7 +658,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                         {g.nameAr}
                       </span>
                       <span className="text-[10px] text-neutral-400 truncate max-w-full">
-                        من {g.fromName}
+                        {t('profileGiftFrom', { name: g.fromName })}
                       </span>
                       <span className="text-[10px] font-extrabold text-[#FF6B8B] tabular-nums">
                         ×{g.count}
@@ -662,10 +667,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="py-5 text-center text-xs text-neutral-400 bg-neutral-50 dark:bg-[#151515] rounded-xl">
-                  {isOwnProfile
-                    ? 'لا توجد هدايا مستلمة في معرضك بعد'
-                    : 'لا توجد هدايا مستلمة بعد — كن أول من يهديه هدية معنوية!'}
+                <div className="py-5 text-center text-xs text-neutral-400 bg-neutral-50 dark:bg-[#151515] rounded-xl leading-relaxed px-2">
+                  {isOwnProfile ? t('profileNoGiftsOwn') : t('profileNoGiftsOther')}
                 </div>
               )}
             </div>
@@ -681,10 +684,10 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 onClose();
                 onEditOwnProfile?.();
               }}
-              className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+              className="w-full py-3 px-4 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors leading-snug"
             >
-              <Pencil className="w-4 h-4" />
-              <span>تعديل بياناتي وصوري</span>
+              <Pencil className="w-4 h-4 shrink-0" />
+              <span>{t('profileEditMyDataPhotos')}</span>
             </button>
           ) : (
             <div className="space-y-2">
@@ -695,10 +698,10 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     onClose();
                     onStartChat(user);
                   }}
-                  className="col-span-2 py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  className="col-span-2 py-3 px-2 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors leading-snug"
                 >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>دردشة الآن</span>
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>{t('profileChatNowBtn')}</span>
                 </button>
                 <button
                   type="button"
@@ -706,22 +709,22 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     onClose();
                     onOpenGift(user);
                   }}
-                  className="py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 font-bold text-xs flex flex-col items-center justify-center gap-0.5"
+                  className="py-2.5 px-1 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 font-bold text-xs flex flex-col items-center justify-center gap-0.5 leading-snug"
                 >
-                  <Gift className="w-4 h-4" />
-                  <span>هدية</span>
+                  <Gift className="w-4 h-4 shrink-0" />
+                  <span>{t('profileGiftBtn')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onToggleLike(user.id)}
-                  className={`py-2.5 rounded-2xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                  className={`py-2.5 px-1 rounded-2xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition-colors leading-snug ${
                     isLiked
                       ? 'bg-rose-500 text-white'
                       : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200'
                   }`}
                 >
-                  <Heart className={`w-4 h-4 ${isLiked ? 'fill-white' : ''}`} />
-                  <span>{isLiked ? 'أعجبك' : 'إعجاب'}</span>
+                  <Heart className={`w-4 h-4 shrink-0 ${isLiked ? 'fill-white' : ''}`} />
+                  <span>{isLiked ? t('profileLikedBtn') : t('profileLikeBtn')}</span>
                 </button>
               </div>
 
@@ -729,14 +732,14 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleFriend(user.id)}
-                  className={`w-full py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`w-full py-2.5 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors leading-snug ${
                     isFriend
                       ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
                       : 'border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200'
                   }`}
                 >
-                  {isFriend ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-                  <span>{isFriend ? 'في قائمة الأصدقاء' : 'إضافة إلى الأصدقاء'}</span>
+                  {isFriend ? <UserCheck className="w-4 h-4 shrink-0" /> : <UserPlus className="w-4 h-4 shrink-0" />}
+                  <span>{isFriend ? t('profileInFriendsBtn') : t('profileAddFriendBtn')}</span>
                 </button>
               )}
             </div>
@@ -761,7 +764,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
               type="button"
               onClick={() => setLightboxIndex(null)}
               className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center"
-              aria-label="إغلاق عرض الصورة"
+              aria-label={t('profileClosePhotoAria')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -787,7 +790,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     )
                   }
                   className="absolute right-2 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
-                  aria-label="السابقة"
+                  aria-label={t('profilePrevPhotoAria')}
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
@@ -797,7 +800,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     setLightboxIndex((lightboxIndex + 1) % galleryPhotos.length)
                   }
                   className="absolute left-2 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
-                  aria-label="التالية"
+                  aria-label={t('profileNextPhotoAria')}
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>

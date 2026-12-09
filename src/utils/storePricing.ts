@@ -478,7 +478,7 @@ export function getVipProductsForCountry(userCountryCode?: string): GooglePlayBi
     );
     return {
       ...product,
-      priceDisplay: `ابتداءً من ${priceDisplay}`,
+      priceDisplay,
       isOfficialStorePrice,
     };
   });

@@ -8,6 +8,7 @@ import {
 } from '../types/app';
 import { isValidCoordinates } from '../utils/geolocation';
 import { COUNTRIES, ZODIAC_SIGNS, RELATIONSHIP_OPTIONS } from '../data/mockData';
+import { getLocalizedCountryName } from '../data/countries';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { RankCrown } from './GiftArt';
@@ -120,7 +121,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   onOpenVipCarousel,
   onDeductAdvancedSearchPoints,
 }) => {
-  const { t, isRtl } = useI18n();
+  const { t, isRtl, language } = useI18n();
   const [subTab, setSubTab] = useState<'people' | 'groups' | 'vip'>('people');
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [searchTab, setSearchTab] = useState<'basic' | 'advanced' | 'id'>('basic');
@@ -398,9 +399,14 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       return;
     }
 
+    const fallbackCountryName = getLocalizedCountryName(
+      currentUser.countryCode,
+      currentUser.countryNameAr,
+      isRtl
+    );
     const fallbackRegion = currentUser.city
-      ? `${currentUser.city} - ${currentUser.countryNameAr}`
-      : currentUser.countryNameAr || 'المجموعات القريبة';
+      ? `${currentUser.city} - ${fallbackCountryName}`
+      : fallbackCountryName || t('nearbyGroupsTab');
 
     setCreateGroupError('');
     setCreatingGroup(true);
@@ -531,7 +537,14 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <MapPin className="w-4 h-4 text-[#FF6B8B] shrink-0" />
                   <span className="text-[11px] font-extrabold text-neutral-800 dark:text-neutral-100 truncate">
                     {t('nearbyCustomLocationActive')}{' '}
-                    {[currentUser.city, currentUser.countryNameAr]
+                    {[
+                      currentUser.city,
+                      getLocalizedCountryName(
+                        currentUser.countryCode,
+                        currentUser.countryNameAr,
+                        isRtl
+                      ),
+                    ]
                       .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
                       .join(', ')}
                   </span>
@@ -574,7 +587,13 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         ? isValidCoordinates(currentUser.latitude, currentUser.longitude)
                           ? 'إذن الموقع غير مفعّل — نعرض المسافات بناءً على آخر موقع مسجل لك.'
                           : `إذن الموقع غير مفعّل — نعرض المسافات التقريبية بناءً على مدينتك (${
-                              currentUser.city?.trim() || currentUser.countryNameAr || 'المسجلة'
+                              currentUser.city?.trim() ||
+                              getLocalizedCountryName(
+                                currentUser.countryCode,
+                                currentUser.countryNameAr,
+                                isRtl
+                              ) ||
+                              'المسجلة'
                             }).`
                         : 'فعّل الموقع الجغرافي لحساب المسافة الحقيقية بينك وبين الأعضاء القريبين بدقة.'}
                     </p>
@@ -662,7 +681,13 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                     : 'text-neutral-400 dark:text-neutral-500'
                                 }`}
                               >
-                                {formatSmartLastSeen(user.isOnline, activeTs, hideOnline, presenceNowMs)}
+                                {formatSmartLastSeen(
+                                  user.isOnline,
+                                  activeTs,
+                                  hideOnline,
+                                  presenceNowMs,
+                                  language
+                                )}
                                 {showDistance ? ` • ${user.distanceLabel}` : ''}
                               </span>
                             </div>
@@ -1259,11 +1284,14 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                       >
                         <option value="">جميع الدول</option>
-                        {COUNTRIES.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.code === 'SY' ? c.nameAr : `${c.flag} ${c.nameAr}`}
-                          </option>
-                        ))}
+                        {COUNTRIES.map((c) => {
+                          const label = isRtl ? c.nameAr : c.nameEn;
+                          return (
+                            <option key={c.code} value={c.code}>
+                              {c.code === 'SY' ? label : `${c.flag} ${label}`}
+                            </option>
+                          );
+                        })}
                       </select>
 
                       <select

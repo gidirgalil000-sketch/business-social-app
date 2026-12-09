@@ -5,6 +5,7 @@ import {
   DailySpinClaimResult,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useI18n } from '../i18n';
 
 export interface SpinWheelSegment {
   index: number;
@@ -141,15 +142,6 @@ function formatCooldownHms(remainingMs: number): string {
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
-function formatCooldownArabic(remainingMs: number): string {
-  const totalMin = Math.max(1, Math.ceil(remainingMs / 60000));
-  const hours = Math.floor(totalMin / 60);
-  const minutes = totalMin % 60;
-  if (hours > 0 && minutes > 0) return `${hours} ساعة و ${minutes} دقيقة`;
-  if (hours > 0) return `${hours} ساعة`;
-  return `${minutes} دقيقة`;
-}
-
 interface DailySpinWheelModalProps {
   open: boolean;
   pointsBalance: number;
@@ -167,6 +159,7 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
   onClaimDailySpinReward,
   onClose,
 }) => {
+  const { t, dir } = useI18n();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [rotationDeg, setRotationDeg] = useState<number>(0);
   const [isSpinning, setIsSpinning] = useState(false);
@@ -174,6 +167,19 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
   const [wonPoints, setWonPoints] = useState<number | null>(null);
   const [statusError, setStatusError] = useState('');
   const spinTimerRef = useRef<number | null>(null);
+
+  const formatCooldownHuman = (ms: number): string => {
+    const totalMin = Math.max(1, Math.ceil(ms / 60000));
+    const hours = Math.floor(totalMin / 60);
+    const minutes = totalMin % 60;
+    if (hours > 0 && minutes > 0) {
+      return t('cooldownDurationHoursMins', { hours, minutes });
+    }
+    if (hours > 0) {
+      return t('cooldownDurationHours', { hours });
+    }
+    return t('cooldownDurationMins', { minutes });
+  };
 
   useRegisterBackHandler(open && !isSpinning && !isSaving, onClose, 62);
 
@@ -233,16 +239,16 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
           setWonPoints(res.pointsAwarded);
         } else {
           setStatusError(
-            `لقد استلمت مكافأتك اليوم بالفعل. متبقي ${formatCooldownArabic(
-              Math.max(0, res.nextEligibleAtMs - Date.now())
-            )} للدوران القادم.`
+            t('spinWheelAlreadyClaimed', {
+              remaining: formatCooldownHuman(Math.max(0, res.nextEligibleAtMs - Date.now())),
+            })
           );
         }
       } catch (err) {
         setStatusError(
           err instanceof Error && err.message.trim()
             ? err.message
-            : 'تعذّر تسجيل المكافأة، يرجى المحاولة مرة أخرى.'
+            : t('spinWheelErrorFallback')
         );
       } finally {
         setIsSaving(false);
@@ -254,6 +260,7 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
 
   return (
     <div
+      dir={dir}
       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={() => {
         if (!isSpinning && !isSaving) onClose();
@@ -280,7 +287,7 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
             }}
             disabled={isSpinning || isSaving}
             className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 disabled:opacity-50 flex items-center justify-center transition-colors"
-            aria-label="إغلاق"
+            aria-label={t('close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -288,16 +295,16 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
 
         {/* Title */}
         <div className="relative z-10 text-center px-5 pb-3">
-          <div className="inline-flex items-center gap-1.5 text-amber-200 text-[11px] font-black">
-            <Sparkles className="w-3.5 h-3.5 fill-amber-200" />
-            <span>عجلة الحظ اليومية • بزنس</span>
-            <Sparkles className="w-3.5 h-3.5 fill-amber-200" />
+          <div className="inline-flex items-center gap-1.5 text-amber-200 text-[11px] font-black leading-snug">
+            <Sparkles className="w-3.5 h-3.5 fill-amber-200 shrink-0" />
+            <span>{t('spinWheelBadge')}</span>
+            <Sparkles className="w-3.5 h-3.5 fill-amber-200 shrink-0" />
           </div>
-          <h3 className="text-xl font-black mt-0.5 tracking-tight drop-shadow-xs">
-            مكافأة النقاط اليومية
+          <h3 className="text-xl font-black mt-0.5 tracking-tight drop-shadow-xs leading-snug">
+            {t('spinWheelTitle')}
           </h3>
-          <p className="text-[11px] text-white/90 mt-0.5">
-            أدر العجلة مجاناً كل 24 ساعة واربح حتى{' '}
+          <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
+            {t('spinWheelSubtitle')}{' '}
             <span className="font-black text-amber-200">100P</span>
           </p>
         </div>
@@ -383,11 +390,11 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
                             x="160"
                             y="45"
                             textAnchor="middle"
-                            fontSize="11"
+                            fontSize="9.5"
                             fontWeight="900"
                             fill="#78350F"
                           >
-                            ★ كبرى ★
+                            {t('spinWheelJackpotLabel')}
                           </text>
                         ) : null}
 
@@ -428,7 +435,7 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
               </svg>
             </div>
 
-            {/* Center Spin Hub Button ("ابدأ") */}
+            {/* Center Spin Hub Button */}
             <button
               type="button"
               onClick={handleStartSpin}
@@ -438,18 +445,18 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
                   ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-amber-950 hover:scale-105 active:scale-95 cursor-pointer'
                   : 'bg-neutral-200 text-neutral-500 cursor-not-allowed opacity-95'
               }`}
-              aria-label="ابدأ الدوران"
+              aria-label={t('spinWheelAria')}
             >
               {isSpinning || isSaving ? (
                 <Loader2 className="w-6 h-6 animate-spin text-amber-950" />
               ) : remainingMs > 0 ? (
                 <>
                   <Clock className="w-5 h-5 text-neutral-500" />
-                  <span className="text-[9px] font-black mt-0.5">تم اليوم</span>
+                  <span className="text-[10px] font-black mt-0.5">✓</span>
                 </>
               ) : (
                 <>
-                  <span className="text-base font-black leading-none">ابدأ</span>
+                  <span className="text-sm font-black leading-tight text-center px-1">{t('spinWheelStart')}</span>
                   <span className="text-[9px] font-extrabold opacity-80 mt-0.5">GO!</span>
                 </>
               )}
@@ -465,27 +472,27 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-black text-emerald-700 tabular-nums">
-                  تهانينا! ربحت +{wonPoints}P 🎉
+                <div className="text-sm font-black text-emerald-700 tabular-nums leading-snug">
+                  {t('spinWheelWonTitle', { points: wonPoints })}
                 </div>
-                <div className="text-[11px] font-semibold text-neutral-500 mt-0.5">
-                  تمت إضافة النقاط إلى رصيدك في الحساب بنجاح
+                <div className="text-[11px] font-semibold text-neutral-500 mt-0.5 leading-snug">
+                  {t('spinWheelWonDesc')}
                 </div>
               </div>
             </div>
           )}
 
           {statusError && (
-            <div className="p-3 rounded-2xl bg-black/25 border border-white/20 text-xs font-bold text-amber-100 text-center">
+            <div className="p-3 rounded-2xl bg-black/25 border border-white/20 text-xs font-bold text-amber-100 text-center leading-relaxed">
               {statusError}
             </div>
           )}
 
           {remainingMs > 0 ? (
             <div className="p-3.5 rounded-2xl bg-black/25 border border-white/20 text-center space-y-1">
-              <div className="text-[11px] font-bold text-white/90 flex items-center justify-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-amber-200" />
-                <span>استلمت مكافأة اليوم — الدوران القادم بعد:</span>
+              <div className="text-[11px] font-bold text-white/90 flex items-center justify-center gap-1.5 leading-snug">
+                <Clock className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                <span>{t('spinWheelNextIn')}</span>
               </div>
               <div
                 dir="ltr"
@@ -494,7 +501,7 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
                 {formatCooldownHms(remainingMs)}
               </div>
               <div className="text-[10px] text-white/80">
-                ({formatCooldownArabic(remainingMs)})
+                ({formatCooldownHuman(remainingMs)})
               </div>
             </div>
           ) : (
@@ -502,16 +509,16 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
               type="button"
               onClick={handleStartSpin}
               disabled={!canSpin}
-              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 hover:brightness-105 disabled:opacity-60 text-amber-950 font-black text-sm shadow-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+              className="w-full py-3.5 px-3 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 hover:brightness-105 disabled:opacity-60 text-amber-950 font-black text-sm shadow-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 leading-snug"
             >
               {isSpinning ? (
-                <span>العجلة تدور الآن...</span>
+                <span>{t('spinWheelSpinning')}</span>
               ) : isSaving ? (
-                <span>جاري إضافة النقاط...</span>
+                <span>{t('spinWheelCrediting')}</span>
               ) : (
                 <>
-                  <Crown className="w-4 h-4 fill-amber-900" />
-                  <span>أدر العجلة الآن (مجاناً)</span>
+                  <Crown className="w-4 h-4 fill-amber-900 shrink-0" />
+                  <span>{t('spinWheelCtaFree')}</span>
                 </>
               )}
             </button>

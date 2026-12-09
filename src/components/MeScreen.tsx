@@ -17,10 +17,8 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { LocationPickerModal } from './LocationPickerModal';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { SUPPORTED_LANGUAGES, TranslationKey, useI18n } from '../i18n/index.tsx';
-import {
-  formatCooldownClock,
-  formatCooldownRemainingArabic,
-} from '../utils/geolocation';
+import { getLocalizedCountryName } from '../data/countries';
+import { formatCooldownClock } from '../utils/geolocation';
 import {
   Copy,
   Check,
@@ -166,7 +164,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onConfirmCustomLocation,
   onResetToRealGps,
 }) => {
-  const { t, preference: languagePreference, language, detectedLanguage, setLanguagePreference, isRtl } =
+  const { t, dir, preference: languagePreference, language, detectedLanguage, setLanguagePreference, isRtl } =
     useI18n();
   const [subScreen, setSubScreen] = useState<MeSubScreen>(null);
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('store');
@@ -345,7 +343,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
     const cleanTarget = forgotPasswordTarget.trim();
     if (!cleanTarget) {
-      setForgotPasswordError('يرجى إدخال البريد الإلكتروني أو رقم معرّف الحساب.');
+      setForgotPasswordError(t('passwordResetMissingTarget'));
       return;
     }
 
@@ -358,20 +356,20 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     if (isOwnNumericId) {
       if (isDemoMode) {
         setForgotPasswordSuccess(
-          `تم إرسال رابط استعادة كلمة السر (معاينة) إلى حسابك رقم ${currentUser.numericId}.`
+          t('passwordResetDemoAccount', { id: currentUser.numericId })
         );
-        onToast('تم إرسال رابط استعادة كلمة السر');
+        onToast(t('passwordResetSentToast'));
         return;
       }
       if (!signedInEmail || !emailPattern.test(signedInEmail)) {
-        setForgotPasswordError('يرجى إدخال بريدك الإلكتروني مباشرة لإرسال رابط إعادة التعيين.');
+        setForgotPasswordError(t('passwordResetNeedEmail'));
         return;
       }
       resolvedEmail = signedInEmail;
     } else if (emailPattern.test(cleanTarget)) {
       resolvedEmail = cleanTarget;
     } else {
-      setForgotPasswordError('يرجى إدخال بريد إلكتروني صحيح أو رقم معرّف حسابك الحالي.');
+      setForgotPasswordError(t('passwordResetInvalidTarget'));
       return;
     }
 
@@ -382,15 +380,15 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       }
       setForgotPasswordSuccess(
         isDemoMode
-          ? `تم إرسال رابط إعادة تعيين كلمة السر (معاينة) إلى ${resolvedEmail}`
-          : `تم إرسال رابط إعادة تعيين كلمة السر إلى ${resolvedEmail}. يرجى التحقق من بريدك الإلكتروني.`
+          ? t('passwordResetDemoEmail', { email: resolvedEmail })
+          : t('passwordResetSentDesc', { email: resolvedEmail })
       );
-      onToast('تم إرسال رابط إعادة تعيين كلمة السر');
+      onToast(t('passwordResetSentToast'));
     } catch (err) {
       const msg =
         err instanceof Error && err.message.trim()
           ? err.message
-          : 'تعذر إرسال رابط استعادة كلمة السر، حاول مرة أخرى.';
+          : t('passwordResetFailed');
       setForgotPasswordError(msg);
     } finally {
       setSendingResetLink(false);
@@ -404,23 +402,23 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     setPasswordSuccess('');
 
     if (!currentPasswordInput) {
-      setPasswordError('يرجى إدخال كلمة السر الحالية.');
+      setPasswordError(t('passwordErrMissingCurrent'));
       return;
     }
     if (newPasswordInput.length < 6) {
-      setPasswordError('يجب أن تتكون كلمة السر الجديدة من 6 أحرف على الأقل.');
+      setPasswordError(t('passwordErrMinLen'));
       return;
     }
     if (newPasswordInput.length > 72) {
-      setPasswordError('كلمة السر الجديدة طويلة جداً (الحد الأقصى 72 حرفاً).');
+      setPasswordError(t('passwordErrMaxLen'));
       return;
     }
     if (newPasswordInput === currentPasswordInput) {
-      setPasswordError('يجب أن تختلف كلمة السر الجديدة عن كلمة السر الحالية.');
+      setPasswordError(t('passwordErrSame'));
       return;
     }
     if (newPasswordInput !== confirmPasswordInput) {
-      setPasswordError('كلمة السر الجديدة وتأكيد كلمة السر غير متطابقتين.');
+      setPasswordError(t('passwordErrMismatch'));
       return;
     }
 
@@ -429,8 +427,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       if (!isDemoMode) {
         await changeUserPasswordInFirestoreAuth(currentPasswordInput, newPasswordInput);
       }
-      setPasswordSuccess('تم تغيير كلمة السر بنجاح!');
-      onToast('تم تغيير كلمة السر بنجاح');
+      setPasswordSuccess(t('passwordChangedSuccess'));
+      onToast(t('passwordChangedSuccess'));
       setCurrentPasswordInput('');
       setNewPasswordInput('');
       setConfirmPasswordInput('');
@@ -442,11 +440,25 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       const msg =
         err instanceof Error && err.message.trim()
           ? err.message
-          : 'تعذر تغيير كلمة السر، تأكد من كلمة السر الحالية وحاول مرة أخرى.';
+          : t('passwordErrFallback');
       setPasswordError(msg);
     } finally {
       setSavingPassword(false);
     }
+  };
+
+  const formatCooldownDurationText = (ms: number): string => {
+    const safeMs = Math.max(0, ms);
+    const totalMinutes = Math.ceil(safeMs / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours > 0 && minutes > 0) {
+      return t('cooldownDurationHoursMins', { hours, minutes });
+    }
+    if (hours > 0) {
+      return t('cooldownDurationHours', { hours });
+    }
+    return t('cooldownDurationMins', { minutes: Math.max(1, minutes) });
   };
 
   const {
@@ -1067,7 +1079,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 </div>
                 {currentUser.isCustomLocation ? (
                   <div className="text-[11px] font-bold text-[#FF6B8B] mt-0.5 leading-snug">
-                    {[currentUser.city, currentUser.countryNameAr]
+                    {[
+                      currentUser.city,
+                      getLocalizedCountryName(currentUser.countryCode, currentUser.countryNameAr, isRtl),
+                    ]
                       .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
                       .join(', ') || t('settingsLocation')}
                   </div>
@@ -1460,28 +1475,31 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             }}
           >
             <div
+              dir={dir}
               className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                 <div className="flex items-center gap-2">
-                  <span className="w-8 h-8 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center">
+                  <span className="w-8 h-8 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
                     {passwordModalView === 'forgot' ? (
                       <Mail className="w-4 h-4" />
                     ) : (
                       <KeyRound className="w-4 h-4" />
                     )}
                   </span>
-                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    {passwordModalView === 'forgot' ? 'استعادة كلمة السر' : 'تغيير كلمة السر'}
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {passwordModalView === 'forgot'
+                      ? t('passwordForgotTitle')
+                      : t('settingsChangePassword')}
                   </h3>
                 </div>
                 <button
                   type="button"
                   disabled={savingPassword || sendingResetLink}
                   onClick={() => setPasswordModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300"
-                  aria-label="إغلاق"
+                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300 shrink-0"
+                  aria-label={t('close')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1490,17 +1508,17 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               {passwordModalView === 'change' ? (
                 <form onSubmit={(e) => void handleSavePasswordChange(e)} className="pt-4 space-y-3">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300">
-                        كلمة السر الحالية
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 leading-snug">
+                        {t('passwordCurrentLabel')}
                       </label>
                       <button
                         type="button"
                         disabled={savingPassword}
                         onClick={openForgotPasswordStep}
-                        className="text-[11px] font-extrabold text-[#FF6B8B] hover:text-[#F55579] underline underline-offset-2 transition-colors"
+                        className="text-[11px] font-extrabold text-[#FF6B8B] hover:text-[#F55579] underline underline-offset-2 transition-colors leading-snug"
                       >
-                        نسيت كلمة السر؟
+                        {t('passwordForgotLink')}
                       </button>
                     </div>
                     <div className="relative">
@@ -1511,15 +1529,17 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                           setCurrentPasswordInput(e.target.value);
                           if (passwordError) setPasswordError('');
                         }}
-                        placeholder="أدخل كلمة السر الحالية"
+                        placeholder={t('passwordCurrentPlaceholder')}
                         autoComplete="current-password"
-                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
                       />
                       <button
                         type="button"
                         onClick={() => setShowCurrentPassword((v) => !v)}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
-                        aria-label={showCurrentPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
+                        aria-label={
+                          showCurrentPassword ? t('passwordHideAria') : t('passwordShowAria')
+                        }
                       >
                         {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -1527,8 +1547,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                      كلمة السر الجديدة
+                    <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1 leading-snug">
+                      {t('passwordNewLabel')}
                     </label>
                     <div className="relative">
                       <input
@@ -1538,15 +1558,17 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                           setNewPasswordInput(e.target.value);
                           if (passwordError) setPasswordError('');
                         }}
-                        placeholder="6 أحرف على الأقل"
+                        placeholder={t('passwordNewPlaceholder')}
                         autoComplete="new-password"
-                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
                       />
                       <button
                         type="button"
                         onClick={() => setShowNewPassword((v) => !v)}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
-                        aria-label={showNewPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
+                        aria-label={
+                          showNewPassword ? t('passwordHideAria') : t('passwordShowAria')
+                        }
                       >
                         {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -1554,8 +1576,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                      تأكيد كلمة السر الجديدة
+                    <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1 leading-snug">
+                      {t('passwordConfirmLabel')}
                     </label>
                     <div className="relative">
                       <input
@@ -1565,15 +1587,17 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                           setConfirmPasswordInput(e.target.value);
                           if (passwordError) setPasswordError('');
                         }}
-                        placeholder="أعد إدخال كلمة السر الجديدة"
+                        placeholder={t('passwordConfirmPlaceholder')}
                         autoComplete="new-password"
-                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
                       />
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword((v) => !v)}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
-                        aria-label={showConfirmPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-1"
+                        aria-label={
+                          showConfirmPassword ? t('passwordHideAria') : t('passwordShowAria')
+                        }
                       >
                         {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -1581,14 +1605,14 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   </div>
 
                   {passwordError && (
-                    <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[#FF4D4F] text-[11px] font-bold flex items-start gap-2">
+                    <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[#FF4D4F] text-[11px] font-bold flex items-start gap-2 leading-relaxed">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{passwordError}</span>
                     </div>
                   )}
 
                   {passwordSuccess && (
-                    <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center gap-2">
+                    <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center gap-2 leading-relaxed">
                       <Check className="w-4 h-4 shrink-0" />
                       <span>{passwordSuccess}</span>
                     </div>
@@ -1598,33 +1622,33 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     <button
                       type="submit"
                       disabled={savingPassword}
-                      className="py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                      className="py-2.5 px-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors leading-snug"
                     >
-                      {savingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>{savingPassword ? 'جاري الحفظ...' : 'حفظ'}</span>
+                      {savingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                      <span>{savingPassword ? t('saving') : t('save')}</span>
                     </button>
                     <button
                       type="button"
                       disabled={savingPassword}
                       onClick={() => setPasswordModalOpen(false)}
-                      className="py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                      className="py-2.5 px-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold leading-snug"
                     >
-                      إلغاء
+                      {t('cancel')}
                     </button>
                   </div>
                 </form>
               ) : (
                 <form onSubmit={(e) => void handleSendPasswordReset(e)} className="pt-4 space-y-3">
                   <p className="text-[11px] text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                    أدخل بريدك الإلكتروني أو رقم معرّف حسابك الحالي لإرسال رابط إعادة تعيين كلمة السر مباشرة.
+                    {t('passwordForgotDesc')}
                   </p>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                      البريد الإلكتروني أو معرّف الحساب
+                    <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1 leading-snug">
+                      {t('passwordEmailOrIdLabel')}
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Mail className="w-4 h-4 text-neutral-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         dir="ltr"
@@ -1635,20 +1659,20 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         }}
                         placeholder="name@example.com"
                         autoComplete="email"
-                        className="w-full pr-9 pl-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-right text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                        className="w-full ps-9 pe-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-start text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
                       />
                     </div>
                   </div>
 
                   {forgotPasswordError && (
-                    <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[#FF4D4F] text-[11px] font-bold flex items-start gap-2">
+                    <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[#FF4D4F] text-[11px] font-bold flex items-start gap-2 leading-relaxed">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{forgotPasswordError}</span>
                     </div>
                   )}
 
                   {forgotPasswordSuccess && (
-                    <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-start gap-2">
+                    <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-start gap-2 leading-relaxed">
                       <Check className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{forgotPasswordSuccess}</span>
                     </div>
@@ -1658,10 +1682,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     <button
                       type="submit"
                       disabled={sendingResetLink}
-                      className="py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                      className="py-2.5 px-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors leading-snug"
                     >
-                      {sendingResetLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>{sendingResetLink ? 'جاري الإرسال...' : 'إرسال الرابط'}</span>
+                      {sendingResetLink && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                      <span>{sendingResetLink ? t('sending') : t('sendResetLink')}</span>
                     </button>
                     <button
                       type="button"
@@ -1670,10 +1694,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         setPasswordModalView('change');
                         setForgotPasswordError('');
                       }}
-                      className="py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold flex items-center justify-center gap-1"
+                      className="py-2.5 px-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold flex items-center justify-center gap-1 leading-snug"
                     >
-                      <ArrowRight className="w-3.5 h-3.5" />
-                      <span>رجوع</span>
+                      <ArrowRight className={`w-3.5 h-3.5 shrink-0 ${!isRtl ? 'rotate-180' : ''}`} />
+                      <span>{t('back')}</span>
                     </button>
                   </div>
                 </form>
@@ -1688,39 +1712,42 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             onClick={() => setLocationCooldownAlertOpen(false)}
           >
             <div
+              dir={dir}
               className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl overflow-hidden shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+              <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                     <Clock className="w-4 h-4" />
                   </span>
-                  <h3 className="text-sm font-extrabold">تنبيه تغيير الموقع</h3>
+                  <h3 className="text-sm font-extrabold leading-snug">
+                    {t('locationCooldownTitle')}
+                  </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setLocationCooldownAlertOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center"
-                  aria-label="إغلاق"
+                  className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0"
+                  aria-label={t('close')}
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="p-5 space-y-3.5 text-right">
+              <div className="p-5 space-y-3.5 text-start">
                 <p className="text-xs font-bold text-neutral-800 dark:text-neutral-100 leading-relaxed">
-                  لقد استهلكت محاولتك المجانية اليوم. عليك الاشتراك في إحدى الباقات (VIP / SVIP / Ultimate) لتغيير الموقع بلا حدود، أو انتظار مرور 24 ساعة للمحاولة المجانية القادمة
+                  {t('locationCooldownExhaustedDesc')}
                 </p>
 
                 <div className="p-3 rounded-2xl bg-[#FF6B8B]/10 dark:bg-[#FF6B8B]/15 border border-[#FF6B8B]/25 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
-                    الوقت المتبقي:
+                  <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200 leading-snug">
+                    {t('locationCooldownRemaining')}
                   </span>
                   <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
                     {remainingMapCooldownMs > 0
-                      ? `${formatCooldownRemainingArabic(remainingMapCooldownMs)} (${formatCooldownClock(remainingMapCooldownMs)})`
-                      : 'متاح الآن'}
+                      ? `${formatCooldownDurationText(remainingMapCooldownMs)} (${formatCooldownClock(remainingMapCooldownMs)})`
+                      : t('locationAvailableNow')}
                   </span>
                 </div>
 
@@ -1732,10 +1759,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       setActiveVipSlide(0);
                       setVipModalOpen(true);
                     }}
-                    className="w-full py-2.5 rounded-2xl bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm"
+                    className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm leading-snug"
                   >
-                    <Crown className="w-4 h-4" />
-                    <span>الانتقال إلى صفحة الاشتراكات</span>
+                    <Crown className="w-4 h-4 shrink-0" />
+                    <span>{t('locationGoToSubs')}</span>
                   </button>
 
                   {currentUser.isCustomLocation && onResetToRealGps && (
@@ -1746,19 +1773,19 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         await onResetToRealGps();
                         setLocationCooldownAlertOpen(false);
                       }}
-                      className="w-full py-2.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                      className="w-full py-2.5 px-3 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 leading-snug"
                     >
-                      <Navigation className="w-3.5 h-3.5" />
-                      <span>العودة لموقعي الحقيقي (GPS) — مجاني دائماً</span>
+                      <Navigation className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('locationReturnRealGpsFree')}</span>
                     </button>
                   )}
 
                   <button
                     type="button"
                     onClick={() => setLocationCooldownAlertOpen(false)}
-                    className="w-full py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                    className="w-full py-2.5 px-3 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold leading-snug"
                   >
-                    إغلاق
+                    {t('close')}
                   </button>
                 </div>
               </div>
@@ -1900,13 +1927,18 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 />
                 {hideOwnOnline
                   ? t('meOfflineHidden')
-                  : formatSmartLastSeen(currentUser.isOnline, activeTs, false)}
+                  : formatSmartLastSeen(currentUser.isOnline, activeTs, false, undefined, language)}
               </span>
             );
           })()}
           <span>·</span>
           <span>
-            {currentUser.city}, {currentUser.countryNameAr}
+            {[
+              currentUser.city,
+              getLocalizedCountryName(currentUser.countryCode, currentUser.countryNameAr, isRtl),
+            ]
+              .filter(Boolean)
+              .join(', ')}
           </span>
         </div>
         <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-300 max-w-[320px] leading-relaxed">

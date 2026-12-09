@@ -4,7 +4,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { RewardedAdModal } from './RewardedAdModal';
 import { DailySpinWheelModal } from './DailySpinWheelModal';
 import { useLocalizedStoreCatalog } from '../utils/storePricing';
-import { useI18n } from '../i18n/index.tsx';
+import { TranslationKey, useI18n } from '../i18n/index.tsx';
 import {
   captureReferralFromUrl,
   DAILY_SPIN_COOLDOWN_MS,
@@ -77,38 +77,38 @@ const FREE_EARN_TASKS = [
 
 const FRAME_CATALOG: {
   id: FrameId;
-  label: string;
-  description: string;
+  titleKey: TranslationKey;
+  descKey: TranslationKey;
   cost: number;
 }[] = [
   {
     id: 'pink-rose',
-    label: 'إطار الورد الوردي',
-    description: 'توهج وردي أنيق يلفت الأنظار في قوائم قريب',
+    titleKey: 'framePinkTitle',
+    descKey: 'framePinkDesc',
     cost: 400,
   },
   {
     id: 'emerald-glow',
-    label: 'إطار الزمرد الأخضر',
-    description: 'هالة زمردية راقية تعكس الحضور المميز',
+    titleKey: 'frameEmeraldTitle',
+    descKey: 'frameEmeraldDesc',
     cost: 800,
   },
   {
     id: 'flame-vip',
-    label: 'إطار اللهب المميز',
-    description: 'تدرج ناري جريء لحضور قوي في الدردشات',
+    titleKey: 'frameFlameTitle',
+    descKey: 'frameFlameDesc',
     cost: 1200,
   },
   {
     id: 'gold-crown',
-    label: 'إطار التاج الذهبي',
-    description: 'إطار ذهبي مع تاج ملكي فخم فوق صورتك',
+    titleKey: 'frameGoldTitle',
+    descKey: 'frameGoldDesc',
     cost: 2000,
   },
   {
     id: 'royal-diamond',
-    label: 'إطار الماس الملكي',
-    description: 'أرقى إطار ماسي ببريق أزرق فاخر',
+    titleKey: 'frameDiamondTitle',
+    descKey: 'frameDiamondDesc',
     cost: 4500,
   },
 ];
@@ -130,7 +130,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   onClaimDailySpinReward,
   onToast,
 }) => {
-  const { t, isRtl } = useI18n();
+  const { t, dir, isRtl } = useI18n();
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -181,7 +181,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
     if (!onRedeemReferralCode) return;
     const clean = redeemCodeInput.trim();
     if (!clean) {
-      setRedeemError('يرجى إدخال كود الدعوة أولاً');
+      setRedeemError(t('storeRedeemErrEmpty'));
       return;
     }
     setRedeemError('');
@@ -194,22 +194,22 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
       } else {
         switch (res.reason) {
           case 'self-referral':
-            setRedeemError('لا يمكنك استخدام كود الدعوة الخاص بك');
+            setRedeemError(t('storeRedeemErrSelf'));
             break;
           case 'already-redeemed':
-            setRedeemError('تم استخدام كود دعوة لهذا الحساب مسبقاً');
+            setRedeemError(t('storeRedeemErrAlready'));
             break;
           case 'expired-24h':
-            setRedeemError('انتهت مهلة الـ 24 ساعة لاستخدام كود الدعوة بعد التسجيل');
+            setRedeemError(t('storeRedeemErrExpired'));
             break;
           case 'device-limit':
-            setRedeemError('تم استلام مكافأة دعوة على هذا الجهاز مسبقاً');
+            setRedeemError(t('storeRedeemErrDevice'));
             break;
           case 'invalid-code':
-            setRedeemError('كود الدعوة غير صحيح أو غير موجود');
+            setRedeemError(t('storeRedeemErrInvalid'));
             break;
           default:
-            setRedeemError('تعذّر التحقق من كود الدعوة، حاول مرة أخرى');
+            setRedeemError(t('storeRedeemErrFallback'));
         }
       }
     } finally {
@@ -220,16 +220,16 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   const handleCopyInviteCode = () => {
     navigator.clipboard?.writeText(inviteCode).catch(() => {});
     setCopiedInvite(true);
-    onToast?.(`تم نسخ كود الدعوة: ${inviteCode}`);
+    onToast?.(t('storeCopyInviteToast', { code: inviteCode }));
     setTimeout(() => setCopiedInvite(false), 1800);
   };
 
   const handleShareInviteLink = async () => {
-    const shareText = `انضم إليّ في تطبيق بزنس (Business)! استخدم كود الدعوة الخاص بي عند التسجيل: ${inviteCode}`;
+    const shareText = t('storeShareText', { code: inviteCode });
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: 'دعوة للانضمام إلى بزنس',
+          title: t('storeShareTitle'),
           text: shareText,
           url: inviteLink,
         });
@@ -239,7 +239,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
       }
     }
     navigator.clipboard?.writeText(`${shareText}\n${inviteLink}`).catch(() => {});
-    onToast?.('تم نسخ رابط الدعوة لمشاركته مع أصدقائك');
+    onToast?.(t('storeShareCopiedToast'));
   };
 
   const balanceLabel =
@@ -250,7 +250,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
       : t('storeBalanceMany', { count: pointsBalance.toLocaleString('en-US') });
 
   return (
-    <div className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
+    <div dir={dir} className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
       {/* Top Pink Header (#FF6B8B) */}
       <header className="bg-[#FF6B8B] text-white pt-safe shrink-0 shadow-sm">
         <div className="px-4 py-3 flex items-center justify-between">
@@ -476,11 +476,11 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                     </div>
 
                     {isInviteTask && inviteOpen && (
-                      <div className="px-3.5 pb-4 pt-1 bg-emerald-50/60 dark:bg-emerald-950/20 border-t border-emerald-100 dark:border-emerald-900/40 space-y-2.5">
+                      <div className="px-3.5 pb-4 pt-2 bg-emerald-50/60 dark:bg-emerald-950/20 border-t border-emerald-100 dark:border-emerald-900/40 space-y-2.5">
                         <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#141414] border border-emerald-200/70 dark:border-emerald-800/60">
-                          <div>
-                            <div className="text-[10px] font-bold text-neutral-400">
-                              كود الدعوة الشخصي الخاص بك
+                          <div className="min-w-0">
+                            <div className="text-[10px] font-bold text-neutral-400 leading-snug">
+                              {t('storeInviteYourCode')}
                             </div>
                             <div
                               dir="ltr"
@@ -492,14 +492,14 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           <button
                             type="button"
                             onClick={handleCopyInviteCode}
-                            className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1.5 shrink-0"
+                            className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1.5 shrink-0 leading-snug"
                           >
                             {copiedInvite ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                              <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                             ) : (
-                              <Copy className="w-3.5 h-3.5" />
+                              <Copy className="w-3.5 h-3.5 shrink-0" />
                             )}
-                            <span>{copiedInvite ? 'تم النسخ' : 'نسخ الكود'}</span>
+                            <span>{copiedInvite ? t('storeCopied') : t('storeCopyCode')}</span>
                           </button>
                         </div>
 
@@ -514,22 +514,22 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleShareInviteLink()}
-                            className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
+                            className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 leading-snug"
                           >
-                            <Share2 className="w-3.5 h-3.5" />
-                            <span>مشاركة الرابط</span>
+                            <Share2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('storeShareLink')}</span>
                           </button>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                          <span>الأصدقاء المسجلون بكودك:</span>
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 tabular-nums">
-                            {invitesCount} صديق
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 leading-snug">
+                          <span>{t('storeFriendsJoinedLabel')}</span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
+                            {t('storeFriendsCount', { count: invitesCount })}
                           </span>
                         </div>
 
                         <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                          تُضاف مكافأة +200P إلى رصيدك تلقائياً فور إكمال صديقك لتسجيل حساب جديد باستخدام كودك أو رابط الدعوة، ويحصل صديقك على +50 نقطة ترحيبية.
+                          {t('storeInviteRewardNote')}
                         </p>
                       </div>
                     )}
@@ -546,23 +546,23 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                     setRedeemOpen((v) => !v);
                     setRedeemError('');
                   }}
-                  className="w-full p-3.5 flex items-center justify-between gap-3 text-right hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors"
+                  className={`w-full p-3.5 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors ${isRtl ? 'text-right' : 'text-left'}`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-2xl bg-pink-50 dark:bg-pink-950/30 flex items-center justify-center shrink-0">
                       <Gift className="w-5 h-5 text-[#FF6B8B]" />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                        هل لديك كود دعوة من صديق؟
+                      <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                        {t('storeHaveInviteQuestion')}
                       </h4>
-                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        أدخل الكود خلال 24 ساعة من التسجيل واحصل على +50P ترحيبية
+                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                        {t('storeHaveInviteHint')}
                       </p>
                     </div>
                   </div>
-                  <span className="px-3 py-1.5 rounded-xl bg-[#FF6B8B]/10 text-[#FF6B8B] text-xs font-extrabold shrink-0">
-                    {redeemOpen ? 'إغلاق' : '+50P'}
+                  <span className="px-3 py-1.5 rounded-xl bg-[#FF6B8B]/10 text-[#FF6B8B] text-xs font-extrabold shrink-0 leading-snug">
+                    {redeemOpen ? t('close') : '+50P'}
                   </span>
                 </button>
 
@@ -580,31 +580,31 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           setRedeemCodeInput(e.target.value);
                           setRedeemError('');
                         }}
-                        placeholder="أدخل كود صديقك إن وجد"
+                        placeholder={t('inviteCodePlaceholder')}
                         disabled={redeemLoading}
-                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-right text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] tabular-nums"
+                        className={`flex-1 px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] tabular-nums ${isRtl ? 'text-right' : 'text-left'}`}
                       />
                       <button
                         type="submit"
                         disabled={redeemLoading}
-                        className="px-4 py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold shrink-0 flex items-center gap-1.5"
+                        className="px-4 py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold shrink-0 flex items-center gap-1.5 leading-snug"
                       >
-                        {redeemLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        <span>تفعيل</span>
+                        {redeemLoading && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                        <span>{t('storeActivateBtn')}</span>
                       </button>
                     </div>
 
                     {redeemCodeInput.trim().length >= 4 && !redeemError && (
-                      <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        <span className="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center">
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 leading-snug">
+                        <span className="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center shrink-0">
                           <Check className="w-2.5 h-2.5" strokeWidth={3} />
                         </span>
-                        <span>تم تطبيق كود الدعوة</span>
+                        <span>{t('inviteCodeApplied')}</span>
                       </div>
                     )}
 
                     {redeemError && (
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#FF4D4F]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#FF4D4F] leading-snug">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                         <span>{redeemError}</span>
                       </div>
@@ -618,30 +618,32 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 
         {activeTab === 'frames' && (
           <div className="space-y-3">
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
                 <AvatarWithFrame
                   src={currentUser.avatar}
                   name={currentUser.name}
                   frame={currentUser.frame}
                   size="sm"
                 />
-                <div>
-                  <div className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                    إطارك الحالي
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('storeCurrentFrame')}
                   </div>
-                  <div className="text-[11px] text-neutral-500">
-                    {FRAME_CATALOG.find((f) => f.id === currentUser.frame)?.label ||
-                      'بدون إطار'}
+                  <div className="text-[11px] text-neutral-500 leading-snug">
+                    {(() => {
+                      const active = FRAME_CATALOG.find((f) => f.id === currentUser.frame);
+                      return active ? t(active.titleKey) : t('storeNoFrame');
+                    })()}
                   </div>
                 </div>
               </div>
               {currentUser.frame !== 'none' && (
                 <button
-                  onClick={() => onBuyOrEquipFrame('none', 0, 'بدون إطار')}
-                  className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-neutral-700 dark:text-neutral-200"
+                  onClick={() => onBuyOrEquipFrame('none', 0, t('storeNoFrame'))}
+                  className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-neutral-700 dark:text-neutral-200 shrink-0 leading-snug"
                 >
-                  إزالة الإطار
+                  {t('storeRemoveFrame')}
                 </button>
               )}
             </div>
@@ -651,6 +653,8 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                 const isOwned =
                   ownedFrames.includes(frm.id) || currentUser.vipTier === 'ultimate';
                 const isEquipped = currentUser.frame === frm.id;
+                const frameTitle = t(frm.titleKey);
+                const frameDesc = t(frm.descKey);
 
                 return (
                   <div
@@ -667,15 +671,15 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                       frame={frm.id}
                       size="md"
                     />
-                    <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white mt-3">
-                      {frm.label}
+                    <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white mt-3 leading-snug">
+                      {frameTitle}
                     </h4>
-                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-1 line-clamp-2 min-h-[28px]">
-                      {frm.description}
+                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-1 line-clamp-2 min-h-[28px] leading-relaxed">
+                      {frameDesc}
                     </p>
 
                     <button
-                      onClick={() => onBuyOrEquipFrame(frm.id, frm.cost, frm.label)}
+                      onClick={() => onBuyOrEquipFrame(frm.id, frm.cost, frameTitle)}
                       className={`mt-3 w-full py-2 px-2 rounded-xl text-xs font-extrabold tabular-nums transition-colors leading-snug ${
                         isEquipped
                           ? 'bg-emerald-500 text-white'
@@ -705,7 +709,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
           if (onCompleteVideoAdReward) {
             await onCompleteVideoAdReward();
           } else {
-            onClaimTask('watch-video', 20, 'مشاهدة الفيديو');
+            onClaimTask('watch-video', 20, t('storeTaskVideoTitle'));
           }
         }}
         onClose={() => {
@@ -731,7 +735,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
               nextEligibleAtMs: lastDailySpinAtMs + DAILY_SPIN_COOLDOWN_MS,
             };
           }
-          onClaimTask('daily-reward', pts, 'مكافأة يومية');
+          onClaimTask('daily-reward', pts, t('storeTaskDailyTitle'));
           return {
             awarded: true,
             pointsAwarded: pts,

@@ -194,11 +194,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     e.preventDefault();
     setErrorMsg('');
     if (!email.trim() || !password.trim()) {
-      setErrorMsg('يرجى إدخال البريد الإلكتروني وكلمة المرور');
+      setErrorMsg(t('onboardingErrMissingCreds'));
       return;
     }
     if (password.length < 6) {
-      setErrorMsg('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+      setErrorMsg(t('onboardingErrMinPassword'));
       return;
     }
 
@@ -297,21 +297,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
     const cleanEmail = resetEmail.trim();
     if (!cleanEmail) {
-      setResetError('يرجى إدخال البريد الإلكتروني المرتبط بحسابك.');
+      setResetError(t('onboardingErrResetEmpty'));
       return;
     }
 
     setSendingReset(true);
     try {
       await sendPasswordResetEmailInFirebaseAuth(cleanEmail);
-      setResetSuccess(
-        `تم إرسال رابط إعادة تعيين كلمة السر إلى ${cleanEmail}. تحقق من بريدك الإلكتروني.`
-      );
+      setResetSuccess(t('onboardingResetSentMsg', { email: cleanEmail }));
     } catch (err) {
       const msg =
         err instanceof Error && err.message.trim()
           ? err.message
-          : 'تعذر إرسال رابط الاستعادة، حاول مرة أخرى.';
+          : t('onboardingErrResetFallback');
       setResetError(msg);
     } finally {
       setSendingReset(false);
@@ -322,15 +320,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     setErrorMsg('');
     const age = calculateAge(dob);
     if (!dob || age < 18) {
-      setErrorMsg('عذراً، تطبيق بزنس (Business) مخصص لمن هم بعمر 18 عاماً فأكثر فقط.');
+      setErrorMsg(t('onboardingErrUnder18'));
       return;
     }
     if (!acceptedTerms) {
-      setErrorMsg('يجب الموافقة على شروط الاستخدام وسياسة الخصوصية ومعايير سلامة الأطفال.');
+      setErrorMsg(t('onboardingErrMustAcceptTerms'));
       return;
     }
     if (!authedUser) {
-      setErrorMsg('يرجى تسجيل الدخول أو إنشاء حساب أولاً.');
+      setErrorMsg(t('onboardingErrMustAuthFirst'));
       setStep('auth');
       return;
     }
@@ -695,7 +693,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="اكتب اسمك"
+                placeholder={t('onboardingStep2NamePlaceholder')}
                 disabled={isLoading}
                 className="w-full px-4 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
               />
@@ -770,12 +768,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </div>
               {dob && (
                 <p
-                  className={`text-xs mt-1 font-semibold tabular-nums ${
+                  className={`text-xs mt-1 font-semibold tabular-nums leading-snug ${
                     calculateAge(dob) >= 18 ? 'text-emerald-600' : 'text-[#FF4D4F]'
                   }`}
                 >
-                  العمر المحسوب: {calculateAge(dob)} سنة{' '}
-                  {calculateAge(dob) < 18 ? '(غير مسموح لمن هم دون 18 عاماً)' : '✓'}
+                  {t('onboardingCalculatedAge', { age: calculateAge(dob) })}{' '}
+                  {calculateAge(dob) < 18 ? t('onboardingUnder18Hint') : '✓'}
                 </p>
               )}
             </div>
@@ -783,45 +781,48 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             {/* Optional Referral / Invite Code */}
             <div>
               <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                كود الدعوة (اختياري)
+                {t('inviteCodeOptional')}
               </label>
               <div className="relative">
-                <Gift className="w-4 h-4 text-emerald-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Gift className="w-4 h-4 text-emerald-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   dir="ltr"
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder="أدخل كود صديقك إن وجد"
+                  placeholder={t('inviteCodePlaceholder')}
                   disabled={isLoading}
-                  className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-right text-neutral-900 dark:text-white focus:outline-none focus:border-emerald-500 tabular-nums"
+                  className="w-full ps-10 pe-4 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-start text-neutral-900 dark:text-white focus:outline-none focus:border-emerald-500 tabular-nums"
                 />
               </div>
               {inviteCode.trim() && referralVerifyState === 'checking' && (
                 <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 mt-1 flex items-center gap-1">
                   <Loader2 className="w-3 h-3 animate-spin" />
-                  <span>جاري التحقق من كود الدعوة...</span>
+                  <span>{t('onboardingCheckingCode')}</span>
                 </p>
               )}
               {inviteCode.trim() && referralVerifyState === 'valid' && (
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 leading-snug">
                   <span className="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center shrink-0">
                     <Check className="w-2.5 h-2.5" strokeWidth={3} />
                   </span>
                   <span>
-                    تم تطبيق كود الدعوة
-                    {verifiedInviterName ? ` (من ${verifiedInviterName})` : ''} — ستحصل على +50 نقطة ترحيبية!
+                    {t('inviteCodeApplied')}
+                    {verifiedInviterName
+                      ? ` ${t('onboardingCodeAppliedFrom', { name: verifiedInviterName })}`
+                      : ''}
+                    {t('onboardingCodeBonusSuffix')}
                   </span>
                 </div>
               )}
               {inviteCode.trim() && referralVerifyState === 'invalid' && (
-                <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1">
-                  كود الدعوة غير صحيح أو غير موجود؛ يمكنك تعديله أو إكمال التسجيل بدونه.
+                <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1 leading-snug">
+                  {t('onboardingInvalidCode')}
                 </p>
               )}
               {inviteCode.trim() && referralVerifyState === 'self' && (
-                <p className="text-[11px] font-semibold text-[#FF4D4F] mt-1">
-                  لا يمكنك استخدام كود الدعوة الخاص بك.
+                <p className="text-[11px] font-semibold text-[#FF4D4F] mt-1 leading-snug">
+                  {t('storeRedeemErrSelf')}
                 </p>
               )}
             </div>

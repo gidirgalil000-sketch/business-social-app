@@ -252,3 +252,26 @@ export const ALL_COUNTRIES: CountryItem[] = [
   c('MO', 'ماكاو', 'Macau', '🇲🇴', '+853'),
   c('GL', 'غرينلاند', 'Greenland', '🇬🇱', '+299'),
 ];
+
+export function getLocalizedCountryName(
+  countryCode?: string,
+  fallbackNameAr?: string,
+  isRtl = true
+): string {
+  const cleanCode = (countryCode || '').trim().toUpperCase();
+  const cleanFallback = (fallbackNameAr || '').trim();
+  const matched =
+    (cleanCode ? ALL_COUNTRIES.find((item) => item.code === cleanCode) : undefined) ||
+    (cleanFallback
+      ? ALL_COUNTRIES.find(
+          (item) =>
+            item.nameAr === cleanFallback ||
+            item.nameEn.toLowerCase() === cleanFallback.toLowerCase()
+        )
+      : undefined);
+
+  if (matched) {
+    return isRtl ? matched.nameAr : matched.nameEn;
+  }
+  return cleanFallback;
+}

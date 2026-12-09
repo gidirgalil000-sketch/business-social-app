@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useI18n } from '../i18n';
 
 interface RewardedAdModalProps {
   open: boolean;
@@ -34,38 +35,39 @@ function getSafeHttpsUrl(raw?: string): string | null {
   }
 }
 
-const FALLBACK_SLIDES = [
-  {
-    title: 'ارتقِ بحسابك إلى VIP الملكية',
-    subtitle: 'شارة التاج الذهبية، الظهور في الصدارة، وبحث متقدم غير محدود',
-    badge: 'عضوية VIP',
-    gradient: 'from-[#FF6B8B] via-[#E63962] to-amber-500',
-    icon: <Crown className="w-14 h-14 text-amber-200 fill-amber-300/30" />,
-  },
-  {
-    title: 'انضم لغرف الصوت المباشرة',
-    subtitle: 'تحدث مع أصدقاء جدد من مختلف الدول العربية بجودة صوت نقية',
-    badge: 'بث صوتي حي',
-    gradient: 'from-violet-600 via-[#FF6B8B] to-rose-500',
-    icon: <Radio className="w-14 h-14 text-white" />,
-  },
-  {
-    title: 'ادعُ أصدقاءك واربح +200P',
-    subtitle: 'شارك رابط دعوتك واحصل على 200 نقطة لكل صديق + 50 نقطة ترحيبية لصديقك',
-    badge: 'مكافآت بزنس',
-    gradient: 'from-emerald-600 via-teal-500 to-[#FF6B8B]',
-    icon: <Gift className="w-14 h-14 text-amber-200" />,
-  },
-];
-
 export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
   open,
   rewardPoints = 20,
   onCompleteReward,
   onClose,
 }) => {
+  const { t, dir } = useI18n();
   const rewardedScriptUrl = getSafeHttpsUrl(import.meta.env.VITE_REWARDED_AD_SCRIPT);
   const rewardedVideoUrl = getSafeHttpsUrl(import.meta.env.VITE_REWARDED_AD_VIDEO_URL);
+
+  const fallbackSlides = [
+    {
+      title: t('adSlide1Title'),
+      subtitle: t('adSlide1Sub'),
+      badge: t('adSlide1Badge'),
+      gradient: 'from-[#FF6B8B] via-[#E63962] to-amber-500',
+      icon: <Crown className="w-14 h-14 text-amber-200 fill-amber-300/30" />,
+    },
+    {
+      title: t('adSlide2Title'),
+      subtitle: t('adSlide2Sub'),
+      badge: t('adSlide2Badge'),
+      gradient: 'from-violet-600 via-[#FF6B8B] to-rose-500',
+      icon: <Radio className="w-14 h-14 text-white" />,
+    },
+    {
+      title: t('adSlide3Title'),
+      subtitle: t('adSlide3Sub'),
+      badge: t('adSlide3Badge'),
+      gradient: 'from-emerald-600 via-teal-500 to-[#FF6B8B]',
+      icon: <Gift className="w-14 h-14 text-amber-200" />,
+    },
+  ];
 
   const [secondsLeft, setSecondsLeft] = useState(AD_DURATION_SECONDS);
   const [isMuted, setIsMuted] = useState(true);
@@ -111,12 +113,12 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
       const reason =
         err instanceof Error && err.message.trim()
           ? err.message
-          : 'تعذّر إضافة النقاط إلى قاعدة البيانات، يرجى المحاولة مرة أخرى.';
+          : t('adErrFallback');
       setClaimError(reason);
     } finally {
       setCompleting(false);
     }
-  }, [clearAutoClaimTimer]);
+  }, [clearAutoClaimTimer, t]);
 
   // Block Android hardware/gesture back during countdown; claim or close cleanly after countdown ends
   useRegisterBackHandler(
@@ -214,25 +216,26 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
 
   const elapsed = AD_DURATION_SECONDS - secondsLeft;
   const progressRatio = Math.min(1, Math.max(0, elapsed / AD_DURATION_SECONDS));
-  const slideIdx = Math.min(FALLBACK_SLIDES.length - 1, Math.floor(elapsed / 5));
-  const activeSlide = FALLBACK_SLIDES[slideIdx];
+  const slideIdx = Math.min(fallbackSlides.length - 1, Math.floor(elapsed / 5));
+  const activeSlide = fallbackSlides[slideIdx];
 
   const showExternalScript = Boolean(rewardedScriptUrl) && scriptStatus !== 'failed';
   const showExternalVideo = !showExternalScript && Boolean(rewardedVideoUrl) && !videoFailed;
 
   return (
     <div
+      dir={dir}
       className="fixed inset-0 z-[90] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="إعلان مكافئ"
+      aria-label={t('adModalAria')}
     >
       <div className="w-full max-w-[390px] rounded-3xl overflow-hidden bg-[#161616] text-white border border-white/10 shadow-2xl flex flex-col">
         {/* Top Ad Bar: Mandatory Disclosure + Countdown / Claimed State */}
         <div className="px-4 py-3 bg-black/60 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-extrabold text-white/90">
-              إعلان مكافئ
+              {t('adRewardedBadge')}
             </span>
             <span className="text-xs font-bold text-amber-300 flex items-center gap-1 tabular-nums">
               <Coins className="w-3.5 h-3.5" />
@@ -245,7 +248,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIsMuted((m) => !m)}
-                aria-label={isMuted ? 'تشغيل الصوت' : 'كتم الصوت'}
+                aria-label={isMuted ? t('adUnmuteAria') : t('adMuteAria')}
                 className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors"
               >
                 {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -256,17 +259,17 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
               {secondsLeft > 0 ? (
                 <>
                   <Lock className="w-3.5 h-3.5 text-amber-300" />
-                  <span>يتبقى {secondsLeft}ث</span>
+                  <span>{t('adRemainingSec', { sec: secondsLeft })}</span>
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                   <span>
                     {completing
-                      ? 'جاري إضافة النقاط...'
+                      ? t('adAddingPoints')
                       : claimError
-                      ? 'فشل الاستلام'
-                      : 'اكتمل الإعلان!'}
+                      ? t('adClaimFailed')
+                      : t('adCompleted')}
                   </span>
                 </>
               )}
@@ -338,7 +341,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
           {secondsLeft > 0 ? (
             <div className="flex items-center justify-between gap-3">
               <div className="text-[11px] text-neutral-300 leading-relaxed">
-                {`لا يمكن إغلاق النافذة قبل انتهاء العدّاد للحصول على +${rewardPoints} نقطة`}
+                {t('adWaitHint', { points: rewardPoints })}
               </div>
               <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-black text-sm text-[#FF6B8B] tabular-nums shrink-0">
                 {secondsLeft}
@@ -350,7 +353,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
                 type="button"
                 disabled={completing || rewardGranted}
                 onClick={() => void triggerClaim()}
-                className={`flex-1 py-2.5 px-4 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70 ${
+                className={`flex-1 py-2.5 px-4 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70 leading-snug ${
                   claimError
                     ? 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
                     : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/20'
@@ -358,18 +361,18 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
               >
                 {completing ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{`جاري إضافة +${rewardPoints}P...`}</span>
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>{t('adAddingBtn', { points: rewardPoints })}</span>
                   </>
                 ) : claimError ? (
                   <>
-                    <Coins className="w-4 h-4" />
-                    <span>{`إعادة محاولة استلام +${rewardPoints}P`}</span>
+                    <Coins className="w-4 h-4 shrink-0" />
+                    <span>{t('adRetryBtn', { points: rewardPoints })}</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{`تمت المشاهدة • استلام +${rewardPoints}P وإغلاق`}</span>
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{t('adClaimAndCloseBtn', { points: rewardPoints })}</span>
                   </>
                 )}
               </button>
@@ -379,11 +382,11 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
                   type="button"
                   disabled={completing}
                   onClick={() => onCloseRef.current()}
-                  aria-label="إغلاق"
-                  className="px-3 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-neutral-200 text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
+                  aria-label={t('close')}
+                  className="px-3 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-neutral-200 text-xs font-bold flex items-center gap-1 shrink-0 transition-colors leading-snug"
                 >
-                  <X className="w-4 h-4" />
-                  <span>إغلاق</span>
+                  <X className="w-4 h-4 shrink-0" />
+                  <span>{t('close')}</span>
                 </button>
               )}
             </div>

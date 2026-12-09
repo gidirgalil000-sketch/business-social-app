@@ -2533,6 +2533,7 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
   onOpenWalletTopUp,
   onClose,
 }) => {
+  const { t, dir } = useI18n();
   const filteredGifts = VIRTUAL_GIFTS.filter((g) => g.category === 'gift');
 
   return (
@@ -2541,23 +2542,27 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
       onClick={onClose}
     >
       <div
+        dir={dir}
         className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Pink Top Bar with Gift Tab */}
         <div className="bg-[#FF6B8B] text-white px-4 pt-3.5 pb-2.5">
-          <div className="flex items-center justify-between mb-2.5">
-            <h3 className="text-sm font-extrabold">إرسال هدية إلى {targetUser.name}</h3>
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <h3 className="text-sm font-extrabold leading-snug">
+              {t('giftModalTitle', { name: targetUser.name })}
+            </h3>
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center"
+              aria-label={t('close')}
+              className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
           <div className="grid grid-cols-1 gap-1 bg-white/15 p-1 rounded-xl">
-            <div className="py-1.5 text-xs font-bold rounded-lg bg-white text-[#FF6B8B] text-center">
-              هدية
+            <div className="py-1.5 text-xs font-bold rounded-lg bg-white text-[#FF6B8B] text-center leading-snug">
+              {t('giftTabLabel')}
             </div>
           </div>
         </div>
@@ -2584,15 +2589,16 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
         </div>
 
         {/* Wallet Footer */}
-        <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between bg-neutral-50 dark:bg-[#161616]">
-          <div className="text-xs font-bold text-neutral-700 dark:text-neutral-200 tabular-nums">
-            رصيدك الحالي: <span className="text-[#FF6B8B] font-extrabold">{pointsBalance} P</span>
+        <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 bg-neutral-50 dark:bg-[#161616]">
+          <div className="text-xs font-bold text-neutral-700 dark:text-neutral-200 tabular-nums leading-snug">
+            {t('giftCurrentBalance')}{' '}
+            <span className="text-[#FF6B8B] font-extrabold">{pointsBalance} P</span>
           </div>
           <button
             onClick={onOpenWalletTopUp}
-            className="px-4 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
+            className="px-4 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold leading-snug"
           >
-            شحن النقاط
+            {t('giftTopUpBtn')}
           </button>
         </div>
       </div>

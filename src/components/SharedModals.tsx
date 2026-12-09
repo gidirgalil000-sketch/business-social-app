@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 
 import { getDisplaySubscriptionCount } from '../utils/vipPriority';
+import { getLocalizedCountryName } from '../data/countries';
+import { useI18n } from '../i18n';
 
 export const VipBadge: React.FC<{
   tier: VipTierId;
@@ -120,13 +122,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onToggleBlock,
   onReport,
 }) => {
+  const { t, dir, isRtl } = useI18n();
   const [showReportBox, setShowReportBox] = useState(false);
-  const [reportReason, setReportReason] = useState('محتوى غير لائق أو إزعاج');
+  const [reportReason, setReportReason] = useState('');
 
   if (!user) return null;
 
+  const countryLabel = getLocalizedCountryName(user.countryCode, user.countryNameAr, isRtl);
+  const effectiveReportReason = reportReason || t('reportReasonInappropriate');
+
   return (
     <div
+      dir={dir}
       className="fixed inset-0 z-[75] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
       onClick={onClose}
     >
@@ -139,7 +146,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <button
               onClick={onClose}
               className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30 transition-colors"
-              aria-label="إغلاق"
+              aria-label={t('close')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -147,7 +154,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <button
                 onClick={() => setShowReportBox((v) => !v)}
                 className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30 transition-colors"
-                aria-label="إبلاغ"
+                aria-label={t('reportAction')}
               >
                 <Flag className="w-4 h-4" />
               </button>
@@ -156,7 +163,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
                   isBlocked ? 'bg-red-600 text-white' : 'bg-white/20 hover:bg-white/30'
                 }`}
-                aria-label={isBlocked ? 'إلغاء الحظر' : 'حظر المستخدم'}
+                aria-label={isBlocked ? t('unblockAction') : t('blockAction')}
               >
                 <Ban className="w-4 h-4" />
               </button>
@@ -185,8 +192,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <AgeGenderBadge gender={user.gender} age={user.age} />
               </div>
             </div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 tabular-nums">
-              ID: {user.numericId} · {user.city}، {user.countryNameAr} · {user.distanceLabel}
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 tabular-nums leading-snug">
+              ID: {user.numericId} · {user.city}
+              {countryLabel ? `, ${countryLabel}` : ''}
+              {user.distanceLabel ? ` · ${user.distanceLabel}` : ''}
             </p>
             <p className="mt-3 text-sm text-neutral-700 dark:text-neutral-200 leading-relaxed">
               {user.bio}
@@ -195,36 +204,34 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
           {showReportBox && (
             <div className="mt-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900">
-              <p className="text-xs font-bold text-rose-700 dark:text-rose-300 mb-2">
-                الإبلاغ عن {user.name}
+              <p className="text-xs font-bold text-rose-700 dark:text-rose-300 mb-2 leading-snug">
+                {t('reportTitle', { name: user.name })}
               </p>
               <select
-                value={reportReason}
+                value={effectiveReportReason}
                 onChange={(e) => setReportReason(e.target.value)}
                 className="w-full text-xs p-2 rounded-xl bg-white dark:bg-[#121212] border border-rose-200 dark:border-rose-800 text-neutral-800 dark:text-neutral-100 mb-2"
               >
-                <option value="محتوى غير لائق أو إزعاج">محتوى غير لائق أو إزعاج</option>
-                <option value="حساب مزيف أو انتحال شخصية">حساب مزيف أو انتحال شخصية</option>
-                <option value="مخالفة معايير سلامة الأطفال (CSAE)">
-                  مخالفة معايير سلامة الأطفال (CSAE)
-                </option>
-                <option value="احتيال أو رسائل عشوائية">احتيال أو رسائل عشوائية</option>
+                <option value={t('reportReasonInappropriate')}>{t('reportReasonInappropriate')}</option>
+                <option value={t('reportReasonFake')}>{t('reportReasonFake')}</option>
+                <option value={t('reportReasonCsae')}>{t('reportReasonCsae')}</option>
+                <option value={t('reportReasonSpam')}>{t('reportReasonSpam')}</option>
               </select>
               <div className="flex gap-2">
                 <button
                   onClick={() => {
-                    onReport(user, reportReason);
+                    onReport(user, effectiveReportReason);
                     setShowReportBox(false);
                   }}
-                  className="flex-1 py-2 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold"
+                  className="flex-1 py-2 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold leading-snug"
                 >
-                  إرسال البلاغ
+                  {t('reportSubmitBtn')}
                 </button>
                 <button
                   onClick={() => setShowReportBox(false)}
-                  className="px-4 py-2 rounded-xl bg-neutral-200 dark:bg-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
+                  className="px-4 py-2 rounded-xl bg-neutral-200 dark:bg-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 leading-snug"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </div>
@@ -232,22 +239,24 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
           <div className="mt-5 grid grid-cols-3 gap-2 text-center bg-neutral-50 dark:bg-[#121212] p-3 rounded-2xl">
             <div>
-              <div className="text-[11px] text-neutral-400">البرج</div>
-              <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 flex items-center justify-center gap-1">
-                <Sparkles className="w-3 h-3 text-[#FF6B8B]" />
-                {user.zodiac}
+              <div className="text-[11px] text-neutral-400">{t('profileZodiacLabel')}</div>
+              <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 flex items-center justify-center gap-1 leading-snug">
+                <Sparkles className="w-3 h-3 text-[#FF6B8B] shrink-0" />
+                <span>{user.zodiac}</span>
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-neutral-400">الطول</div>
-              <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 tabular-nums flex items-center justify-center gap-1">
-                <Ruler className="w-3 h-3 text-[#FF6B8B]" />
-                {user.heightCm} سم
+              <div className="text-[11px] text-neutral-400">{t('profileHeightLabel')}</div>
+              <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 tabular-nums flex items-center justify-center gap-1 leading-snug">
+                <Ruler className="w-3 h-3 text-[#FF6B8B] shrink-0" />
+                <span>
+                  {user.heightCm} {t('profileCmUnit')}
+                </span>
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-neutral-400">الحالة</div>
-              <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate">
+              <div className="text-[11px] text-neutral-400">{t('profileStatusLabel')}</div>
+              <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate leading-snug">
                 {user.relationship}
               </div>
             </div>
@@ -255,10 +264,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
           {user.interests.length > 0 && (
             <div className="mt-4">
-              <div className="text-xs font-bold text-neutral-500 dark:text-neutral-400 mb-1.5">
-                الاهتمامات
+              <div className="text-xs font-bold text-neutral-500 dark:text-neutral-400 mb-1.5 leading-snug">
+                {t('profileInterestsLabel')}
               </div>
-              <div className="flex flex-wrap gap-2 text-xs text-neutral-600 dark:text-neutral-300">
+              <div className="flex flex-wrap gap-2 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
                 {user.interests.map((item, idx) => (
                   <span key={item}>
                     {item}
@@ -275,44 +284,44 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 onClose();
                 onStartChat(user);
               }}
-              className="col-span-2 py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+              className="col-span-2 py-3 px-2 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors leading-snug"
             >
-              <MessageCircle className="w-4 h-4" />
-              <span>دردشة الآن</span>
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span>{t('profileChatNowBtn')}</span>
             </button>
             <button
               onClick={() => {
                 onClose();
                 onOpenGift(user);
               }}
-              className="py-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 font-bold text-xs flex flex-col items-center justify-center gap-0.5"
+              className="py-3 px-1 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 font-bold text-xs flex flex-col items-center justify-center gap-0.5 leading-snug"
             >
-              <Gift className="w-4 h-4" />
-              <span>هدية</span>
+              <Gift className="w-4 h-4 shrink-0" />
+              <span>{t('profileGiftBtn')}</span>
             </button>
             <button
               onClick={() => onToggleLike(user.id)}
-              className={`py-3 rounded-2xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              className={`py-3 px-1 rounded-2xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition-colors leading-snug ${
                 isLiked
                   ? 'bg-rose-500 text-white'
                   : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200'
               }`}
             >
-              <Heart className={`w-4 h-4 ${isLiked ? 'fill-white' : ''}`} />
-              <span>{isLiked ? 'أعجبك' : 'إعجاب'}</span>
+              <Heart className={`w-4 h-4 shrink-0 ${isLiked ? 'fill-white' : ''}`} />
+              <span>{isLiked ? t('profileLikedBtn') : t('profileLikeBtn')}</span>
             </button>
           </div>
 
           <button
             onClick={() => onToggleFriend(user.id)}
-            className={`mt-2.5 w-full py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+            className={`mt-2.5 w-full py-2.5 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors leading-snug ${
               isFriend
                 ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
                 : 'border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200'
             }`}
           >
-            {isFriend ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-            <span>{isFriend ? 'في قائمة الأصدقاء' : 'إضافة إلى الأصدقاء'}</span>
+            {isFriend ? <UserCheck className="w-4 h-4 shrink-0" /> : <UserPlus className="w-4 h-4 shrink-0" />}
+            <span>{isFriend ? t('profileInFriendsBtn') : t('profileAddFriendBtn')}</span>
           </button>
         </div>
       </div>
@@ -329,51 +338,52 @@ interface PermissionModalProps {
 }
 
 export const PermissionModal: React.FC<PermissionModalProps> = ({ kind, onAllow, onSkip }) => {
+  const { t, dir } = useI18n();
   if (!kind) return null;
 
   const config = {
     location: {
       icon: <MapPin className="w-8 h-8 text-[#FF6B8B]" />,
-      title: 'السماح بالوصول إلى الموقع الجغرافي',
-      body: 'يستخدم تطبيق بزنس (Business) موقعك التقريبي لعرض المسافة بينك وبين الأشخاص والمجموعات القريبة منك بدقة دون مشاركة عنوانك الدقيق.',
-      cta: 'السماح بالموقع',
+      title: t('permLocationTitle'),
+      body: t('permLocationBody'),
+      cta: t('permLocationCta'),
     },
     cameraMic: {
       icon: <Camera className="w-8 h-8 text-[#FF6B8B]" />,
-      title: 'السماح بالكاميرا والميكروفون',
-      body: 'نحتاج إلى إذن الكاميرا والميكروفون لإجراء مكالمات الصوت والفيديو المباشرة وتسجيل الرسائل الصوتية وإرسال الصور في الدردشة.',
-      cta: 'السماح بالكاميرا والميكروفون',
+      title: t('permCameraMicTitle'),
+      body: t('permCameraMicBody'),
+      cta: t('permCameraMicCta'),
     },
     contacts: {
       icon: <Users className="w-8 h-8 text-[#FF6B8B]" />,
-      title: 'مزامنة جهات الاتصال (+50P مكافأة)',
-      body: 'اعثر على أصدقائك المسجلين في بزنس (Business) وادعُ جهات اتصالك لتحصل فوراً على +50 نقطة في محفظتك!',
-      cta: 'مزامنة والحصول على +50P',
+      title: t('permContactsTitle'),
+      body: t('permContactsBody'),
+      cta: t('permContactsCta'),
     },
   }[kind];
 
   return (
-    <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div dir={dir} className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-6 text-center shadow-2xl">
         <div className="w-16 h-16 rounded-full bg-[#FF6B8B]/10 flex items-center justify-center mx-auto mb-4">
           {config.icon}
         </div>
-        <h3 className="text-lg font-bold text-neutral-900 dark:text-white">{config.title}</h3>
+        <h3 className="text-lg font-bold text-neutral-900 dark:text-white leading-snug">{config.title}</h3>
         <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
           {config.body}
         </p>
         <div className="mt-6 flex flex-col gap-2.5">
           <button
             onClick={() => onAllow(kind)}
-            className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm transition-colors"
+            className="w-full py-3 px-4 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm transition-colors leading-snug"
           >
             {config.cta}
           </button>
           <button
             onClick={() => onSkip(kind)}
-            className="w-full py-2.5 rounded-2xl text-neutral-500 dark:text-neutral-400 text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+            className="w-full py-2.5 rounded-2xl text-neutral-500 dark:text-neutral-400 text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors leading-snug"
           >
-            ليس الآن
+            {t('permNotNow')}
           </button>
         </div>
       </div>
@@ -387,38 +397,27 @@ export const LegalDocModal: React.FC<{
   doc: LegalDocKind | null;
   onClose: () => void;
 }> = ({ doc, onClose }) => {
+  const { t, dir } = useI18n();
   if (!doc) return null;
 
   const docs = {
     eula: {
-      title: 'اتفاقية ترخيص المستخدم النهائي (EULA) وشروط الاستخدام',
-      content: [
-        'مرحباً بك في تطبيق بزنس (Business). باستخدامك للتطبيق فإنك تقرّ بأن عمرك لا يقل عن 18 عاماً.',
-        'يُمنع منعاً باتاً نشر أي محتوى مسيء، عنيف، إباحي، أو ينطوي على خطاب كراهية أو تحرش أو انتحال شخصية.',
-        'يحتفظ فريق الإشراف في بزنس بالحق في تعليق أو حذف أي حساب يخالف قواعد المجتمع فوراً دون إشعار مسبق.',
-        'تتوفر أدوات الإبلاغ والحظر داخل كل ملف شخصي وغرفة دردشة لضمان بيئة تواصل آمنة ومحترمة.',
-      ],
+      title: t('legalEulaTitle'),
+      content: [t('legalEulaP1'), t('legalEulaP2'), t('legalEulaP3'), t('legalEulaP4')],
     },
     privacy: {
-      title: 'سياسة الخصوصية وحماية البيانات',
-      content: [
-        'نحن نحترم خصوصيتك في تطبيق بزنس (Business) ونلتزم بحماية بياناتك الشخصية وفق متطلبات متجر Google Play.',
-        'تُستخدم بيانات الموقع الجغرافي لحساب المسافة التقريبية فقط، ويمكنك إيقاف الأذونات في أي وقت من إعدادات جهازك.',
-        'لا نبيع بياناتك الشخصية لأي طرف ثالث. يمكنك طلب حذف حسابك وجميع بياناتك نهائياً من قائمة الإعدادات.',
-      ],
+      title: t('legalPrivacyTitle'),
+      content: [t('legalPrivacyP1'), t('legalPrivacyP2'), t('legalPrivacyP3')],
     },
     csae: {
-      title: 'معايير سلامة الأطفال (سياسة عدم التسامح المطلق CSAE)',
-      content: [
-        'تطبيق بزنس (Business) مخصص حصرياً للبالغين بعمر 18 عاماً فما فوق، ويطبق سياسة عدم التسامح المطلق تجاه أي استغلال أو إساءة جنسية للأطفال (CSAE).',
-        'يتم حظر أي مستخدم يشتبه في كونه قاصراً أو يحاول استغلال القاصرين فوراً وإبلاغ الجهات المختصة.',
-        'يمكن لأي مستخدم الإبلاغ عن أي مخالفة عبر زر (!) داخل البطاقات أو عبر حساب الدعم الرسمي (Support).',
-      ],
+      title: t('legalCsaeTitle'),
+      content: [t('legalCsaeP1'), t('legalCsaeP2'), t('legalCsaeP3')],
     },
   }[doc];
 
   return (
     <div
+      dir={dir}
       className="fixed inset-0 z-[85] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >
@@ -426,14 +425,15 @@ export const LegalDocModal: React.FC<{
         className="w-full max-w-[390px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl max-h-[82dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-          <div className="flex items-center gap-2 text-[#FF6B8B]">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-neutral-100 dark:border-neutral-800">
+          <div className="flex items-center gap-2 text-[#FF6B8B] min-w-0">
             <ShieldAlert className="w-5 h-5 shrink-0" />
-            <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{docs.title}</h3>
+            <h3 className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">{docs.title}</h3>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+            aria-label={t('close')}
+            className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4 text-neutral-600 dark:text-neutral-300" />
           </button>
@@ -448,9 +448,9 @@ export const LegalDocModal: React.FC<{
         </div>
         <button
           onClick={onClose}
-          className="w-full py-2.5 rounded-2xl bg-[#FF6B8B] text-white font-bold text-sm"
+          className="w-full py-2.5 rounded-2xl bg-[#FF6B8B] text-white font-bold text-sm leading-snug"
         >
-          فهمت
+          {t('legalUnderstoodBtn')}
         </button>
       </div>
     </div>

@@ -49,6 +49,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../firebase';
+import type { AppLanguage } from '../i18n/types';
 import {
   BottleChatMessage,
   BottleChatThread,
@@ -2157,13 +2158,128 @@ export function isUserActivelyOnline(
   return nowMs - ts <= ONLINE_ACTIVE_WINDOW_MS;
 }
 
+const SMART_LAST_SEEN_COPY: Record<
+  AppLanguage,
+  {
+    offline: string;
+    onlineNow: string;
+    momentsAgo: string;
+    minuteOne: string;
+    minutes: (n: number) => string;
+    hourOne: string;
+    hours: (n: number) => string;
+    yesterday: string;
+    days: (n: number) => string;
+    longAgo: string;
+  }
+> = {
+  ar: {
+    offline: 'غير متصل',
+    onlineNow: 'على الإنترنت الآن',
+    momentsAgo: 'قبل لحظات',
+    minuteOne: 'قبل دقيقة',
+    minutes: (n) => (n === 2 ? 'قبل دقيقتين' : n <= 10 ? `قبل ${n} دقائق` : `قبل ${n} دقيقة`),
+    hourOne: 'قبل ساعة',
+    hours: (n) => (n === 2 ? 'قبل ساعتين' : n <= 10 ? `قبل ${n} ساعات` : `قبل ${n} ساعة`),
+    yesterday: 'منذ الأمس',
+    days: (n) => (n === 2 ? 'منذ يومين' : n <= 10 ? `منذ ${n} أيام` : `منذ ${n} يوماً`),
+    longAgo: 'منذ فترة طويلة',
+  },
+  en: {
+    offline: 'Offline',
+    onlineNow: 'Online now',
+    momentsAgo: 'Just now',
+    minuteOne: '1m ago',
+    minutes: (n) => `${n}m ago`,
+    hourOne: '1h ago',
+    hours: (n) => `${n}h ago`,
+    yesterday: 'Yesterday',
+    days: (n) => `${n}d ago`,
+    longAgo: 'A while ago',
+  },
+  tr: {
+    offline: 'Çevrimdışı',
+    onlineNow: 'Şu an çevrimiçi',
+    momentsAgo: 'Az önce',
+    minuteOne: '1 dk önce',
+    minutes: (n) => `${n} dk önce`,
+    hourOne: '1 sa önce',
+    hours: (n) => `${n} sa önce`,
+    yesterday: 'Dün',
+    days: (n) => `${n} gün önce`,
+    longAgo: 'Uzun zaman önce',
+  },
+  fr: {
+    offline: 'Hors ligne',
+    onlineNow: 'En ligne',
+    momentsAgo: 'À l’instant',
+    minuteOne: 'Il y a 1 min',
+    minutes: (n) => `Il y a ${n} min`,
+    hourOne: 'Il y a 1 h',
+    hours: (n) => `Il y a ${n} h`,
+    yesterday: 'Hier',
+    days: (n) => `Il y a ${n} j`,
+    longAgo: 'Il y a longtemps',
+  },
+  es: {
+    offline: 'Desconectado',
+    onlineNow: 'En línea ahora',
+    momentsAgo: 'Hace un momento',
+    minuteOne: 'Hace 1 min',
+    minutes: (n) => `Hace ${n} min`,
+    hourOne: 'Hace 1 h',
+    hours: (n) => `Hace ${n} h`,
+    yesterday: 'Ayer',
+    days: (n) => `Hace ${n} d`,
+    longAgo: 'Hace tiempo',
+  },
+  hi: {
+    offline: 'ऑफ़लाइन',
+    onlineNow: 'अभी ऑनलाइन',
+    momentsAgo: 'अभी-अभी',
+    minuteOne: '1 मिनट पहले',
+    minutes: (n) => `${n} मिनट पहले`,
+    hourOne: '1 घंटा पहले',
+    hours: (n) => `${n} घंटे पहले`,
+    yesterday: 'कल',
+    days: (n) => `${n} दिन पहले`,
+    longAgo: 'काफी समय पहले',
+  },
+  zh: {
+    offline: '离线',
+    onlineNow: '当前在线',
+    momentsAgo: '刚刚',
+    minuteOne: '1分钟前',
+    minutes: (n) => `${n}分钟前`,
+    hourOne: '1小时前',
+    hours: (n) => `${n}小时前`,
+    yesterday: '昨天',
+    days: (n) => `${n}天前`,
+    longAgo: '很久以前',
+  },
+  ru: {
+    offline: 'Не в сети',
+    onlineNow: 'В сети сейчас',
+    momentsAgo: 'Только что',
+    minuteOne: '1 мин назад',
+    minutes: (n) => `${n} мин назад`,
+    hourOne: '1 ч назад',
+    hours: (n) => `${n} ч назад`,
+    yesterday: 'Вчера',
+    days: (n) => `${n} дн. назад`,
+    longAgo: 'Давно',
+  },
+};
+
 export function formatSmartLastSeen(
   isOnline?: boolean,
   lastSeenMs?: number | null,
   hideOnlineStatus = false,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  language: AppLanguage = 'ar'
 ): string {
-  if (hideOnlineStatus) return 'غير متصل';
+  const copy = SMART_LAST_SEEN_COPY[language] || SMART_LAST_SEEN_COPY.en;
+  if (hideOnlineStatus) return copy.offline;
   const hasValidTs =
     typeof lastSeenMs === 'number' &&
     Number.isFinite(lastSeenMs) &&
@@ -2173,33 +2289,25 @@ export function formatSmartLastSeen(
     hasValidTs &&
     nowMs - (lastSeenMs as number) <= ONLINE_ACTIVE_WINDOW_MS
   ) {
-    return 'على الإنترنت الآن';
+    return copy.onlineNow;
   }
   if (hasValidTs) {
     const diffMs = Math.max(0, nowMs - (lastSeenMs as number));
     const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return 'قبل لحظات';
+    if (diffMin < 1) return copy.momentsAgo;
     if (diffMin < 60) {
-      if (diffMin === 1) return 'قبل دقيقة';
-      if (diffMin === 2) return 'قبل دقيقتين';
-      if (diffMin <= 10) return `قبل ${diffMin} دقائق`;
-      return `قبل ${diffMin} دقيقة`;
+      return diffMin === 1 ? copy.minuteOne : copy.minutes(diffMin);
     }
     const diffHrs = Math.floor(diffMin / 60);
     if (diffHrs <= 23) {
-      if (diffHrs === 1) return 'قبل ساعة';
-      if (diffHrs === 2) return 'قبل ساعتين';
-      if (diffHrs <= 10) return `قبل ${diffHrs} ساعات`;
-      return `قبل ${diffHrs} ساعة`;
+      return diffHrs === 1 ? copy.hourOne : copy.hours(diffHrs);
     }
     const diffDays = Math.floor(diffHrs / 24);
-    if (diffDays === 1) return 'منذ الأمس';
-    if (diffDays === 2) return 'منذ يومين';
-    if (diffDays <= 10) return `منذ ${diffDays} أيام`;
-    if (diffDays <= 30) return `منذ ${diffDays} يوماً`;
-    return 'منذ فترة طويلة';
+    if (diffDays === 1) return copy.yesterday;
+    if (diffDays <= 30) return copy.days(diffDays);
+    return copy.longAgo;
   }
-  return 'منذ فترة طويلة';
+  return copy.longAgo;
 }
 
 function formatFirestoreTimestamp(ts: unknown): string {
