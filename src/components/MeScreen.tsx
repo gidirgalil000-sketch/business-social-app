@@ -598,7 +598,11 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 </div>
 
                 <div className="mt-3 p-2.5 rounded-xl bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border border-[#FF6B8B]/15 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 leading-relaxed">
-                  حد إنشاء المجموعات القريبة: مجموعتان لـ VIP، و3 مجموعات لـ SVIP وultimate VIP، مقابل مجموعة واحدة للمستخدم العادي.
+                  {activeVipSlide === 0
+                    ? 'حد إنشاء المجموعات القريبة: مجموعتان (2) لـ VIP مقابل مجموعة واحدة للمستخدم العادي.'
+                    : activeVipSlide === 1
+                    ? 'حد إنشاء المجموعات القريبة: 3 مجموعات لـ SVIP مقابل مجموعة واحدة للمستخدم العادي.'
+                    : 'حد إنشاء المجموعات القريبة: 3 مجموعات لـ ultimate VIP مقابل مجموعة واحدة للمستخدم العادي.'}
                 </div>
               </div>
 
