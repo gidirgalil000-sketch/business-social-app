@@ -257,6 +257,11 @@ const CACHED_PROFILE_STORAGE_PREFIX = 'biz_cached_profile_v1_';
 const PERSISTED_SESSION_UID_KEY = 'biz_persisted_session_uid_v1';
 const MANUAL_LOGOUT_FLAG_KEY = 'biz_manual_logout_v1';
 
+function sanitizeUserForLocalCache(user: UserProfile): UserProfile {
+  const { linkedAccounts: _linked, birthDate: _dob, ...safeUser } = user;
+  return safeUser;
+}
+
 function readCachedProfile(uid: string): { user: UserProfile; pointsBalance: number } | null {
   if (!uid) return null;
   try {
@@ -280,7 +285,7 @@ function writeCachedProfile(uid: string, user: UserProfile, pointsBalance: numbe
   try {
     localStorage.setItem(
       `${CACHED_PROFILE_STORAGE_PREFIX}${uid}`,
-      JSON.stringify({ user, pointsBalance })
+      JSON.stringify({ user: sanitizeUserForLocalCache(user), pointsBalance })
     );
   } catch {
     // ignore storage quota errors
@@ -293,6 +298,18 @@ function clearCachedProfile(uid: string | null | undefined): void {
     localStorage.removeItem(`${CACHED_PROFILE_STORAGE_PREFIX}${uid}`);
   } catch {
     // ignore
+  }
+}
+
+function readPersistedSessionUid(): string | null {
+  try {
+    if (localStorage.getItem(MANUAL_LOGOUT_FLAG_KEY) === '1') {
+      return null;
+    }
+    const uid = localStorage.getItem(PERSISTED_SESSION_UID_KEY)?.trim();
+    return uid || null;
+  } catch {
+    return null;
   }
 }
 
@@ -534,9 +551,12 @@ export default function App() {
     };
   }, []);
 
-  // Listen to Firebase Auth state changes & await authStateReady() to permanently restore signed-in sessions
+  // Listen to Firebase Auth state changes & strictly await authStateReady() before any login redirect
   useEffect(() => {
     let disposed = false;
+    let authStateReadyResolved = false;
+    let hydratingUid: string | null = null;
+    const persistedUidOnBoot = readPersistedSessionUid();
 
     const applyCachedSession = (cached: { user: UserProfile; pointsBalance: number }) => {
       setSessionRestoreDelayed(false);
@@ -561,6 +581,10 @@ export default function App() {
       fbUser: NonNullable<typeof auth.currentUser>
     ) => {
       if (disposed || authModeRef.current === 'demo') return;
+      if (hydratingUid === fbUser.uid && currentUserRef.current?.id === fbUser.uid) {
+        return;
+      }
+      hydratingUid = fbUser.uid;
 
       writePersistedSessionUid(fbUser.uid);
 
@@ -640,22 +664,38 @@ export default function App() {
     retrySessionRestoreRef.current = () => {
       const fbUser = auth.currentUser;
       if (fbUser) {
+        hydratingUid = null;
         setSessionRestoreDelayed(false);
         void hydrateAuthenticatedUser(fbUser);
+        return;
       }
+      // If auth hasn't resolved yet, re-await authStateReady before deciding
+      void auth.authStateReady().then(() => {
+        if (disposed) return;
+        authStateReadyResolved = true;
+        if (auth.currentUser) {
+          hydratingUid = null;
+          setSessionRestoreDelayed(false);
+          void hydrateAuthenticatedUser(auth.currentUser);
+        } else {
+          setSessionRestoreDelayed(false);
+          setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
+        }
+      });
     };
 
     const handleOnlineRecovery = () => {
       if (disposed) return;
       const fbUser = auth.currentUser;
       if (fbUser && authModeRef.current === 'loading') {
+        hydratingUid = null;
         setSessionRestoreDelayed(false);
         void hydrateAuthenticatedUser(fbUser);
       }
     };
     window.addEventListener('online', handleOnlineRecovery);
 
-    // Generous safety fallback only if IndexedDB/Auth stalls completely beyond 12s
+    // Safety watchdog only if IndexedDB/Auth stalls completely beyond 12s
     const authWatchdog = window.setTimeout(() => {
       if (disposed || authModeRef.current !== 'loading') return;
       try {
@@ -672,32 +712,56 @@ export default function App() {
       } catch {
         // ignore auth cache read error
       }
-      setAuthMode((prev) => (prev === 'loading' ? null : prev));
+      // If user had a persisted session and authStateReady still hasn't completed,
+      // stay on restore/retry screen rather than redirecting prematurely to login.
+      if (persistedUidOnBoot && !authStateReadyResolved) {
+        setSessionRestoreDelayed(true);
+        return;
+      }
+      setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
     }, 12000);
 
-    // Wait for Firebase Auth persistence (IndexedDB / localStorage) to finish initializing
+    // Strictly await Firebase Auth persistence (IndexedDB / localStorage) readiness
+    // before ever permitting redirect to the login screen.
     void auth
       .authStateReady()
-      .then(() => {
+      .then(async () => {
         if (disposed) return;
+        authStateReadyResolved = true;
         window.clearTimeout(authWatchdog);
-        if (!auth.currentUser && authModeRef.current === 'loading') {
+
+        if (authModeRef.current === 'demo') return;
+
+        const restoredUser = auth.currentUser;
+        if (restoredUser) {
+          await hydrateAuthenticatedUser(restoredUser);
+          return;
+        }
+
+        clearCachedProfile(persistedUidOnBoot);
+        if (authModeRef.current === 'loading') {
           setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
         }
       })
       .catch(() => {
-        // Handled by onAuthStateChanged & safety watchdog
+        if (disposed) return;
+        authStateReadyResolved = true;
       });
 
     const unsub = onAuthStateChanged(
       auth,
       async (fbUser) => {
         if (disposed) return;
-        window.clearTimeout(authWatchdog);
+        if (authModeRef.current === 'demo') return;
 
         if (!fbUser) {
-          if (authModeRef.current === 'demo') return;
-          clearCachedProfile(activePresenceUidRef.current);
+          // Do NOT redirect to login during initial loading before authStateReady() finishes
+          if (!authStateReadyResolved) {
+            return;
+          }
+          window.clearTimeout(authWatchdog);
+          hydratingUid = null;
+          clearCachedProfile(activePresenceUidRef.current || persistedUidOnBoot);
           activePresenceUidRef.current = null;
           setSessionRestoreDelayed(false);
           setPendingFirebaseUser(null);
@@ -705,14 +769,15 @@ export default function App() {
           setAuthMode(null);
           return;
         }
-        if (authModeRef.current === 'demo') return;
 
+        authStateReadyResolved = true;
+        window.clearTimeout(authWatchdog);
         await hydrateAuthenticatedUser(fbUser);
       },
       () => {
         if (disposed) return;
         window.clearTimeout(authWatchdog);
-        if (!auth.currentUser) {
+        if (authStateReadyResolved && !auth.currentUser) {
           setAuthMode((prev) => (prev === 'demo' ? 'demo' : null));
         }
       }
@@ -730,6 +795,13 @@ export default function App() {
       }
     };
   }, []);
+
+  // Continuously persist authenticated session metadata & sanitized profile in localStorage
+  useEffect(() => {
+    if (authMode !== 'firebase' || !currentUser?.id) return;
+    writePersistedSessionUid(currentUser.id);
+    writeCachedProfile(currentUser.id, currentUser, pointsBalance);
+  }, [authMode, currentUser, pointsBalance]);
 
   // Attach real-time Firestore listeners ONLY when authenticated with Firebase
   const firebaseUid = authMode === 'firebase' ? currentUser?.id || null : null;

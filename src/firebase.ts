@@ -2,7 +2,6 @@ import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
-  browserSessionPersistence,
   getAuth,
   GoogleAuthProvider,
   indexedDBLocalPersistence,
@@ -65,7 +64,7 @@ export function clearRememberedLoginData(): void {
 function createPersistentAuth() {
   try {
     return initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
       popupRedirectResolver: browserPopupRedirectResolver,
     });
   } catch {
@@ -75,15 +74,9 @@ function createPersistentAuth() {
 
 export const auth = createPersistentAuth();
 
-export async function setFirebaseAuthPersistenceMode(rememberMe: boolean): Promise<void> {
-  if (!rememberMe) {
-    try {
-      await setPersistence(auth, browserSessionPersistence);
-    } catch {
-      // Ignore if environment restricts session storage
-    }
-    return;
-  }
+export async function setFirebaseAuthPersistenceMode(_rememberMe = true): Promise<void> {
+  // Always keep Firebase Auth on permanent local persistence so closing or
+  // restarting the app never logs the user out until they explicitly sign out.
   try {
     await setPersistence(auth, indexedDBLocalPersistence);
   } catch {
@@ -96,7 +89,7 @@ export async function setFirebaseAuthPersistenceMode(rememberMe: boolean): Promi
 }
 
 export async function ensureAuthPersistence(): Promise<void> {
-  await setFirebaseAuthPersistenceMode(getRememberMePreference());
+  await setFirebaseAuthPersistenceMode(true);
 }
 
 export const googleProvider = new GoogleAuthProvider();
