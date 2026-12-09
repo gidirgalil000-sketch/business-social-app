@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { GooglePlayBillingProduct } from '../types/app';
+import { GooglePlayBillingProduct, VipTierId } from '../types/app';
 import { VIP_PRODUCTS } from '../data/mockData';
 
 export type SupportedStoreCurrency =
@@ -27,9 +27,24 @@ export interface LocalizedPointsPackage {
   isOfficialStorePrice?: boolean;
 }
 
+export type VipBillingDuration = 'monthly' | 'yearly';
+
+export interface LocalizedVipBillingPlan {
+  sku: string;
+  tierId: Exclude<VipTierId, 'none'>;
+  duration: VipBillingDuration;
+  titleAr: string;
+  monthlyRateUsd: number;
+  totalPriceUsd: number;
+  monthlyRateDisplay: string;
+  totalPriceDisplay: string;
+  discountBadge: string | null;
+  isOfficialStorePrice?: boolean;
+}
+
 export interface OfficialStoreSkuPrice {
   sku: string;
-  /** Localized display string directly from Google Play / App Store (e.g. "$9.99", "TRY 349.99") */
+  /** Localized display string directly from store billing (e.g. "$9.99", "TRY 349.99") */
   formattedPrice: string;
   currencyCode?: string;
   priceAmountMicros?: number;
@@ -469,6 +484,107 @@ export function getVipProductsForCountry(userCountryCode?: string): GooglePlayBi
   });
 }
 
+const VIP_BILLING_PLANS_BASE: Record<
+  Exclude<VipTierId, 'none'>,
+  readonly {
+    sku: string;
+    duration: VipBillingDuration;
+    titleAr: string;
+    monthlyRateUsd: number;
+    totalPriceUsd: number;
+    discountBadge: string | null;
+  }[]
+> = {
+  vip: [
+    {
+      sku: 'business_vip_monthly',
+      duration: 'monthly',
+      titleAr: 'شهر 1',
+      monthlyRateUsd: 9.99,
+      totalPriceUsd: 9.99,
+      discountBadge: null,
+    },
+    {
+      sku: 'business_vip_yearly',
+      duration: 'yearly',
+      titleAr: 'عام 1',
+      monthlyRateUsd: 3.99,
+      totalPriceUsd: 47.99,
+      discountBadge: '60% OFF',
+    },
+  ],
+  svip: [
+    {
+      sku: 'business_svip_monthly',
+      duration: 'monthly',
+      titleAr: 'شهر 1',
+      monthlyRateUsd: 19.99,
+      totalPriceUsd: 19.99,
+      discountBadge: null,
+    },
+    {
+      sku: 'business_svip_yearly',
+      duration: 'yearly',
+      titleAr: 'عام 1',
+      monthlyRateUsd: 9.99,
+      totalPriceUsd: 119.99,
+      discountBadge: '50% OFF',
+    },
+  ],
+  ultimate: [
+    {
+      sku: 'business_ultimate_vip_monthly',
+      duration: 'monthly',
+      titleAr: 'شهر 1',
+      monthlyRateUsd: 59.99,
+      totalPriceUsd: 59.99,
+      discountBadge: null,
+    },
+    {
+      sku: 'business_ultimate_vip_yearly',
+      duration: 'yearly',
+      titleAr: 'عام 1',
+      monthlyRateUsd: 17.99,
+      totalPriceUsd: 215.99,
+      discountBadge: '70% OFF',
+    },
+  ],
+};
+
+export function getVipBillingPlansForCountry(
+  userCountryCode?: string
+): Record<Exclude<VipTierId, 'none'>, [LocalizedVipBillingPlan, LocalizedVipBillingPlan]> {
+  const currency = resolveStoreCurrency(userCountryCode);
+  const buildForTier = (tierId: Exclude<VipTierId, 'none'>) => {
+    const plans = VIP_BILLING_PLANS_BASE[tierId].map((plan) => {
+      const totalResult = getUsdPeggedPriceDisplay(plan.sku, plan.totalPriceUsd, currency);
+      const monthlyRateResult =
+        plan.duration === 'monthly'
+          ? totalResult
+          : getUsdPeggedPriceDisplay(`${plan.sku}_monthly_eq`, plan.monthlyRateUsd, currency);
+      return {
+        sku: plan.sku,
+        tierId,
+        duration: plan.duration,
+        titleAr: plan.titleAr,
+        monthlyRateUsd: plan.monthlyRateUsd,
+        totalPriceUsd: plan.totalPriceUsd,
+        monthlyRateDisplay: monthlyRateResult.priceDisplay,
+        totalPriceDisplay: totalResult.priceDisplay,
+        discountBadge: plan.discountBadge,
+        isOfficialStorePrice: totalResult.isOfficialStorePrice,
+      };
+    });
+    return plans as unknown as [LocalizedVipBillingPlan, LocalizedVipBillingPlan];
+  };
+
+  return {
+    vip: buildForTier('vip'),
+    svip: buildForTier('svip'),
+    ultimate: buildForTier('ultimate'),
+  };
+}
+
 /**
  * React hook returning USD-anchored localized store & VIP pricing, automatically
  * updating if live reference FX rates refresh or official store SKU prices arrive.
@@ -477,6 +593,10 @@ export function useLocalizedStoreCatalog(userCountryCode?: string): {
   currency: SupportedStoreCurrency;
   pointsPackages: LocalizedPointsPackage[];
   vipProducts: GooglePlayBillingProduct[];
+  vipBillingPlansByTier: Record<
+    Exclude<VipTierId, 'none'>,
+    [LocalizedVipBillingPlan, LocalizedVipBillingPlan]
+  >;
 } {
   const [version, setVersion] = useState(0);
 
@@ -494,6 +614,7 @@ export function useLocalizedStoreCatalog(userCountryCode?: string): {
       currency: resolveStoreCurrency(userCountryCode),
       pointsPackages: getPointsPackagesForCountry(userCountryCode),
       vipProducts: getVipProductsForCountry(userCountryCode),
+      vipBillingPlansByTier: getVipBillingPlansForCountry(userCountryCode),
     }),
     [userCountryCode, version]
   );

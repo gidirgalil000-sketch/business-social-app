@@ -102,7 +102,7 @@ export const VIP_PRODUCTS: GooglePlayBillingProduct[] = [
     subtitle: 'المزايا الأساسية للتميز والظهور',
     basePriceUsd: 9.99,
     priceDisplay: 'ابتداءً من $9.99',
-    periodLabel: 'اشتراك شهري عبر Google Play',
+    periodLabel: 'اشتراك شهري',
   },
   {
     sku: 'business_svip_monthly',
@@ -111,7 +111,7 @@ export const VIP_PRODUCTS: GooglePlayBillingProduct[] = [
     subtitle: 'أولوية الرسائل والبحث المتقدم المجاني',
     basePriceUsd: 19.99,
     priceDisplay: 'ابتداءً من $19.99',
-    periodLabel: 'اشتراك شهري عبر Google Play',
+    periodLabel: 'اشتراك شهري',
   },
   {
     sku: 'business_ultimate_vip_yearly',
@@ -120,7 +120,7 @@ export const VIP_PRODUCTS: GooglePlayBillingProduct[] = [
     subtitle: 'فتح 100% من جميع المزايا بلا حدود',
     basePriceUsd: 59.99,
     priceDisplay: 'ابتداءً من $59.99',
-    periodLabel: 'العضوية الملكية الشاملة',
+    periodLabel: 'اشتراك شهري · العضوية الملكية الشاملة',
   },
 ];
 

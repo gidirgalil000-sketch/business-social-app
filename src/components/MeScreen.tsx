@@ -6,7 +6,7 @@ import {
   VipTierId,
 } from '../types/app';
 import { VIP_FEATURE_ROWS } from '../data/mockData';
-import { useLocalizedStoreCatalog } from '../utils/storePricing';
+import { useLocalizedStoreCatalog, VipBillingDuration } from '../utils/storePricing';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, LegalDocKind, LegalDocModal, VipBadge } from './SharedModals';
 import { PointsStoreScreen, StoreTab } from './PointsStoreScreen';
@@ -170,6 +170,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   // Local modals
   const [vipModalOpen, setVipModalOpen] = useState(false);
   const [activeVipSlide, setActiveVipSlide] = useState<0 | 1 | 2>(0);
+  const [vipModalStep, setVipModalStep] = useState<'overview' | 'plan'>('overview');
+  const [selectedBillingDuration, setSelectedBillingDuration] =
+    useState<VipBillingDuration>('yearly');
   const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
@@ -210,12 +213,27 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     currentUser.vipTier === 'svip' ||
     currentUser.vipTier === 'ultimate';
 
+  const closeVipModal = () => {
+    setVipModalOpen(false);
+    setVipModalStep('overview');
+    onCloseVipCarouselExternal();
+  };
+
+  useEffect(() => {
+    if (!isVipOpen) {
+      setVipModalStep('overview');
+    }
+  }, [isVipOpen]);
+
   // Android Back Button handlers for Me modals and sub-screens
   useRegisterBackHandler(
     isVipOpen,
     () => {
-      setVipModalOpen(false);
-      onCloseVipCarouselExternal();
+      if (vipModalStep === 'plan') {
+        setVipModalStep('overview');
+        return;
+      }
+      closeVipModal();
     },
     58
   );
@@ -424,152 +442,326 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     }
   };
 
-  const { vipProducts: localizedVipProducts } = useLocalizedStoreCatalog(currentUser.countryCode);
+  const {
+    vipProducts: localizedVipProducts,
+    vipBillingPlansByTier,
+  } = useLocalizedStoreCatalog(currentUser.countryCode);
 
   const activeTier = localizedVipProducts[activeVipSlide];
+  const activeTierPlans = vipBillingPlansByTier[activeTier.tierId];
+  const selectedPlan =
+    activeTierPlans.find((plan) => plan.duration === selectedBillingDuration) ?? activeTierPlans[0];
+
+  const tierTheme =
+    activeVipSlide === 0
+      ? {
+          cardGradient: 'bg-gradient-to-br from-lime-400 via-emerald-500 to-teal-600',
+          gemTint: 'text-sky-200',
+          selectedCard:
+            'border-emerald-500 bg-emerald-50/75 dark:bg-emerald-950/35 ring-2 ring-emerald-500/25',
+          selectedCheck: 'bg-emerald-500 border-emerald-500 text-white',
+          priceText: 'text-emerald-600 dark:text-emerald-400',
+          continueBtn: 'bg-emerald-500 hover:bg-emerald-600',
+        }
+      : activeVipSlide === 1
+      ? {
+          cardGradient: 'bg-gradient-to-br from-orange-400 via-rose-500 to-red-600',
+          gemTint: 'text-red-200',
+          selectedCard:
+            'border-rose-500 bg-rose-50/75 dark:bg-rose-950/35 ring-2 ring-rose-500/25',
+          selectedCheck: 'bg-rose-500 border-rose-500 text-white',
+          priceText: 'text-rose-600 dark:text-rose-400',
+          continueBtn: 'bg-rose-500 hover:bg-rose-600',
+        }
+      : {
+          cardGradient: 'bg-gradient-to-br from-neutral-900 via-amber-800 to-amber-500',
+          gemTint: 'text-amber-300',
+          selectedCard:
+            'border-amber-500 bg-amber-50/80 dark:bg-amber-950/35 ring-2 ring-amber-500/30',
+          selectedCheck: 'bg-amber-500 border-amber-500 text-white',
+          priceText: 'text-amber-600 dark:text-amber-400',
+          continueBtn:
+            'bg-gradient-to-l from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600',
+        };
+
+  const unlockedTierFeatures = VIP_FEATURE_ROWS.filter((row) =>
+    activeVipSlide === 0 ? row.vip : activeVipSlide === 1 ? row.svip : row.ultimate
+  );
 
   const renderVipCarouselModal = () =>
     isVipOpen ? (
       <div
         className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
-        onClick={() => {
-          setVipModalOpen(false);
-          onCloseVipCarouselExternal();
-        }}
+        onClick={closeVipModal}
       >
         <div
           className="w-full max-w-[390px] bg-white dark:bg-[#1E1E1E] rounded-3xl overflow-hidden shadow-2xl max-h-[88dvh] flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Top 3 Pagination Dots + Close */}
-          <div className="px-4 pt-3.5 pb-2 flex items-center justify-between">
-            <div className="w-8" />
-            <div className="flex items-center gap-2">
-              {[0, 1, 2].map((idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
-                  className={`h-2 rounded-full transition-all ${
-                    activeVipSlide === idx
-                      ? 'w-6 bg-[#FF6B8B]'
-                      : 'w-2 bg-neutral-300 dark:bg-neutral-700'
-                  }`}
-                  aria-label={`الباقة ${idx + 1}`}
-                />
-              ))}
-            </div>
-            <button
-              onClick={() => {
-                setVipModalOpen(false);
-                onCloseVipCarouselExternal();
-              }}
-              className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Tier Switcher Pills */}
-          <div className="px-4 pb-3 grid grid-cols-3 gap-1.5">
-            {localizedVipProducts.map((p, idx) => (
-              <button
-                key={p.sku}
-                onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
-                className={`py-1.5 rounded-xl text-[11px] font-extrabold transition-colors ${
-                  activeVipSlide === idx
-                    ? 'bg-[#FF6B8B] text-white'
-                    : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
-                }`}
-              >
-                {p.title}
-              </button>
-            ))}
-          </div>
-
-          {/* Active Tier Card */}
-          <div className="px-4 pb-4 overflow-y-auto flex-1">
-            <div
-              className={`rounded-3xl p-5 text-white shadow-lg ${
-                activeVipSlide === 0
-                  ? 'bg-gradient-to-br from-lime-400 via-emerald-500 to-teal-600'
-                  : activeVipSlide === 1
-                  ? 'bg-gradient-to-br from-orange-400 via-rose-500 to-red-600'
-                  : 'bg-gradient-to-br from-neutral-900 via-amber-800 to-amber-500'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-2xl font-black tracking-tight">{activeTier.title}</h3>
-                  <p className="text-xs text-white/90 mt-0.5">{activeTier.subtitle}</p>
+          {vipModalStep === 'overview' ? (
+            <>
+              {/* Step 1: Tier Overview */}
+              {/* Top 3 Pagination Dots + Close */}
+              <div className="px-4 pt-3.5 pb-2 flex items-center justify-between">
+                <div className="w-8" />
+                <div className="flex items-center gap-2">
+                  {[0, 1, 2].map((idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
+                      className={`h-2 rounded-full transition-all ${
+                        activeVipSlide === idx
+                          ? 'w-6 bg-[#FF6B8B]'
+                          : 'w-2 bg-neutral-300 dark:bg-neutral-700'
+                      }`}
+                      aria-label={`الباقة ${idx + 1}`}
+                    />
+                  ))}
                 </div>
-                <div
-                  className={`w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center ${
-                    activeVipSlide === 0
-                      ? 'text-sky-200'
-                      : activeVipSlide === 1
-                      ? 'text-red-200'
-                      : 'text-amber-300'
-                  }`}
+                <button
+                  type="button"
+                  onClick={closeVipModal}
+                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+                  aria-label="إغلاق"
                 >
-                  <Gem className="w-7 h-7 fill-current" />
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Tier Switcher Pills */}
+              <div className="px-4 pb-3 grid grid-cols-3 gap-1.5">
+                {localizedVipProducts.map((p, idx) => (
+                  <button
+                    key={p.sku}
+                    type="button"
+                    onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
+                    className={`py-1.5 rounded-xl text-[11px] font-extrabold transition-colors ${
+                      activeVipSlide === idx
+                        ? 'bg-[#FF6B8B] text-white'
+                        : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
+                    }`}
+                  >
+                    {p.title}
+                  </button>
+                ))}
+              </div>
+
+              {/* Active Tier Card */}
+              <div className="px-4 pb-4 overflow-y-auto flex-1">
+                <div className={`rounded-3xl p-5 text-white shadow-lg ${tierTheme.cardGradient}`}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-2xl font-black tracking-tight">{activeTier.title}</h3>
+                      <p className="text-xs text-white/90 mt-0.5">{activeTier.subtitle}</p>
+                    </div>
+                    <div
+                      className={`w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center ${tierTheme.gemTint}`}
+                    >
+                      <Gem className="w-7 h-7 fill-current" />
+                    </div>
+                  </div>
+                  <div className="mt-3 text-[11px] text-white/80">{activeTier.periodLabel}</div>
+                </div>
+
+                {/* Feature Checklist */}
+                <div className="mt-4 space-y-2">
+                  {VIP_FEATURE_ROWS.map((row) => {
+                    const unlocked =
+                      activeVipSlide === 0
+                        ? row.vip
+                        : activeVipSlide === 1
+                        ? row.svip
+                        : row.ultimate;
+                    return (
+                      <div
+                        key={row.label}
+                        className="flex items-center justify-between py-1.5 px-2 rounded-xl bg-neutral-50 dark:bg-[#121212] text-xs"
+                      >
+                        <span
+                          className={`font-semibold ${
+                            unlocked
+                              ? 'text-neutral-900 dark:text-white'
+                              : 'text-neutral-400 dark:text-neutral-500'
+                          }`}
+                        >
+                          {row.label}
+                        </span>
+                        {unlocked ? (
+                          <Check className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={3} />
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3 p-2.5 rounded-xl bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border border-[#FF6B8B]/15 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 leading-relaxed">
+                  حد إنشاء المجموعات القريبة: مجموعتان لـ VIP، و3 مجموعات لـ SVIP وultimate VIP، مقابل مجموعة واحدة للمستخدم العادي.
                 </div>
               </div>
-              <div className="mt-3 text-[11px] text-white/80">{activeTier.periodLabel}</div>
-            </div>
 
-            {/* Feature Checklist */}
-            <div className="mt-4 space-y-2">
-              {VIP_FEATURE_ROWS.map((row) => {
-                const unlocked =
-                  activeVipSlide === 0
-                    ? row.vip
-                    : activeVipSlide === 1
-                    ? row.svip
-                    : row.ultimate;
-                return (
-                  <div
-                    key={row.label}
-                    className="flex items-center justify-between py-1.5 px-2 rounded-xl bg-neutral-50 dark:bg-[#121212] text-xs"
-                  >
-                    <span
-                      className={`font-semibold ${
-                        unlocked
-                          ? 'text-neutral-900 dark:text-white'
-                          : 'text-neutral-400 dark:text-neutral-500'
-                      }`}
+              {/* Step 1 Purchase CTA Button -> Opens Step 2 Plan Selection */}
+              <div className="p-4 border-t border-neutral-100 dark:border-neutral-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedBillingDuration('yearly');
+                    setVipModalStep('plan');
+                  }}
+                  className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums"
+                >
+                  {currentUser.vipTier === activeTier.tierId
+                    ? `تجديد الاشتراك (+1) · ${activeTier.priceDisplay}`
+                    : activeTier.priceDisplay}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Step 2: Subscription Duration Selector ("حدد النمط") */}
+              <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800">
+                <button
+                  type="button"
+                  onClick={() => setVipModalStep('overview')}
+                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors"
+                  aria-label="رجوع"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                  حدد النمط
+                </h3>
+                <button
+                  type="button"
+                  onClick={closeVipModal}
+                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="px-4 py-4 overflow-y-auto flex-1 space-y-4">
+                {/* Chosen Tier Identity Banner */}
+                <div className={`rounded-3xl p-4 text-white shadow-md ${tierTheme.cardGradient}`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-xl font-black tracking-tight">{activeTier.title}</h4>
+                      <p className="text-xs text-white/90 mt-0.5">{activeTier.subtitle}</p>
+                    </div>
+                    <div
+                      className={`w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 ${tierTheme.gemTint}`}
                     >
-                      {row.label}
-                    </span>
-                    {unlocked ? (
-                      <Check className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={3} />
-                    ) : (
-                      <Lock className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-                    )}
+                      <Gem className="w-6 h-6 fill-current" />
+                    </div>
                   </div>
-                );
-              })}
-            </div>
+                </div>
 
-            <div className="mt-3 p-2.5 rounded-xl bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border border-[#FF6B8B]/15 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 leading-relaxed">
-              حد إنشاء المجموعات القريبة: مجموعتان لـ VIP، و3 مجموعات لـ SVIP وultimate VIP، مقابل مجموعة واحدة للمستخدم العادي.
-            </div>
-          </div>
+                {/* Side-by-Side Duration Cards ("شهر 1" vs "عام 1") */}
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  {activeTierPlans.map((plan) => {
+                    const isSelected = selectedPlan.duration === plan.duration;
+                    return (
+                      <button
+                        key={plan.sku}
+                        type="button"
+                        onClick={() => setSelectedBillingDuration(plan.duration)}
+                        className={`relative rounded-2xl p-3.5 text-right transition-all border-2 flex flex-col justify-between min-h-[138px] ${
+                          isSelected
+                            ? tierTheme.selectedCard
+                            : 'border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#161616] hover:border-neutral-300 dark:hover:border-neutral-600'
+                        }`}
+                      >
+                        {plan.discountBadge && (
+                          <span
+                            dir="ltr"
+                            className="absolute -top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#FF4D4F] text-white text-[10px] font-black shadow-xs tabular-nums"
+                          >
+                            {plan.discountBadge}
+                          </span>
+                        )}
 
-          {/* Purchase CTA Button (Google Play Billing Ready) */}
-          <div className="p-4 border-t border-neutral-100 dark:border-neutral-800">
-            <button
-              onClick={() => {
-                onPurchaseVip(activeTier.tierId);
-                setVipModalOpen(false);
-                onCloseVipCarouselExternal();
-              }}
-              className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums"
-            >
-              {currentUser.vipTier === activeTier.tierId
-                ? `تجديد الاشتراك (+1) · ${activeTier.priceDisplay}`
-                : activeTier.priceDisplay}
-            </button>
-          </div>
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <span className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                            {plan.titleAr}
+                          </span>
+                          <span
+                            className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                              isSelected
+                                ? tierTheme.selectedCheck
+                                : 'border-neutral-300 dark:border-neutral-600 bg-white dark:bg-[#1E1E1E]'
+                            }`}
+                          >
+                            {isSelected && <Check className="w-3 h-3" strokeWidth={3} />}
+                          </span>
+                        </div>
+
+                        <div className="my-2">
+                          <div
+                            dir="ltr"
+                            className={`text-lg font-black tabular-nums leading-tight ${
+                              isSelected
+                                ? tierTheme.priceText
+                                : 'text-neutral-900 dark:text-white'
+                            }`}
+                          >
+                            {plan.monthlyRateDisplay}
+                          </div>
+                          <div className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 mt-0.5">
+                            / شهر
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-neutral-200/70 dark:border-neutral-700/70 text-[11px] font-bold text-neutral-600 dark:text-neutral-300 tabular-nums">
+                          {plan.duration === 'yearly' ? 'الإجمالي السنوي:' : 'الإجمالي:'}{' '}
+                          <span dir="ltr" className="font-extrabold text-neutral-900 dark:text-white">
+                            {plan.totalPriceDisplay}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Unlocked Tier Features Summary */}
+                <div className="space-y-1.5">
+                  <div className="text-xs font-extrabold text-neutral-800 dark:text-neutral-200 px-1">
+                    المزايا المفعّلة في باقة {activeTier.title}
+                  </div>
+                  <div className="space-y-1.5">
+                    {unlockedTierFeatures.map((row) => (
+                      <div
+                        key={row.label}
+                        className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-xs"
+                      >
+                        <span className="font-semibold text-neutral-900 dark:text-white">
+                          {row.label}
+                        </span>
+                        <Check className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={3} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Step 2 Dynamic Total Continue Button */}
+              <div className="p-4 border-t border-neutral-100 dark:border-neutral-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPurchaseVip(activeTier.tierId);
+                    closeVipModal();
+                  }}
+                  className={`w-full py-3.5 rounded-2xl text-white font-extrabold text-sm shadow-md transition-all tabular-nums ${tierTheme.continueBtn}`}
+                >
+                  متابعة - إجمالي{' '}
+                  <span dir="ltr">{selectedPlan.totalPriceDisplay}</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     ) : null;
