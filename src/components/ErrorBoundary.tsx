@@ -49,9 +49,11 @@ export class ErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      const activeDir =
+        typeof document !== 'undefined' && document.documentElement?.dir === 'rtl' ? 'rtl' : 'ltr';
       return (
         <div
-          dir="rtl"
+          dir={activeDir}
           className="fixed inset-0 z-[70] min-h-dvh w-full bg-neutral-50 dark:bg-[#121212] flex items-center justify-center p-6"
         >
           <div className="w-full max-w-[380px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-6 shadow-xl border border-neutral-100 dark:border-neutral-800 text-center space-y-4">

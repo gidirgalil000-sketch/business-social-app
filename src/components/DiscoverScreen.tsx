@@ -25,6 +25,7 @@ import {
 import { isUserActivelyOnline } from '../services/firebaseService';
 import { useVoiceRoomAudio } from '../hooks/useVoiceRoomAudio';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useI18n } from '../i18n';
 import {
   Mic,
   Eye,
@@ -146,6 +147,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onOpenLeaderboard,
   onToast,
 }) => {
+  const { t, isRtl } = useI18n();
   const isVipSubscriber =
     currentUser.vipTier === 'vip' ||
     currentUser.vipTier === 'svip' ||
@@ -263,20 +265,20 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   const cards = [
     {
       id: 'visitors' as const,
-      title: 'من زار صفحتي الشخصية',
+      title: t('visitorsCardTitle'),
       subtitle: isVipSubscriber
         ? visitors.length > 0
-          ? `${visitors.length} زيارات حديثة`
-          : 'لا توجد زيارات حديثة'
-        : 'ميزة حصرية لمشتركي VIP',
+          ? t('visitorsRecentCount', { count: visitors.length })
+          : t('visitorsNone')
+        : t('visitorsVipOnly'),
       gradient: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)',
       icon: <Eye className="w-7 h-7 text-white" />,
       hasLock: !isVipSubscriber,
     },
     {
       id: 'bottle' as const,
-      title: 'زجاجة',
-      subtitle: 'ارمِ رسالة والتقط أخرى',
+      title: t('bottleCardTitle'),
+      subtitle: t('bottleCardSubtitle'),
       gradient: 'linear-gradient(135deg, #2DD4BF 0%, #0E7490 100%)',
       icon: (
         <svg viewBox="0 0 48 48" className="w-8 h-8" fill="none" aria-hidden="true">
@@ -297,9 +299,9 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
       {/* Direct Clean Header */}
       <header className="pt-safe px-5 pt-4 pb-2.5 bg-white dark:bg-[#121212] border-b border-neutral-100 dark:border-neutral-800/70">
-        <h1 className="text-xl font-extrabold text-neutral-900 dark:text-white">مزايا</h1>
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-          أدوات ومزايا تفاعلية مميزة
+        <h1 className="text-xl font-extrabold text-neutral-900 dark:text-white leading-snug">{t('discoverTitle')}</h1>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
+          {t('discoverSubtitle')}
         </p>
       </header>
 
@@ -313,7 +315,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
             style={{
               backgroundImage: 'linear-gradient(135deg, #FF6B8B 0%, #E8436E 58%, #F59E0B 100%)',
             }}
-            className="col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 text-right shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden"
+            className={`col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
           >
             <div
               aria-hidden="true"
@@ -329,15 +331,15 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                 <Trophy className="w-8 h-8 text-amber-200" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-base font-extrabold leading-snug">سوبر ستار</h2>
+                <h2 className="text-base font-extrabold leading-snug">{t('superstarCardTitle')}</h2>
                 <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
-                  منصة النجوم الذهبية · احجز مقعدك المميز لمدة 7 أيام
+                  {t('superstarCardSubtitle')}
                 </p>
               </div>
             </div>
 
             <div className="relative w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-              <ChevronLeft className="w-5 h-5 text-white" />
+              <ChevronLeft className={`w-5 h-5 text-white ${!isRtl ? 'rotate-180' : ''}`} />
             </div>
           </button>
 
@@ -347,7 +349,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               type="button"
               onClick={() => setActiveModal(card.id)}
               style={{ backgroundImage: card.gradient }}
-              className="relative rounded-3xl p-4 min-h-[164px] text-white flex flex-col justify-between text-right shadow-md hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden"
+              className={`relative rounded-3xl p-4 min-h-[164px] text-white flex flex-col justify-between shadow-md hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
             >
               <div
                 aria-hidden="true"
@@ -361,7 +363,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                 {card.hasLock && (
                   <span
                     className="w-8 h-8 rounded-full bg-white/25 flex items-center justify-center shrink-0"
-                    title="مخصصة لمشتركي VIP و SVIP و ultimate VIP"
+                    title={t('visitorsVipOnly')}
                   >
                     <Lock className="w-4 h-4 text-white" />
                   </span>
@@ -383,7 +385,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               style={{
                 backgroundImage: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 100%)',
               }}
-              className="col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 text-right shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden"
+              className={`col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
             >
               <div
                 aria-hidden="true"
@@ -399,15 +401,15 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                   <Gift className="w-7 h-7 text-amber-200" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-base font-extrabold leading-snug">ترتيب إرسال الهدايا</h2>
+                  <h2 className="text-base font-extrabold leading-snug">{t('leaderboardCardTitle')}</h2>
                   <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
-                    لوحة المتصدرين العالمية · أسبوعياً وشهرياً وسنوياً
+                    {t('leaderboardCardSubtitle')}
                   </p>
                 </div>
               </div>
 
               <div className="relative w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                <ChevronLeft className="w-5 h-5 text-white" />
+                <ChevronLeft className={`w-5 h-5 text-white ${!isRtl ? 'rotate-180' : ''}`} />
               </div>
             </button>
           )}
@@ -438,11 +440,12 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
               <h3 className="text-base font-extrabold text-neutral-900 dark:text-white flex items-center gap-2">
                 <Mic className="w-5 h-5 text-[#FF6B8B]" />
-                <span>إنشاء غرفة صوتية جديدة</span>
+                <span>{t('createVoiceRoomTitle')}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveModal(null)}
+                aria-label={t('close')}
                 className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -452,13 +455,13 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
             <form onSubmit={handleCreateRoomSubmit} className="space-y-3.5 mt-4">
               <div>
                 <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1.5">
-                  اسم الغرفة الصوتية
+                  {t('voiceRoomNameLabel')}
                 </label>
                 <input
                   type="text"
                   value={newRoomName}
                   onChange={(e) => setNewRoomName(e.target.value)}
-                  placeholder="مثال: سهرة الأصدقاء أو نقاش المشاريع"
+                  placeholder={t('voiceRoomNamePlaceholder')}
                   maxLength={70}
                   required
                   className="w-full px-3.5 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
@@ -467,7 +470,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1.5">
-                  تصنيف الغرفة
+                  {t('voiceRoomTopicLabel')}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {ROOM_TOPICS.map((topic) => (
@@ -475,7 +478,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                       key={topic}
                       type="button"
                       onClick={() => setNewRoomTopic(topic)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors leading-snug ${
                         newRoomTopic === topic
                           ? 'bg-[#FF6B8B] text-white border-[#FF6B8B]'
                           : 'bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
@@ -490,9 +493,9 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               <button
                 type="submit"
                 disabled={!newRoomName.trim() || creatingRoom}
-                className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-colors"
+                className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-colors leading-snug"
               >
-                {creatingRoom ? 'جارٍ فتح الغرفة...' : 'بدء الغرفة الآن'}
+                {creatingRoom ? t('creatingRoom') : t('createVoiceRoomBtn')}
               </button>
             </form>
           </div>
@@ -591,11 +594,12 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               <div className="flex items-center gap-2">
                 <Eye className="w-5 h-5 text-[#ED8936]" />
                 <h3 className="text-base font-extrabold text-neutral-900 dark:text-white">
-                  من زار صفحتي الشخصية
+                  {t('visitorsModalTitle')}
                 </h3>
               </div>
               <button
                 onClick={() => setActiveModal(null)}
+                aria-label={t('close')}
                 className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -608,11 +612,11 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                     <Crown className="w-8 h-8 fill-white/25" />
                   </div>
                   <div className="space-y-1.5">
-                    <h4 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                      ميزة مخصصة لمشتركي VIP
+                    <h4 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                      {t('visitorsVipOnly')}
                     </h4>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed max-w-[290px] mx-auto">
-                      عرض قائمة من زار صفحتك الشخصية متاح فقط لمشتركي باقات VIP و SVIP و ultimate VIP.
+                      {t('visitorsVipPromptDesc')}
                     </p>
                   </div>
                   <div className="flex flex-col gap-2 pt-1">
@@ -622,23 +626,23 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         setActiveModal(null);
                         onOpenVipCarousel?.();
                       }}
-                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FF6B8B] to-amber-500 hover:brightness-105 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FF6B8B] to-amber-500 hover:brightness-105 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] leading-snug"
                     >
-                      <Crown className="w-4 h-4 fill-white/20" />
-                      <span>فتح صفحة الاشتراكات</span>
+                      <Crown className="w-4 h-4 fill-white/20 shrink-0" />
+                      <span>{t('subscribeVipNow')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="w-full py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold"
+                      className="w-full py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold leading-snug"
                     >
-                      إغلاق
+                      {t('close')}
                     </button>
                   </div>
                 </div>
               ) : visitors.length === 0 ? (
                 <div className="py-12 text-center text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                  لا توجد زيارات مسجلة لملفك حتى الآن
+                  {t('visitorsNone')}
                 </div>
               ) : (
                 visitors.map((v) => (
@@ -648,7 +652,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                       setActiveModal(null);
                       onSelectUser(v.user);
                     }}
-                    className="w-full py-3 flex items-center justify-between text-right"
+                    className={`w-full py-3 flex items-center justify-between ${isRtl ? 'text-right' : 'text-left'}`}
                   >
                     <div className="flex items-center gap-3">
                       <AvatarWithFrame

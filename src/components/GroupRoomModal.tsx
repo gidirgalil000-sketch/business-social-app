@@ -23,6 +23,7 @@ import {
   VideoUploadCancelledError,
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useI18n } from '../i18n';
 import {
   AlertCircle,
   ArrowRight,
@@ -160,6 +161,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   onOpenWalletTopUp,
   onToast,
 }) => {
+  const { t, dir, isRtl } = useI18n();
   const [firestoreMessages, setFirestoreMessages] = useState<GroupChatMessage[]>([]);
   const [messageInput, setMessageInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -1000,7 +1002,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="fixed inset-0 z-50 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto shadow-2xl"
     >
       {/* Hidden Gallery & Video Inputs */}
@@ -1054,9 +1056,9 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
               type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/20 shrink-0 transition-colors"
-              aria-label="العودة للمجموعات"
+              aria-label={t('back')}
             >
-              <ArrowRight className="w-5 h-5" />
+              <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
             </button>
             <AvatarWithFrame src={group.avatar} name={group.name} size="xs" />
             <div className="min-w-0 flex-1">

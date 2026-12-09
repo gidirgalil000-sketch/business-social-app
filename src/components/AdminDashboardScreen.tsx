@@ -9,6 +9,7 @@ import {
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
+import { useI18n } from '../i18n';
 import {
   ArrowRight,
   Search,
@@ -54,6 +55,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   onDismissReport,
   onSendSupportBroadcast,
 }) => {
+  const { t, dir, isRtl } = useI18n();
   const [activeTab, setActiveTab] = useState<AdminTab>('users');
   const [searchQuery, setSearchQuery] = useState('');
   const [pointsInputs, setPointsInputs] = useState<Record<string, string>>({});
@@ -102,7 +104,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
 
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="fixed inset-0 z-50 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
     >
       {/* Top Pink Header (#FF6B8B) */}
@@ -111,9 +113,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
           type="button"
           onClick={onBack}
           className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
-          aria-label="رجوع"
+          aria-label={t('back')}
         >
-          <ArrowRight className="w-5 h-5" />
+          <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
         </button>
 
         <div className="flex items-center gap-1.5">

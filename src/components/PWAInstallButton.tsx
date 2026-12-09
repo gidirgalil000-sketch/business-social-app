@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { Download, Smartphone, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import { useI18n } from '../i18n';
 
 export const PWAInstallButton: React.FC<{ onInstalledToast?: (msg: string) => void }> = ({
   onInstalledToast,
 }) => {
+  const { dir } = useI18n();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -73,7 +75,7 @@ export const PWAInstallButton: React.FC<{ onInstalledToast?: (msg: string) => vo
 
         {showIOSGuide && (
           <div
-            dir="rtl"
+            dir={dir}
             className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={() => setShowIOSGuide(false)}
           >
@@ -116,12 +118,13 @@ export const PWAInstallButton: React.FC<{ onInstalledToast?: (msg: string) => vo
 };
 
 export const OfflineIndicator: React.FC = () => {
+  const { dir } = useI18n();
   const isOnline = useOnlineStatus();
   if (isOnline) return null;
 
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="fixed top-3 left-1/2 -translate-x-1/2 z-[95] flex items-center gap-2 rounded-full bg-amber-500 px-3.5 py-1.5 text-[11px] font-extrabold text-white shadow-lg"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />

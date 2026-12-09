@@ -6,6 +6,7 @@ import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { isUserActivelyOnline } from '../services/firebaseService';
 import { compareUsersByVipPriority } from '../utils/vipPriority';
+import { useI18n } from '../i18n';
 import {
   MoreVertical,
   UserPlus,
@@ -41,6 +42,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
   onInviteFriends,
   onUnblockUser,
 }) => {
+  const { t, isRtl } = useI18n();
   const [subTab, setSubTab] = useState<'friends' | 'groups'>('friends');
   const [showMenu, setShowMenu] = useState(false);
   const [showBlockedModal, setShowBlockedModal] = useState(false);
@@ -58,71 +60,71 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
       {/* Pink Header (#FF6B8B) */}
       <header className="bg-[#FF6B8B] text-white pt-safe sticky top-0 z-30 shadow-sm">
-        <div className="h-[54px] px-3 flex items-center justify-between relative">
-          {/* 2 Tabs (Right to Left) */}
-          <div className="flex items-center gap-1">
+        <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2 relative">
+          {/* 2 Tabs */}
+          <div className="flex items-center gap-1 flex-wrap">
             <button
               onClick={() => setSubTab('friends')}
-              className={`h-10 px-4 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
+              className={`min-h-[40px] py-1.5 px-3.5 rounded-xl text-xs font-extrabold transition-all leading-snug text-center ${
                 subTab === 'friends'
                   ? 'bg-white text-[#FF6B8B] shadow-xs'
                   : 'text-white/90 hover:bg-white/15'
               }`}
             >
-              الأصدقاء ({friends.length})
+              {t('contactsFriendsTab', { count: friends.length })}
             </button>
             <button
               onClick={() => setSubTab('groups')}
-              className={`h-10 px-4 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
+              className={`min-h-[40px] py-1.5 px-3.5 rounded-xl text-xs font-extrabold transition-all leading-snug text-center ${
                 subTab === 'groups'
                   ? 'bg-white text-[#FF6B8B] shadow-xs'
                   : 'text-white/90 hover:bg-white/15'
               }`}
             >
-              المجموعات ({joinedGroups.length})
+              {t('contactsGroupsTab', { count: joinedGroups.length })}
             </button>
           </div>
 
-          {/* 3-dots menu on the left */}
+          {/* 3-dots menu */}
           <button
             onClick={() => setShowMenu((v) => !v)}
-            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
-            aria-label="خيارات الاتصالات"
+            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors shrink-0"
+            aria-label={t('contactsOptionsAria')}
           >
             <MoreVertical className="w-5 h-5" />
           </button>
 
           {showMenu && (
-            <div className="absolute left-3 top-14 w-52 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-40 text-neutral-800 dark:text-neutral-100">
+            <div className={`absolute ${isRtl ? 'left-3' : 'right-3'} top-14 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-40 text-neutral-800 dark:text-neutral-100`}>
               <button
                 onClick={() => {
                   setShowMenu(false);
                   onInviteFriends();
                 }}
-                className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 leading-snug ${isRtl ? 'text-right' : 'text-left'}`}
               >
-                <UserPlus className="w-4 h-4 text-[#FF6B8B]" />
-                <span>دعوة أصدقاء (+50P)</span>
+                <UserPlus className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                <span>{t('contactsInviteFriends')}</span>
               </button>
               <button
                 onClick={() => {
                   setShowMenu(false);
                   setShowSearchBar((v) => !v);
                 }}
-                className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 leading-snug ${isRtl ? 'text-right' : 'text-left'}`}
               >
-                <Search className="w-4 h-4 text-neutral-500" />
-                <span>بحث في الأصدقاء</span>
+                <Search className="w-4 h-4 text-neutral-500 shrink-0" />
+                <span>{t('contactsSearchFriends')}</span>
               </button>
               <button
                 onClick={() => {
                   setShowMenu(false);
                   setShowBlockedModal(true);
                 }}
-                className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 leading-snug ${isRtl ? 'text-right' : 'text-left'}`}
               >
-                <Ban className="w-4 h-4 text-rose-500" />
-                <span>المستخدمون المحظورون ({blockedUsers.length})</span>
+                <Ban className="w-4 h-4 text-rose-500 shrink-0" />
+                <span>{t('contactsBlockedList', { count: blockedUsers.length })}</span>
               </button>
             </div>
           )}
@@ -131,12 +133,12 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
 
       {showSearchBar && (
         <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 flex items-center gap-2">
-          <Search className="w-4 h-4 text-neutral-400" />
+          <Search className="w-4 h-4 text-neutral-400 shrink-0" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث بالاسم..."
+            placeholder={t('contactsSearchPlaceholder')}
             className="flex-1 text-xs py-1 bg-transparent text-neutral-900 dark:text-white focus:outline-none"
           />
           <button
@@ -144,6 +146,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
               setSearchQuery('');
               setShowSearchBar(false);
             }}
+            aria-label={t('close')}
           >
             <X className="w-4 h-4 text-neutral-400" />
           </button>
@@ -156,7 +159,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
             {/* Pinned Official Support Account */}
             <button
               onClick={() => onStartChat(OFFICIAL_SUPPORT_USER)}
-              className="w-full px-4 py-3.5 bg-emerald-50/40 dark:bg-emerald-950/15 flex items-start gap-3 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/25 transition-colors text-right"
+              className={`w-full px-4 py-3.5 bg-emerald-50/40 dark:bg-emerald-950/15 flex items-start gap-3 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/25 transition-colors ${isRtl ? 'text-right' : 'text-left'}`}
             >
               <AvatarWithFrame
                 src={OFFICIAL_SUPPORT_USER.avatar}
@@ -189,8 +192,8 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
             {/* Friends List */}
             {filteredFriends.length === 0 ? (
               <div className="py-14 text-center px-6">
-                <p className="text-sm font-bold text-neutral-500 dark:text-neutral-400">
-                  لا يوجد أصدقاء مطابقون للبحث
+                <p className="text-sm font-bold text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                  {t('contactsNoFriends')}
                 </p>
               </div>
             ) : (
@@ -201,7 +204,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                 >
                   <button
                     onClick={() => onSelectUser(friend)}
-                    className="flex items-center gap-3 flex-1 min-w-0 text-right"
+                    className={`flex items-center gap-3 flex-1 min-w-0 ${isRtl ? 'text-right' : 'text-left'}`}
                   >
                     <AvatarWithFrame
                       src={friend.avatar}
@@ -235,7 +238,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                   <button
                     onClick={() => onStartChat(friend)}
                     className="w-10 h-10 rounded-full bg-[#FF6B8B]/10 text-[#FF6B8B] flex items-center justify-center shrink-0 hover:bg-[#FF6B8B] hover:text-white transition-colors"
-                    aria-label={`دردشة مع ${friend.name}`}
+                    aria-label={friend.name}
                   >
                     <MessageCircle className="w-4 h-4" />
                   </button>
@@ -247,8 +250,8 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
           <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
             {joinedGroups.length === 0 ? (
               <div className="py-14 text-center px-6">
-                <p className="text-sm font-bold text-neutral-500 dark:text-neutral-400">
-                  لم تنضم إلى أي مجموعة بعد. تصفح المجموعات من تبويب قريب!
+                <p className="text-sm font-bold text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                  {t('contactsNoGroups')}
                 </p>
               </div>
             ) : (
@@ -259,7 +262,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                     type="button"
                     key={grp.id}
                     onClick={() => (onOpenGroup ? onOpenGroup(grp) : onJoinGroup(grp))}
-                    className="w-full px-4 py-3.5 flex items-center gap-3 text-right hover:bg-neutral-50 dark:hover:bg-neutral-800/40 cursor-pointer"
+                    className={`w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 cursor-pointer ${isRtl ? 'text-right' : 'text-left'}`}
                   >
                     <AvatarWithFrame src={grp.avatar} name={grp.name} size="md" />
                     <div className="flex-1 min-w-0">
@@ -280,7 +283,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                             ) : (
                               <Lock className="w-2.5 h-2.5" />
                             )}
-                            <span>{isGrpPublic ? 'عامة' : 'خاصة'}</span>
+                            <span>{isGrpPublic ? t('nearbyGroupPublic') : t('nearbyGroupPrivate')}</span>
                           </span>
                         </div>
                         <span className="text-[11px] font-bold text-[#FF6B8B] flex items-center gap-1 tabular-nums">
@@ -312,10 +315,11 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
               <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                قائمة المحظورين
+                {t('contactsBlockedList', { count: blockedUsers.length })}
               </h3>
               <button
                 onClick={() => setShowBlockedModal(false)}
+                aria-label={t('close')}
                 className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -324,22 +328,22 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
             <div className="py-3 space-y-2 max-h-[60dvh] overflow-y-auto">
               {blockedUsers.length === 0 ? (
                 <p className="text-xs text-center text-neutral-500 py-6">
-                  لا يوجد مستخدمون محظورون حالياً
+                  {t('contactsNoBlocked')}
                 </p>
               ) : (
                 blockedUsers.map((u) => (
-                  <div key={u.id} className="flex items-center justify-between py-2">
-                    <div className="flex items-center gap-2.5">
+                  <div key={u.id} className="flex items-center justify-between py-2 gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <AvatarWithFrame src={u.avatar} name={u.name} size="xs" />
-                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
+                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100 truncate">
                         {u.name}
                       </span>
                     </div>
                     <button
                       onClick={() => onUnblockUser(u.id)}
-                      className="px-3 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FF6B8B]"
+                      className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FF6B8B] leading-snug shrink-0"
                     >
-                      إلغاء الحظر
+                      {t('contactsUnblock')}
                     </button>
                   </div>
                 ))

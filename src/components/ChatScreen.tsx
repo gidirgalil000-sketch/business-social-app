@@ -14,6 +14,7 @@ import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { RealTimeCallModal } from './RealTimeCallModal';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useI18n } from '../i18n';
 import {
   formatSmartLastSeen,
   isOnlineStatusHidden,
@@ -275,6 +276,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [localGiftTarget, setLocalGiftTarget] = useState<UserProfile | null>(null);
   const [giftOverlayAnim, setGiftOverlayAnim] = useState<VirtualGift | null>(null);
 
+  const { t, dir, isRtl } = useI18n();
   const [docIsPartnerTyping, setDocIsPartnerTyping] = useState(false);
   const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
 
@@ -997,7 +999,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       ...threadOptimisticVideos,
     ];
     return (
-      <div className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
+      <div dir={dir} className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
         {/* Pink Chat Top Bar */}
         <header className="bg-[#FF6B8B] text-white pt-safe shadow-sm shrink-0">
           <div className="h-[56px] px-3 flex items-center justify-between relative">
@@ -1005,13 +1007,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               <button
                 onClick={() => onSetActiveThreadId(null)}
                 className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 shrink-0"
-                aria-label="العودة للرسائل"
+                aria-label={t('back')}
               >
-                <ArrowRight className="w-5 h-5" />
+                <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
               </button>
               <button
                 onClick={() => onSelectUser(partner)}
-                className="flex items-center gap-2.5 min-w-0 text-right"
+                className={`flex items-center gap-2.5 min-w-0 ${isRtl ? 'text-right' : 'text-left'}`}
               >
                 <AvatarWithFrame
                   src={partner.avatar}
@@ -1037,9 +1039,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     />
                     <span>
                       {partnerIsTyping
-                        ? 'جاري الكتابة...'
+                        ? '...'
                         : partnerVisibleOnline
-                        ? 'على الإنترنت الآن'
+                        ? t('nearbyOnlineNow')
                         : formatSmartLastSeen(
                             partner.isOnline,
                             partnerActiveTs,
@@ -1056,14 +1058,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               <button
                 onClick={() => setShowChatMenu((v) => !v)}
                 className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20"
-                aria-label="خيارات المحادثة"
+                aria-label={t('contactsOptionsAria')}
               >
                 <MoreVertical className="w-4 h-4" />
               </button>
             </div>
 
             {showChatMenu && (
-              <div className="absolute left-3 top-14 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100">
+              <div className={`absolute ${isRtl ? 'left-3' : 'right-3'} top-14 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100`}>
                 {!partner.isOfficialSupport && (
                   <>
                     <button
@@ -1071,7 +1073,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         setShowChatMenu(false);
                         onToggleFriend?.(partner);
                       }}
-                      className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${
+                      className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'} ${
                         friendIds.includes(partner.id)
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : ''
@@ -1101,10 +1103,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       partnerName: partner.name,
                     });
                   }}
-                  className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                  className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                 >
-                  <Eraser className="w-4 h-4 text-neutral-500" />
-                  <span>مسح سجل المحادثة</span>
+                  <Eraser className="w-4 h-4 text-neutral-500 shrink-0" />
+                  <span>{t('chatClearHistory')}</span>
                 </button>
                 {!partner.isOfficialSupport && (
                   <button
@@ -1116,10 +1118,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         partnerName: partner.name,
                       });
                     }}
-                    className="w-full px-4 py-2.5 text-xs font-bold text-[#FF4D4F] flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                    className={`w-full px-4 py-2.5 text-xs font-bold text-[#FF4D4F] flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                   >
-                    <Trash2 className="w-4 h-4" />
-                    <span>حذف المحادثة بالكامل</span>
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>{t('chatDeleteChat')}</span>
                   </button>
                 )}
                 <div className="my-1 border-t border-neutral-100 dark:border-neutral-800" />
@@ -1128,10 +1130,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     setShowChatMenu(false);
                     onReportUser(partner, 'إساءة في الدردشة');
                   }}
-                  className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                  className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                 >
-                  <Flag className="w-4 h-4 text-amber-500" />
-                  <span>إبلاغ عن المستخدم</span>
+                  <Flag className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>{t('chatReportUser')}</span>
                 </button>
                 {!partner.isOfficialSupport && (
                   <button
@@ -1140,10 +1142,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       onBlockUser(partner.id);
                       onSetActiveThreadId(null);
                     }}
-                    className="w-full px-4 py-2.5 text-xs font-bold text-[#FF4D4F] flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                    className={`w-full px-4 py-2.5 text-xs font-bold text-[#FF4D4F] flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                   >
-                    <Ban className="w-4 h-4" />
-                    <span>حظر المستخدم</span>
+                    <Ban className="w-4 h-4 shrink-0" />
+                    <span>{t('chatBlockUser')}</span>
                   </button>
                 )}
               </div>
@@ -1750,7 +1752,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             type="submit"
             disabled={!isRecording && !msgInput.trim()}
             className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors"
-            aria-label={isRecording ? 'إرسال التسجيل الصوتي' : 'إرسال'}
+            aria-label={isRecording ? t('chatSendVoiceAria') : t('send')}
           >
             <Send className="w-4 h-4" />
           </button>
@@ -1759,7 +1761,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <div className="flex-1 px-3 py-2 rounded-full bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-bold flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-[#FF4D4F] animate-ping shrink-0" />
-                <span className="truncate">جارٍ التسجيل...</span>
+                <span className="truncate">...</span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="tabular-nums">{formatTimer(recordSeconds)}</span>
@@ -1767,8 +1769,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   type="button"
                   onClick={() => finishVoiceRecording(true)}
                   className="w-6 h-6 rounded-full bg-white/80 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 flex items-center justify-center"
-                  aria-label="إلغاء التسجيل"
-                  title="إلغاء"
+                  aria-label={t('cancel')}
+                  title={t('cancel')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1779,7 +1781,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               type="text"
               value={msgInput}
               onChange={(e) => handleInputChange(e.target.value)}
-              placeholder="اكتب رسالتك..."
+              placeholder={t('chatComposerPlaceholder')}
               className="flex-1 min-w-0 px-4 py-2.5 rounded-full bg-neutral-100 dark:bg-[#121212] text-sm text-neutral-900 dark:text-white focus:outline-none"
             />
           )}
@@ -1792,18 +1794,17 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 ? 'bg-[#FF4D4F] text-white animate-pulse'
                 : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:text-[#FF6B8B]'
             }`}
-            aria-label={isRecording ? 'إيقاف وإرسال التسجيل الصوتي' : 'تسجيل رسالة صوتية'}
+            aria-label={t('chatSendVoiceAria')}
           >
             <Mic className="w-4 h-4" />
           </button>
 
-          {/* Bottom-Left (+) Action Menu Trigger & Popover */}
+          {/* (+) Action Menu Trigger & Popover */}
           <div ref={plusMenuRef} className="relative shrink-0">
             {showPlusMenu && (
               <div
-                className="absolute left-0 bottom-full mb-3 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-2xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100 origin-bottom-left"
+                className={`absolute ${isRtl ? 'left-0 origin-bottom-left' : 'right-0 origin-bottom-right'} bottom-full mb-3 w-56 bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-2xl border border-neutral-100 dark:border-neutral-800 py-1.5 z-50 text-neutral-800 dark:text-neutral-100`}
                 role="menu"
-                aria-label="خيارات الإرفاق والتواصل"
               >
                 <button
                   type="button"
@@ -1813,13 +1814,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     setImageUploadError(null);
                     chatCameraInputRef.current?.click();
                   }}
-                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
+                  className={`w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 ${isRtl ? 'text-right' : 'text-left'}`}
                   role="menuitem"
                 >
                   <span className="w-7 h-7 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
                     <Camera className="w-4 h-4" />
                   </span>
-                  <span>الكاميرا</span>
+                  <span>{t('chatSendImageAria')}</span>
                 </button>
 
                 <button
@@ -1828,13 +1829,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     setShowPlusMenu(false);
                     handleTriggerCall('voice');
                   }}
-                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  className={`w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                   role="menuitem"
                 >
                   <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <Phone className="w-4 h-4" />
                   </span>
-                  <span>اتصال صوتي</span>
+                  <span>{t('chatVoiceCallAria')}</span>
                 </button>
 
                 <button
@@ -1843,13 +1844,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     setShowPlusMenu(false);
                     handleTriggerCall('video');
                   }}
-                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  className={`w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                   role="menuitem"
                 >
                   <span className="w-7 h-7 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                     <Video className="w-4 h-4" />
                   </span>
-                  <span>اتصال فيديو</span>
+                  <span>{t('chatVideoCallAria')}</span>
                 </button>
 
                 <button
@@ -1858,13 +1859,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     setShowPlusMenu(false);
                     setLocalGiftTarget(partner);
                   }}
-                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  className={`w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                   role="menuitem"
                 >
                   <span className="w-7 h-7 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                     <Gift className="w-4 h-4" />
                   </span>
-                  <span>الهدايا</span>
+                  <span>{t('chatSendGiftAria')}</span>
                 </button>
 
                 <button
@@ -1876,13 +1877,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     setVideoUploadError(null);
                     chatGalleryInputRef.current?.click();
                   }}
-                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 text-right"
+                  className={`w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 ${isRtl ? 'text-right' : 'text-left'}`}
                   role="menuitem"
                 >
                   <span className="w-7 h-7 rounded-xl bg-purple-500/12 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                     <ImagePlus className="w-4 h-4" />
                   </span>
-                  <span>ألبوم الصور</span>
+                  <span>{t('chatSendImageAria')}</span>
                 </button>
 
                 <button
@@ -1893,13 +1894,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     setImageUploadError(null);
                     chatVideoInputRef.current?.click();
                   }}
-                  className="w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
+                  className={`w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                   role="menuitem"
                 >
                   <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                     <Film className="w-4 h-4" />
                   </span>
-                  <span>إرسال فيديو</span>
+                  <span>{t('chatSendVideoAria')}</span>
                 </button>
               </div>
             )}
@@ -2038,41 +2039,41 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
       {/* Pink Top Header (#FF6B8B) */}
       <header className="bg-[#FF6B8B] text-white pt-safe sticky top-0 z-30 shadow-sm">
-        <div className="h-[54px] px-3 flex items-center justify-between">
+        <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2">
           {/* Messages & For You Tabs */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 flex-wrap">
             <button
               onClick={() => setSubTab('messages')}
-              className={`h-10 px-4 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
+              className={`min-h-[40px] py-1.5 px-4 rounded-xl text-xs font-extrabold transition-all leading-snug text-center ${
                 subTab === 'messages'
                   ? 'bg-white text-[#FF6B8B] shadow-xs'
                   : 'text-white/90 hover:bg-white/15'
               }`}
             >
-              رسائل
+              {t('chatMessagesTab')}
             </button>
             <button
               onClick={() => setSubTab('foryou')}
-              className={`relative h-10 px-4 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
+              className={`relative min-h-[40px] py-1.5 px-4 rounded-xl text-xs font-extrabold transition-all leading-snug text-center ${
                 subTab === 'foryou'
                   ? 'bg-white text-[#FF6B8B] shadow-xs'
                   : 'text-white/90 hover:bg-white/15'
               }`}
             >
-              <span>لك</span>
+              <span>{t('chatForYouTab')}</span>
               {forYouDeck.length > 0 && (
                 <span className="absolute top-1.5 left-1.5 w-2 h-2 rounded-full bg-[#FF4D4F] border border-white" />
               )}
             </button>
           </div>
 
-          {/* Right/Left Action Icons */}
-          <div className="flex items-center gap-1">
+          {/* Action Icons */}
+          <div className="flex items-center gap-1 shrink-0">
             {subTab === 'foryou' && (
               <button
                 onClick={() => setShowMatchesModal(true)}
                 className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/20 relative"
-                aria-label="المطابقات"
+                aria-label={t('chatMatchesAria')}
               >
                 <div className="relative flex items-center">
                   <Heart className="w-4 h-4 fill-white" />
@@ -2088,7 +2089,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <button
               onClick={() => setSearchOpen((v) => !v)}
               className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/20"
-              aria-label="بحث في الرسائل"
+              aria-label={t('search')}
             >
               <Search className="w-5 h-5" />
             </button>
@@ -2098,12 +2099,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
       {searchOpen && (
         <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 flex items-center gap-2">
-          <Search className="w-4 h-4 text-neutral-400" />
+          <Search className="w-4 h-4 text-neutral-400 shrink-0" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث في المحادثات..."
+            placeholder={t('chatSearchPlaceholder')}
             className="flex-1 text-xs py-1 bg-transparent text-neutral-900 dark:text-white focus:outline-none"
           />
           <button
@@ -2111,6 +2112,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               setSearchQuery('');
               setSearchOpen(false);
             }}
+            aria-label={t('close')}
           >
             <X className="w-4 h-4 text-neutral-400" />
           </button>
@@ -2180,7 +2182,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     onSetActiveThreadId(thread.id);
                   }
                 }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors text-right cursor-pointer select-none"
+                className={`w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors cursor-pointer select-none ${isRtl ? 'text-right' : 'text-left'}`}
               >
                 <button
                   type="button"
@@ -2378,18 +2380,15 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             ) : (
               <div className="text-center py-12 px-6">
                 <Sparkles className="w-12 h-12 text-[#FF6B8B] mx-auto mb-3" />
-                <h3 className="text-base font-extrabold text-neutral-900 dark:text-white">
-                  تصفحت جميع البطاقات المقترحة!
+                <h3 className="text-base font-extrabold text-neutral-900 dark:text-white leading-snug">
+                  {t('chatEmptyForYou')}
                 </h3>
-                <p className="text-xs text-neutral-500 mt-1">
-                  يمكنك التراجع عن آخر بطاقة أو تصفح الأعضاء في قسم قريب.
-                </p>
                 {canUndoDeck && (
                   <button
                     onClick={onUndoDeck}
-                    className="mt-4 px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold"
+                    className="mt-4 px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold leading-snug"
                   >
-                    تراجع عن آخر بطاقة
+                    {t('chatUndo')}
                   </button>
                 )}
               </div>
@@ -2410,10 +2409,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
               <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                المطابقات ({matches.length})
+                {t('chatMatchesTitle', { count: matches.length })}
               </h3>
               <button
                 onClick={() => setShowMatchesModal(false)}
+                aria-label={t('close')}
                 className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -2422,7 +2422,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <div className="py-3 space-y-2 max-h-[60dvh] overflow-y-auto">
               {matches.length === 0 ? (
                 <p className="text-xs text-center text-neutral-500 py-6">
-                  اضغط ❤️ على البطاقات في تبويب لك لتحصل على مطابقات!
+                  {t('chatEmptyForYou')}
                 </p>
               ) : (
                 matches.map((u) => (
@@ -2432,7 +2432,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       setShowMatchesModal(false);
                       onSelectUser(u);
                     }}
-                    className="w-full p-2.5 rounded-2xl hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center justify-between text-right"
+                    className={`w-full p-2.5 rounded-2xl hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center justify-between ${isRtl ? 'text-right' : 'text-left'}`}
                   >
                     <div className="flex items-center gap-3">
                       <AvatarWithFrame
@@ -2441,7 +2441,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         size="sm"
                         online={isUserActivelyOnline(u, presenceNowMs)}
                       />
-                      <div className="text-right">
+                      <div className={isRtl ? 'text-right' : 'text-left'}>
                         <div className="text-xs font-bold text-neutral-900 dark:text-white">
                           {u.name}
                         </div>
@@ -2486,10 +2486,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-              حذف المحادثة بالكامل
+              {t('chatDeleteChat')}
             </h3>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-2 leading-relaxed">
-              سيتم حذف المحادثة مع {confirmDialog.partnerName} وجميع رسائلها نهائياً. هل أنت متأكد؟
+              {confirmDialog.partnerName}
             </p>
             <div className="mt-4 flex gap-2">
               <button
@@ -2499,16 +2499,16 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   setConfirmDialog(null);
                   onDeleteChat?.(target.threadId);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold leading-snug"
               >
-                حذف نهائي
+                {t('delete')}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDialog(null)}
-                className="flex-1 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold leading-snug"
               >
-                إلغاء
+                {t('cancel')}
               </button>
             </div>
           </div>

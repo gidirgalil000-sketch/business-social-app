@@ -74,6 +74,7 @@ import { IncomingCallModal } from './components/IncomingCallModal';
 import { RealTimeCallModal } from './components/RealTimeCallModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { BackNavigationProvider, useRegisterBackHandler } from './utils/backNavigation';
+import { useI18n } from './i18n/index.tsx';
 import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
@@ -334,6 +335,7 @@ function markManualLogout(uid: string | null | undefined): void {
 }
 
 export default function App() {
+  const { t, dir } = useI18n();
   const [authMode, setAuthMode] = useState<'loading' | 'firebase' | 'demo' | null>('loading');
   const authModeRef = useRef(authMode);
   authModeRef.current = authMode;
@@ -3620,20 +3622,20 @@ export default function App() {
           {!sessionRestoreDelayed ? (
             <>
               <Loader2 className="w-6 h-6 animate-spin text-white" />
-              <p className="text-sm font-bold">جاري استعادة جلستك...</p>
+              <p className="text-sm font-bold">{t('restoringSession')}</p>
             </>
           ) : (
             <div className="space-y-3 max-w-[270px]">
-              <p className="text-sm font-extrabold">حسابك لا يزال مسجلاً</p>
+              <p className="text-sm font-extrabold">{t('accountStillSignedIn')}</p>
               <p className="text-xs text-white/90 leading-relaxed">
-                تعذّر تحميل بياناتك حالياً بسبب بطء أو انقطاع الشبكة. تحقق من الإنترنت وأعد المحاولة.
+                {t('sessionRestoreDelayedDesc')}
               </p>
               <button
                 type="button"
                 onClick={() => retrySessionRestoreRef.current?.()}
                 className="w-full py-2.5 rounded-2xl bg-white text-[#FF6B8B] font-extrabold text-xs shadow-md hover:bg-white/95 transition-colors"
               >
-                إعادة المحاولة الآن
+                {t('retryNow')}
               </button>
               <button
                 type="button"
@@ -3647,7 +3649,7 @@ export default function App() {
                 }}
                 className="w-full py-2 rounded-xl text-white/85 hover:text-white text-[11px] font-bold underline underline-offset-2"
               >
-                تسجيل الخروج والدخول بحساب آخر
+                {t('logoutAndSwitchAccount')}
               </button>
             </div>
           )}
@@ -3672,7 +3674,7 @@ export default function App() {
   if (effectiveCurrentUser.isBanned && !isRealAdmin) {
     return (
       <div
-        dir="rtl"
+        dir={dir}
         className="min-h-dvh w-full bg-neutral-100 dark:bg-[#0A0A0A] flex justify-center"
       >
         <div className="w-full max-w-[430px] min-h-dvh bg-white dark:bg-[#121212] flex flex-col items-center justify-center p-6 text-center shadow-2xl space-y-4">
@@ -3680,10 +3682,10 @@ export default function App() {
             <Ban className="w-8 h-8" />
           </div>
           <h2 className="text-xl font-extrabold text-neutral-900 dark:text-white">
-            تم حظر الحساب نهائياً
+            {t('accountBannedTitle')}
           </h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed max-w-[290px]">
-            تم تقييد دخول هذا الحساب من قِبل إدارة تطبيق بزنس لمخالفة شروط الاستخدام وسياسات المجتمع.
+            {t('accountBannedDesc')}
           </p>
           <button
             type="button"
@@ -3702,7 +3704,7 @@ export default function App() {
             className="w-full max-w-[260px] py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
           >
             <LogOut className="w-4 h-4" />
-            <span>تسجيل الخروج</span>
+            <span>{t('settingsLogout')}</span>
           </button>
         </div>
       </div>
@@ -3822,23 +3824,23 @@ export default function App() {
         visitedAt: v.visitedAtMs ? formatVisitTimeArabic(v.visitedAtMs) : v.visitedAt,
       }));
 
-  // Bottom Navigation Items ordered strictly Right to Left
+  // Bottom Navigation Items
   const navItems: {
     id: MainTab;
     label: string;
     icon: React.ReactNode;
     badge?: number;
   }[] = [
-    { id: 'nearby', label: 'قريب', icon: <MapPin className="w-5 h-5" /> },
+    { id: 'nearby', label: t('navNearby'), icon: <MapPin className="w-5 h-5" /> },
     {
       id: 'chat',
-      label: 'دردشة',
+      label: t('navChat'),
       icon: <MessageCircle className="w-5 h-5" />,
       badge: totalUnreadCount,
     },
-    { id: 'discover', label: 'مزايا', icon: <LayoutGrid className="w-5 h-5" /> },
-    { id: 'contacts', label: 'الاتصالات', icon: <Users className="w-5 h-5" /> },
-    { id: 'me', label: 'أنا', icon: <IdCard className="w-5 h-5" /> },
+    { id: 'discover', label: t('navDiscover'), icon: <LayoutGrid className="w-5 h-5" /> },
+    { id: 'contacts', label: t('navContacts'), icon: <Users className="w-5 h-5" /> },
+    { id: 'me', label: t('navMe'), icon: <IdCard className="w-5 h-5" /> },
   ];
 
   return (
@@ -4504,7 +4506,7 @@ export default function App() {
         {!activeThreadId && (
           <nav
             className="mb-[65px] bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border-t border-b border-neutral-200 dark:border-neutral-800 pb-safe shrink-0 z-30"
-            aria-label="التنقل الرئيسي"
+            aria-label={t('mainNavLabel')}
           >
             <div className="grid grid-cols-5 h-[62px]">
               {navItems.map((item) => {
@@ -4568,7 +4570,7 @@ export default function App() {
                     </div>
 
                     <span
-                      className={`text-[11px] whitespace-nowrap transition-all duration-300 ease-out ${
+                      className={`text-[11px] text-center leading-tight px-0.5 transition-all duration-300 ease-out ${
                         isActive ? 'font-extrabold tracking-tight' : 'font-semibold'
                       }`}
                     >
@@ -4876,7 +4878,7 @@ export default function App() {
         {/* Clickable In-App Top Message Notification Banner */}
         {inAppNotifBanner && (
           <div
-            dir="rtl"
+            dir={dir}
             className="fixed top-3 left-1/2 -translate-x-1/2 z-[92] w-[92%] max-w-[395px] animate-in fade-in slide-in-from-top-3 duration-200"
           >
             <div className="flex items-center gap-2.5 bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border border-pink-100 dark:border-neutral-800 rounded-2xl shadow-2xl p-2.5">
@@ -4927,9 +4929,9 @@ export default function App() {
 
         {/* Android Double-Back Exit Toast */}
         {exitPromptToast && (
-          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[95] pointer-events-none">
-            <div className="bg-neutral-900/90 dark:bg-white/95 text-white dark:text-neutral-900 px-4 py-2 rounded-full shadow-lg text-xs font-bold whitespace-nowrap">
-              اضغط مرة أخرى للخروج من التطبيق
+          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[95] pointer-events-none max-w-[90%]">
+            <div className="bg-neutral-900/90 dark:bg-white/95 text-white dark:text-neutral-900 px-4 py-2 rounded-full shadow-lg text-xs font-bold text-center">
+              {t('pressAgainToExit')}
             </div>
           </div>
         )}

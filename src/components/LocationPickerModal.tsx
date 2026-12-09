@@ -33,6 +33,7 @@ import {
 } from '../utils/geolocation';
 import { CustomLocationUpdateResult } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useI18n } from '../i18n';
 
 interface LocationPickerModalProps {
   open: boolean;
@@ -96,6 +97,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
 }) => {
   useRegisterBackHandler(open, onClose, 52);
 
+  const { t, dir, isRtl } = useI18n();
   const initialSeed = useMemo(() => {
     const center = getInitialCenterFromUser(currentUser);
     const countryMeta = resolveCountryMeta(currentUser.countryCode, currentUser.countryNameAr);
@@ -604,6 +606,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
 
   return (
     <div
+      dir={dir}
       className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3.5"
       onClick={() => {
         if (!submitting && !resettingGps) onClose();
@@ -620,10 +623,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               <MapPin className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm font-extrabold truncate">تغيير الموقع الجغرافي على الخريطة</h3>
-              <p className="text-[11px] text-white/85 truncate">
-                خريطة OpenStreetMap المجانية · انقر لتحديد أي موقع
-              </p>
+              <h3 className="text-sm font-extrabold leading-snug">{t('locationPickerTitle')}</h3>
             </div>
           </div>
           <button
@@ -631,7 +631,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
             disabled={submitting || resettingGps}
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center shrink-0 transition-colors"
-            aria-label="إغلاق"
+            aria-label={t('close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -697,7 +697,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
           {/* City / Country Search Bar */}
           <form onSubmit={(e) => void handleCitySearchSubmit(e)} className="flex gap-1.5">
             <div className="relative flex-1 min-w-0">
-              <Search className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className={`w-4 h-4 text-neutral-400 absolute ${isRtl ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
               <input
                 type="text"
                 value={searchQuery}
@@ -708,16 +708,16 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   if (searchNotice) setSearchNotice('');
                   if (actionError) setActionError('');
                 }}
-                placeholder="ابحث عن اسم المدينة أو الدولة (الرياض، دبي، السعودية، مصر...)"
-                className="w-full pr-9 pl-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                placeholder={t('locationSearchPlaceholder')}
+                className={`w-full ${isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]`}
               />
             </div>
             <button
               type="submit"
               disabled={searchingRemote || !searchQuery.trim()}
-              className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-55 text-white text-xs font-extrabold shrink-0 inline-flex items-center gap-1 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-55 text-white text-xs font-extrabold shrink-0 inline-flex items-center gap-1 transition-colors leading-snug"
             >
-              {searchingRemote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>بحث</span>}
+              {searchingRemote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>{t('search')}</span>}
             </button>
           </form>
 
@@ -729,14 +729,14 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   key={`${city.countryCode}-${city.nameEn}`}
                   type="button"
                   onClick={() => selectCityPreset(city)}
-                  className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/10 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-bold transition-colors"
+                  className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/10 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-bold transition-colors leading-snug"
                 >
-                  {city.nameAr} · {city.countryAr}
+                  {isRtl ? `${city.nameAr} · ${city.countryAr}` : `${city.nameEn} · ${city.countryCode}`}
                 </button>
               ))}
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            <div className="flex items-center flex-wrap gap-1.5 pb-0.5">
               {quickChips.map((city) => {
                 const isSelected = selectedCityName === city.nameAr;
                 return (
@@ -744,13 +744,13 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                     key={`${city.countryCode}-${city.nameEn}`}
                     type="button"
                     onClick={() => selectCityPreset(city)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap shrink-0 border transition-colors ${
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-colors leading-snug ${
                       isSelected
                         ? 'bg-[#FF6B8B] text-white border-[#FF6B8B]'
                         : 'bg-neutral-50 dark:bg-[#161616] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700 hover:border-[#FF6B8B]/50'
                     }`}
                   >
-                    {city.nameAr}
+                    {isRtl ? city.nameAr : city.nameEn}
                   </button>
                 );
               })}
@@ -837,28 +837,24 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               type="button"
               disabled={submitting || resettingGps || isCooldownLocked}
               onClick={() => void handleConfirm()}
-              className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+              className="flex-1 py-2.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors leading-snug"
             >
               {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
               ) : (
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4 shrink-0" />
               )}
               <span>
-                {isCooldownLocked
-                  ? 'تغيير الموقع مقفول مؤقتاً'
-                  : submitting
-                  ? 'جاري حفظ الموقع...'
-                  : 'تأكيد الموقع'}
+                {submitting ? t('saving') : t('locationConfirmBtn')}
               </span>
             </button>
             <button
               type="button"
               disabled={submitting || resettingGps}
               onClick={onClose}
-              className="px-4 py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors"
+              className="px-4 py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors leading-snug"
             >
-              إلغاء
+              {t('cancel')}
             </button>
           </div>
 
@@ -866,14 +862,14 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
             type="button"
             disabled={submitting || resettingGps || isSyncingLocation}
             onClick={() => void handleResetGps()}
-            className="w-full py-2.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+            className="w-full py-2.5 px-3 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 leading-snug"
           >
             {resettingGps || isSyncingLocation ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <Navigation className="w-3.5 h-3.5" />
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span>العودة لموقعي الحقيقي (GPS) — مجاني دائماً</span>
+            <span>{t('locationResetGpsBtn')}</span>
           </button>
         </div>
       </div>

@@ -11,14 +11,15 @@
   }
 
   html {
-    font-family: 'Cairo', 'Tajawal', -apple-system, BlinkMacSystemFont, sans-serif;
-    direction: rtl;
+    font-family: 'Cairo', 'Tajawal', 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.55;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     margin: 0;
     padding: 0;
+    line-height: 1.55;
     overscroll-behavior-y: contain;
   }
 }

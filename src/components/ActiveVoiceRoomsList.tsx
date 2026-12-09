@@ -2,6 +2,7 @@ import React from 'react';
 import { VoiceChatRoom } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
+import { useI18n } from '../i18n';
 import { MapPin, Users, Mic, Radio, Plus } from 'lucide-react';
 
 interface ActiveVoiceRoomsListProps {
@@ -15,6 +16,8 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
   onJoinRoom,
   onCreateRoom,
 }) => {
+  const { t } = useI18n();
+
   return (
     <section className="mt-6">
       <div className="flex items-center justify-between mb-3 px-0.5 gap-2">
@@ -23,12 +26,9 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
             <Radio className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-extrabold text-neutral-900 dark:text-white truncate">
-              غرف الدردشة الصوتية النشطة
+            <h2 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+              {t('activeVoiceRoomsTitle')}
             </h2>
-            <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-              انضم فوراً للاستماع والتحدث مع المتواجدين
-            </p>
           </div>
         </div>
 
@@ -37,14 +37,14 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
             <button
               type="button"
               onClick={onCreateRoom}
-              className="px-2.5 py-1 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white text-[11px] font-extrabold flex items-center gap-1 shadow-xs active:scale-95 transition-all"
+              className="px-2.5 py-1.5 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white text-[11px] font-extrabold flex items-center gap-1 shadow-xs active:scale-95 transition-all leading-snug"
             >
-              <Plus className="w-3 h-3" />
-              <span>إنشاء</span>
+              <Plus className="w-3 h-3 shrink-0" />
+              <span>{t('createRoomShortBtn')}</span>
             </button>
           )}
           <span className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-[#FF6B8B] text-[11px] font-extrabold tabular-nums">
-            {rooms.length} نشطة
+            {rooms.length}
           </span>
         </div>
       </div>
@@ -54,19 +54,16 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
           <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center mb-3">
             <Mic className="w-7 h-7" />
           </div>
-          <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-            لا توجد غرف صوتية نشطة حالياً
+          <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-relaxed max-w-[260px] mx-auto">
+            {t('noVoiceRoomsYet')}
           </h3>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 max-w-[240px] mx-auto leading-relaxed">
-            كن أول من يفتتح غرفة دردشة صوتية ودع الآخرين ينضمون إليك الآن.
-          </p>
           <button
             type="button"
             onClick={onCreateRoom}
-            className="mt-4 px-6 py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] active:scale-95 text-white text-xs font-extrabold shadow-md shadow-[#FF6B8B]/25 inline-flex items-center gap-2 transition-all"
+            className="mt-4 px-6 py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] active:scale-95 text-white text-xs font-extrabold shadow-md shadow-[#FF6B8B]/25 inline-flex items-center gap-2 transition-all leading-snug"
           >
-            <Plus className="w-4 h-4" />
-            <span>إنشاء غرفة جديدة</span>
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>{t('createRoomShortBtn')}</span>
           </button>
         </div>
       ) : (
@@ -110,7 +107,7 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                       <Users className="w-3 h-3" />
-                      <span>{room.activeCount} متواجد حالياً</span>
+                      <span>{room.activeCount}</span>
                     </span>
                   </div>
                 </div>
@@ -119,10 +116,10 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
               {/* Instant Join CTA Button */}
               <button
                 onClick={() => onJoinRoom(room)}
-                className="px-3.5 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] active:scale-95 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 shrink-0 transition-all"
+                className="px-3.5 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] active:scale-95 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 shrink-0 transition-all leading-snug"
               >
-                <Mic className="w-3.5 h-3.5" />
-                <span>انضمام فوري</span>
+                <Mic className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('joinRoomBtn')}</span>
               </button>
             </div>
           ))}

@@ -16,6 +16,7 @@ import { CountryFlag } from './CountryFlag';
 import { PWAInstallButton } from './PWAInstallButton';
 import { LocationPickerModal } from './LocationPickerModal';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { SUPPORTED_LANGUAGES, TranslationKey, useI18n } from '../i18n/index.tsx';
 import {
   formatCooldownClock,
   formatCooldownRemainingArabic,
@@ -46,6 +47,7 @@ import {
   Gift,
   Flame,
   ChevronLeft,
+  ChevronRight,
   KeyRound,
   Eye,
   EyeOff,
@@ -54,6 +56,7 @@ import {
   Mail,
   Clock,
   Navigation,
+  Globe,
 } from 'lucide-react';
 import {
   changeUserPasswordInFirestoreAuth,
@@ -163,6 +166,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onConfirmCustomLocation,
   onResetToRealGps,
 }) => {
+  const { t, preference: languagePreference, language, detectedLanguage, setLanguagePreference, isRtl } =
+    useI18n();
   const [subScreen, setSubScreen] = useState<MeSubScreen>(null);
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('store');
   const [copiedId, setCopiedId] = useState(false);
@@ -173,6 +178,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const [vipModalStep, setVipModalStep] = useState<'overview' | 'plan'>('overview');
   const [selectedBillingDuration, setSelectedBillingDuration] =
     useState<VipBillingDuration>('yearly');
+  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
@@ -254,6 +260,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     },
     56
   );
+  useRegisterBackHandler(languageModalOpen, () => setLanguageModalOpen(false), 55);
   useRegisterBackHandler(privacyModalOpen, () => setPrivacyModalOpen(false), 55);
   useRegisterBackHandler(confirmDelete, () => setConfirmDelete(false), 54);
   useRegisterBackHandler(legalDoc !== null, () => setLegalDoc(null), 53);
@@ -299,7 +306,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const handleCopyId = () => {
     navigator.clipboard?.writeText(currentUser.numericId).catch(() => {});
     setCopiedId(true);
-    onToast(`تم نسخ رقم المعرف ${currentUser.numericId}`);
+    onToast(t('meCopyIdToast', { id: currentUser.numericId }));
     setTimeout(() => setCopiedId(false), 1800);
   };
 
@@ -452,6 +459,34 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const selectedPlan =
     activeTierPlans.find((plan) => plan.duration === selectedBillingDuration) ?? activeTierPlans[0];
 
+  const VIP_FEATURE_KEYS: TranslationKey[] = [
+    'vipFeatureBadge',
+    'vipFeatureVisitors',
+    'vipFeatureStealth',
+    'vipFeatureMap',
+    'vipFeatureMic',
+    'vipFeatureGroups',
+    'vipFeatureSearch50',
+    'vipFeatureMsgPriority',
+    'vipFeatureSparkleName',
+    'vipFeatureSearch100',
+    'vipFeatureUnlimitedFriends',
+    'vipFeatureRoyalFrame',
+  ];
+
+  const localizedActiveTierSubtitle =
+    activeTier.tierId === 'vip'
+      ? t('vipSubtitleVip')
+      : activeTier.tierId === 'svip'
+      ? t('vipSubtitleSvip')
+      : t('vipSubtitleUltimate');
+
+  const localizedActiveTierPeriod =
+    activeTier.tierId === 'ultimate' ? t('vipPeriodUltimateMonthly') : t('vipPeriodMonthly');
+
+  const startingPriceRaw = activeTierPlans[0].totalPriceDisplay;
+  const localizedStartingFrom = t('vipStartingFrom', { price: startingPriceRaw });
+
   const tierTheme =
     activeVipSlide === 0
       ? {
@@ -484,7 +519,12 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             'bg-gradient-to-l from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600',
         };
 
-  const unlockedTierFeatures = VIP_FEATURE_ROWS.filter((row) =>
+  const localizedVipFeatureRows = VIP_FEATURE_ROWS.map((row, idx) => ({
+    ...row,
+    label: VIP_FEATURE_KEYS[idx] ? t(VIP_FEATURE_KEYS[idx]) : row.label,
+  }));
+
+  const unlockedTierFeatures = localizedVipFeatureRows.filter((row) =>
     activeVipSlide === 0 ? row.vip : activeVipSlide === 1 ? row.svip : row.ultimate
   );
 
@@ -523,7 +563,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   type="button"
                   onClick={closeVipModal}
                   className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
-                  aria-label="إغلاق"
+                  aria-label={t('close')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -536,7 +576,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     key={p.sku}
                     type="button"
                     onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
-                    className={`py-1.5 rounded-xl text-[11px] font-extrabold transition-colors ${
+                    className={`py-1.5 px-1 rounded-xl text-[11px] font-extrabold transition-colors leading-snug ${
                       activeVipSlide === idx
                         ? 'bg-[#FF6B8B] text-white'
                         : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
@@ -550,23 +590,27 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               {/* Active Tier Card */}
               <div className="px-4 pb-4 overflow-y-auto flex-1">
                 <div className={`rounded-3xl p-5 text-white shadow-lg ${tierTheme.cardGradient}`}>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
                       <h3 className="text-2xl font-black tracking-tight">{activeTier.title}</h3>
-                      <p className="text-xs text-white/90 mt-0.5">{activeTier.subtitle}</p>
+                      <p className="text-xs text-white/90 mt-0.5 leading-relaxed">
+                        {localizedActiveTierSubtitle}
+                      </p>
                     </div>
                     <div
-                      className={`w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center ${tierTheme.gemTint}`}
+                      className={`w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 ${tierTheme.gemTint}`}
                     >
                       <Gem className="w-7 h-7 fill-current" />
                     </div>
                   </div>
-                  <div className="mt-3 text-[11px] text-white/80">{activeTier.periodLabel}</div>
+                  <div className="mt-3 text-[11px] text-white/80 leading-snug">
+                    {localizedActiveTierPeriod}
+                  </div>
                 </div>
 
                 {/* Feature Checklist */}
                 <div className="mt-4 space-y-2">
-                  {VIP_FEATURE_ROWS.map((row) => {
+                  {localizedVipFeatureRows.map((row, rowIdx) => {
                     const unlocked =
                       activeVipSlide === 0
                         ? row.vip
@@ -575,11 +619,11 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         : row.ultimate;
                     return (
                       <div
-                        key={row.label}
-                        className="flex items-center justify-between py-1.5 px-2 rounded-xl bg-neutral-50 dark:bg-[#121212] text-xs"
+                        key={`${rowIdx}-${row.label}`}
+                        className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-xs"
                       >
                         <span
-                          className={`font-semibold ${
+                          className={`font-semibold leading-snug ${
                             unlocked
                               ? 'text-neutral-900 dark:text-white'
                               : 'text-neutral-400 dark:text-neutral-500'
@@ -599,10 +643,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
                 <div className="mt-3 p-2.5 rounded-xl bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border border-[#FF6B8B]/15 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 leading-relaxed">
                   {activeVipSlide === 0
-                    ? 'حد إنشاء المجموعات القريبة: مجموعتان (2) لـ VIP مقابل مجموعة واحدة للمستخدم العادي.'
+                    ? t('vipGroupLimitVip')
                     : activeVipSlide === 1
-                    ? 'حد إنشاء المجموعات القريبة: 3 مجموعات لـ SVIP مقابل مجموعة واحدة للمستخدم العادي.'
-                    : 'حد إنشاء المجموعات القريبة: 3 مجموعات لـ ultimate VIP مقابل مجموعة واحدة للمستخدم العادي.'}
+                    ? t('vipGroupLimitSvip')
+                    : t('vipGroupLimitUltimate')}
                 </div>
               </div>
 
@@ -614,34 +658,34 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     setSelectedBillingDuration('yearly');
                     setVipModalStep('plan');
                   }}
-                  className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums"
+                  className="w-full py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums leading-snug"
                 >
                   {currentUser.vipTier === activeTier.tierId
-                    ? `تجديد الاشتراك (+1) · ${activeTier.priceDisplay}`
-                    : activeTier.priceDisplay}
+                    ? t('vipRenewAction', { price: startingPriceRaw })
+                    : localizedStartingFrom}
                 </button>
               </div>
             </>
           ) : (
             <>
-              {/* Step 2: Subscription Duration Selector ("حدد النمط") */}
+              {/* Step 2: Subscription Duration Selector */}
               <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800">
                 <button
                   type="button"
                   onClick={() => setVipModalStep('overview')}
                   className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors"
-                  aria-label="رجوع"
+                  aria-label={t('back')}
                 >
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className={`w-4 h-4 ${!isRtl ? 'rotate-180' : ''}`} />
                 </button>
                 <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                  حدد النمط
+                  {t('vipSelectPlanTitle')}
                 </h3>
                 <button
                   type="button"
                   onClick={closeVipModal}
                   className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors"
-                  aria-label="إغلاق"
+                  aria-label={t('close')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -653,7 +697,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h4 className="text-xl font-black tracking-tight">{activeTier.title}</h4>
-                      <p className="text-xs text-white/90 mt-0.5">{activeTier.subtitle}</p>
+                      <p className="text-xs text-white/90 mt-0.5 leading-relaxed">
+                        {localizedActiveTierSubtitle}
+                      </p>
                     </div>
                     <div
                       className={`w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 ${tierTheme.gemTint}`}
@@ -663,16 +709,18 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Side-by-Side Duration Cards ("شهر 1" vs "عام 1") */}
+                {/* Side-by-Side Duration Cards (1 Month vs 1 Year) */}
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   {activeTierPlans.map((plan) => {
                     const isSelected = selectedPlan.duration === plan.duration;
+                    const planTitle =
+                      plan.duration === 'yearly' ? t('vipPlan1Year') : t('vipPlan1Month');
                     return (
                       <button
                         key={plan.sku}
                         type="button"
                         onClick={() => setSelectedBillingDuration(plan.duration)}
-                        className={`relative rounded-2xl p-3.5 text-right transition-all border-2 flex flex-col justify-between min-h-[138px] ${
+                        className={`relative rounded-2xl p-3.5 text-start transition-all border-2 flex flex-col justify-between min-h-[138px] ${
                           isSelected
                             ? tierTheme.selectedCard
                             : 'border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#161616] hover:border-neutral-300 dark:hover:border-neutral-600'
@@ -688,8 +736,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         )}
 
                         <div className="flex items-center justify-between gap-2 w-full">
-                          <span className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                            {plan.titleAr}
+                          <span className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                            {planTitle}
                           </span>
                           <span
                             className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
@@ -713,13 +761,15 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                           >
                             {plan.monthlyRateDisplay}
                           </div>
-                          <div className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 mt-0.5">
-                            / شهر
+                          <div className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                            {t('vipPerMonth')}
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-neutral-200/70 dark:border-neutral-700/70 text-[11px] font-bold text-neutral-600 dark:text-neutral-300 tabular-nums">
-                          {plan.duration === 'yearly' ? 'الإجمالي السنوي:' : 'الإجمالي:'}{' '}
+                        <div className="pt-2 border-t border-neutral-200/70 dark:border-neutral-700/70 text-[11px] font-bold text-neutral-600 dark:text-neutral-300 tabular-nums leading-snug">
+                          {plan.duration === 'yearly'
+                            ? t('vipYearlyTotalLabel')
+                            : t('vipTotalLabel')}{' '}
                           <span dir="ltr" className="font-extrabold text-neutral-900 dark:text-white">
                             {plan.totalPriceDisplay}
                           </span>
@@ -732,15 +782,15 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 {/* Unlocked Tier Features Summary */}
                 <div className="space-y-1.5">
                   <div className="text-xs font-extrabold text-neutral-800 dark:text-neutral-200 px-1">
-                    المزايا المفعّلة في باقة {activeTier.title}
+                    {t('vipUnlockedFeaturesTitle', { tier: activeTier.title })}
                   </div>
                   <div className="space-y-1.5">
-                    {unlockedTierFeatures.map((row) => (
+                    {unlockedTierFeatures.map((row, idx) => (
                       <div
-                        key={row.label}
+                        key={`${idx}-${row.label}`}
                         className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-xs"
                       >
-                        <span className="font-semibold text-neutral-900 dark:text-white">
+                        <span className="font-semibold text-neutral-900 dark:text-white leading-snug">
                           {row.label}
                         </span>
                         <Check className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={3} />
@@ -758,10 +808,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     onPurchaseVip(activeTier.tierId);
                     closeVipModal();
                   }}
-                  className={`w-full py-3.5 rounded-2xl text-white font-extrabold text-sm shadow-md transition-all tabular-nums ${tierTheme.continueBtn}`}
+                  className={`w-full py-3.5 px-3 rounded-2xl text-white font-extrabold text-sm shadow-md transition-all tabular-nums leading-snug ${tierTheme.continueBtn}`}
                 >
-                  متابعة - إجمالي{' '}
-                  <span dir="ltr">{selectedPlan.totalPriceDisplay}</span>
+                  {t('vipContinueTotalBtn', { price: selectedPlan.totalPriceDisplay })}
                 </button>
               </div>
             </>
@@ -805,77 +854,111 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     );
   }
 
-  // SUB-SCREEN 3: SETTINGS ("الإعدادات")
+  // SUB-SCREEN 3: SETTINGS
   if (subScreen === 'settings') {
+    const activeLangMeta =
+      SUPPORTED_LANGUAGES.find((item) => item.code === language) ?? SUPPORTED_LANGUAGES[1];
+    const detectedLangMeta =
+      SUPPORTED_LANGUAGES.find((item) => item.code === detectedLanguage) ?? SUPPORTED_LANGUAGES[1];
     return (
       <div className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
         <header className="bg-[#FF6B8B] text-white pt-safe px-4 py-3 flex items-center justify-between shrink-0">
           <button
             onClick={() => setSubScreen(null)}
             className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center"
+            aria-label={t('back')}
           >
-            <ArrowRight className="w-5 h-5" />
+            <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
           </button>
-          <h2 className="text-base font-extrabold">الإعدادات</h2>
+          <h2 className="text-base font-extrabold">{t('settingsTitle')}</h2>
           <div className="w-9" />
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {/* Appearance / Dark Mode */}
-          <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between">
-            <div className="flex items-center gap-3">
+          <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               {darkMode ? (
-                <Moon className="w-5 h-5 text-[#FF6B8B]" />
+                <Moon className="w-5 h-5 text-[#FF6B8B] shrink-0" />
               ) : (
-                <Sun className="w-5 h-5 text-amber-500" />
+                <Sun className="w-5 h-5 text-amber-500 shrink-0" />
               )}
-              <div>
-                <div className="text-sm font-bold text-neutral-900 dark:text-white">
-                  الوضع الداكن (Dark Mode)
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
+                  {t('settingsDarkMode')}
                 </div>
                 <div className="text-xs text-neutral-500">
-                  {darkMode ? 'مفعل' : 'معطل'}
+                  {darkMode ? t('settingsEnabled') : t('settingsDisabled')}
                 </div>
               </div>
             </div>
             <button
               onClick={onToggleDarkMode}
-              className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center ${
+              className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center shrink-0 ${
                 darkMode ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
               }`}
-              aria-label="تبديل الوضع الداكن"
+              aria-label={t('settingsDarkMode')}
             >
               <span className="w-5 h-5 rounded-full bg-white shadow" />
             </button>
           </div>
 
+          {/* Language Selector Row */}
+          <button
+            type="button"
+            onClick={() => setLanguageModalOpen(true)}
+            className="w-full bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:scale-[0.99] transition-all text-start"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Globe className="w-5 h-5 text-[#FF6B8B] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
+                  {t('settingsLanguageTitle')}
+                </div>
+                <div className="text-xs text-neutral-500 dark:text-neutral-400 leading-snug mt-0.5">
+                  {languagePreference === 'auto'
+                    ? `${t('settingsLanguageAuto')} · ${detectedLangMeta.nativeName}`
+                    : activeLangMeta.nativeName}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#FF6B8B]/12 text-[#FF6B8B] text-[11px] font-extrabold">
+                {activeLangMeta.nativeName}
+              </span>
+              {isRtl ? (
+                <ChevronLeft className="w-4 h-4 text-neutral-400" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-neutral-400" />
+              )}
+            </div>
+          </button>
+
           {/* Notification & Ringtone Sound Toggle */}
           <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 {soundEnabled ? (
-                  <Volume2 className="w-5 h-5 text-[#FF6B8B]" />
+                  <Volume2 className="w-5 h-5 text-[#FF6B8B] shrink-0" />
                 ) : (
-                  <VolumeX className="w-5 h-5 text-neutral-400" />
+                  <VolumeX className="w-5 h-5 text-neutral-400 shrink-0" />
                 )}
-                <div>
-                  <div className="text-sm font-bold text-neutral-900 dark:text-white">
-                    أصوات الإشعارات والرنين
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
+                    {t('settingsSoundTitle')}
                   </div>
-                  <div className="text-xs text-neutral-500">
-                    {soundEnabled
-                      ? 'تنبيهات الرسائل ونغمة المكالمات مفعّلة'
-                      : 'جميع أصوات التنبيه والرنين صامتة'}
+                  <div className="text-xs text-neutral-500 leading-snug mt-0.5">
+                    {soundEnabled ? t('settingsSoundOnDesc') : t('settingsSoundOffDesc')}
                   </div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onToggleSound}
-                className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center ${
+                className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center shrink-0 ${
                   soundEnabled ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
                 }`}
-                aria-label="تبديل أصوات الإشعارات والرنين"
+                aria-label={t('settingsSoundTitle')}
               >
                 <span className="w-5 h-5 rounded-full bg-white shadow" />
               </button>
@@ -886,15 +969,15 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <BellRing className="w-4 h-4 text-[#FF6B8B] shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-                      إشعارات المتصفح بالخلفية
+                    <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200 leading-snug">
+                      {t('settingsBrowserNotifTitle')}
                     </div>
-                    <div className="text-[11px] text-neutral-500 truncate">
+                    <div className="text-[11px] text-neutral-500 leading-snug mt-0.5">
                       {browserNotifPermission === 'granted'
-                        ? 'مسموح بعرض تنبيهات الرسائل والمكالمات'
+                        ? t('settingsBrowserNotifGranted')
                         : browserNotifPermission === 'denied'
-                        ? 'محظورة من إعدادات المتصفح'
-                        : 'اضغط لتفعيل إشعارات الخلفية'}
+                        ? t('settingsBrowserNotifDenied')
+                        : t('settingsBrowserNotifPrompt')}
                     </div>
                   </div>
                 </div>
@@ -904,7 +987,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     onClick={onRequestBrowserNotif}
                     className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-[11px] font-bold shrink-0"
                   >
-                    تفعيل
+                    {t('settingsEnabled')}
                   </button>
                 ) : (
                   <span
@@ -914,14 +997,16 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         : 'text-neutral-400'
                     }`}
                   >
-                    {browserNotifPermission === 'granted' ? 'مفعّل' : 'مغلق'}
+                    {browserNotifPermission === 'granted'
+                      ? t('settingsEnabled')
+                      : t('settingsDisabled')}
                   </span>
                 )}
               </div>
             )}
           </div>
 
-          {/* Privacy Settings ("ضبط الخصوصية") */}
+          {/* Privacy Settings */}
           {(() => {
             const activePrivacyCount = [
               currentUser.privacySettings?.showOnline ?? true,
@@ -939,61 +1024,60 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   });
                   setPrivacyModalOpen(true);
                 }}
-                className="w-full bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:scale-[0.99] transition-all text-right"
+                className="w-full bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:scale-[0.99] transition-all text-start"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <Lock className="w-5 h-5 text-[#FF6B8B] shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-neutral-900 dark:text-white">
-                      ضبط الخصوصية
+                    <div className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
+                      {t('settingsPrivacyTitle')}
                     </div>
-                    <div className="text-xs text-neutral-500">
-                      حالة الاتصال، المسافة التقريبية، والعمر
+                    <div className="text-xs text-neutral-500 leading-snug mt-0.5">
+                      {t('settingsPrivacySubtitle')}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="px-2.5 py-0.5 rounded-full bg-[#FF6B8B]/12 text-[#FF6B8B] text-[11px] font-extrabold tabular-nums">
-                    {activePrivacyCount}/3 مفعل
+                    {activePrivacyCount}/3
                   </span>
-                  <ChevronLeft className="w-4 h-4 text-neutral-400" />
+                  {isRtl ? (
+                    <ChevronLeft className="w-4 h-4 text-neutral-400" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 text-neutral-400" />
+                  )}
                 </div>
               </button>
             );
           })()}
 
-          {/* PWA App Install Card (Visible when installable or on iOS Safari) */}
+          {/* PWA App Install Card */}
           <PWAInstallButton onInstalledToast={onToast} />
 
           {/* Permissions Status */}
           <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 space-y-2.5">
             <div className="text-xs font-extrabold text-neutral-500 flex items-center gap-1.5">
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>أذونات التطبيق</span>
+              <span>{t('settingsTitle')}</span>
             </div>
-            <div className="flex items-center justify-between text-xs py-1 gap-2">
+            <div className="flex items-center justify-between text-xs py-1 gap-2 flex-wrap">
               <div className="min-w-0">
                 <div className="text-neutral-800 dark:text-neutral-200 font-semibold">
-                  الموقع الجغرافي
+                  {t('settingsLocation')}
                 </div>
                 {currentUser.isCustomLocation ? (
-                  <div className="text-[11px] font-bold text-[#FF6B8B] truncate mt-0.5">
-                    موقع مخصص
+                  <div className="text-[11px] font-bold text-[#FF6B8B] mt-0.5 leading-snug">
                     {[currentUser.city, currentUser.countryNameAr]
                       .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
-                      .join('، ')
-                      ? `: ${[currentUser.city, currentUser.countryNameAr]
-                          .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
-                          .join('، ')}`
-                      : ''}
+                      .join(', ') || t('settingsLocation')}
                   </div>
                 ) : (
                   <div className="text-[11px] font-bold text-[#FF6B8B] mt-0.5">
-                    {permissions.location === 'granted' ? 'مسموح' : 'عند الطلب'}
+                    {permissions.location === 'granted' ? t('settingsAllowed') : t('settingsOnRequest')}
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {currentUser.isCustomLocation && onResetToRealGps && (
                   <button
                     type="button"
@@ -1003,34 +1087,38 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         onToast(
                           err instanceof Error && err.message.trim()
                             ? err.message
-                            : 'تعذّر العودة إلى الموقع الحقيقي حالياً.'
+                            : t('locationResetGpsBtn')
                         );
                       });
                     }}
-                    className="px-2 py-1 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold transition-colors disabled:opacity-60"
+                    className="px-2.5 py-1 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold transition-colors disabled:opacity-60 leading-snug"
                   >
-                    العودة لـ GPS
+                    {t('locationResetGpsBtn')}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={handleOpenMapFromSettings}
-                  className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/12 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-extrabold transition-colors"
+                  className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/12 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-extrabold transition-colors leading-snug"
                 >
-                  تغيير على الخريطة
+                  {t('settingsChangeOnMap')}
                 </button>
               </div>
             </div>
-            <div className="flex items-center justify-between text-xs py-1">
-              <span className="text-neutral-800 dark:text-neutral-200 font-semibold">الكاميرا والميكروفون</span>
+            <div className="flex items-center justify-between text-xs py-1 gap-2">
+              <span className="text-neutral-800 dark:text-neutral-200 font-semibold">
+                {t('settingsCameraMic')}
+              </span>
               <span className="font-bold text-[#FF6B8B]">
-                {permissions.cameraMic === 'granted' ? 'مسموح' : 'عند الطلب'}
+                {permissions.cameraMic === 'granted' ? t('settingsAllowed') : t('settingsOnRequest')}
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs py-1">
-              <span className="text-neutral-800 dark:text-neutral-200 font-semibold">جهات الاتصال</span>
+            <div className="flex items-center justify-between text-xs py-1 gap-2">
+              <span className="text-neutral-800 dark:text-neutral-200 font-semibold">
+                {t('settingsContacts')}
+              </span>
               <span className="font-bold text-[#FF6B8B]">
-                {permissions.contacts === 'granted' ? 'متزامن' : 'غير متزامن'}
+                {permissions.contacts === 'granted' ? t('settingsSynced') : t('settingsNotSynced')}
               </span>
             </div>
           </div>
@@ -1039,28 +1127,28 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl divide-y divide-neutral-100 dark:divide-neutral-800 overflow-hidden">
             <button
               onClick={() => setLegalDoc('eula')}
-              className="w-full px-4 py-3.5 text-right text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between"
+              className="w-full px-4 py-3.5 text-start text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between gap-2"
             >
-              <span>شروط الاستخدام (EULA)</span>
-              <ShieldCheck className="w-4 h-4 text-[#FF6B8B]" />
+              <span>{t('termsEula')}</span>
+              <ShieldCheck className="w-4 h-4 text-[#FF6B8B] shrink-0" />
             </button>
             <button
               onClick={() => setLegalDoc('privacy')}
-              className="w-full px-4 py-3.5 text-right text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between"
+              className="w-full px-4 py-3.5 text-start text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between gap-2"
             >
-              <span>سياسة الخصوصية</span>
-              <ShieldCheck className="w-4 h-4 text-[#FF6B8B]" />
+              <span>{t('privacyPolicy')}</span>
+              <ShieldCheck className="w-4 h-4 text-[#FF6B8B] shrink-0" />
             </button>
             <button
               onClick={() => setLegalDoc('csae')}
-              className="w-full px-4 py-3.5 text-right text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between"
+              className="w-full px-4 py-3.5 text-start text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between gap-2"
             >
-              <span>معايير سلامة الأطفال (CSAE)</span>
-              <ShieldCheck className="w-4 h-4 text-[#FF6B8B]" />
+              <span>{t('csaePolicy')}</span>
+              <ShieldCheck className="w-4 h-4 text-[#FF6B8B] shrink-0" />
             </button>
           </div>
 
-          {/* Secret Admin Dashboard Trigger (Hidden from all non-admin users) */}
+          {/* Secret Admin Dashboard Trigger */}
           {canAccessAdmin && onOpenAdminDashboard && (
             <button
               type="button"
@@ -1068,14 +1156,14 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 setSubScreen(null);
                 onOpenAdminDashboard();
               }}
-              className="w-full px-4 py-3.5 rounded-2xl bg-gradient-to-l from-[#FF6B8B] to-[#FF8DA6] text-white text-xs font-extrabold flex items-center justify-between shadow-sm"
+              className="w-full px-4 py-3.5 rounded-2xl bg-gradient-to-l from-[#FF6B8B] to-[#FF8DA6] text-white text-xs font-extrabold flex items-center justify-between shadow-sm gap-2"
             >
               <span className="flex items-center gap-2">
-                <Shield className="w-4 h-4" />
-                <span>لوحة تحكم المدير السرية</span>
+                <Shield className="w-4 h-4 shrink-0" />
+                <span>{t('settingsAdminDashboard')}</span>
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px]">
-                {isDemoMode ? 'معاينة اختبار' : 'إدارة'}
+              <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] shrink-0">
+                {isDemoMode ? 'Demo' : 'Admin'}
               </span>
             </button>
           )}
@@ -1085,56 +1173,155 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             <button
               type="button"
               onClick={openChangePasswordModal}
-              className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-[#FF6B8B]/30 hover:border-[#FF6B8B] text-neutral-800 dark:text-white text-xs font-bold flex items-center justify-between transition-colors"
+              className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-[#FF6B8B]/30 hover:border-[#FF6B8B] text-neutral-800 dark:text-white text-xs font-bold flex items-center justify-between transition-colors gap-2"
             >
               <span className="flex items-center gap-2.5">
                 <span className="w-7 h-7 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
                   <KeyRound className="w-4 h-4" />
                 </span>
-                <span>تغيير كلمة السر</span>
+                <span>{t('settingsChangePassword')}</span>
               </span>
-              <ChevronLeft className="w-4 h-4 text-[#FF6B8B]" />
+              {isRtl ? (
+                <ChevronLeft className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+              )}
             </button>
 
             <button
               onClick={onLogout}
-              className="w-full py-3 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white text-xs font-bold flex items-center justify-center gap-2"
+              className="w-full py-3 px-4 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white text-xs font-bold flex items-center justify-center gap-2"
             >
-              <LogOut className="w-4 h-4" />
-              <span>تسجيل الخروج</span>
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span>{t('settingsLogout')}</span>
             </button>
 
             <button
               onClick={() => setConfirmDelete(true)}
-              className="w-full py-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-bold flex items-center justify-center gap-2"
+              className="w-full py-3 px-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] text-xs font-bold flex items-center justify-center gap-2"
             >
-              <Trash2 className="w-4 h-4" />
-              <span>حذف الحساب نهائياً</span>
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span>{t('settingsDeleteAccount')}</span>
             </button>
           </div>
         </div>
+
+        {/* Language Picker Modal */}
+        {languageModalOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+            onClick={() => setLanguageModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-[380px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl max-h-[82dvh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-neutral-100 dark:border-neutral-800">
+                <div>
+                  <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                    {t('settingsLanguageModalTitle')}
+                  </h3>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                    {t('settingsLanguageModalSubtitle')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLanguageModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300 shrink-0"
+                  aria-label={t('close')}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="py-3 space-y-2 overflow-y-auto">
+                {/* Automatic Option */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLanguagePreference('auto');
+                    setLanguageModalOpen(false);
+                  }}
+                  className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-3 text-start transition-colors ${
+                    languagePreference === 'auto'
+                      ? 'border-[#FF6B8B] bg-[#FF6B8B]/10'
+                      : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Globe className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                        {t('settingsLanguageAuto')}
+                      </div>
+                      <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                        {detectedLangMeta.nativeName} ({detectedLangMeta.englishName})
+                      </div>
+                    </div>
+                  </div>
+                  {languagePreference === 'auto' && (
+                    <Check className="w-4 h-4 text-[#FF6B8B] shrink-0" strokeWidth={3} />
+                  )}
+                </button>
+
+                {/* 8 Explicit Language Options */}
+                {SUPPORTED_LANGUAGES.map((langItem) => {
+                  const selected = languagePreference === langItem.code;
+                  return (
+                    <button
+                      key={langItem.code}
+                      type="button"
+                      onClick={() => {
+                        setLanguagePreference(langItem.code);
+                        setLanguageModalOpen(false);
+                      }}
+                      className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-3 text-start transition-colors ${
+                        selected
+                          ? 'border-[#FF6B8B] bg-[#FF6B8B]/10'
+                          : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                          {langItem.nativeName}
+                        </div>
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                          {langItem.englishName} · {langItem.dir.toUpperCase()}
+                        </div>
+                      </div>
+                      {selected && (
+                        <Check className="w-4 h-4 text-[#FF6B8B] shrink-0" strokeWidth={3} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
 
         {confirmDelete && (
           <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
             <div className="w-full max-w-[340px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 text-center">
               <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                تأكيد حذف الحساب
+                {t('settingsDeleteConfirmTitle')}
               </h3>
-              <p className="text-xs text-neutral-500 mt-2">
-                سيتم مسح بياناتك ومحادثاتك نهائياً. هل أنت متأكد؟
+              <p className="text-xs text-neutral-500 mt-2 leading-relaxed">
+                {t('settingsDeleteConfirmDesc')}
               </p>
               <div className="mt-4 flex gap-2">
                 <button
                   onClick={onDeleteAccount}
-                  className="flex-1 py-2.5 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold"
+                  className="flex-1 py-2.5 px-2 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold leading-snug"
                 >
-                  حذف نهائياً
+                  {t('settingsDeleteConfirmBtn')}
                 </button>
                 <button
                   onClick={() => setConfirmDelete(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold"
+                  className="flex-1 py-2.5 px-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold leading-snug"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </div>
@@ -1156,14 +1343,14 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             >
               <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                 <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                  ضبط الخصوصية
+                  {t('settingsPrivacyTitle')}
                 </h3>
                 <button
                   type="button"
                   disabled={savingPrivacy}
                   onClick={() => setPrivacyModalOpen(false)}
                   className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300"
-                  aria-label="إغلاق"
+                  aria-label={t('close')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1172,11 +1359,15 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 {[
                   {
                     key: 'showOnline' as const,
-                    label: 'إظهار حالة الاتصال (متصل الآن)',
+                    label: t('settingsPrivacyOnlineLabel'),
                     vipOnly: true,
                   },
-                  { key: 'showDistance' as const, label: 'إظهار المسافة التقريبية', vipOnly: false },
-                  { key: 'showAge' as const, label: 'إظهار العمر في البطاقات', vipOnly: false },
+                  {
+                    key: 'showDistance' as const,
+                    label: t('settingsPrivacyDistanceLabel'),
+                    vipOnly: false,
+                  },
+                  { key: 'showAge' as const, label: t('settingsPrivacyAgeLabel'), vipOnly: false },
                 ].map((item) => {
                   const active = Boolean(draftPrivacy[item.key]);
                   const lockedForNonVip = item.vipOnly && !isVipSubscriber;
@@ -1194,7 +1385,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                        <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200 leading-snug">
                           {item.label}
                         </span>
                         {lockedForNonVip && (
@@ -1254,7 +1445,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   }}
                   className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold mt-2 transition-colors"
                 >
-                  {savingPrivacy ? 'جاري الحفظ...' : 'حفظ الخصوصية'}
+                  {savingPrivacy ? t('saving') : t('settingsSavePrivacy')}
                 </button>
               </div>
             </div>
@@ -1602,10 +1793,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     );
   }
 
-  // MAIN "أنا" (ME) PROFILE SCREEN
+  // MAIN "ME" PROFILE SCREEN
   const quickActions = [
     {
-      label: 'الإطارات',
+      label: t('meActionFrames'),
       icon: <Sparkles className="w-5 h-5 text-purple-500" />,
       onClick: () => {
         setStoreInitialTab('frames');
@@ -1613,7 +1804,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       },
     },
     {
-      label: 'سوبر ستار',
+      label: t('meActionSuperstar'),
       icon: <Trophy className="w-5 h-5 text-amber-500" />,
       onClick: () => setSubScreen('superstar'),
     },
@@ -1626,7 +1817,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       },
     },
     {
-      label: 'الإعدادات',
+      label: t('meActionSettings'),
       icon: <Settings className="w-5 h-5 text-neutral-600 dark:text-neutral-300" />,
       onClick: () => setSubScreen('settings'),
     },
@@ -1648,7 +1839,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           <button
             onClick={() => setSubScreen('edit')}
             className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30 transition-colors"
-            aria-label="تعديل المعلومات"
+            aria-label={t('meEditInfoAria')}
           >
             <Pencil className="w-4 h-4" />
           </button>
@@ -1661,8 +1852,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           type="button"
           onClick={() => onSelectUserById(currentUser.id)}
           className="rounded-full focus:outline-none hover:scale-105 transition-transform"
-          aria-label="عرض ملفي الشخصي"
-          title="عرض البروفايل والصور"
+          aria-label={t('mePreviewProfileAria')}
+          title={t('mePreviewProfileBtn')}
         >
           <AvatarWithFrame
             src={currentUser.avatar}
@@ -1708,14 +1899,14 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   }`}
                 />
                 {hideOwnOnline
-                  ? 'غير متصل · إخفاء الظهور مفعّل'
+                  ? t('meOfflineHidden')
                   : formatSmartLastSeen(currentUser.isOnline, activeTs, false)}
               </span>
             );
           })()}
           <span>·</span>
           <span>
-            {currentUser.city}، {currentUser.countryNameAr}
+            {currentUser.city}, {currentUser.countryNameAr}
           </span>
         </div>
         <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-300 max-w-[320px] leading-relaxed">
@@ -1724,9 +1915,9 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         <button
           type="button"
           onClick={() => onSelectUserById(currentUser.id)}
-          className="mt-2.5 px-3.5 py-1.5 rounded-full bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-[11px] font-extrabold hover:bg-pink-100 dark:hover:bg-pink-950/50 transition-colors"
+          className="mt-2.5 px-3.5 py-1.5 rounded-full bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-[11px] font-extrabold hover:bg-pink-100 dark:hover:bg-pink-950/50 transition-colors leading-snug"
         >
-          معاينة البروفايل والصور
+          {t('mePreviewProfileBtn')}
         </button>
       </div>
 
@@ -1736,10 +1927,10 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           <button
             key={act.label}
             onClick={act.onClick}
-            className="py-2.5 px-1 rounded-2xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex flex-col items-center justify-center gap-1.5 hover:border-[#FF6B8B]/40 active:scale-95 transition-all"
+            className="py-2.5 px-1.5 rounded-2xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex flex-col items-center justify-center gap-1.5 hover:border-[#FF6B8B]/40 active:scale-95 transition-all"
           >
             {act.icon}
-            <span className="text-[10px] font-extrabold text-neutral-700 dark:text-neutral-200 tabular-nums whitespace-nowrap">
+            <span className="text-[10px] font-extrabold text-neutral-700 dark:text-neutral-200 tabular-nums text-center leading-tight">
               {act.label}
             </span>
           </button>
@@ -1751,57 +1942,58 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         <button
           type="button"
           onClick={() => onSelectUserById(currentUser.id)}
-          className="w-full p-3.5 rounded-3xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-3 hover:border-[#FF6B8B]/40 transition-colors text-right"
+          className="w-full p-3.5 rounded-3xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-3 hover:border-[#FF6B8B]/40 transition-colors text-start"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#FF6B8B] to-amber-500 text-white flex items-center justify-center shrink-0">
               <Flame className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
-                <span>الشعبية / الكاريزما</span>
+              <div className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5 flex-wrap leading-snug">
+                <span>{t('meCharismaTitle')}</span>
                 <span className="text-[#FF6B8B] tabular-nums">
                   {(currentUser.charismaScore ?? 0).toLocaleString('en-US')}
                 </span>
               </div>
-              <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate flex items-center gap-1 mt-0.5">
+              <div className="text-[11px] text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mt-0.5 leading-snug">
                 <Gift className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span>
-                  معرض الهدايا المستلمة (
-                  {currentUser.receivedGiftsCount ??
-                    (currentUser.receivedGifts?.reduce((s, g) => s + g.count, 0) ?? 0)}{' '}
-                  هدية)
+                  {t('meReceivedGiftsSummary', {
+                    count:
+                      currentUser.receivedGiftsCount ??
+                      (currentUser.receivedGifts?.reduce((s, g) => s + g.count, 0) ?? 0),
+                  })}
                 </span>
               </div>
             </div>
           </div>
-          <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-[11px] font-bold text-[#FF6B8B] shrink-0">
-            عرض المعرض
+          <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-[11px] font-bold text-[#FF6B8B] shrink-0 text-center leading-snug">
+            {t('meViewGallery')}
           </span>
         </button>
       </div>
 
-      {/* VIP Upgrade Card (Yellow-to-Pink gradient preview) */}
+      {/* VIP Upgrade Card */}
       <div className="px-4 mt-4">
-        <div className="rounded-3xl p-4 bg-gradient-to-l from-[#FF6B8B] via-[#FF8DA6] to-amber-300 text-white shadow-md flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-1.5 font-extrabold text-sm">
-              <Crown className="w-5 h-5 fill-amber-200 text-amber-100" />
+        <div className="rounded-3xl p-4 bg-gradient-to-l from-[#FF6B8B] via-[#FF8DA6] to-amber-300 text-white shadow-md flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 font-extrabold text-sm leading-snug">
+              <Crown className="w-5 h-5 fill-amber-200 text-amber-100 shrink-0" />
               <span>
                 {currentUser.vipTier === 'none'
-                  ? 'اشترك في عضوية VIP'
-                  : `عضويتك الحالية: ${currentUser.vipTier.toUpperCase()}`}
+                  ? t('meVipCardSubscribe')
+                  : t('meVipCardCurrent', { tier: currentUser.vipTier.toUpperCase() })}
               </span>
             </div>
-            <p className="text-[11px] text-white/95 mt-1">
-              افتح البحث المتقدم المجاني، الأسماء المتلألئة، والهدايا الحصرية
+            <p className="text-[11px] text-white/95 mt-1 leading-relaxed">
+              {t('meVipCardSubtitle')}
             </p>
           </div>
           <button
             onClick={() => setVipModalOpen(true)}
-            className="px-4 py-2 rounded-2xl bg-white text-[#FF6B8B] text-xs font-extrabold shadow-xs shrink-0"
+            className="px-4 py-2 rounded-2xl bg-white text-[#FF6B8B] text-xs font-extrabold shadow-xs shrink-0 leading-snug"
           >
-            تطبيق
+            {t('apply')}
           </button>
         </div>
       </div>

@@ -6,6 +6,7 @@ import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { GiftIllustration } from './GiftArt';
 import { formatSmartLastSeen, isOnlineStatusHidden, isUserActivelyOnline } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useI18n } from '../i18n';
 import {
   ArrowRight,
   Ban,
@@ -68,6 +69,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   onReport,
   onEditOwnProfile,
 }) => {
+  const { t, dir, isRtl } = useI18n();
   const [heroIndex, setHeroIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [showReportBox, setShowReportBox] = useState(false);
@@ -128,7 +130,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
 
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="fixed inset-0 z-[75] bg-black/50 backdrop-blur-xs flex justify-center"
       onClick={onClose}
     >
@@ -165,9 +167,9 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 type="button"
                 onClick={onClose}
                 className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/55 transition-colors"
-                aria-label="رجوع"
+                aria-label={t('back')}
               >
-                <ArrowRight className="w-5 h-5" />
+                <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
               </button>
 
               <div className="flex items-center gap-2">

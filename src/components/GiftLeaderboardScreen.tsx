@@ -4,6 +4,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { RankCrown } from './GiftArt';
 import { VipBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
+import { useI18n } from '../i18n';
 import { ArrowRight } from 'lucide-react';
 
 interface GiftLeaderboardScreenProps {
@@ -17,35 +18,36 @@ interface GiftLeaderboardScreenProps {
   onSelectUserById: (userId: string) => void;
 }
 
-function formatArabicDaysRemaining(days: number): string {
-  if (days <= 1) return 'خلال يوم واحد';
-  if (days === 2) return 'خلال يومين';
-  if (days <= 10) return `خلال ${days} أيام`;
-  return `خلال ${days} يوماً`;
-}
-
 export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
   leaderboardGlobal,
   leaderboardByTimeframe,
   onBack,
   onSelectUserById,
 }) => {
+  const { t, dir, isRtl } = useI18n();
   const [lbTimeframe, setLbTimeframe] = useState<'weekly' | 'monthly' | 'yearly'>('weekly');
+
+  const formatDaysRemaining = (days: number): string => {
+    if (days <= 1) return t('leaderboardDaysRemainingSingular');
+    if (days === 2) return t('leaderboardDaysRemainingTwo');
+    if (days <= 10) return t('leaderboardDaysRemainingFew', { days });
+    return t('leaderboardDaysRemainingMany', { days });
+  };
 
   const periodEndLabel = useMemo(() => {
     const now = new Date();
     if (lbTimeframe === 'weekly') {
-      const dayOfWeek = now.getDay(); // 0=Sun ... 6=Sat
+      const dayOfWeek = now.getDay();
       const daysUntilEnd = 7 - dayOfWeek;
-      return `وقت النهاية: ${formatArabicDaysRemaining(daysUntilEnd)}`;
+      return formatDaysRemaining(daysUntilEnd);
     }
     if (lbTimeframe === 'monthly') {
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       const daysUntilEnd = Math.max(1, lastDay - now.getDate() + 1);
-      return `وقت النهاية: ${formatArabicDaysRemaining(daysUntilEnd)}`;
+      return formatDaysRemaining(daysUntilEnd);
     }
-    return `وقت النهاية: 1 يناير ${now.getFullYear() + 1}`;
-  }, [lbTimeframe]);
+    return t('leaderboardYearEndLabel', { year: now.getFullYear() + 1 });
+  }, [lbTimeframe, t]);
 
   const leaderboardList = useMemo(() => {
     const sourceList = leaderboardByTimeframe
@@ -59,37 +61,40 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
   }, [leaderboardByTimeframe, leaderboardGlobal, lbTimeframe]);
 
   return (
-    <div className="fixed inset-0 z-[60] bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
+    <div
+      dir={dir}
+      className="fixed inset-0 z-[60] bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
+    >
       <header className="bg-[#FF6B8B] text-white pt-safe shrink-0 shadow-sm">
         <div className="px-4 py-3 flex items-center justify-between">
           <button
             onClick={onBack}
-            className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center hover:bg-white/25 transition-colors"
-            aria-label="رجوع"
+            className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center hover:bg-white/25 transition-colors shrink-0"
+            aria-label={t('back')}
           >
-            <ArrowRight className="w-5 h-5" />
+            <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
           </button>
-          <div className="text-center">
-            <h2 className="text-base font-extrabold">ترتيب إرسال الهدايا</h2>
-            <p className="text-[11px] text-white/90">{periodEndLabel}</p>
+          <div className="text-center min-w-0 px-2">
+            <h2 className="text-base font-extrabold leading-snug">{t('leaderboardTitle')}</h2>
+            <p className="text-[11px] text-white/90 leading-snug">{periodEndLabel}</p>
           </div>
-          <div className="w-9" />
+          <div className="w-9 shrink-0" />
         </div>
 
         <div className="grid grid-cols-3 px-4 pb-2.5 gap-2">
           {[
-            { id: 'weekly', label: 'أسبوع' },
-            { id: 'monthly', label: 'شهر' },
-            { id: 'yearly', label: 'سنة' },
-          ].map((t) => (
+            { id: 'weekly', label: t('leaderboardWeek') },
+            { id: 'monthly', label: t('leaderboardMonth') },
+            { id: 'yearly', label: t('leaderboardYear') },
+          ].map((tabItem) => (
             <button
-              key={t.id}
-              onClick={() => setLbTimeframe(t.id as typeof lbTimeframe)}
-              className={`py-1.5 rounded-xl text-xs font-extrabold transition-colors ${
-                lbTimeframe === t.id ? 'bg-white text-[#FF6B8B]' : 'bg-white/15 text-white'
+              key={tabItem.id}
+              onClick={() => setLbTimeframe(tabItem.id as typeof lbTimeframe)}
+              className={`py-1.5 px-2 rounded-xl text-xs font-extrabold transition-colors leading-snug text-center ${
+                lbTimeframe === tabItem.id ? 'bg-white text-[#FF6B8B]' : 'bg-white/15 text-white'
               }`}
             >
-              {t.label}
+              {tabItem.label}
             </button>
           ))}
         </div>
@@ -98,11 +103,11 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
       <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 pb-20">
         {leaderboardList.length === 0 ? (
           <div className="py-20 px-6 text-center space-y-2">
-            <p className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
-              لا توجد هدايا مرسلة في لوحة الترتيب بعد
+            <p className="text-sm font-bold text-neutral-700 dark:text-neutral-200 leading-relaxed">
+              {t('leaderboardEmptyTitle')}
             </p>
-            <p className="text-xs text-neutral-400">
-              أرسل أول هدية لصديقك لتتصدر قائمة نجوم الهدايا!
+            <p className="text-xs text-neutral-400 leading-relaxed">
+              {t('leaderboardEmptySubtitle')}
             </p>
           </div>
         ) : (
@@ -110,7 +115,7 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
             <button
               key={`${entry.userId}-${entry.rank}`}
               onClick={() => onSelectUserById(entry.userId)}
-              className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 text-right"
+              className={`w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 ${isRtl ? 'text-right' : 'text-left'}`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-8 flex items-center justify-center shrink-0">
@@ -169,8 +174,8 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
 
       {/* Bottom Scope Bar: Global Only */}
       <div className="p-3 pb-safe bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-center shrink-0">
-        <div className="w-full max-w-[220px] py-2.5 px-5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold text-center shadow-xs">
-          🌍 عالمي
+        <div className="w-full max-w-[220px] py-2.5 px-5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold text-center shadow-xs leading-snug">
+          {t('leaderboardGlobalScope')}
         </div>
       </div>
     </div>

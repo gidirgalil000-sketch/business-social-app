@@ -4,6 +4,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { RewardedAdModal } from './RewardedAdModal';
 import { DailySpinWheelModal } from './DailySpinWheelModal';
 import { useLocalizedStoreCatalog } from '../utils/storePricing';
+import { useI18n } from '../i18n/index.tsx';
 import {
   captureReferralFromUrl,
   DAILY_SPIN_COOLDOWN_MS,
@@ -129,6 +130,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   onClaimDailySpinReward,
   onToast,
 }) => {
+  const { t, isRtl } = useI18n();
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -141,6 +143,24 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   const [dailyWheelOpen, setDailyWheelOpen] = useState(false);
 
   const { pointsPackages } = useLocalizedStoreCatalog(currentUser.countryCode);
+
+  const localizedTasks = [
+    {
+      ...FREE_EARN_TASKS[0],
+      title: t('storeTaskDailyTitle'),
+      subtitle: t('storeTaskDailySubtitle'),
+    },
+    {
+      ...FREE_EARN_TASKS[1],
+      title: t('storeTaskVideoTitle'),
+      subtitle: t('storeTaskVideoSubtitle'),
+    },
+    {
+      ...FREE_EARN_TASKS[2],
+      title: t('storeTaskInviteTitle'),
+      subtitle: t('storeTaskInviteSubtitle'),
+    },
+  ];
 
   const inviteCode = currentUser.inviteCode || currentUser.numericId || currentUser.id;
   const inviteLink =
@@ -224,12 +244,10 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 
   const balanceLabel =
     pointsBalance === 0
-      ? 'لديك 0 نقاط'
+      ? t('storeBalanceZero')
       : pointsBalance === 1
-      ? 'لديك نقطة واحدة'
-      : pointsBalance <= 10
-      ? `لديك ${pointsBalance} نقاط`
-      : `لديك ${pointsBalance.toLocaleString('en-US')} نقطة`;
+      ? t('storeBalanceOne')
+      : t('storeBalanceMany', { count: pointsBalance.toLocaleString('en-US') });
 
   return (
     <div className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
@@ -239,15 +257,15 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
           <button
             onClick={onBack}
             className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center hover:bg-white/25 transition-colors"
-            aria-label="رجوع"
+            aria-label={t('back')}
           >
-            <ArrowRight className="w-5 h-5" />
+            <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
           </button>
 
-          <div className="text-center">
-            <h1 className="text-base font-extrabold">النقاط والمتجر</h1>
+          <div className="text-center px-2">
+            <h1 className="text-base font-extrabold">{t('storeTitle')}</h1>
             <div className="mt-0.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/20 text-xs font-extrabold tabular-nums">
-              <Coins className="w-3.5 h-3.5 text-amber-200" />
+              <Coins className="w-3.5 h-3.5 text-amber-200 shrink-0" />
               <span>{balanceLabel}</span>
             </div>
           </div>
@@ -259,33 +277,33 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
         <div className="grid grid-cols-3 gap-1 px-3 pb-2.5">
           <button
             onClick={() => setActiveTab('store')}
-            className={`py-2 rounded-xl text-xs font-extrabold transition-colors whitespace-nowrap ${
+            className={`py-2 px-1.5 rounded-xl text-xs font-extrabold transition-colors text-center leading-snug ${
               activeTab === 'store'
                 ? 'bg-white text-[#FF6B8B] shadow-xs'
                 : 'bg-white/15 text-white hover:bg-white/20'
             }`}
           >
-            متجر
+            {t('storeTabStore')}
           </button>
           <button
             onClick={() => setActiveTab('earn')}
-            className={`py-2 rounded-xl text-xs font-extrabold transition-colors whitespace-nowrap ${
+            className={`py-2 px-1.5 rounded-xl text-xs font-extrabold transition-colors text-center leading-snug ${
               activeTab === 'earn'
                 ? 'bg-white text-[#FF6B8B] shadow-xs'
                 : 'bg-white/15 text-white hover:bg-white/20'
             }`}
           >
-            اكسب نقاط مجانية
+            {t('storeTabEarn')}
           </button>
           <button
             onClick={() => setActiveTab('frames')}
-            className={`py-2 rounded-xl text-xs font-extrabold transition-colors whitespace-nowrap ${
+            className={`py-2 px-1.5 rounded-xl text-xs font-extrabold transition-colors text-center leading-snug ${
               activeTab === 'frames'
                 ? 'bg-white text-[#FF6B8B] shadow-xs'
                 : 'bg-white/15 text-white hover:bg-white/20'
             }`}
           >
-            الإطارات
+            {t('storeTabFrames')}
           </button>
         </div>
       </header>
@@ -323,13 +341,13 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                     : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:bg-neutral-100 dark:active:bg-neutral-800'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-base font-bold text-neutral-900 dark:text-white tabular-nums">
-                    {pack.points} نقطة
+                    {pack.points} {t('storePointsUnit')}
                   </span>
                   {pack.bestValue && (
                     <span className="px-2 py-0.5 rounded-lg bg-[#FF6B8B] text-white text-[10px] font-extrabold leading-tight">
-                      أفضل قيمة
+                      {t('storeBestValue')}
                     </span>
                   )}
                 </div>
@@ -358,18 +376,18 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
               <div className="flex items-center gap-2.5">
                 <Sparkles className="w-5 h-5 text-[#FF6B8B] shrink-0" />
                 <div>
-                  <div className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                    أكمل المهام واجمع نقاطك مجاناً
+                  <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                    {t('storeEarnBannerTitle')}
                   </div>
-                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                    تُضاف النقاط إلى محفظتك فوراً عند إتمام كل مهمة
+                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug mt-0.5">
+                    {t('storeEarnBannerSubtitle')}
                   </div>
                 </div>
               </div>
             </div>
 
             <div className="bg-white dark:bg-[#1E1E1E] rounded-3xl divide-y divide-neutral-100 dark:divide-neutral-800 border border-neutral-100 dark:border-neutral-800 overflow-hidden">
-              {FREE_EARN_TASKS.map((task) => {
+              {localizedTasks.map((task) => {
                 const isInviteTask = task.id === 'invite-friends';
                 const isClaimed =
                   !isInviteTask && !task.repeatable && claimedTaskIds.includes(task.id);
@@ -381,10 +399,10 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           {task.icon}
                         </div>
                         <div className="min-w-0">
-                          <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
+                          <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
                             {task.title}
                           </h4>
-                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug mt-0.5">
                             {task.subtitle}
                           </p>
                         </div>
@@ -396,7 +414,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           onClick={() => setInviteOpen((v) => !v)}
                           className="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all bg-emerald-500 hover:bg-emerald-600 text-white active:scale-95"
                         >
-                          {inviteOpen ? 'إخفاء' : `+${task.points}P`}
+                          {inviteOpen ? t('hide') : `+${task.points}P`}
                         </button>
                       ) : task.id === 'daily-reward' ? (
                         (() => {
@@ -414,7 +432,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                                   : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
                               }`}
                             >
-                              {isDailyCooldown ? 'تم اليوم' : 'أدر العجلة'}
+                              {isDailyCooldown ? t('storeTaskDailyDone') : t('storeTaskDailyBtn')}
                             </button>
                           );
                         })()
@@ -429,7 +447,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           disabled={rewardedAdOpen || isRewardedAdBusy}
                           className="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white active:scale-95"
                         >
-                          {rewardedAdOpen || isRewardedAdBusy ? 'جاري العرض...' : `+${task.points}P`}
+                          {rewardedAdOpen || isRewardedAdBusy ? t('storeLoadingAd') : `+${task.points}P`}
                         </button>
                       ) : (
                         <button
@@ -448,7 +466,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           {isClaimed ? (
                             <span className="inline-flex items-center gap-1">
                               <Check className="w-3.5 h-3.5" />
-                              تم
+                              {t('done')}
                             </span>
                           ) : (
                             `+${task.points}P`
@@ -658,7 +676,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 
                     <button
                       onClick={() => onBuyOrEquipFrame(frm.id, frm.cost, frm.label)}
-                      className={`mt-3 w-full py-2 rounded-xl text-xs font-extrabold tabular-nums transition-colors ${
+                      className={`mt-3 w-full py-2 px-2 rounded-xl text-xs font-extrabold tabular-nums transition-colors leading-snug ${
                         isEquipped
                           ? 'bg-emerald-500 text-white'
                           : isOwned
@@ -667,10 +685,10 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                       }`}
                     >
                       {isEquipped
-                        ? 'مُفعّل ✓'
+                        ? `${t('storeFrameEquipped')} ✓`
                         : isOwned
-                        ? 'تفعيل الإطار'
-                        : `شراء ${frm.cost}P`}
+                        ? t('storeFrameEquip')
+                        : t('storeFrameBuy', { cost: frm.cost })}
                     </button>
                   </div>
                 );

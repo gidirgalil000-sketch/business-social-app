@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { CallSession } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
+import { useI18n } from '../i18n';
 import { Phone, PhoneOff, Video } from 'lucide-react';
 
 interface IncomingCallModalProps {
@@ -17,6 +18,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
   onAccept,
   onReject,
 }) => {
+  const { dir } = useI18n();
   const audioCtxRef = useRef<AudioContext | null>(null);
   const ringIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -99,7 +101,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
 
   return (
     <div
-      dir="rtl"
+      dir={dir}
       className="fixed inset-0 z-[85] bg-gradient-to-b from-neutral-900/95 via-neutral-950/95 to-black/95 backdrop-blur-md text-white flex flex-col justify-between max-w-[430px] mx-auto px-6 py-10 pt-safe pb-safe"
     >
       {/* Top badge */}

@@ -3,6 +3,7 @@ import { CountryItem, Gender, UserProfile } from '../types/app';
 import { COUNTRIES, AVATARS } from '../data/mockData';
 import { LegalDocKind, LegalDocModal } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
+import { useI18n } from '../i18n/index.tsx';
 import {
   captureReferralFromUrl,
   createUserProfileInFirestore,
@@ -99,6 +100,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   pendingFirebaseUser,
   onComplete,
 }) => {
+  const { t, isRtl } = useI18n();
   const initialCapturedReferral = useMemo(() => captureReferralFromUrl(), []);
   const [step, setStep] = useState<'auth' | 'gate'>(pendingFirebaseUser ? 'gate' : 'auth');
   const [authMode, setAuthMode] = useState<'login' | 'register'>(() =>
@@ -444,9 +446,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             <circle cx="39" cy="27" r="3" fill="#FFFFFF" />
           </svg>
         </div>
-        <h1 className="text-3xl font-extrabold tracking-tight">بزنس</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">{t('appName')}</h1>
         <p className="text-xs font-semibold text-white/90 tracking-widest mt-0.5">BUSINESS</p>
-        <p className="text-sm text-white/95 mt-2">تواصل مع أشخاص جدد قريبين منك بأمان</p>
+        <p className="text-sm text-white/95 mt-2">{t('authTagline')}</p>
       </div>
 
       {/* Auth / Gate Card */}
@@ -462,13 +464,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   setAuthMode('login');
                   setErrorMsg('');
                 }}
-                className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all ${
+                className={`flex-1 py-2.5 px-2 text-sm font-bold rounded-xl transition-all leading-snug ${
                   authMode === 'login'
                     ? 'bg-[#FF6B8B] text-white shadow-sm'
                     : 'text-neutral-500 dark:text-neutral-400'
                 }`}
               >
-                تسجيل الدخول
+                {t('loginTab')}
               </button>
               <button
                 type="button"
@@ -477,13 +479,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   setAuthMode('register');
                   setErrorMsg('');
                 }}
-                className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all ${
+                className={`flex-1 py-2.5 px-2 text-sm font-bold rounded-xl transition-all leading-snug ${
                   authMode === 'register'
                     ? 'bg-[#FF6B8B] text-white shadow-sm'
                     : 'text-neutral-500 dark:text-neutral-400'
                 }`}
               >
-                حساب جديد
+                {t('registerTab')}
               </button>
             </div>
 
@@ -491,13 +493,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               {authMode === 'register' && (
                 <div>
                   <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                    الاسم المستعار
+                    {t('displayNameLabel')}
                   </label>
                   <input
                     type="text"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="اكتب اسمك الظاهر للآخرين"
+                    placeholder={t('displayNamePlaceholder')}
                     disabled={isLoading}
                     className="w-full px-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
                   />
@@ -506,7 +508,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                  البريد الإلكتروني
+                  {t('emailLabel')}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
@@ -524,7 +526,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300">
-                    كلمة المرور
+                    {t('passwordLabel')}
                   </label>
                   {authMode === 'login' && (
                     <button
@@ -533,7 +535,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       onClick={openForgotModal}
                       className="text-xs font-extrabold text-[#FF6B8B] hover:text-[#F55579] underline underline-offset-2 transition-colors"
                     >
-                      نسيت كلمة السر؟
+                      {t('forgotPassword')}
                     </button>
                   )}
                 </div>
@@ -568,10 +570,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       }}
                       className="w-4 h-4 rounded accent-[#FF6B8B] cursor-pointer"
                     />
-                    <span>تذكرني</span>
+                    <span>{t('rememberMe')}</span>
                   </span>
                   <span className="text-[11px] text-neutral-400">
-                    حفظ البريد وإبقاء الجلسة نشطة
+                    {t('rememberMeDesc')}
                   </span>
                 </label>
               )}
@@ -579,7 +581,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               {authMode === 'register' && (
                 <div>
                   <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                    كود الدعوة (اختياري)
+                    {t('inviteCodeOptional')}
                   </label>
                   <div className="relative">
                     <Gift className="w-4 h-4 text-emerald-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -588,9 +590,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       dir="ltr"
                       value={inviteCode}
                       onChange={(e) => setInviteCode(e.target.value)}
-                      placeholder="أدخل كود صديقك إن وجد"
+                      placeholder={t('inviteCodePlaceholder')}
                       disabled={isLoading}
-                      className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-right text-neutral-900 dark:text-white focus:outline-none focus:border-emerald-500 tabular-nums"
+                      className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-start text-neutral-900 dark:text-white focus:outline-none focus:border-emerald-500 tabular-nums"
                     />
                   </div>
                   {inviteCode.trim().length >= 4 && (
@@ -598,7 +600,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       <span className="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center">
                         <Check className="w-2.5 h-2.5" strokeWidth={3} />
                       </span>
-                      <span>تم تطبيق كود الدعوة</span>
+                      <span>{t('inviteCodeApplied')}</span>
                     </div>
                   )}
                 </div>
@@ -614,20 +616,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-bold text-sm shadow-md shadow-[#FF6B8B]/25 transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-bold text-sm shadow-md shadow-[#FF6B8B]/25 transition-colors flex items-center justify-center gap-2"
               >
                 {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>
                   {authMode === 'login'
-                    ? 'تسجيل الدخول بالبريد الإلكتروني'
-                    : 'إنشاء حساب ومتابعة'}
+                    ? t('loginWithEmailBtn')
+                    : t('registerWithEmailBtn')}
                 </span>
               </button>
             </form>
 
             <div className="my-4 flex items-center gap-3">
               <div className="flex-1 h-px bg-neutral-200 dark:bg-neutral-800" />
-              <span className="text-xs text-neutral-400">أو</span>
+              <span className="text-xs text-neutral-400">{t('or')}</span>
               <div className="flex-1 h-px bg-neutral-200 dark:bg-neutral-800" />
             </div>
 
@@ -635,9 +637,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               type="button"
               disabled={isLoading}
               onClick={handleGoogleSignIn}
-              className="w-full py-3 rounded-2xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white font-bold text-sm flex items-center justify-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-60 transition-colors"
+              className="w-full py-3 px-3 rounded-2xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-white font-bold text-sm flex items-center justify-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-60 transition-colors"
             >
-              <svg viewBox="0 0 24 24" className="w-5 h-5">
+              <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0">
                 <path
                   fill="#EA4335"
                   d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"
@@ -655,7 +657,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   d="M12 23.5c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8c1.9 3.9 5.8 6.8 10.4 6.8z"
                 />
               </svg>
-              <span>تسجيل الدخول عبر Google</span>
+              <span>{t('signInWithGoogle')}</span>
             </button>
           </div>
         ) : (
@@ -669,25 +671,25 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   setStep('auth');
                   setErrorMsg('');
                 }}
-                className="w-9 h-9 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-700 dark:text-neutral-200"
-                aria-label="رجوع"
+                className="w-9 h-9 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-700 dark:text-neutral-200 shrink-0"
+                aria-label={t('back')}
               >
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className={`w-4 h-4 ${!isRtl ? 'rotate-180' : ''}`} />
               </button>
               <div>
-                <h2 className="text-lg font-extrabold text-neutral-900 dark:text-white">
-                  إكمال بيانات التسجيل (+18)
+                <h2 className="text-lg font-extrabold text-neutral-900 dark:text-white leading-snug">
+                  {t('completeProfileTitle')}
                 </h2>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  متطلب إلزامي للأمان وتحديد الدولة
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-snug">
+                  {t('completeProfileSubtitle')}
                 </p>
               </div>
             </div>
 
-            {/* Display Name if not already set (e.g., Google or Login without profile) */}
+            {/* Display Name */}
             <div>
               <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                الاسم الظاهر في التطبيق
+                {t('displayNameLabel')}
               </label>
               <input
                 type="text"
@@ -702,7 +704,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             {/* Country & Flag Picker */}
             <div>
               <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                الدولة والعلم <span className="text-[#FF4D4F]">*</span>
+                {t('countryLabel')} <span className="text-[#FF4D4F]">*</span>
               </label>
               <button
                 type="button"
@@ -711,7 +713,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               >
                 <span className="flex items-center gap-2.5 font-semibold">
                   <CountryFlag code={selectedCountry.code} flag={selectedCountry.flag} size="md" />
-                  <span>{selectedCountry.nameAr}</span>
+                  <span>{isRtl ? selectedCountry.nameAr : selectedCountry.nameEn}</span>
                 </span>
                 <ChevronDown className="w-4 h-4 text-neutral-400" />
               </button>
@@ -720,7 +722,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             {/* Gender Selector */}
             <div>
               <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                الجنس
+                {t('genderLabel')}
               </label>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -732,7 +734,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       : 'border-neutral-200 dark:border-neutral-700 text-neutral-500'
                   }`}
                 >
-                  <span>ذكر ♂</span>
+                  <span>{t('male')} ♂</span>
                 </button>
                 <button
                   type="button"
@@ -743,7 +745,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       : 'border-neutral-200 dark:border-neutral-700 text-neutral-500'
                   }`}
                 >
-                  <span>أنثى ♀</span>
+                  <span>{t('female')} ♀</span>
                 </button>
               </div>
             </div>
@@ -751,7 +753,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             {/* Date of Birth 18+ Gate */}
             <div>
               <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                تاريخ الميلاد (يجب أن يكون العمر 18 سنة فما فوق) <span className="text-[#FF4D4F]">*</span>
+                {t('dobLabel')} <span className="text-[#FF4D4F]">*</span>
               </label>
               <div className="relative">
                 <Calendar className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -839,31 +841,31 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   {acceptedTerms && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
                 </button>
                 <span className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
-                  أؤكد أن عمري 18 عاماً أو أكثر وأوافق على{' '}
+                  {t('agreePrefix')}{' '}
                   <button
                     type="button"
                     onClick={() => setActiveLegalDoc('eula')}
                     className="text-[#FF6B8B] font-bold underline"
                   >
-                    شروط الاستخدام (EULA)
+                    {t('termsEula')}
                   </button>
-                  ،{' '}
+                  ,{' '}
                   <button
                     type="button"
                     onClick={() => setActiveLegalDoc('privacy')}
                     className="text-[#FF6B8B] font-bold underline"
                   >
-                    سياسة الخصوصية
+                    {t('privacyPolicy')}
                   </button>
-                  ، و{' '}
+                  {' '}{t('andWord')}{' '}
                   <button
                     type="button"
                     onClick={() => setActiveLegalDoc('csae')}
                     className="text-[#FF6B8B] font-bold underline"
                   >
-                    معايير سلامة الأطفال (CSAE)
-                  </button>{' '}
-                  لتطبيق بزنس (Business).
+                    {t('csaePolicy')}
+                  </button>
+                  .
                 </span>
               </label>
             </div>
@@ -879,14 +881,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               type="button"
               disabled={isLoading}
               onClick={handleCompleteGate}
-              className="w-full py-3.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#FF6B8B]/25 transition-colors"
+              className="w-full py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#FF6B8B]/25 transition-colors"
             >
               {isLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <UserCheck className="w-4 h-4" />
               )}
-              <span>دخول إلى تطبيق بزنس</span>
+              <span>{t('enterAppBtn')}</span>
             </button>
           </div>
         )}
@@ -903,7 +905,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-neutral-900 dark:text-white mb-3">
-              اختر الدولة والعلم
+              {t('countryLabel')}
             </h3>
             <div className="relative mb-3">
               <Search className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
@@ -911,7 +913,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 type="text"
                 value={countrySearch}
                 onChange={(e) => setCountrySearch(e.target.value)}
-                placeholder="ابحث عن الدولة..."
+                placeholder={t('searchCountryPlaceholder')}
                 className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-neutral-100 dark:bg-[#121212] text-sm text-neutral-900 dark:text-white focus:outline-none"
               />
             </div>
@@ -930,7 +932,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <span className="flex items-center gap-3">
                     <CountryFlag code={c.code} flag={c.flag} size="lg" />
                     <span className="text-sm font-bold text-neutral-900 dark:text-white">
-                      {c.nameAr}
+                      {isRtl ? c.nameAr : c.nameEn}
                     </span>
                   </span>
                   {selectedCountry.code === c.code && (
@@ -962,7 +964,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <KeyRound className="w-4 h-4" />
                 </span>
                 <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                  استعادة كلمة السر
+                  {t('resetPasswordTitle')}
                 </h3>
               </div>
               <button
@@ -970,7 +972,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 disabled={sendingReset}
                 onClick={() => setForgotModalOpen(false)}
                 className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300"
-                aria-label="إغلاق"
+                aria-label={t('close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -978,12 +980,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
             <form onSubmit={(e) => void handleSendResetEmail(e)} className="pt-4 space-y-3">
               <p className="text-[11px] text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                أدخل بريدك الإلكتروني المسجل وسنرسل لك رابطاً لإعادة تعيين كلمة السر بأمان.
+                {t('resetPasswordDesc')}
               </p>
 
               <div>
                 <label className="block text-[11px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                  البريد الإلكتروني
+                  {t('emailLabel')}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -997,7 +999,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     }}
                     placeholder="name@example.com"
                     autoComplete="email"
-                    className="w-full pr-9 pl-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-right text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                    className="w-full pr-9 pl-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-start text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
                   />
                 </div>
               </div>
@@ -1020,18 +1022,18 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <button
                   type="submit"
                   disabled={sendingReset}
-                  className="py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                  className="py-2.5 px-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors leading-snug"
                 >
                   {sendingReset && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{sendingReset ? 'جاري الإرسال...' : 'إرسال الرابط'}</span>
+                  <span>{sendingReset ? t('sending') : t('sendResetLink')}</span>
                 </button>
                 <button
                   type="button"
                   disabled={sendingReset}
                   onClick={() => setForgotModalOpen(false)}
-                  className="py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                  className="py-2.5 px-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold leading-snug"
                 >
-                  إغلاق
+                  {t('close')}
                 </button>
               </div>
             </form>
