@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FrameId,
   PermissionState,
   UserProfile,
   VipTierId,
 } from '../types/app';
-import { VIP_FEATURE_ROWS, VIP_PRODUCTS } from '../data/mockData';
+import { VIP_FEATURE_ROWS } from '../data/mockData';
+import { getVipProductsForCountry } from '../utils/storePricing';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { AgeGenderBadge, LegalDocKind, LegalDocModal, VipBadge } from './SharedModals';
 import { PointsStoreScreen, StoreTab } from './PointsStoreScreen';
@@ -425,7 +426,12 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     }
   };
 
-  const activeTier = VIP_PRODUCTS[activeVipSlide];
+  const localizedVipProducts = useMemo(
+    () => getVipProductsForCountry(currentUser.countryCode),
+    [currentUser.countryCode]
+  );
+
+  const activeTier = localizedVipProducts[activeVipSlide];
 
   const renderVipCarouselModal = () =>
     isVipOpen ? (
@@ -470,7 +476,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
           {/* Tier Switcher Pills */}
           <div className="px-4 pb-3 grid grid-cols-3 gap-1.5">
-            {VIP_PRODUCTS.map((p, idx) => (
+            {localizedVipProducts.map((p, idx) => (
               <button
                 key={p.sku}
                 onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}

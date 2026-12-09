@@ -100,7 +100,7 @@ export const VIP_PRODUCTS: GooglePlayBillingProduct[] = [
     tierId: 'vip',
     title: 'VIP',
     subtitle: 'المزايا الأساسية للتميز والظهور',
-    priceDisplay: 'ابتداءً من 334.99 TRY',
+    priceDisplay: 'ابتداءً من $9.99',
     periodLabel: 'اشتراك شهري عبر Google Play',
   },
   {
@@ -108,7 +108,7 @@ export const VIP_PRODUCTS: GooglePlayBillingProduct[] = [
     tierId: 'svip',
     title: 'SVIP',
     subtitle: 'أولوية الرسائل والبحث المتقدم المجاني',
-    priceDisplay: 'ابتداءً من 669.99 TRY',
+    priceDisplay: 'ابتداءً من $19.99',
     periodLabel: 'اشتراك شهري عبر Google Play',
   },
   {
@@ -116,7 +116,7 @@ export const VIP_PRODUCTS: GooglePlayBillingProduct[] = [
     tierId: 'ultimate',
     title: 'ultimate VIP',
     subtitle: 'فتح 100% من جميع المزايا بلا حدود',
-    priceDisplay: 'ابتداءً من TRY 1,999.99',
+    priceDisplay: 'ابتداءً من $59.99',
     periodLabel: 'العضوية الملكية الشاملة',
   },
 ];

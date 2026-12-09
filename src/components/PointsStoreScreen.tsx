@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FrameId, UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { RewardedAdModal } from './RewardedAdModal';
 import { DailySpinWheelModal } from './DailySpinWheelModal';
+import { getPointsPackagesForCountry } from '../utils/storePricing';
 import {
   captureReferralFromUrl,
   DAILY_SPIN_COOLDOWN_MS,
@@ -46,18 +47,6 @@ interface PointsStoreScreenProps {
   onToast?: (msg: string) => void;
 }
 
-const POINTS_PACKAGES: {
-  points: number;
-  priceTry: string;
-  discount: string | null;
-  bestValue?: boolean;
-}[] = [
-  { points: 100, priceTry: 'TRY 59.99', discount: null },
-  { points: 550, priceTry: 'TRY 199.99', discount: '39% OFF' },
-  { points: 1200, priceTry: 'TRY 299.99', discount: '58% OFF', bestValue: true },
-  { points: 6600, priceTry: 'TRY 999.99', discount: '75% OFF' },
-  { points: 15000, priceTry: 'TRY 1799.99', discount: '80% OFF' },
-];
 
 const FREE_EARN_TASKS = [
   {
@@ -152,6 +141,11 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   const [rewardedAdOpen, setRewardedAdOpen] = useState(false);
   const [isRewardedAdBusy, setIsRewardedAdBusy] = useState(false);
   const [dailyWheelOpen, setDailyWheelOpen] = useState(false);
+
+  const pointsPackages = useMemo(
+    () => getPointsPackagesForCountry(currentUser.countryCode),
+    [currentUser.countryCode]
+  );
 
   const inviteCode = currentUser.inviteCode || currentUser.numericId || currentUser.id;
   const inviteLink =
@@ -330,7 +324,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
             </button>
 
             {/* 2–6. Points Packages (100, 550, 1200 Best Value, 6600, 15000) */}
-            {POINTS_PACKAGES.map((pack) => (
+            {pointsPackages.map((pack) => (
               <button
                 key={pack.points}
                 type="button"
@@ -362,7 +356,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                     dir="ltr"
                     className="text-sm font-extrabold text-[#FF6B8B] tabular-nums"
                   >
-                    {pack.priceTry}
+                    {pack.priceDisplay}
                   </span>
                 </div>
               </button>
