@@ -507,6 +507,9 @@ const en = {
   grpTextFallback: 'Message',
   pvHobbyChatting: 'Chatting',
   pvHobbyDating: 'Dating',
+  giftAnimSentLabel: 'Special Gift',
+  giftAnimFromLabel: 'From',
+  giftAnimToLabel: 'To',
 } as const;
 
 type ExtraKey = keyof typeof en;
@@ -1013,6 +1016,9 @@ const ar: Record<ExtraKey, string> = {
   grpTextFallback: 'رسالة',
   pvHobbyChatting: 'الدردشة',
   pvHobbyDating: 'التعارف',
+  giftAnimSentLabel: 'هدية مميزة',
+  giftAnimFromLabel: 'المرسل',
+  giftAnimToLabel: 'المستلم',
 };
 
 const tr: Record<ExtraKey, string> = {
@@ -1517,6 +1523,9 @@ const tr: Record<ExtraKey, string> = {
   grpTextFallback: 'Mesaj',
   pvHobbyChatting: 'Sohbet',
   pvHobbyDating: 'Tanışma',
+  giftAnimSentLabel: 'Özel Hediye',
+  giftAnimFromLabel: 'Gönderen',
+  giftAnimToLabel: 'Alıcı',
 };
 
 const fr: Record<ExtraKey, string> = {
@@ -2021,6 +2030,9 @@ const fr: Record<ExtraKey, string> = {
   grpTextFallback: 'Message',
   pvHobbyChatting: 'Discussion',
   pvHobbyDating: 'Rencontres',
+  giftAnimSentLabel: 'Cadeau spécial',
+  giftAnimFromLabel: 'De',
+  giftAnimToLabel: 'À',
 };
 
 const es: Record<ExtraKey, string> = {
@@ -2525,6 +2537,9 @@ const es: Record<ExtraKey, string> = {
   grpTextFallback: 'Mensaje',
   pvHobbyChatting: 'Chatear',
   pvHobbyDating: 'Citas',
+  giftAnimSentLabel: 'Regalo especial',
+  giftAnimFromLabel: 'De',
+  giftAnimToLabel: 'Para',
 };
 
 const hi: Record<ExtraKey, string> = {
@@ -3029,6 +3044,9 @@ const hi: Record<ExtraKey, string> = {
   grpTextFallback: 'संदेश',
   pvHobbyChatting: 'चैटिंग',
   pvHobbyDating: 'डेटिंग',
+  giftAnimSentLabel: 'विशेष उपहार',
+  giftAnimFromLabel: 'प्रेषक',
+  giftAnimToLabel: 'प्राप्तकर्ता',
 };
 
 const zh: Record<ExtraKey, string> = {
@@ -3533,6 +3551,9 @@ const zh: Record<ExtraKey, string> = {
   grpTextFallback: '消息',
   pvHobbyChatting: '聊天',
   pvHobbyDating: '交友',
+  giftAnimSentLabel: '专属礼物',
+  giftAnimFromLabel: '发送者',
+  giftAnimToLabel: '接收者',
 };
 
 const ru: Record<ExtraKey, string> = {
@@ -4037,6 +4058,9 @@ const ru: Record<ExtraKey, string> = {
   grpTextFallback: 'Сообщение',
   pvHobbyChatting: 'Общение',
   pvHobbyDating: 'Знакомства',
+  giftAnimSentLabel: 'Особый подарок',
+  giftAnimFromLabel: 'От',
+  giftAnimToLabel: 'Кому',
 };
 
 export const EXTRA_TRANSLATIONS = { en, ar, tr, fr, es, hi, zh, ru };

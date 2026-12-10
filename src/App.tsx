@@ -77,6 +77,10 @@ import { BackNavigationProvider, useRegisterBackHandler } from './utils/backNavi
 import { useI18n } from './i18n/index.tsx';
 import { translateGiftName } from './i18n/profileValues';
 import {
+  ActiveGiftCelebration,
+  GiftCelebrationOverlay,
+} from './components/GiftCelebrationOverlay';
+import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
@@ -485,6 +489,8 @@ export default function App() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [activeGiftCelebration, setActiveGiftCelebration] =
+    useState<ActiveGiftCelebration | null>(null);
   const [exitPromptToast, setExitPromptToast] = useState(false);
   const exitPromptTimerRef = useRef<number | null>(null);
 
@@ -3078,6 +3084,12 @@ export default function App() {
       }
     }
 
+    setActiveGiftCelebration({
+      id: `gift-celebrate-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      gift,
+      senderName: currentUser.name,
+      receiverName: targetUser.name,
+    });
     showToast(
       t('toastGiftSentTo', {
         gift: translateGiftName(gift.id, t, gift.nameAr),
@@ -4956,6 +4968,12 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* Floating Animated Gift Celebration Card (12.5s non-blocking center overlay) */}
+        <GiftCelebrationOverlay
+          celebration={activeGiftCelebration}
+          onComplete={() => setActiveGiftCelebration(null)}
+        />
 
         {/* Toast Feedback Banner */}
         {toastMsg && (

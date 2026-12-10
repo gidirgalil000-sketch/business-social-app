@@ -280,7 +280,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   // Send Gift Modal state
   const [localGiftTarget, setLocalGiftTarget] = useState<UserProfile | null>(null);
-  const [giftOverlayAnim, setGiftOverlayAnim] = useState<VirtualGift | null>(null);
 
   const { t, dir, isRtl, language } = useI18n();
   const [docIsPartnerTyping, setDocIsPartnerTyping] = useState(false);
@@ -986,8 +985,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     if (ok) {
       setLocalGiftTarget(null);
       onCloseGiftModalExternal();
-      setGiftOverlayAnim(gift);
-      setTimeout(() => setGiftOverlayAnim(null), 2400);
     }
   };
 
@@ -1610,23 +1607,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           )}
           <div ref={messagesEndRef} />
         </div>
-
-        {/* Gift Celebration Floating Banner */}
-        {giftOverlayAnim && (
-          <div className="fixed inset-0 pointer-events-none z-50 flex items-center justify-center">
-            <div className="animate-gift-pop bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md px-6 py-5 rounded-3xl shadow-2xl border-2 border-[#FF6B8B] flex flex-col items-center">
-              <GiftIllustration giftId={giftOverlayAnim.id} className="w-20 h-20" />
-              <div className="text-sm font-extrabold text-[#FF6B8B] mt-2">
-                {t('chatGiftSentBanner', {
-                  name: translateGiftName(giftOverlayAnim.id, t, giftOverlayAnim.nameAr),
-                })}
-              </div>
-              <div className="text-xs font-bold text-amber-500 tabular-nums mt-0.5">
-                -{giftOverlayAnim.cost} P
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Hidden Device Album & Camera Inputs */}
         <input
