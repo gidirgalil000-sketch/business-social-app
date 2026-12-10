@@ -12,6 +12,18 @@ export interface ActiveGiftCelebration {
   receiverName: string;
 }
 
+export interface IncomingGiftCelebrationPayload {
+  eventId?: string;
+  giftId?: string;
+  giftName?: string;
+  giftCost?: number;
+  senderId: string;
+  senderName: string;
+  receiverId: string;
+  receiverName: string;
+  isLocalSend?: boolean;
+}
+
 interface GiftCelebrationOverlayProps {
   celebration: ActiveGiftCelebration | null;
   onComplete: () => void;

@@ -27,7 +27,7 @@ import {
   VoiceChatRoom,
 } from './types/app';
 import { buildCallRoomId } from './config/callsConfig';
-import { OFFICIAL_SUPPORT_USER } from './data/mockData';
+import { OFFICIAL_SUPPORT_USER, VIRTUAL_GIFTS } from './data/mockData';
 
 const OFFICIAL_SUPPORT_BASE_THREAD: ChatThread = {
   id: 'c-support',
@@ -75,10 +75,10 @@ import { RealTimeCallModal } from './components/RealTimeCallModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { BackNavigationProvider, useRegisterBackHandler } from './utils/backNavigation';
 import { useI18n } from './i18n/index.tsx';
-import { translateGiftName } from './i18n/profileValues';
 import {
   ActiveGiftCelebration,
   GiftCelebrationOverlay,
+  IncomingGiftCelebrationPayload,
 } from './components/GiftCelebrationOverlay';
 import {
   adminPublishSupportAnnouncement,
@@ -832,6 +832,79 @@ export default function App() {
     []
   );
 
+  const seenGiftEventIdsRef = useRef<Set<string>>(new Set());
+  const recentGiftSignatureTimesRef = useRef<Map<string, number>>(new Map());
+
+  const resolveGiftForCelebration = useCallback(
+    (giftId?: string, giftName?: string, giftCost?: number): VirtualGift => {
+      const byId = giftId ? VIRTUAL_GIFTS.find((g) => g.id === giftId) : undefined;
+      if (byId) return byId;
+      const trimmedName = (giftName || giftId || '').trim();
+      const byName = trimmedName
+        ? VIRTUAL_GIFTS.find((g) => g.nameAr === trimmedName)
+        : undefined;
+      if (byName) return byName;
+      return {
+        id: giftId || 'gift-heart',
+        nameAr: trimmedName || 'هدية',
+        cost: typeof giftCost === 'number' && giftCost > 0 ? giftCost : 100,
+        category: 'gift',
+        accentColor: '#FF6B8B',
+      };
+    },
+    []
+  );
+
+  const triggerGiftCelebration = useCallback(
+    (payload: IncomingGiftCelebrationPayload & { skipChime?: boolean }) => {
+      const resolvedGift = resolveGiftForCelebration(
+        payload.giftId,
+        payload.giftName,
+        payload.giftCost
+      );
+      const now = Date.now();
+      const eventId = payload.eventId;
+      if (eventId && seenGiftEventIdsRef.current.has(eventId)) {
+        return;
+      }
+
+      const signature = `${payload.senderId}_${payload.receiverId}_${resolvedGift.id}`;
+      const lastTriggerAt = recentGiftSignatureTimesRef.current.get(signature) ?? 0;
+
+      if (!payload.isLocalSend && now - lastTriggerAt < 8000) {
+        if (eventId) seenGiftEventIdsRef.current.add(eventId);
+        return;
+      }
+
+      if (eventId) {
+        seenGiftEventIdsRef.current.add(eventId);
+        if (seenGiftEventIdsRef.current.size > 400) {
+          const oldest = seenGiftEventIdsRef.current.values().next().value;
+          if (oldest) seenGiftEventIdsRef.current.delete(oldest);
+        }
+      }
+
+      recentGiftSignatureTimesRef.current.set(signature, now);
+      for (const [k, ts] of recentGiftSignatureTimesRef.current.entries()) {
+        if (now - ts > 60000) {
+          recentGiftSignatureTimesRef.current.delete(k);
+        }
+      }
+
+      setActiveGiftCelebration({
+        id: `gift-celebrate-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        gift: resolvedGift,
+        senderName: payload.senderName || 'عضو',
+        receiverName: payload.receiverName || currentUserRef.current?.name || '',
+      });
+
+      if (!payload.isLocalSend && !payload.skipChime && soundEnabledRef.current) {
+        playMessageNotificationChime();
+      }
+    },
+    [resolveGiftForCelebration]
+  );
+
   useEffect(() => {
     if (!firebaseUid) {
       setRealUsers([]);
@@ -858,12 +931,16 @@ export default function App() {
       setLastDailySpinAtMs(null);
       setFriendIds([]);
       prevChatTimestampsRef.current = {};
+      seenGiftEventIdsRef.current.clear();
+      recentGiftSignatureTimesRef.current.clear();
       return;
     }
 
     let initialChatLoad = true;
     let initialAnnLoad = true;
+    let initialGiftLoad = true;
     let knownAnnIds = new Set<string>();
+    const knownGiftTxIds = new Set<string>();
 
     const unsubs = [
       subscribeToCurrentUser(firebaseUid, ({ user, pointsBalance: pts }) => {
@@ -931,7 +1008,22 @@ export default function App() {
             if (soundEnabledRef.current) {
               playMessageNotificationChime();
             }
-            if (!isCurrentlyInThisChat || document.hidden) {
+            if (c.lastMessageType === 'gift') {
+              const rawGiftName = (c.lastMessagePreview || '')
+                .replace(/^🎁\s*أرسل\s*/, '')
+                .replace(/^🎁\s*/, '')
+                .trim();
+              triggerGiftCelebration({
+                eventId: `chat-gift:${c.chatId}:${c.updatedAtMs}`,
+                giftId: rawGiftName,
+                giftName: rawGiftName,
+                senderId: c.partnerUid,
+                senderName: partnerProfile.name,
+                receiverId: firebaseUid,
+                receiverName: currentUserRef.current?.name || '',
+                skipChime: true,
+              });
+            } else if (!isCurrentlyInThisChat || document.hidden) {
               if (!isCurrentlyInThisChat) {
                 showInAppBanner({
                   chatId: c.chatId,
@@ -939,19 +1031,19 @@ export default function App() {
                   preview: c.lastMessagePreview || 'رسالة جديدة',
                 });
               }
-              if (document.hidden) {
-                showBrowserNotification({
-                  title: partnerProfile.name,
-                  body: c.lastMessagePreview || 'أرسل لك رسالة جديدة',
-                  icon: partnerProfile.avatar,
-                  tag: `chat-${c.chatId}`,
-                  onClick: () => {
-                    setSeenChatTimestamps((prev) => ({ ...prev, [c.chatId]: Date.now() }));
-                    setActiveThreadId(c.chatId);
-                    setActiveTab('chat');
-                  },
-                });
-              }
+            }
+            if (document.hidden) {
+              showBrowserNotification({
+                title: partnerProfile.name,
+                body: c.lastMessagePreview || 'أرسل لك رسالة جديدة',
+                icon: partnerProfile.avatar,
+                tag: `chat-${c.chatId}`,
+                onClick: () => {
+                  setSeenChatTimestamps((prev) => ({ ...prev, [c.chatId]: Date.now() }));
+                  setActiveThreadId(c.chatId);
+                  setActiveTab('chat');
+                },
+              });
             }
           }
         });
@@ -961,7 +1053,36 @@ export default function App() {
       subscribeToPublicGroups(firebaseUid, setRealGroups),
       subscribeToVoiceRooms(setRealVoiceRooms),
       subscribeToUserLikes(firebaseUid, setRealLikedIds),
-      subscribeToGiftTransactions(setGiftTxs),
+      subscribeToGiftTransactions((items) => {
+        setGiftTxs(items);
+        if (initialGiftLoad) {
+          items.forEach((tx) => knownGiftTxIds.add(tx.id));
+          initialGiftLoad = false;
+          return;
+        }
+        const nowMs = Date.now();
+        items.forEach((tx) => {
+          if (knownGiftTxIds.has(tx.id)) return;
+          knownGiftTxIds.add(tx.id);
+          if (
+            tx.receiverId === firebaseUid &&
+            tx.senderId !== firebaseUid &&
+            !blockedIdsRef.current.includes(tx.senderId) &&
+            (tx.createdAtMs === undefined || nowMs - tx.createdAtMs < 180000)
+          ) {
+            triggerGiftCelebration({
+              eventId: `gift-tx:${tx.id}`,
+              giftId: tx.giftId,
+              giftName: tx.giftName,
+              giftCost: tx.cost,
+              senderId: tx.senderId,
+              senderName: tx.senderName,
+              receiverId: tx.receiverId,
+              receiverName: tx.receiverName || currentUserRef.current?.name || '',
+            });
+          }
+        });
+      }),
       subscribeToSupportAnnouncements((anns) => {
         if (initialAnnLoad) {
           knownAnnIds = new Set(anns.map((a) => a.id));
@@ -3084,18 +3205,16 @@ export default function App() {
       }
     }
 
-    setActiveGiftCelebration({
-      id: `gift-celebrate-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      gift,
+    triggerGiftCelebration({
+      giftId: gift.id,
+      giftName: gift.nameAr,
+      giftCost: gift.cost,
+      senderId: currentUser.id,
       senderName: currentUser.name,
+      receiverId: targetUser.id,
       receiverName: targetUser.name,
+      isLocalSend: true,
     });
-    showToast(
-      t('toastGiftSentTo', {
-        gift: translateGiftName(gift.id, t, gift.nameAr),
-        name: targetUser.name,
-      })
-    );
     return true;
   };
 
@@ -4053,6 +4172,7 @@ export default function App() {
               onLeaveVoiceRoomSeats={handleLeaveVoiceRoomSeats}
               onSendVoiceRoomMessage={handleSendVoiceRoomMessage}
               onSendVoiceRoomGift={handleSendGift}
+              onIncomingGiftCelebration={triggerGiftCelebration}
               onUpdateBottleGenderPreference={async (pref: BottleGenderPreference) => {
                 if (authMode === 'firebase') {
                   await updateBottleGenderPreferenceInFirestore(
@@ -4653,6 +4773,7 @@ export default function App() {
               onLeaveGroup={handleLeaveGroup}
               onDeleteGroup={handleDeleteGroup}
               onSendGiftToMember={handleSendGroupGiftToMember}
+              onIncomingGiftCelebration={triggerGiftCelebration}
               onReportGroup={(grp, creatorProfile, reason) => {
                 handleReportSubmission(
                   creatorProfile,

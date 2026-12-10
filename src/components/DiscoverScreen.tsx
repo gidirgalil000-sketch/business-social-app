@@ -22,6 +22,7 @@ import {
   VoiceRoomModal,
   VoiceRoomSeatToggleOptions,
 } from './VoiceRoomModal';
+import type { IncomingGiftCelebrationPayload } from './GiftCelebrationOverlay';
 import { isUserActivelyOnline } from '../services/firebaseService';
 import { useVoiceRoomAudio } from '../hooks/useVoiceRoomAudio';
 import { useRegisterBackHandler } from '../utils/backNavigation';
@@ -76,6 +77,7 @@ interface DiscoverScreenProps {
     giftMeta?: VoiceRoomGiftMeta
   ) => Promise<void> | void;
   onSendVoiceRoomGift: (targetUser: UserProfile, gift: VirtualGift) => boolean;
+  onIncomingGiftCelebration?: (payload: IncomingGiftCelebrationPayload) => void;
   onUpdateBottleGenderPreference: (pref: BottleGenderPreference) => Promise<void>;
   onSendBottle: (message: string, themeColor: BottleThemeId) => Promise<void>;
   onCatchBottle: (bottle: DriftBottle) => Promise<void>;
@@ -131,6 +133,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onLeaveVoiceRoomSeats,
   onSendVoiceRoomMessage,
   onSendVoiceRoomGift,
+  onIncomingGiftCelebration,
   onUpdateBottleGenderPreference,
   onSendBottle,
   onCatchBottle,
@@ -561,6 +564,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           onToggleFollow={onToggleVoiceRoomFollow}
           onSendMessage={onSendVoiceRoomMessage}
           onSendGift={onSendVoiceRoomGift}
+          onIncomingGiftCelebration={onIncomingGiftCelebration}
           onSelectUserById={onSelectUserById}
           onRequestCameraMic={onRequestCameraMic}
           onOpenStore={onOpenStore}

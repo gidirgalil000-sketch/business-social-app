@@ -30,6 +30,7 @@ import {
   where,
   orderBy,
   limit,
+  limitToLast,
   writeBatch,
   runTransaction,
   increment,
@@ -2478,7 +2479,7 @@ export function subscribeToChatMessages(
   const q = query(
     collection(db, 'chats', chatId, 'messages'),
     orderBy('createdAt', 'asc'),
-    limit(200)
+    limitToLast(200)
   );
   return onSnapshot(
     q,
@@ -4147,7 +4148,7 @@ export function subscribeToGroupMessages(
   const q = query(
     collection(db, 'groups', groupId, 'messages'),
     orderBy('createdAt', 'asc'),
-    limit(150)
+    limitToLast(150)
   );
   return onSnapshot(
     q,
@@ -6276,7 +6277,7 @@ export function subscribeToVoiceRoomMessages(
   const q = query(
     collection(db, 'voiceRooms', roomId, 'messages'),
     orderBy('createdAt', 'asc'),
-    limit(150)
+    limitToLast(150)
   );
   return onSnapshot(
     q,

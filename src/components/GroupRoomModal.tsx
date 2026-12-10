@@ -25,6 +25,7 @@ import {
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
 import { translateGiftName } from '../i18n/profileValues';
+import type { IncomingGiftCelebrationPayload } from './GiftCelebrationOverlay';
 import {
   AlertCircle,
   ArrowRight,
@@ -79,6 +80,7 @@ interface GroupRoomModalProps {
     targetUser: UserProfile,
     gift: VirtualGift
   ) => Promise<boolean> | boolean;
+  onIncomingGiftCelebration?: (payload: IncomingGiftCelebrationPayload) => void;
   onReportGroup: (group: NearbyGroup, creatorProfile: UserProfile, reason: string) => void;
   onSelectUserById?: (userId: string) => void;
   onRequestCameraMic?: (onAllowed?: () => void) => boolean;
@@ -156,6 +158,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
   onLeaveGroup,
   onDeleteGroup,
   onSendGiftToMember,
+  onIncomingGiftCelebration,
   onReportGroup,
   onSelectUserById,
   onRequestCameraMic,
@@ -362,9 +365,38 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       setFirestoreMessages([]);
       return;
     }
-    const unsub = subscribeToGroupMessages(group.id, setFirestoreMessages);
+    let isInitialSnapshot = true;
+    const knownMsgIds = new Set<string>();
+    const unsub = subscribeToGroupMessages(group.id, (msgs) => {
+      setFirestoreMessages(msgs);
+      if (isInitialSnapshot) {
+        msgs.forEach((m) => knownMsgIds.add(m.id));
+        isInitialSnapshot = false;
+        return;
+      }
+      msgs.forEach((m) => {
+        if (knownMsgIds.has(m.id)) return;
+        knownMsgIds.add(m.id);
+        if (
+          m.type === 'gift' &&
+          m.recipientId === currentUser.id &&
+          m.senderId !== currentUser.id
+        ) {
+          onIncomingGiftCelebration?.({
+            eventId: `grp-gift:${group.id}:${m.id}`,
+            giftId: m.giftId || m.giftName || '',
+            giftName: m.giftName || m.text || '',
+            giftCost: m.giftCost || 0,
+            senderId: m.senderId,
+            senderName: m.senderName,
+            receiverId: m.recipientId || currentUser.id,
+            receiverName: m.recipientName || currentUser.name,
+          });
+        }
+      });
+    });
     return () => unsub();
-  }, [group?.id, isFirebaseMode, isMember]);
+  }, [group?.id, isFirebaseMode, isMember, currentUser.id, currentUser.name, onIncomingGiftCelebration]);
 
   // Load member IDs fallback for legacy Firestore groups
   useEffect(() => {

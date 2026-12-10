@@ -26,6 +26,7 @@ import {
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
 import { translateGiftName } from '../i18n/profileValues';
+import type { IncomingGiftCelebrationPayload } from './GiftCelebrationOverlay';
 import {
   Check,
   Coins,
@@ -97,6 +98,7 @@ interface VoiceRoomModalProps {
     giftMeta?: VoiceRoomGiftMeta
   ) => Promise<void> | void;
   onSendGift: (targetUser: UserProfile, gift: VirtualGift) => boolean;
+  onIncomingGiftCelebration?: (payload: IncomingGiftCelebrationPayload) => void;
   onSelectUserById: (userId: string) => void;
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
   onOpenStore: () => void;
@@ -153,6 +155,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   onToggleFollow,
   onSendMessage,
   onSendGift,
+  onIncomingGiftCelebration,
   onSelectUserById,
   onRequestCameraMic,
   onOpenStore,
@@ -160,6 +163,12 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 }) => {
   const { t, dir } = useI18n();
   const [firestoreMessages, setFirestoreMessages] = useState<VoiceRoomMessage[]>([]);
+  const onIncomingGiftRef = useRef(onIncomingGiftCelebration);
+  onIncomingGiftRef.current = onIncomingGiftCelebration;
+  const currentUserIdRef = useRef(currentUser.id);
+  currentUserIdRef.current = currentUser.id;
+  const currentUserNameRef = useRef(currentUser.name);
+  currentUserNameRef.current = currentUser.name;
   const [roomInput, setRoomInput] = useState('');
   const [roomReplyTarget, setRoomReplyTarget] = useState<{ sender: string; text: string } | null>(
     null
@@ -266,7 +275,33 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       setFirestoreMessages([]);
       return;
     }
-    const unsub = subscribeToVoiceRoomMessages(room.id, setFirestoreMessages);
+    let isInitialSnapshot = true;
+    const knownMsgIds = new Set<string>();
+    const unsub = subscribeToVoiceRoomMessages(room.id, (msgs) => {
+      setFirestoreMessages(msgs);
+      if (isInitialSnapshot) {
+        msgs.forEach((m) => knownMsgIds.add(m.id));
+        isInitialSnapshot = false;
+        return;
+      }
+      msgs.forEach((m) => {
+        if (knownMsgIds.has(m.id)) return;
+        knownMsgIds.add(m.id);
+        const myId = currentUserIdRef.current;
+        if (m.type === 'gift' && m.recipientId === myId && m.senderId !== myId) {
+          onIncomingGiftRef.current?.({
+            eventId: `vr-gift:${room.id}:${m.id}`,
+            giftId: m.giftId || m.giftName || '',
+            giftName: m.giftName || m.text || '',
+            giftCost: m.giftCost || 0,
+            senderId: m.senderId || '',
+            senderName: m.sender,
+            receiverId: m.recipientId || myId,
+            receiverName: m.recipientName || currentUserNameRef.current,
+          });
+        }
+      });
+    });
     return () => unsub();
   }, [room?.id, isFirebaseMode]);
 
