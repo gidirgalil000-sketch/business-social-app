@@ -15,7 +15,11 @@ import { CountryFlag } from './CountryFlag';
 import { RealTimeCallModal } from './RealTimeCallModal';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
-import { translateChatSystemText, translateLocationLabel } from '../i18n/profileValues';
+import {
+  translateChatSystemText,
+  translateGiftName,
+  translateLocationLabel,
+} from '../i18n/profileValues';
 import {
   formatSmartLastSeen,
   isOnlineStatusHidden,
@@ -510,8 +514,18 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     if (m.type === 'voice') return t('chatVoicePreview');
     if (m.type === 'image') return t('chatImagePreview');
     if (m.type === 'video') return t('chatVideoPreview');
-    if (m.type === 'gift') return `🎁 ${m.giftName || t('chatGiftFallback')}`;
-    if (m.type === 'ai-song') return `🎵 ${m.songTitle || t('chatAiSongFallback')}`;
+    if (m.type === 'gift')
+      return `🎁 ${
+        m.giftId || m.giftName
+          ? translateGiftName(m.giftId || m.giftName, t, m.giftName)
+          : t('chatGiftFallback')
+      }`;
+    if (m.type === 'ai-song')
+      return `🎵 ${
+        m.giftId || m.songTitle
+          ? translateGiftName(m.giftId || m.songTitle, t, m.songTitle)
+          : t('chatAiSongFallback')
+      }`;
     return m.text || '';
   };
 
@@ -1297,7 +1311,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             {isMine ? t('chatSentGiftTitle') : t('chatReceivedGiftTitle')}
                           </div>
                           <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
-                            {m.giftName} ({m.giftCost} P)
+                            {translateGiftName(m.giftId || m.giftName, t, m.giftName)} ({m.giftCost} P)
                           </div>
                           <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-0.5">
                             {t('chatCharismaGiftMeta', { cost: m.giftCost || 0 })}
@@ -1314,7 +1328,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             {t('chatAiSongBadge')}
                           </div>
                           <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
-                            {m.songTitle}
+                            {translateGiftName(m.giftId || m.songTitle, t, m.songTitle)}
                           </div>
                           <div className="text-[10px] font-bold text-purple-500 dark:text-purple-300 mt-0.5">
                             {t('chatAiSongMeta')}
@@ -1603,7 +1617,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <div className="animate-gift-pop bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md px-6 py-5 rounded-3xl shadow-2xl border-2 border-[#FF6B8B] flex flex-col items-center">
               <GiftIllustration giftId={giftOverlayAnim.id} className="w-20 h-20" />
               <div className="text-sm font-extrabold text-[#FF6B8B] mt-2">
-                {t('chatGiftSentBanner', { name: giftOverlayAnim.nameAr })}
+                {t('chatGiftSentBanner', {
+                  name: translateGiftName(giftOverlayAnim.id, t, giftOverlayAnim.nameAr),
+                })}
               </div>
               <div className="text-xs font-bold text-amber-500 tabular-nums mt-0.5">
                 -{giftOverlayAnim.cost} P
@@ -2589,8 +2605,8 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
                 className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
               >
                 <GiftIllustration giftId={gift.id} className="w-11 h-11" />
-                <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-1">
-                  {gift.nameAr}
+                <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-2 leading-snug">
+                  {translateGiftName(gift.id, t, gift.nameAr)}
                 </span>
                 <span className="text-[10px] font-extrabold text-[#FF6B8B] mt-0.5 tabular-nums">
                   {gift.cost} P

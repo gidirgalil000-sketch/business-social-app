@@ -24,6 +24,7 @@ import {
 } from '../services/firebaseService';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
+import { translateGiftName } from '../i18n/profileValues';
 import {
   AlertCircle,
   ArrowRight,
@@ -578,8 +579,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     if (msg.type === 'image') return '🖼️ صورة';
     if (msg.type === 'video') return '🎬 فيديو';
     if (msg.type === 'voice') return '🎤 رسالة صوتية';
-    if (msg.type === 'gift') return `🎁 ${msg.giftName || 'هدية'}`;
-    return msg.text || 'رسالة';
+    if (msg.type === 'gift')
+      return `🎁 ${
+        msg.giftId || msg.giftName
+          ? translateGiftName(msg.giftId || msg.giftName, t, msg.giftName)
+          : t('chatGiftFallback')
+      }`;
+    return msg.text || t('grpTextFallback');
   };
 
   const buildReplyPayload = (msg: GroupChatMessage): MessageReplyTo => ({
@@ -1509,11 +1515,28 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         )}
                         <div className="min-w-0">
                           <p className="text-xs font-extrabold leading-snug">
-                            🎁 {msg.text || `أرسل ${msg.giftName || 'هدية'}`}
+                            🎁{' '}
+                            {msg.recipientName && (msg.giftId || msg.giftName)
+                              ? t('grpSentGiftTo', {
+                                  gift: translateGiftName(
+                                    msg.giftId || msg.giftName,
+                                    t,
+                                    msg.giftName
+                                  ),
+                                  recipient: msg.recipientName,
+                                })
+                              : msg.text ||
+                                (msg.giftId || msg.giftName
+                                  ? translateGiftName(
+                                      msg.giftId || msg.giftName,
+                                      t,
+                                      msg.giftName
+                                    )
+                                  : t('chatGiftFallback'))}
                           </p>
                           {typeof msg.giftCost === 'number' && msg.giftCost > 0 && (
                             <span className="inline-block mt-0.5 text-[10px] font-bold text-amber-100 tabular-nums">
-                              القيمة: {msg.giftCost} P
+                              {t('grpGiftValue', { cost: msg.giftCost })}
                             </span>
                           )}
                         </div>
@@ -2123,11 +2146,12 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             <div className="bg-[#FF6B8B] text-white px-4 pt-3.5 pb-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-extrabold truncate">
-                  إرسال هدية إلى {giftTargetUser.name}
+                  {t('giftModalTitle', { name: giftTargetUser.name })}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setGiftTargetUser(null)}
+                  aria-label={t('close')}
                   className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0"
                 >
                   <X className="w-4 h-4" />
@@ -2145,8 +2169,8 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
                   >
                     <GiftIllustration giftId={gift.id} className="w-11 h-11" />
-                    <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-1">
-                      {gift.nameAr}
+                    <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-2 leading-snug">
+                      {translateGiftName(gift.id, t, gift.nameAr)}
                     </span>
                     <span className="text-[10px] font-extrabold text-[#FF6B8B] mt-0.5 tabular-nums">
                       {gift.cost} P
@@ -2158,7 +2182,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
 
             <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between bg-neutral-50 dark:bg-[#161616]">
               <div className="text-xs font-bold text-neutral-700 dark:text-neutral-200 tabular-nums">
-                رصيدك الحالي:{' '}
+                {t('giftCurrentBalance')}{' '}
                 <span className="text-[#FF6B8B] font-extrabold">{pointsBalance} P</span>
               </div>
               {onOpenWalletTopUp && (

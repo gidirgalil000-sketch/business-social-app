@@ -25,6 +25,7 @@ import {
 } from '../utils/voiceRoomMusic';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
+import { translateGiftName } from '../i18n/profileValues';
 import {
   Check,
   Coins,
@@ -1285,7 +1286,11 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     <span className="font-semibold text-[#FF8CA4]">{msg.sender}</span>{' '}
                     <span className="text-neutral-300">
                       {t('vrSentGiftFeed', {
-                        gift: msg.giftName || msg.text,
+                        gift: translateGiftName(
+                          msg.giftId || msg.giftName,
+                          t,
+                          msg.giftName || msg.text
+                        ),
                         recipient: msg.recipientName || t('vrRoomMemberFallback'),
                       })}
                     </span>
@@ -1857,8 +1862,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     className="rounded-2xl bg-white/6 hover:bg-[#FF6B8B]/20 border border-white/10 hover:border-[#FF6B8B]/60 p-2.5 flex flex-col items-center gap-1.5 transition-all"
                   >
                     <GiftIllustration giftId={gift.id} className="w-11 h-11" />
-                    <span className="text-[11px] font-extrabold text-white truncate max-w-full">
-                      {gift.nameAr}
+                    <span className="text-[11px] font-extrabold text-white leading-snug line-clamp-2 max-w-full">
+                      {translateGiftName(gift.id, t, gift.nameAr)}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 text-[10px] font-extrabold tabular-nums">
                       {gift.cost}P

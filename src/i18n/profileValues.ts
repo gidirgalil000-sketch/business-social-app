@@ -178,7 +178,70 @@ const PROFILE_VALUE_KEY_MAP: Record<string, TranslationKey> = {
   'التجميل والحمية': 'pvHobbyBeauty',
   'خدمة العملاء': 'pvHobbySupport',
   'أمان المجتمع': 'pvHobbySafety',
+  'الدردشة': 'pvHobbyChatting',
+  'التعارف': 'pvHobbyDating',
 };
+
+const GIFT_KEY_BY_ID_OR_NAME: Record<string, TranslationKey> = {
+  // Gift IDs
+  'gift-rose': 'giftRose',
+  'gift-coffee': 'giftCoffee',
+  'gift-heart': 'giftHeart',
+  'gift-perfume': 'giftPerfume',
+  'gift-bouquet': 'giftBouquet',
+  'gift-watch': 'giftWatch',
+  'gift-ring': 'giftRing',
+  'gift-crown': 'giftCrown',
+  'gift-car': 'giftCar',
+  'gift-yacht': 'giftYacht',
+  'gift-palace': 'giftPalace',
+  'gift-rocket': 'giftRocket',
+  'song-romance': 'songRomance',
+  'song-oud': 'songOud',
+  'song-party': 'songParty',
+  'song-vip': 'songVip',
+  'frame-pink': 'framePink',
+  'frame-emerald': 'frameEmerald',
+  'frame-gold': 'frameGold',
+  'frame-diamond': 'frameDiamond',
+
+  // Canonical Arabic names stored in Firestore/state
+  'وردة حمراء': 'giftRose',
+  'قهوة عربية': 'giftCoffee',
+  'قلب متألق': 'giftHeart',
+  'عطر فاخر': 'giftPerfume',
+  'باقة ملكية': 'giftBouquet',
+  'ساعة ذهبية': 'giftWatch',
+  'خاتم ألماس': 'giftRing',
+  'تاج الفخامة': 'giftCrown',
+  'سيارة رياضية': 'giftCar',
+  'يخت خاص': 'giftYacht',
+  'قصر الأحلام': 'giftPalace',
+  'صاروخ النجوم': 'giftRocket',
+  'أغنية نسيم الليل': 'songRomance',
+  'معزوفة عود شرقي': 'songOud',
+  'إيقاع السعادة': 'songParty',
+  'سيمفونية الملوك': 'songVip',
+  'إطار الورد الوردي': 'framePink',
+  'إطار الزمرد': 'frameEmerald',
+  'إطار التاج الذهبي': 'frameGold',
+  'إطار الماس الملكي': 'frameDiamond',
+};
+
+export function translateGiftName(
+  giftIdOrName: string | undefined | null,
+  t: TranslatorFn,
+  fallbackName?: string
+): string {
+  const candidates = [giftIdOrName, fallbackName].filter(Boolean) as string[];
+  for (const candidate of candidates) {
+    const trimmed = candidate.trim();
+    if (!trimmed) continue;
+    const key = GIFT_KEY_BY_ID_OR_NAME[trimmed];
+    if (key) return t(key);
+  }
+  return fallbackName || giftIdOrName || '';
+}
 
 const EXTRA_CITY_EN_MAP: Record<string, string> = {
   'عمان': 'Amman',
@@ -319,6 +382,12 @@ export function translateChatSystemText(
   if (!rawValue) return '';
   const trimmed = rawValue.trim();
   if (!trimmed) return '';
+
+  if (trimmed.startsWith('🎁 أرسل ')) {
+    const giftPart = trimmed.slice('🎁 أرسل '.length).trim();
+    const localizedGift = translateGiftName(giftPart, t, giftPart);
+    return `🎁 ${t('chatSentGiftPreview', { gift: localizedGift })}`;
+  }
 
   const key = PROFILE_VALUE_KEY_MAP[trimmed];
   return key ? t(key) : rawValue;

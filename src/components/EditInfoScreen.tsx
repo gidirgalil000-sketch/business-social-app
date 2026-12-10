@@ -6,7 +6,11 @@ import { uploadProfilePhotoToStorage } from '../services/firebaseService';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
-import { translateLocationLabel, translateProfileValue } from '../i18n/profileValues';
+import {
+  translateGiftName,
+  translateLocationLabel,
+  translateProfileValue,
+} from '../i18n/profileValues';
 import {
   X,
   Plus,
@@ -50,6 +54,8 @@ type FieldEditorKind =
   | { type: 'photo-slot'; index: number };
 
 const HOBBY_OPTIONS = [
+  'الدردشة',
+  'التعارف',
   'الأفلام',
   'الرياضة',
   'مشاهدة المباريات الرياضية',
@@ -1396,8 +1402,8 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       <div className="flex items-center gap-3">
                         <GiftIllustration giftId={g.giftId} className="w-10 h-10" />
                         <div>
-                          <div className="text-xs font-extrabold text-neutral-900 dark:text-white">
-                            {g.nameAr}
+                          <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
+                            {translateGiftName(g.giftId || g.nameAr, t, g.nameAr)}
                           </div>
                           <div className="text-[11px] text-neutral-500">
                             {t('profileGiftFrom', { name: g.fromName })}

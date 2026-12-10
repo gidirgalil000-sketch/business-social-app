@@ -8,7 +8,11 @@ import { formatSmartLastSeen, isOnlineStatusHidden, isUserActivelyOnline } from 
 import { getLocalizedCountryName } from '../data/countries';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
-import { translateLocationLabel, translateProfileValue } from '../i18n/profileValues';
+import {
+  translateGiftName,
+  translateLocationLabel,
+  translateProfileValue,
+} from '../i18n/profileValues';
 import {
   ArrowRight,
   Ban,
@@ -657,8 +661,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#141414] border border-neutral-100 dark:border-neutral-800 flex flex-col items-center text-center"
                     >
                       <GiftIllustration giftId={g.giftId} className="w-10 h-10" />
-                      <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1 truncate max-w-full">
-                        {g.nameAr}
+                      <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1 leading-snug line-clamp-2 max-w-full">
+                        {translateGiftName(g.giftId || g.nameAr, t, g.nameAr)}
                       </span>
                       <span className="text-[10px] text-neutral-400 truncate max-w-full">
                         {t('profileGiftFrom', { name: g.fromName })}

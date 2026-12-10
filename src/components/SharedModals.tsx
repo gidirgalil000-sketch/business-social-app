@@ -24,6 +24,7 @@ import {
 import { getDisplaySubscriptionCount } from '../utils/vipPriority';
 import { getLocalizedCountryName } from '../data/countries';
 import { useI18n } from '../i18n';
+import { translateProfileValue } from '../i18n/profileValues';
 
 export const VipBadge: React.FC<{
   tier: VipTierId;
@@ -257,7 +258,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div>
               <div className="text-[11px] text-neutral-400">{t('profileStatusLabel')}</div>
               <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate leading-snug">
-                {user.relationship}
+                {translateProfileValue(user.relationship, t)}
               </div>
             </div>
           </div>
@@ -270,7 +271,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <div className="flex flex-wrap gap-2 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
                 {user.interests.map((item, idx) => (
                   <span key={item}>
-                    {item}
+                    {translateProfileValue(item, t)}
                     {idx < user.interests.length - 1 ? ' · ' : ''}
                   </span>
                 ))}

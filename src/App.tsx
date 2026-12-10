@@ -75,6 +75,7 @@ import { RealTimeCallModal } from './components/RealTimeCallModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { BackNavigationProvider, useRegisterBackHandler } from './utils/backNavigation';
 import { useI18n } from './i18n/index.tsx';
+import { translateGiftName } from './i18n/profileValues';
 import {
   adminPublishSupportAnnouncement,
   adminUpdateReportStatusInFirestore,
@@ -3077,7 +3078,12 @@ export default function App() {
       }
     }
 
-    showToast(`تم إرسال ${gift.nameAr} إلى ${targetUser.name}!`);
+    showToast(
+      t('toastGiftSentTo', {
+        gift: translateGiftName(gift.id, t, gift.nameAr),
+        name: targetUser.name,
+      })
+    );
     return true;
   };
 
