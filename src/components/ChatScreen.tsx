@@ -276,7 +276,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [localGiftTarget, setLocalGiftTarget] = useState<UserProfile | null>(null);
   const [giftOverlayAnim, setGiftOverlayAnim] = useState<VirtualGift | null>(null);
 
-  const { t, dir, isRtl } = useI18n();
+  const { t, dir, isRtl, language } = useI18n();
   const [docIsPartnerTyping, setDocIsPartnerTyping] = useState(false);
   const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
 
@@ -1046,7 +1046,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             partner.isOnline,
                             partnerActiveTs,
                             partnerHideOnline,
-                            presenceNowMs
+                            presenceNowMs,
+                            language
                           )}
                     </span>
                   </div>
@@ -1579,7 +1580,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   <span className="w-1.5 h-1.5 rounded-full bg-[#FF6B8B] animate-bounce" />
                 </span>
                 <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                  جاري الكتابة...
+                  {t('chatTypingIndicator')}
                 </span>
               </div>
             </div>
@@ -2228,8 +2229,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         />
                       )}
                       {thread.user.isOfficialSupport && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold shrink-0">
-                          رسمي
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold shrink-0 leading-snug">
+                          {t('contactsOfficialBadge')}
                         </span>
                       )}
                     </div>
@@ -2262,13 +2263,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         }`}
                       >
                         {thread.isPartnerTyping
-                          ? 'جاري الكتابة...'
+                          ? t('chatTypingIndicator')
                           : thread.lastMessageType === 'voice'
-                          ? '🎤 رسالة صوتية'
+                          ? t('chatVoicePreview')
                           : thread.lastMessageType === 'video'
-                          ? '🎬 فيديو'
+                          ? t('chatVideoPreview')
                           : thread.lastMessageType === 'image'
-                          ? '📷 صورة'
+                          ? t('chatImagePreview')
                           : thread.lastMessagePreview}
                       </p>
                     </div>
@@ -2284,7 +2285,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                               : 'text-neutral-400'
                           }`}
                         >
-                          {formatSmartLastSeen(thread.user.isOnline, activeTs, hideOnline, presenceNowMs)}
+                          {formatSmartLastSeen(thread.user.isOnline, activeTs, hideOnline, presenceNowMs, language)}
                         </span>
                       );
                     })()}

@@ -1764,7 +1764,7 @@ export default function App() {
   // Merge Official Support thread + Support broadcast announcements + Real Firestore chat threads ONLY
   const threads = useMemo(() => {
     const supportBase =
-      localThreads.find((t) => t.id === 'c-support') || OFFICIAL_SUPPORT_BASE_THREAD;
+      localThreads.find((th) => th.id === 'c-support') || OFFICIAL_SUPPORT_BASE_THREAD;
     const activeAnnouncements =
       authMode === 'firebase' ? realSupportAnnouncements : demoSupportAnnouncements;
     const latestAnnMs =
@@ -1783,19 +1783,33 @@ export default function App() {
       (seenChatTimestamps['c-support'] || 0) < latestAnnMs &&
       activeThreadId !== 'c-support';
 
+    const localizedSupportMessages = supportBase.messages.map((m) =>
+      m.id === 'm-sup-1'
+        ? {
+            ...m,
+            text: t('supportGreetingFull'),
+            timestamp: t('supportThreadTag'),
+          }
+        : m
+    );
+    const baseSupportPreview =
+      supportBase.lastMessagePreview === OFFICIAL_SUPPORT_BASE_THREAD.lastMessagePreview
+        ? t('supportGreetingShort')
+        : supportBase.lastMessagePreview;
+
     const supportThread: ChatThread = {
       ...supportBase,
       user: OFFICIAL_SUPPORT_USER,
       unreadCount: hasUnseenSupport ? 1 : 0,
       lastMessagePreview:
         annMessages.length > 0
-          ? annMessages[annMessages.length - 1].text || supportBase.lastMessagePreview
-          : supportBase.lastMessagePreview,
+          ? annMessages[annMessages.length - 1].text || baseSupportPreview
+          : baseSupportPreview,
       lastTimestamp:
         activeAnnouncements.length > 0
           ? activeAnnouncements[activeAnnouncements.length - 1].timestamp
           : supportBase.lastTimestamp,
-      messages: [...supportBase.messages, ...annMessages],
+      messages: [...localizedSupportMessages, ...annMessages],
     };
 
     if (!currentUser || authMode !== 'firebase') {
@@ -1808,13 +1822,13 @@ export default function App() {
         ...OFFICIAL_SUPPORT_USER,
         id: c.partnerUid,
         numericId: '000000',
-        name: 'عضو بزنس',
+        name: t('chatDefaultMemberName'),
         isOfficialSupport: false,
         bio: '',
         online: false,
         isOnline: false,
-        lastSeenLabel: 'غير متصل',
-        lastActiveLabel: 'غير متصل',
+        lastSeenLabel: t('chatOfflineLabel'),
+        lastActiveLabel: t('chatOfflineLabel'),
       };
       const isUnread =
         c.lastSenderId !== currentUser.id &&
@@ -1826,7 +1840,7 @@ export default function App() {
         userId: c.partnerUid,
         user: partner,
         unreadCount: isUnread ? 1 : 0,
-        lastMessagePreview: c.lastMessagePreview || 'بدأت محادثة جديدة',
+        lastMessagePreview: c.lastMessagePreview || t('chatNewConversationPreview'),
         lastMessageType: c.lastMessageType,
         lastSenderId: c.lastSenderId,
         lastMessageStatus: c.lastMessageStatus,
@@ -1848,6 +1862,7 @@ export default function App() {
     activeThreadId,
     activeRealMessages,
     localThreads,
+    t,
   ]);
 
   const likedIds = useMemo(
@@ -2312,32 +2327,32 @@ export default function App() {
 
       setTimeout(() => {
         const replyText = targetThread.user.isOfficialSupport
-          ? 'تم استلام رسالتك من فريق دعم بزنس (Business). سنراجع طلبك فوراً!'
-          : 'أهلاً بك! أسعدني تواصلك معي في بزنس 🌸';
+          ? t('supportAutoReply')
+          : t('memberAutoReply');
         setLocalThreads((prev) =>
-          prev.map((t) =>
-            t.id === threadId
+          prev.map((th) =>
+            th.id === threadId
               ? {
-                  ...t,
+                  ...th,
                   isPartnerTyping: false,
                   lastMessagePreview: replyText,
                   lastMessageType: 'text',
                   lastSenderId: targetThread.userId,
                   lastMessageStatus: 'read',
-                  lastTimestamp: 'الآن',
+                  lastTimestamp: t('chatJustNow'),
                   messages: [
-                    ...t.messages,
+                    ...th.messages,
                     {
                       id: `m-rep-${Date.now()}`,
                       senderId: targetThread.userId,
                       type: 'text',
                       text: replyText,
                       status: 'read',
-                      timestamp: 'الآن',
+                      timestamp: t('chatJustNow'),
                     },
                   ],
                 }
-              : t
+              : th
           )
         );
       }, 1250);

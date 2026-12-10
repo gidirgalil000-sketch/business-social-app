@@ -24,6 +24,7 @@ import {
   VoiceRoomMusicEngine,
 } from '../utils/voiceRoomMusic';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useI18n } from '../i18n';
 import {
   Check,
   Coins,
@@ -127,7 +128,7 @@ const SmallChatAvatar: React.FC<{ src?: string | null; name: string }> = ({ src,
 
   return (
     <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF6B8B]/65 to-rose-500/65 border border-white/10 text-[10px] font-bold text-white flex items-center justify-center shrink-0">
-      {name.trim().slice(0, 2) || '؟'}
+      {name.trim().slice(0, 2) || '?'}
     </span>
   );
 };
@@ -156,6 +157,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   onOpenStore,
   onToast,
 }) => {
+  const { t, dir } = useI18n();
   const [firestoreMessages, setFirestoreMessages] = useState<VoiceRoomMessage[]>([]);
   const [roomInput, setRoomInput] = useState('');
   const [roomReplyTarget, setRoomReplyTarget] = useState<{ sender: string; text: string } | null>(
@@ -341,7 +343,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     if (!isSeatedNow && musicState.hasTrack) {
       stopAndCleanupMusic();
       setShowMusicModal(false);
-      onToast('تم إيقاف الموسيقى تلقائياً لمغادرة المقعد الصوتي');
+      onToast(t('vrMusicToastLeftSeatStopped'));
     }
   }, [room, isSeatedNow, musicState.hasTrack]);
 
@@ -421,7 +423,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         ...OFFICIAL_SUPPORT_USER,
         id: uid,
         numericId: uid.slice(0, 6),
-        name: fallbackName || 'عضو الغرفة',
+        name: fallbackName || t('vrRoomMemberFallback'),
         avatar: fallbackAvatar || room.avatar,
         countryCode: room.countryCode,
         countryFlag: room.countryFlag,
@@ -480,7 +482,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       const existing = byId.get(uid);
       byId.set(uid, {
         userId: uid,
-        name: profile?.name || fallbackName || existing?.name || 'عضو الغرفة',
+        name: profile?.name || fallbackName || existing?.name || t('vrRoomMemberFallback'),
         avatar: profile?.avatar || fallbackAvatar || existing?.avatar || room.avatar,
         frame: profile?.frame || existing?.frame || 'none',
         vipTier: profile?.vipTier || existing?.vipTier || 'none',
@@ -560,7 +562,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     const seat = seats.find((s) => s.seatIndex === seatIdx);
     if (!seat) return;
     if (seat.isLocked) {
-      onToast('هذا المقعد مغلق من قِبل صاحب الغرفة 🔒');
+      onToast(t('vrMusicToastSeatLocked'));
       return;
     }
     if (requiresPaidMicConfirmation) {
@@ -586,7 +588,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     }
 
     if (seat.isLocked) {
-      onToast('هذا المقعد مغلق من قِبل صاحب الغرفة 🔒');
+      onToast(t('vrMusicToastSeatLocked'));
       return;
     }
 
@@ -615,7 +617,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     }
     const firstUnlockedEmpty = seats.find((s) => !s.userName && !s.isLocked);
     if (!firstUnlockedEmpty) {
-      onToast('جميع المقاعد المفتوحة مشغولة أو مقفلة حالياً');
+      onToast(t('vrMusicToastAllSeatsFull'));
       return;
     }
     attemptTakeEmptySeat(firstUnlockedEmpty.seatIndex);
@@ -624,7 +626,12 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const handleConfirmEmptyRoomSeatCost = async () => {
     if (pendingCostSeatIndex === null || payingSeatCost) return;
     if (pointsBalance < EMPTY_ROOM_MIC_COST) {
-      onToast(`تحتاج إلى ${EMPTY_ROOM_MIC_COST}P لأخذ المايك، رصيدك الحالي ${pointsBalance}P`);
+      onToast(
+        t('vrMusicToastNeedPoints', {
+          cost: EMPTY_ROOM_MIC_COST,
+          balance: pointsBalance,
+        })
+      );
       return;
     }
     const targetIdx = pendingCostSeatIndex;
@@ -637,7 +644,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           });
           if (ok !== false) {
             setPendingCostSeatIndex(null);
-            onToast(`تم خصم ${EMPTY_ROOM_MIC_COST}P وتفعيل الميكروفون بنجاح 🎙️`);
+            onToast(t('vrMusicToastPaidMicSuccess', { cost: EMPTY_ROOM_MIC_COST }));
           }
         })();
       });
@@ -676,7 +683,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     try {
       await onUpdateRoomName(room.id, trimmed);
       setShowEditNameModal(false);
-      onToast('تم تحديث اسم الغرفة بنجاح');
+      onToast(t('vrRoomToastNameUpdated'));
     } finally {
       setSavingName(false);
     }
@@ -684,7 +691,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
   const handleShareRoom = async () => {
     const shareUrl = `${window.location.origin}/?voiceRoom=${encodeURIComponent(room.id)}`;
-    const shareText = `انضم إليّ الآن في الغرفة الصوتية "${room.name}"`;
+    const shareText = t('vrRoomShareInvite', { name: room.name });
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
@@ -699,15 +706,15 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     }
     try {
       await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
-      onToast('تم نسخ رابط دعوة الغرفة للمشاركة 🔗');
+      onToast(t('vrRoomToastInviteCopied'));
     } catch {
-      onToast(`رابط الغرفة: ${shareUrl}`);
+      onToast(t('vrRoomToastInviteLink', { url: shareUrl }));
     }
   };
 
   const handleOpenGiftPicker = () => {
     if (giftRecipientCandidates.length === 0) {
-      onToast('لا يوجد متواجدون آخرون على المقاعد حالياً لإرسال هدية');
+      onToast(t('vrRoomToastNoRecipients'));
       return;
     }
     setShowGiftRecipientModal(true);
@@ -719,7 +726,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     if (!sent) return;
     await onSendMessage(
       room.id,
-      `أرسل هدية "${gift.nameAr}" إلى ${giftRecipientUser.name}`,
+      t('vrRoomFeedSentGift', { gift: gift.nameAr, name: giftRecipientUser.name }),
       undefined,
       {
         type: 'gift',
@@ -736,20 +743,20 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
   const handleOpenMusicPicker = () => {
     if (!mySeatedSeat) {
-      onToast('يجب أن تجلس على أحد المقاعد الصوتية العشرة أولاً لتشغيل الموسيقى 🎙️');
+      onToast(t('vrMusicToastNeedSeatFirst'));
       return;
     }
     setDraftMusicCategory(musicState.category || 'dynamic');
     setDraftSourceType(musicState.sourceType || 'preset');
     setDraftTrackId(
       musicState.trackId ||
-        PRESET_MUSIC_TRACKS.find((t) => t.category === (musicState.category || 'dynamic'))?.id ||
+        PRESET_MUSIC_TRACKS.find((tr) => tr.category === (musicState.category || 'dynamic'))?.id ||
         PRESET_MUSIC_TRACKS[0].id
     );
     if (musicState.sourceType === 'local' && musicState.audioUrl) {
       setDraftLocalUrl(musicState.audioUrl);
       setDraftLocalTitle(musicState.trackTitle);
-      const matchedLocal = localTracks.find((t) => t.url === musicState.audioUrl);
+      const matchedLocal = localTracks.find((tr) => tr.url === musicState.audioUrl);
       if (matchedLocal) setDraftLocalTrackId(matchedLocal.id);
     }
     if (musicState.sourceType === 'url' && musicState.audioUrl) {
@@ -764,19 +771,19 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     if (!file) return;
     if (!mySeatedSeat) {
       setShowMusicModal(false);
-      onToast('يجب أن تجلس على أحد المقاعد الصوتية العشرة أولاً لتشغيل الموسيقى 🎙️');
+      onToast(t('vrMusicToastNeedSeatFirst'));
       return;
     }
     const isAudioMime = file.type.startsWith('audio/');
     const isAudioExt = /\.(mp3|wav|m4a|aac|ogg|opus|flac|webm|3gp|amr)$/i.test(file.name);
     if (!isAudioMime && !isAudioExt) {
-      onToast('يرجى اختيار ملف صوتي صالح من الجهاز');
+      onToast(t('vrMusicToastInvalidFile'));
       return;
     }
 
     const objUrl = URL.createObjectURL(file);
     activeBlobUrlsRef.current.push(objUrl);
-    const cleanTitle = file.name.replace(/\.[^/.]+$/, '').trim() || 'موسيقى الهاتف';
+    const cleanTitle = file.name.replace(/\.[^/.]+$/, '').trim() || t('vrMusicPhoneFallback');
     const newId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
     setLocalTracks((prev) => [{ id: newId, title: cleanTitle, url: objUrl }, ...prev]);
@@ -785,7 +792,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     setDraftLocalTitle(cleanTitle);
     setDraftSourceType('local');
     setDraftTrackId(null);
-    onToast(`تمت إضافة وتحديد: ${cleanTitle} — اضغط OK للتشغيل`);
+    onToast(t('vrMusicToastAddedLocal', { title: cleanTitle }));
 
     // Probe audio duration asynchronously without blocking UI
     try {
@@ -812,7 +819,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const handleConfirmMusicOk = async () => {
     if (!mySeatedSeat) {
       setShowMusicModal(false);
-      onToast('يجب أن تجلس على أحد المقاعد الصوتية العشرة أولاً لتشغيل الموسيقى 🎙️');
+      onToast(t('vrMusicToastNeedSeatFirst'));
       return;
     }
     if (loadingAudio) return;
@@ -822,7 +829,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
     const onPlaybackError = () => {
       stopAndCleanupMusic();
-      onToast('تعذر تحميل أو تشغيل الملف الصوتي');
+      onToast(t('vrMusicToastLoadFailed'));
     };
 
     setLoadingAudio(true);
@@ -830,17 +837,17 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       if (draftSourceType === 'url') {
         const validUrl = validateDirectAudioUrl(draftCustomUrl);
         if (!validUrl) {
-          onToast('يرجى إدخال رابط صوتي مباشر صحيح يبدأ بـ https:// أو http://');
+          onToast(t('vrMusicToastInvalidUrl'));
           return;
         }
         const ok = await musicEngineRef.current.playUrl(validUrl, {
           onError: onPlaybackError,
         });
         if (!ok) {
-          onToast('تعذر تشغيل الرابط الصوتي، تأكد أنه رابط صوتي مباشر متاح');
+          onToast(t('vrMusicToastUrlFailed'));
           return;
         }
-        const title = extractAudioTitleFromUrl(validUrl);
+        const title = extractAudioTitleFromUrl(validUrl, t('vrMusicLinkFallback'));
         setMusicState({
           hasTrack: true,
           isPlaying: true,
@@ -851,7 +858,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           audioUrl: validUrl,
         });
         setShowMusicModal(false);
-        onToast(`جاري تشغيل: ${title} 🎵`);
+        onToast(t('vrMusicToastNowPlaying', { title }));
         return;
       }
 
@@ -860,46 +867,48 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           onError: onPlaybackError,
         });
         if (!ok) {
-          onToast('تعذر تشغيل هذا الملف الصوتي في المتصفح');
+          onToast(t('vrMusicToastPlayFileFailed'));
           return;
         }
+        const finalLocalTitle = draftLocalTitle || t('vrMusicPhoneFallback');
         setMusicState({
           hasTrack: true,
           isPlaying: true,
           sourceType: 'local',
           category: draftMusicCategory,
           trackId: null,
-          trackTitle: draftLocalTitle || 'موسيقى الهاتف',
+          trackTitle: finalLocalTitle,
           audioUrl: draftLocalUrl,
         });
         setShowMusicModal(false);
-        onToast(`جاري تشغيل: ${draftLocalTitle || 'موسيقى الهاتف'} 🎵`);
+        onToast(t('vrMusicToastNowPlaying', { title: finalLocalTitle }));
         return;
       }
 
       const chosenTrack =
-        PRESET_MUSIC_TRACKS.find((t) => t.id === draftTrackId) ||
-        PRESET_MUSIC_TRACKS.find((t) => t.category === draftMusicCategory) ||
+        PRESET_MUSIC_TRACKS.find((tr) => tr.id === draftTrackId) ||
+        PRESET_MUSIC_TRACKS.find((tr) => tr.category === draftMusicCategory) ||
         PRESET_MUSIC_TRACKS[0];
 
       const ok = await musicEngineRef.current.playUrl(chosenTrack.audioUrl, {
         onError: onPlaybackError,
       });
       if (!ok) {
-        onToast('تعذر تشغيل المقطوعة حالياً، تحقق من الاتصال وحاول مجدداً');
+        onToast(t('vrMusicToastTrackError'));
         return;
       }
+      const localizedTitle = t(chosenTrack.titleKey);
       setMusicState({
         hasTrack: true,
         isPlaying: true,
         sourceType: 'preset',
         category: chosenTrack.category,
         trackId: chosenTrack.id,
-        trackTitle: chosenTrack.title,
+        trackTitle: localizedTitle,
         audioUrl: chosenTrack.audioUrl,
       });
       setShowMusicModal(false);
-      onToast(`جاري تشغيل: ${chosenTrack.title} 🎵`);
+      onToast(t('vrMusicToastNowPlaying', { title: localizedTitle }));
     } finally {
       setLoadingAudio(false);
     }
@@ -914,7 +923,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     }
     if (!mySeatedSeat) {
       stopAndCleanupMusic();
-      onToast('يجب أن تجلس على أحد المقاعد الصوتية العشرة أولاً لتشغيل الموسيقى 🎙️');
+      onToast(t('vrMusicToastNeedSeatFirst'));
       return;
     }
     if (!musicEngineRef.current) {
@@ -927,7 +936,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     if (resumed) {
       setMusicState((prev) => ({ ...prev, isPlaying: true }));
     } else {
-      onToast('تعذر استئناف تشغيل الأغنية');
+      onToast(t('vrMusicToastResumeError'));
     }
   };
 
@@ -935,14 +944,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     stopAndCleanupMusic();
     setDraftSourceType('preset');
     setDraftTrackId(
-      PRESET_MUSIC_TRACKS.find((t) => t.category === draftMusicCategory)?.id ||
+      PRESET_MUSIC_TRACKS.find((tr) => tr.category === draftMusicCategory)?.id ||
         PRESET_MUSIC_TRACKS[0].id
     );
     setDraftLocalUrl(null);
     setDraftLocalTitle('');
     setDraftCustomUrl('');
     setShowMusicModal(false);
-    onToast('تم إغلاق الموسيقى');
+    onToast(t('vrMusicToastClosed'));
   };
 
   const handleSendRoomText = async (e: React.FormEvent) => {
@@ -956,10 +965,17 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   };
 
   const giftItems = VIRTUAL_GIFTS.filter((g) => g.category === 'gift');
-  const categoryTracks = PRESET_MUSIC_TRACKS.filter((t) => t.category === draftMusicCategory);
+  const categoryTracks = PRESET_MUSIC_TRACKS.filter((tr) => tr.category === draftMusicCategory);
+  const activePresetTrack =
+    musicState.sourceType === 'preset' && musicState.trackId
+      ? PRESET_MUSIC_TRACKS.find((tr) => tr.id === musicState.trackId)
+      : undefined;
+  const displayedMusicTitle = activePresetTrack
+    ? t(activePresetTrack.titleKey)
+    : musicState.trackTitle;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0F1117] text-white flex flex-col max-w-[430px] mx-auto">
+    <div dir={dir} className="fixed inset-0 z-50 bg-[#0F1117] text-white flex flex-col max-w-[430px] mx-auto">
       {/* Top Bar */}
       <div className="pt-safe px-4 pt-3 pb-2.5 bg-[#12151E] flex items-center justify-between gap-3 shrink-0">
         <div className="min-w-0 flex-1">
@@ -970,8 +986,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 type="button"
                 onClick={handleOpenEditName}
                 className="w-7 h-7 rounded-xl text-neutral-400 hover:text-white hover:bg-white/[0.07] flex items-center justify-center shrink-0 transition-colors"
-                aria-label="تعديل اسم الغرفة"
-                title="تعديل اسم الغرفة"
+                aria-label={t('vrEditRoomNameAria')}
+                title={t('vrEditRoomNameAria')}
               >
                 <Pencil className="w-3.5 h-3.5" />
               </button>
@@ -987,17 +1003,17 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               type="button"
               onClick={() => setShowParticipantsModal(true)}
               className="inline-flex items-center gap-1 tabular-nums text-neutral-300 hover:text-[#FF8CA4] font-semibold shrink-0 transition-colors"
-              title={isHost ? 'عرض المتواجدين وإدارة الطرد' : 'عرض المتواجدين في الغرفة'}
+              title={isHost ? t('vrParticipantsTooltipHost') : t('vrParticipantsTooltipMember')}
             >
               <Users className="w-3 h-3 text-[#FF6B8B]/85" />
-              <span>{displayActiveCount} متواجد</span>
+              <span>{t('vrAttendeesCount', { count: displayActiveCount })}</span>
             </button>
             {voiceAudioState === 'connected' && (
               <>
                 <span aria-hidden="true" className="text-neutral-600">·</span>
                 <span className="inline-flex items-center gap-1 text-emerald-400/90 font-semibold shrink-0">
                   <Radio className="w-3 h-3" />
-                  <span>مباشر</span>
+                  <span>{t('vrLiveBadge')}</span>
                 </span>
               </>
             )}
@@ -1008,10 +1024,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           type="button"
           onClick={handleExitRoom}
           className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-rose-500/15 text-neutral-200 hover:text-rose-200 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
-          aria-label="خروج من الغرفة"
+          aria-label={t('vrExitRoomAria')}
         >
           <LogOut className="w-3.5 h-3.5 text-[#FF6B8B]" />
-          <span>خروج</span>
+          <span>{t('vrExitBtn')}</span>
         </button>
       </div>
 
@@ -1047,8 +1063,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         ? 'bg-rose-500/90 text-white border-rose-300/40'
                         : 'bg-[#202534] text-neutral-400 hover:text-white border-white/15'
                     }`}
-                    title={isLocked ? 'فتح المقعد' : 'قفل المقعد'}
-                    aria-label={isLocked ? 'فتح المقعد' : 'قفل المقعد'}
+                    title={isLocked ? t('vrUnlockSeat') : t('vrLockSeat')}
+                    aria-label={isLocked ? t('vrUnlockSeat') : t('vrLockSeat')}
                   >
                     {isLocked ? (
                       <Lock className="w-2.5 h-2.5" />
@@ -1102,7 +1118,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         : 'text-neutral-500'
                     }`}
                   >
-                    {isLocked ? 'مغلق' : seat.userName || `${seat.seatIndex + 1}`}
+                    {isLocked ? t('vrSeatLocked') : seat.userName || `${seat.seatIndex + 1}`}
                   </span>
                 </button>
               </div>
@@ -1132,12 +1148,12 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   {mySeatedSeat.isMuted ? (
                     <>
                       <MicOff className="w-3 h-3" />
-                      <span>تشغيل المايك</span>
+                      <span>{t('vrTurnMicOn')}</span>
                     </>
                   ) : (
                     <>
                       <Mic className="w-3 h-3" />
-                      <span>كتم المايك</span>
+                      <span>{t('vrMuteMic')}</span>
                     </>
                   )}
                 </button>
@@ -1147,7 +1163,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-neutral-200 text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
                 >
                   <LogOut className="w-3 h-3 text-neutral-400" />
-                  <span>النزول من المقعد</span>
+                  <span>{t('vrLeaveSeat')}</span>
                 </button>
               </div>
             )}
@@ -1161,7 +1177,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           <button
             type="button"
             onClick={handleOpenMusicPicker}
-            className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-start"
           >
             <span
               className={`w-7 h-7 rounded-full bg-[#FF6B8B]/20 text-[#FF8CA4] flex items-center justify-center shrink-0 ${
@@ -1172,10 +1188,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[11.5px] font-semibold text-white/95 truncate">
-                {musicState.trackTitle}
+                {displayedMusicTitle}
               </div>
               <div className="text-[10px] text-neutral-400">
-                {musicState.isPlaying ? 'جاري التشغيل' : 'متوقف مؤقتاً'}
+                {musicState.isPlaying ? t('vrNowPlaying') : t('vrPaused')}
               </div>
             </div>
           </button>
@@ -1185,8 +1201,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               type="button"
               onClick={() => void handleTogglePlayPauseMusic()}
               className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-neutral-200 flex items-center justify-center transition-colors"
-              aria-label={musicState.isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
-              title={musicState.isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
+              aria-label={musicState.isPlaying ? t('vrPause') : t('vrPlay')}
+              title={musicState.isPlaying ? t('vrPause') : t('vrPlay')}
             >
               {musicState.isPlaying ? (
                 <Pause className="w-3.5 h-3.5" />
@@ -1198,10 +1214,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               type="button"
               onClick={handleCloseMusicClick}
               className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-rose-500/20 text-neutral-300 hover:text-rose-200 text-[10px] font-semibold flex items-center gap-1 transition-colors"
-              aria-label="إغلاق الموسيقى"
+              aria-label={t('vrCloseMusicAria')}
             >
               <X className="w-3 h-3" />
-              <span>إغلاق</span>
+              <span>{t('vrCloseShort')}</span>
             </button>
           </div>
         </div>
@@ -1214,7 +1230,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           <div className="mb-3 px-3 py-1.5 rounded-xl bg-white/[0.03] flex items-center gap-2 shrink-0">
             <ShieldAlert className="w-3 h-3 text-[#FF6B8B]/75 shrink-0" />
             <p className="text-[10.5px] text-neutral-400 leading-snug">
-              مرحباً بكم في <span className="text-[#FF8CA4]/90 font-semibold">{room.name}</span> — نرجو الالتزام بالاحترام المتبادل وحسن الحوار.
+              {t('vrWelcomeBanner', { room: room.name })}
             </p>
           </div>
         )}
@@ -1268,7 +1284,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   <div className="min-w-0 flex-1 text-[11px] leading-snug">
                     <span className="font-semibold text-[#FF8CA4]">{msg.sender}</span>{' '}
                     <span className="text-neutral-300">
-                      أرسل {msg.giftName || msg.text} إلى {msg.recipientName || 'عضو الغرفة'}
+                      {t('vrSentGiftFeed', {
+                        gift: msg.giftName || msg.text,
+                        recipient: msg.recipientName || t('vrRoomMemberFallback'),
+                      })}
                     </span>
                     {typeof msg.giftCost === 'number' && msg.giftCost > 0 && (
                       <span className="mr-1.5 text-[10px] text-amber-300/90 tabular-nums">
@@ -1330,7 +1349,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   </div>
                   {msg.replyTo && (
                     <div className="mt-0.5 text-[10px] text-neutral-500 truncate">
-                      رداً على {msg.replyTo.sender}: {msg.replyTo.text}
+                      {t('vrReplyPrefix', { sender: msg.replyTo.sender })} {msg.replyTo.text}
                     </div>
                   )}
                   <p
@@ -1352,7 +1371,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         <div className="px-4 py-2 bg-[#12151E] flex items-center justify-between gap-2.5 shrink-0">
           <div className="min-w-0 flex-1 pr-1">
             <div className="text-[11px] font-semibold text-[#FF8CA4] truncate">
-              الرد على {roomReplyTarget.sender}
+              {t('vrReplyingTo', { sender: roomReplyTarget.sender })}
             </div>
             <div className="text-[11px] text-neutral-400 truncate mt-0.5">
               {roomReplyTarget.text}
@@ -1362,7 +1381,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             type="button"
             onClick={() => setRoomReplyTarget(null)}
             className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-neutral-300 flex items-center justify-center shrink-0 transition-colors"
-            aria-label="إلغاء الرد"
+            aria-label={t('vrCancelReplyAria')}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -1376,14 +1395,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             type="text"
             value={roomInput}
             onChange={(e) => setRoomInput(e.target.value)}
-            placeholder="اكتب رسالة للغرفة..."
+            placeholder={t('vrInputPlaceholder')}
             className="flex-1 px-4 py-2.5 rounded-2xl bg-white/[0.05] text-white placeholder-neutral-500 text-xs focus:outline-none focus:ring-1 focus:ring-[#FF6B8B]/50 transition-all"
           />
           <button
             type="submit"
             disabled={!roomInput.trim()}
             className="w-10 h-10 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-35 text-white flex items-center justify-center shrink-0 transition-colors"
-            aria-label="إرسال"
+            aria-label={t('send')}
           >
             <Send className="w-4 h-4" />
           </button>
@@ -1394,16 +1413,16 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           <button
             type="button"
             onClick={handleOpenGiftPicker}
-            className="py-1.5 rounded-xl hover:bg-white/[0.05] flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-neutral-300 transition-colors"
+            className="py-1.5 rounded-xl hover:bg-white/[0.05] flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-neutral-300 transition-colors leading-snug"
           >
             <Gift className="w-4 h-4 text-[#FF6B8B]" />
-            <span>الهدايا</span>
+            <span>{t('vrActionGifts')}</span>
           </button>
 
           <button
             type="button"
             onClick={handleQuickMicPress}
-            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors ${
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors leading-snug ${
               mySeatedSeat
                 ? mySeatedSeat.isMuted
                   ? 'bg-rose-500/12 text-rose-300'
@@ -1418,13 +1437,19 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 className={`w-4 h-4 ${mySeatedSeat ? 'text-emerald-400' : 'text-neutral-300'}`}
               />
             )}
-            <span>{mySeatedSeat ? (mySeatedSeat.isMuted ? 'مكتوم' : 'المايك') : 'الميكروفون'}</span>
+            <span>
+              {mySeatedSeat
+                ? mySeatedSeat.isMuted
+                  ? t('vrActionMuted')
+                  : t('vrActionMic')
+                : t('vrActionMicrophone')}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenMusicPicker}
-            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors ${
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors leading-snug ${
               musicState.hasTrack
                 ? 'bg-[#FF6B8B]/12 text-[#FF8CA4]'
                 : !mySeatedSeat
@@ -1435,22 +1460,22 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             <Music
               className={`w-4 h-4 ${musicState.hasTrack ? 'text-[#FF8CA4]' : 'text-neutral-300'}`}
             />
-            <span>الموسيقى</span>
+            <span>{t('vrActionMusic')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => void handleShareRoom()}
-            className="py-1.5 rounded-xl hover:bg-white/[0.05] flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-neutral-300 transition-colors"
+            className="py-1.5 rounded-xl hover:bg-white/[0.05] flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-neutral-300 transition-colors leading-snug"
           >
             <Share2 className="w-4 h-4 text-neutral-300" />
-            <span>المشاركة</span>
+            <span>{t('vrActionShare')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => void onToggleFollow(room.id)}
-            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors ${
+            className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors leading-snug ${
               isFollowing ? 'bg-[#FF6B8B]/12 text-[#FF8CA4]' : 'hover:bg-white/[0.05] text-neutral-300'
             }`}
           >
@@ -1459,7 +1484,9 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 isFollowing ? 'text-[#FF6B8B] fill-[#FF6B8B]' : 'text-neutral-300'
               }`}
             />
-            <span>{isFollowing ? `متابَع (${followerCount})` : 'متابعة'}</span>
+            <span>
+              {isFollowing ? t('vrActionFollowing', { count: followerCount }) : t('vrActionFollow')}
+            </span>
           </button>
         </div>
       </div>
@@ -1480,7 +1507,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-extrabold text-white flex items-center gap-2">
                 <Pencil className="w-4 h-4 text-[#FF6B8B]" />
-                <span>تعديل اسم الغرفة</span>
+                <span>{t('vrEditNameModalTitle')}</span>
               </h4>
               <button
                 type="button"
@@ -1497,7 +1524,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               maxLength={70}
               required
               autoFocus
-              placeholder="أدخل الاسم الجديد للغرفة..."
+              placeholder={t('vrEditNamePlaceholder')}
               className="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/15 text-sm text-white focus:outline-none focus:border-[#FF6B8B]"
             />
             <div className="flex items-center gap-2">
@@ -1506,14 +1533,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 onClick={() => setShowEditNameModal(false)}
                 className="flex-1 py-2.5 rounded-2xl bg-white/10 text-xs font-bold text-neutral-200"
               >
-                إلغاء
+                {t('cancel')}
               </button>
               <button
                 type="submit"
                 disabled={!editNameValue.trim() || savingName}
                 className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-xs font-extrabold text-white"
               >
-                {savingName ? 'جارٍ الحفظ...' : 'حفظ الاسم'}
+                {savingName ? t('saving') : t('vrSaveNameBtn')}
               </button>
             </div>
           </form>
@@ -1535,15 +1562,15 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             </div>
             <div>
               <h4 className="text-base font-extrabold text-white">
-                تأكيد الصعود على الميكروفون
+                {t('vrMicCostModalTitle')}
               </h4>
               <p className="text-xs text-neutral-300 mt-1.5 leading-relaxed">
-                صاحب الغرفة غير متواجد داخل الغرفة حالياً. للصعود على المقعد وأخذ المايك يتطلب خصم{' '}
-                <span className="text-amber-300 font-extrabold">50 نقطة (50P)</span>{' '}
-                (مشتركو VIP و SVIP و ultimate VIP يصعدون مجاناً).
+                {t('vrMicCostModalDescPrefix')}{' '}
+                <span className="text-amber-300 font-extrabold">{t('vrMicCostPointsHighlight')}</span>{' '}
+                {t('vrMicCostModalDescSuffix')}
               </p>
               <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs font-bold text-amber-200 tabular-nums">
-                <span>رصيدك الحالي: {pointsBalance}P</span>
+                <span>{t('vrCurrentBalanceBadge', { points: pointsBalance })}</span>
               </div>
             </div>
 
@@ -1553,7 +1580,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 onClick={() => setPendingCostSeatIndex(null)}
                 className="flex-1 py-2.5 rounded-2xl bg-white/10 text-xs font-bold text-neutral-200"
               >
-                إلغاء
+                {t('cancel')}
               </button>
               {pointsBalance >= EMPTY_ROOM_MIC_COST ? (
                 <button
@@ -1562,7 +1589,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   onClick={() => void handleConfirmEmptyRoomSeatCost()}
                   className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-xs font-extrabold text-white"
                 >
-                  {payingSeatCost ? 'جارٍ التفعيل...' : 'تأكيد ودفع 50P'}
+                  {payingSeatCost ? t('vrActivating') : t('vrConfirmPayMic')}
                 </button>
               ) : (
                 <button
@@ -1574,7 +1601,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   }}
                   className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-xs font-extrabold text-neutral-950"
                 >
-                  شحن الرصيد / VIP
+                  {t('vrTopUpVipBtn')}
                 </button>
               )}
             </div>
@@ -1613,7 +1640,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 className="w-full py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-xs font-extrabold text-white flex items-center justify-center gap-1.5"
               >
                 <User className="w-3.5 h-3.5 text-[#FF6B8B]" />
-                <span>عرض الملف الشخصي</span>
+                <span>{t('vrViewProfileBtn')}</span>
               </button>
               <button
                 type="button"
@@ -1624,8 +1651,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 <UserX className="w-3.5 h-3.5" />
                 <span>
                   {kickingUserId === hostTargetSeatUser.userId
-                    ? 'جارٍ الطرد...'
-                    : 'طرد من الغرفة'}
+                    ? t('vrKicking')
+                    : t('vrKickFromRoomBtn')}
                 </span>
               </button>
               <button
@@ -1633,7 +1660,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 onClick={() => setHostTargetSeatUser(null)}
                 className="w-full py-2 rounded-2xl text-xs font-bold text-neutral-400 hover:text-white"
               >
-                إلغاء
+                {t('cancel')}
               </button>
             </div>
           </div>
@@ -1654,14 +1681,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#FF6B8B]" />
                 <h4 className="text-sm font-extrabold text-white">
-                  المتواجدون في الغرفة ({roomParticipants.length})
+                  {t('vrAttendeesModalTitle', { count: roomParticipants.length })}
                 </h4>
               </div>
               <button
                 type="button"
                 onClick={() => setShowParticipantsModal(false)}
                 className="w-7 h-7 rounded-full bg-white/10 text-neutral-300 flex items-center justify-center"
-                aria-label="إغلاق"
+                aria-label={t('close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1670,7 +1697,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             <div className="flex-1 overflow-y-auto py-3 space-y-2">
               {roomParticipants.length === 0 ? (
                 <div className="py-8 text-center text-xs text-neutral-400">
-                  لا يوجد متواجدون حالياً
+                  {t('vrNoAttendees')}
                 </div>
               ) : (
                 roomParticipants.map((member) => (
@@ -1686,7 +1713,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                           onSelectUserById(member.userId);
                         }
                       }}
-                      className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-start"
                     >
                       <AvatarWithFrame
                         src={member.avatar}
@@ -1708,14 +1735,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                           {member.isHost && (
                             <span className="px-1.5 py-0.5 rounded-full bg-[#FF6B8B]/25 text-[#FF6B8B] text-[9px] font-extrabold inline-flex items-center gap-0.5 shrink-0">
                               <Crown className="w-2.5 h-2.5" />
-                              <span>صاحب الغرفة</span>
+                              <span>{t('vrRoomHostBadge')}</span>
                             </span>
                           )}
                         </div>
                         <p className="text-[10px] text-neutral-400 mt-0.5">
                           {member.seatIndex !== null
-                            ? `على المقعد #${member.seatIndex + 1}`
-                            : 'مستمع داخل الغرفة'}
+                            ? t('vrOnSeatIndex', { num: member.seatIndex + 1 })
+                            : t('vrRoomListener')}
                         </p>
                       </div>
                     </button>
@@ -1728,7 +1755,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 disabled:opacity-50 transition-colors"
                       >
                         <UserX className="w-3 h-3" />
-                        <span>{kickingUserId === member.userId ? '...' : 'طرد'}</span>
+                        <span>{kickingUserId === member.userId ? '...' : t('vrKickBtn')}</span>
                       </button>
                     )}
                   </div>
@@ -1757,8 +1784,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 <Gift className="w-5 h-5 text-[#FF6B8B]" />
                 <h4 className="text-sm font-extrabold text-white">
                   {giftRecipientUser
-                    ? `اختر هدية إلى ${giftRecipientUser.name}`
-                    : 'اختر المستلم داخل الغرفة'}
+                    ? t('vrChooseGiftFor', { name: giftRecipientUser.name })
+                    : t('vrChooseRecipientTitle')}
                 </h4>
               </div>
               <div className="flex items-center gap-2">
@@ -1788,7 +1815,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     key={candidate.id}
                     type="button"
                     onClick={() => setGiftRecipientUser(candidate)}
-                    className="w-full p-3 rounded-2xl bg-white/6 hover:bg-white/12 border border-white/10 flex items-center justify-between gap-3 text-right transition-colors"
+                    className="w-full p-3 rounded-2xl bg-white/6 hover:bg-white/12 border border-white/10 flex items-center justify-between gap-3 text-start transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <AvatarWithFrame
@@ -1810,12 +1837,12 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                           />
                         </div>
                         <div className="text-[10px] text-neutral-400">
-                          {candidate.id === room.hostId ? 'مضيف الغرفة' : 'على المقعد'}
+                          {candidate.id === room.hostId ? t('vrHostRole') : t('vrOnSeatRole')}
                         </div>
                       </div>
                     </div>
                     <span className="px-2.5 py-1 rounded-full bg-[#FF6B8B] text-white text-[11px] font-extrabold shrink-0">
-                      اختيار
+                      {t('vrSelectBtn')}
                     </span>
                   </button>
                 ))}
@@ -1859,7 +1886,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 <div className="w-8 h-8 rounded-xl bg-[#FF6B8B]/20 text-[#FF6B8B] flex items-center justify-center">
                   <Music className="w-4 h-4" />
                 </div>
-                <h4 className="text-sm font-extrabold text-white">الموسيقى والصوتيات</h4>
+                <h4 className="text-sm font-extrabold text-white">{t('vrMusicModalTitle')}</h4>
               </div>
               <button
                 type="button"
@@ -1870,7 +1897,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               </button>
             </div>
 
-            {/* 3 Tabs: ديناميكي | سعيد | مريح */}
+            {/* 3 Tabs */}
             <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/30 mt-3">
               {MUSIC_CATEGORIES.map((cat) => {
                 const active = draftMusicCategory === cat.id;
@@ -1880,19 +1907,19 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     type="button"
                     onClick={() => {
                       setDraftMusicCategory(cat.id);
-                      const firstInCat = PRESET_MUSIC_TRACKS.find((t) => t.category === cat.id);
+                      const firstInCat = PRESET_MUSIC_TRACKS.find((tr) => tr.category === cat.id);
                       if (firstInCat) {
                         setDraftSourceType('preset');
                         setDraftTrackId(firstInCat.id);
                       }
                     }}
-                    className={`py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                    className={`py-2 px-1 rounded-xl text-xs font-extrabold transition-colors leading-snug ${
                       active
                         ? 'bg-[#FF6B8B] text-white shadow-xs'
                         : 'text-neutral-300 hover:bg-white/5'
                     }`}
                   >
-                    {cat.label}
+                    {t(cat.labelKey)}
                   </button>
                 );
               })}
@@ -1910,16 +1937,16 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                       setDraftSourceType('preset');
                       setDraftTrackId(track.id);
                     }}
-                    className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-right transition-all ${
+                    className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-start transition-all ${
                       selected
                         ? 'bg-[#FF6B8B]/20 border-[#FF6B8B] text-white'
                         : 'bg-white/5 border-white/10 text-neutral-200 hover:bg-white/10'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-extrabold truncate">{track.title}</div>
+                      <div className="text-xs font-extrabold truncate">{t(track.titleKey)}</div>
                       <div className="text-[10px] text-neutral-400 mt-0.5 truncate">
-                        {track.subtitle}
+                        {t(track.subtitleKey)}
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -1950,7 +1977,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-extrabold text-white">
                     <Link2 className="w-4 h-4 text-[#FF6B8B] shrink-0" />
-                    <span>إضافة رابط أغنية</span>
+                    <span>{t('vrMusicAddUrlTitle')}</span>
                   </div>
                   {draftSourceType === 'url' && (
                     <span className="w-5 h-5 rounded-full bg-[#FF6B8B] text-white flex items-center justify-center shrink-0">
@@ -1979,14 +2006,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         setDraftCustomUrl('');
                       }}
                       className="absolute left-2 w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 text-neutral-300 flex items-center justify-center"
-                      aria-label="مسح الرابط"
+                      aria-label={t('vrMusicClearUrlAria')}
                     >
                       <X className="w-3 h-3" />
                     </button>
                   )}
                 </div>
                 <p className="text-[10px] text-neutral-400 leading-relaxed">
-                  أدخل رابطاً صوتياً مباشراً (MP3 / OGG / WAV / M4A) واضغط OK للتشغيل.
+                  {t('vrMusicUrlHint')}
                 </p>
               </div>
 
@@ -1994,7 +2021,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               {localTracks.length > 0 && (
                 <div className="space-y-1.5 pt-1">
                   <div ref={localPlaylistEndRef} className="text-[10px] font-extrabold text-emerald-300 px-1">
-                    الموسيقى المختارة من الهاتف ({localTracks.length})
+                    {t('vrMusicPhoneSelected', { count: localTracks.length })}
                   </div>
                   {localTracks.map((item) => {
                     const selected =
@@ -2011,7 +2038,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                           setDraftLocalTitle(item.title);
                           setDraftTrackId(null);
                         }}
-                        className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-right transition-all ${
+                        className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-start transition-all ${
                           selected
                             ? 'bg-emerald-500/20 border-emerald-400 text-white'
                             : 'bg-white/5 border-white/10 text-neutral-200 hover:bg-white/10'
@@ -2020,7 +2047,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-extrabold truncate">{item.title}</div>
                           <div className="text-[10px] text-emerald-300/90 mt-0.5">
-                            ملف صوتي من الجهاز
+                            {t('vrMusicLocalSubtitle')}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -2057,11 +2084,11 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   onChange={handlePickLocalAudioFile}
                 />
                 <FolderOpen className="w-4 h-4 text-amber-300" />
-                <span>الموسيقى المتواجدة على الهاتف</span>
+                <span>{t('vrMusicPickFromPhone')}</span>
               </label>
             </div>
 
-            {/* Footer Controls: اغلق الموسيقى + OK */}
+            {/* Footer Controls */}
             <div className="pt-2 border-t border-white/10 flex items-center gap-2">
               <button
                 type="button"
@@ -2069,7 +2096,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 className="flex-1 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
               >
                 <VolumeX className="w-4 h-4" />
-                <span>اغلق الموسيقى</span>
+                <span>{t('vrMusicCloseBtn')}</span>
               </button>
               <button
                 type="button"
@@ -2080,7 +2107,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 {loadingAudio ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>جارٍ التشغيل...</span>
+                    <span>{t('vrMusicStarting')}</span>
                   </>
                 ) : (
                   <span>OK</span>

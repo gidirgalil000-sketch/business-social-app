@@ -8,6 +8,7 @@ import { formatSmartLastSeen, isOnlineStatusHidden, isUserActivelyOnline } from 
 import { getLocalizedCountryName } from '../data/countries';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
+import { translateProfileValue } from '../i18n/profileValues';
 import {
   ArrowRight,
   Ban,
@@ -110,19 +111,19 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   const detailItems: { label: string; value: string }[] = [
     user.jobTitle ? { label: t('detailJob'), value: user.jobTitle } : null,
     user.companyName ? { label: t('detailCompany'), value: user.companyName } : null,
-    user.education ? { label: t('detailEducation'), value: user.education } : null,
+    user.education ? { label: t('detailEducation'), value: translateProfileValue(user.education, t) } : null,
     user.school ? { label: t('detailSchool'), value: user.school } : null,
-    user.interestedIn ? { label: t('detailInterestedIn'), value: user.interestedIn } : null,
-    user.styleType ? { label: t('detailStyle'), value: user.styleType } : null,
-    user.appearance ? { label: t('detailAppearance'), value: user.appearance } : null,
-    user.bodyType ? { label: t('detailBodyType'), value: user.bodyType } : null,
-    user.hairColor ? { label: t('detailHairColor'), value: user.hairColor } : null,
-    user.eyeColor ? { label: t('detailEyeColor'), value: user.eyeColor } : null,
+    user.interestedIn ? { label: t('detailInterestedIn'), value: translateProfileValue(user.interestedIn, t) } : null,
+    user.styleType ? { label: t('detailStyle'), value: translateProfileValue(user.styleType, t, 'styleType') } : null,
+    user.appearance ? { label: t('detailAppearance'), value: translateProfileValue(user.appearance, t) } : null,
+    user.bodyType ? { label: t('detailBodyType'), value: translateProfileValue(user.bodyType, t) } : null,
+    user.hairColor ? { label: t('detailHairColor'), value: translateProfileValue(user.hairColor, t, 'hairColor') } : null,
+    user.eyeColor ? { label: t('detailEyeColor'), value: translateProfileValue(user.eyeColor, t, 'eyeColor') } : null,
     user.bloodType ? { label: t('detailBloodType'), value: user.bloodType } : null,
-    user.childrenStatus ? { label: t('detailChildren'), value: user.childrenStatus } : null,
-    user.smoking ? { label: t('detailSmoking'), value: user.smoking } : null,
-    user.drinking ? { label: t('detailDrinking'), value: user.drinking } : null,
-    user.diet ? { label: t('detailDiet'), value: user.diet } : null,
+    user.childrenStatus ? { label: t('detailChildren'), value: translateProfileValue(user.childrenStatus, t) } : null,
+    user.smoking ? { label: t('detailSmoking'), value: translateProfileValue(user.smoking, t) } : null,
+    user.drinking ? { label: t('detailDrinking'), value: translateProfileValue(user.drinking, t) } : null,
+    user.diet ? { label: t('detailDiet'), value: translateProfileValue(user.diet, t) } : null,
   ].filter((item): item is { label: string; value: string } => Boolean(item && item.value.trim()));
 
   const handleCopyId = () => {
@@ -325,8 +326,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     <MapPin className="w-3 h-3 text-[#FF6B8B] shrink-0" />
                     <span>
                       {user.city && countryLabel
-                        ? `${user.city}, ${countryLabel}`
-                        : user.city || countryLabel}
+                        ? `${translateProfileValue(user.city, t)}, ${countryLabel}`
+                        : translateProfileValue(user.city, t) || countryLabel}
                     </span>
                   </span>
 
@@ -356,7 +357,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   </span>
                   {user.statusText && user.statusText !== 'على الإنترنت' && (
                     <span className="px-2 py-0.5 rounded-full bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-[10px] font-bold">
-                      {user.statusText}
+                      {translateProfileValue(user.statusText, t)}
                     </span>
                   )}
                 </div>
@@ -370,7 +371,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   {t('profileBioLabel')}
                 </div>
                 <p className="text-sm text-neutral-800 dark:text-neutral-100 leading-relaxed whitespace-pre-line">
-                  {user.bio}
+                  {user.isOfficialSupport ? t('supportBioOfficial') : user.bio}
                 </p>
               </div>
             )}
@@ -448,7 +449,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 <div className="text-[11px] text-neutral-400">{t('profileZodiacLabel')}</div>
                 <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 flex items-center justify-center gap-1 leading-snug">
                   <Sparkles className="w-3 h-3 text-[#FF6B8B] shrink-0" />
-                  <span>{user.zodiac}</span>
+                  <span>{translateProfileValue(user.zodiac, t)}</span>
                 </div>
               </div>
               <div>
@@ -461,7 +462,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
               <div>
                 <div className="text-[11px] text-neutral-400">{t('profileStatusLabel')}</div>
                 <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate leading-snug">
-                  {user.relationship}
+                  {translateProfileValue(user.relationship, t)}
                 </div>
               </div>
             </div>
@@ -527,7 +528,9 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   <div className="flex items-center gap-2.5 text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed">
                     <GraduationCap className="w-4 h-4 text-[#FF6B8B] shrink-0" />
                     <span>
-                      {[user.education, user.school].filter(Boolean).join(' • ')}
+                      {[translateProfileValue(user.education, t), user.school]
+                        .filter(Boolean)
+                        .join(' • ')}
                     </span>
                   </div>
                 )}
@@ -568,7 +571,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       key={trait}
                       className="px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-xs font-bold leading-snug"
                     >
-                      {trait}
+                      {translateProfileValue(trait, t)}
                     </span>
                   ))}
                 </div>
@@ -587,7 +590,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       key={interest}
                       className="px-2.5 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-semibold leading-snug"
                     >
-                      {interest}
+                      {translateProfileValue(interest, t)}
                     </span>
                   ))}
                 </div>

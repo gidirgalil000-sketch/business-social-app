@@ -1,6 +1,8 @@
 import { AppLanguage } from './types';
+import { EXTRA_TRANSLATIONS } from './extraTranslations';
 
 const en = {
+  ...EXTRA_TRANSLATIONS.en,
   // Common
   appName: 'Business',
   back: 'Back',
@@ -680,6 +682,7 @@ const en = {
 export type TranslationKey = keyof typeof en;
 
 const ar: Record<TranslationKey, string> = {
+  ...EXTRA_TRANSLATIONS.ar,
   // Common
   appName: 'بزنس',
   back: 'رجوع',
@@ -1351,6 +1354,7 @@ const ar: Record<TranslationKey, string> = {
 };
 
 const tr: Partial<Record<TranslationKey, string>> = {
+  ...EXTRA_TRANSLATIONS.tr,
   appName: 'Business',
   back: 'Geri',
   close: 'Kapat',
@@ -2001,6 +2005,7 @@ const tr: Partial<Record<TranslationKey, string>> = {
 };
 
 const fr: Partial<Record<TranslationKey, string>> = {
+  ...EXTRA_TRANSLATIONS.fr,
   appName: 'Business',
   back: 'Retour',
   close: 'Fermer',
@@ -2649,6 +2654,7 @@ const fr: Partial<Record<TranslationKey, string>> = {
 };
 
 const es: Partial<Record<TranslationKey, string>> = {
+  ...EXTRA_TRANSLATIONS.es,
   appName: 'Business',
   back: 'Atrás',
   close: 'Cerrar',
@@ -3313,6 +3319,7 @@ const es: Partial<Record<TranslationKey, string>> = {
 };
 
 const hi: Partial<Record<TranslationKey, string>> = {
+  ...EXTRA_TRANSLATIONS.hi,
   appName: 'Business',
   back: 'वापस',
   close: 'बंद करें',
@@ -3977,6 +3984,7 @@ const hi: Partial<Record<TranslationKey, string>> = {
 };
 
 const zh: Partial<Record<TranslationKey, string>> = {
+  ...EXTRA_TRANSLATIONS.zh,
   appName: 'Business',
   back: '返回',
   close: '关闭',
@@ -4638,6 +4646,7 @@ const zh: Partial<Record<TranslationKey, string>> = {
 };
 
 const ru: Partial<Record<TranslationKey, string>> = {
+  ...EXTRA_TRANSLATIONS.ru,
   appName: 'Business',
   back: 'Назад',
   close: 'Закрыть',

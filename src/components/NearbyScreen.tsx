@@ -26,6 +26,7 @@ import { compareUsersByVipPriority } from '../utils/vipPriority';
 import { NativeFeedAdCard } from './NativeFeedAdCard';
 import { LocationPickerModal } from './LocationPickerModal';
 import { useI18n } from '../i18n';
+import { translateProfileValue } from '../i18n/profileValues';
 import {
   User,
   Heart,
@@ -324,7 +325,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
     if (advancedSearchCost > 0 && pointsBalance < advancedSearchCost) {
       setAdvancedError(
-        `رصيدك غير كافٍ للبحث المتقدم (تحتاج ${advancedSearchCost} نقطة ورصيدك الحالي ${pointsBalance} نقطة). اشحن رصيدك أو قم بالترقية.`
+        t('nearbyAdvInsufficientErr', {
+          cost: advancedSearchCost,
+          balance: pointsBalance,
+        })
       );
       return;
     }
@@ -333,9 +337,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
     try {
       const ok = await onDeductAdvancedSearchPoints(advancedSearchCost);
       if (!ok) {
-        setAdvancedError(
-          `تعذّر إتمام خصم نقاط البحث المتقدم (${advancedSearchCost} نقطة). تأكد من توفر الرصيد الكافي.`
-        );
+        setAdvancedError(t('nearbyAdvDeductErr', { cost: advancedSearchCost }));
         return;
       }
       setAppliedFilters(filters);
@@ -343,7 +345,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       setSubTab('people');
     } catch (err) {
       setAdvancedError(
-        err instanceof Error ? err.message : 'تعذّر تنفيذ البحث المتقدم الآن.'
+        err instanceof Error ? err.message : t('nearbyAdvFallbackErr')
       );
     } finally {
       setApplyingAdvanced(false);
@@ -362,7 +364,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       setIdQuery((prev) => prev.slice(0, -1));
     } else if (key === 'OK') {
       if (!idQuery.trim()) {
-        setIdError('أدخل رقم ID للبحث');
+        setIdError(t('nearbyIdMissingErr'));
         return;
       }
       const match = users.find((u) => u.numericId === idQuery.trim());
@@ -371,7 +373,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
         setIdQuery('');
         onSelectUser(match);
       } else {
-        setIdError(`لم يتم العثور على مستخدم برقم ID: ${idQuery}`);
+        setIdError(t('nearbyIdNotFoundErr', { id: idQuery }));
       }
     } else if (idQuery.length < 10) {
       setIdQuery((prev) => prev + key);
@@ -381,21 +383,21 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const handleCreateGroupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isAtGroupLimit) {
-      setCreateGroupError(
-        `وصلت إلى الحد الأقصى المسموح به (${
-          maxGroupsAllowed === 1 ? 'مجموعة واحدة فقط' : `${maxGroupsAllowed} مجموعات`
-        }) لعضويتك الحالية.`
-      );
+      const limitText =
+        maxGroupsAllowed === 1
+          ? t('nearbyGroupLimitOne')
+          : t('nearbyGroupLimitMany', { count: maxGroupsAllowed });
+      setCreateGroupError(t('nearbyGroupLimitErr', { limit: limitText }));
       return;
     }
     const cleanName = newGroupName.trim();
     const cleanDesc = newGroupDesc.trim();
     if (cleanName.length < 3) {
-      setCreateGroupError('يرجى كتابة اسم واضح للمجموعة لا يقل عن 3 أحرف.');
+      setCreateGroupError(t('nearbyGroupNameShortErr'));
       return;
     }
     if (cleanDesc.length < 6) {
-      setCreateGroupError('يرجى كتابة وصف واضح يوضح فكرة ونشاط المجموعة.');
+      setCreateGroupError(t('nearbyGroupDescShortErr'));
       return;
     }
 
@@ -415,13 +417,13 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       if (!result.ok) {
         if (result.reason === 'limit_reached') {
           const allowed = result.maxAllowed ?? maxGroupsAllowed;
-          setCreateGroupError(
-            `وصلت إلى الحد الأقصى المسموح به (${
-              allowed === 1 ? 'مجموعة واحدة فقط' : `${allowed} مجموعات`
-            }) لعضويتك الحالية.`
-          );
+          const limitText =
+            allowed === 1
+              ? t('nearbyGroupLimitOne')
+              : t('nearbyGroupLimitMany', { count: allowed });
+          setCreateGroupError(t('nearbyGroupLimitErr', { limit: limitText }));
         } else {
-          setCreateGroupError('تعذر إنشاء المجموعة حالياً، يرجى المحاولة مرة أخرى.');
+          setCreateGroupError(t('nearbyGroupCreateErr'));
         }
         return;
       }
@@ -585,17 +587,18 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     <p className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 leading-relaxed">
                       {locationPermission === 'denied'
                         ? isValidCoordinates(currentUser.latitude, currentUser.longitude)
-                          ? 'إذن الموقع غير مفعّل — نعرض المسافات بناءً على آخر موقع مسجل لك.'
-                          : `إذن الموقع غير مفعّل — نعرض المسافات التقريبية بناءً على مدينتك (${
-                              currentUser.city?.trim() ||
-                              getLocalizedCountryName(
-                                currentUser.countryCode,
-                                currentUser.countryNameAr,
-                                isRtl
-                              ) ||
-                              'المسجلة'
-                            }).`
-                        : 'فعّل الموقع الجغرافي لحساب المسافة الحقيقية بينك وبين الأعضاء القريبين بدقة.'}
+                          ? t('nearbyLocDeniedSaved')
+                          : t('nearbyLocDeniedCity', {
+                              city:
+                                currentUser.city?.trim() ||
+                                getLocalizedCountryName(
+                                  currentUser.countryCode,
+                                  currentUser.countryNameAr,
+                                  isRtl
+                                ) ||
+                                t('nearbyLocRegisteredFallback'),
+                            })
+                        : t('nearbyLocPromptEnable')}
                     </p>
                   </div>
                 </div>
@@ -688,7 +691,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                   presenceNowMs,
                                   language
                                 )}
-                                {showDistance ? ` • ${user.distanceLabel}` : ''}
+                                {showDistance
+                                  ? ` • ${translateProfileValue(user.distanceLabel, t)}`
+                                  : ''}
                               </span>
                             </div>
 
@@ -716,7 +721,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       )}
 
                       <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-300 line-clamp-1">
-                        {user.bio}
+                        {user.isOfficialSupport ? t('supportBioOfficial') : user.bio}
                       </p>
                           </div>
                         </>
@@ -737,7 +742,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             {/* Created Groups Quota Bar */}
             <div className="px-4 py-2.5 bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 text-[11px]">
               <span className="font-bold text-neutral-600 dark:text-neutral-300 tabular-nums">
-                مجموعاتك المنشأة:{' '}
+                {t('nearbyCreatedGroupsLabel')}{' '}
                 <span className="text-[#FF6B8B] font-extrabold">{createdGroupsCount}</span> /{' '}
                 {maxGroupsAllowed}
               </span>
@@ -748,15 +753,17 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold hover:bg-amber-500/25 transition-colors"
                 >
                   <Crown className="w-3 h-3" />
-                  <span>ترقية لإنشاء المزيد</span>
+                  <span>{t('nearbyUpgradeMoreGroups')}</span>
                 </button>
               ) : (
                 <span className="text-neutral-400 dark:text-neutral-500 font-semibold">
                   {currentUserTier === 'none'
-                    ? 'مجموعة واحدة للعادي · حتى 3 للمشتركين'
+                    ? t('nearbyGroupsQuotaFree')
                     : currentUserTier === 'vip'
-                    ? 'حد VIP: مجموعتان'
-                    : `حد ${currentUserTier === 'ultimate' ? 'ultimate VIP' : 'SVIP'}: 3 مجموعات`}
+                    ? t('nearbyGroupsQuotaVip')
+                    : t('nearbyGroupsQuotaHigh', {
+                        tier: currentUserTier === 'ultimate' ? 'ultimate VIP' : 'SVIP',
+                      })}
                 </span>
               )}
             </div>
@@ -812,7 +819,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                 </span>
                                 {isBannedFromGroup && (
                                   <span className="px-1.5 py-0.5 rounded-md bg-rose-500/10 text-rose-500 text-[10px] font-bold shrink-0">
-                                    محظور
+                                    {t('nearbyGroupBannedBadge')}
                                   </span>
                                 )}
                               </div>
@@ -920,9 +927,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         <AgeGenderBadge gender={user.gender} age={user.age} />
                       </div>
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1">
-                        {user.city}
+                        {translateProfileValue(user.city, t)}
                         {user.privacySettings?.showDistance !== false
-                          ? ` · ${user.distanceLabel}`
+                          ? ` · ${translateProfileValue(user.distanceLabel, t)}`
                           : ''}
                       </p>
                     </div>
@@ -1020,7 +1027,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
                   <div>
                     <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                      المسافة
+                      {t('nearbyDistanceLabel')}
                     </label>
                     <select
                       value={filters.maxDistanceKm ?? ''}
@@ -1032,7 +1039,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       }
                       className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                     >
-                      <option value="">لا أفضلية</option>
+                      <option value="">{t('nearbyNoPreference')}</option>
                       <option value="0.2">200 m</option>
                       <option value="2">2 km</option>
                       <option value="5">5 km</option>
@@ -1044,7 +1051,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
                   <div>
                     <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                      آخر نشاط
+                      {t('nearbyLastActiveLabel')}
                     </label>
                     <select
                       value={filters.lastActiveHours ?? ''}
@@ -1056,10 +1063,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       }
                       className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                     >
-                      <option value="">لا أفضلية</option>
-                      <option value="0.25">على الإنترنت الآن</option>
-                      <option value="1">خلال ساعة</option>
-                      <option value="24">خلال 24 ساعة</option>
+                      <option value="">{t('nearbyNoPreference')}</option>
+                      <option value="0.25">{t('nearbyOnlineFilterNow')}</option>
+                      <option value="1">{t('nearbyWithin1Hour')}</option>
+                      <option value="24">{t('nearbyWithin24Hours')}</option>
                     </select>
                   </div>
 
@@ -1088,11 +1095,13 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <div className="p-3 rounded-2xl bg-[#FF6B8B]/10 dark:bg-[#FF6B8B]/15 border border-[#FF6B8B]/30 flex items-center justify-between gap-2.5">
                     <div className="min-w-0 space-y-0.5">
                       <p className="text-[11px] font-extrabold text-neutral-900 dark:text-white leading-relaxed">
-                        2 نقطة للمستخدم العادي — 1 نقطة لـ VIP — مجاناً لـ SVIP و Ultimate VIP
+                        {t('nearbySearchPricingBanner')}
                       </p>
                       <p className="text-[11px] font-bold text-[#FF6B8B] tabular-nums">
-                        رصيدك: {pointsBalance}P · تكلفة التنفيذ:{' '}
-                        {advancedSearchCost === 0 ? 'مجاناً' : `${advancedSearchCost} نقطة`}
+                        {t('nearbySearchBalanceCost', { balance: pointsBalance })}{' '}
+                        {advancedSearchCost === 0
+                          ? t('nearbyFreeLabel')
+                          : t('nearbyCostPoints', { cost: advancedSearchCost })}
                       </p>
                     </div>
                     <button
@@ -1103,7 +1112,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       }}
                       className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shrink-0 transition-colors"
                     >
-                      ترقية
+                      {t('nearbyUpgradeBtn')}
                     </button>
                   </div>
 
@@ -1117,13 +1126,13 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   {/* 2A. Gender */}
                   <div>
                     <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1.5">
-                      الجنس
+                      {t('genderLabel')}
                     </label>
                     <div className="grid grid-cols-3 gap-2">
                       {[
-                        { id: 'female', label: 'أنثى' },
-                        { id: 'male', label: 'ذكر' },
-                        { id: 'all', label: 'لا أفضلية' },
+                        { id: 'female', label: t('female') },
+                        { id: 'male', label: t('male') },
+                        { id: 'all', label: t('nearbyNoPreference') },
                       ].map((opt) => (
                         <button
                           key={opt.id}
@@ -1134,7 +1143,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                               gender: opt.id as SearchFilters['gender'],
                             }))
                           }
-                          className={`py-2 rounded-xl text-xs font-bold border transition-colors ${
+                          className={`py-2 px-1 rounded-xl text-xs font-bold border transition-colors leading-snug ${
                             filters.gender === opt.id
                               ? 'border-[#FF6B8B] bg-[#FF6B8B]/10 text-[#FF6B8B]'
                               : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
@@ -1146,17 +1155,20 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     </div>
                   </div>
 
-                  {/* 2B. Age Slider with "لا أفضلية" */}
+                  {/* 2B. Age Slider with "No preference" */}
                   <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-[#161616] border border-neutral-100 dark:border-neutral-800 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
-                        العمر
+                        {t('nearbyAgeLabel')}
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
                           {filters.minAge === null && filters.maxAge === null
-                            ? 'لا أفضلية'
-                            : `من ${filters.minAge ?? 18} إلى ${filters.maxAge ?? 65} سنة`}
+                            ? t('nearbyNoPreference')
+                            : t('nearbyAgeRangeValue', {
+                                min: filters.minAge ?? 18,
+                                max: filters.maxAge ?? 65,
+                              })}
                         </span>
                         {(filters.minAge !== null || filters.maxAge !== null) && (
                           <button
@@ -1166,7 +1178,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                             }
                             className="px-2 py-0.5 rounded-lg bg-neutral-200/80 dark:bg-neutral-800 text-[10px] font-bold text-neutral-700 dark:text-neutral-300"
                           >
-                            لا أفضلية
+                            {t('nearbyNoPreference')}
                           </button>
                         )}
                       </div>
@@ -1175,7 +1187,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <div className="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400 mb-1 tabular-nums">
-                          <span>من عمر</span>
+                          <span>{t('nearbyMinAgeLabel')}</span>
                           <span>{filters.minAge ?? 18}</span>
                         </div>
                         <input
@@ -1196,7 +1208,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       </div>
                       <div>
                         <div className="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400 mb-1 tabular-nums">
-                          <span>إلى عمر</span>
+                          <span>{t('nearbyMaxAgeLabel')}</span>
                           <span>{filters.maxAge ?? 65}</span>
                         </div>
                         <input
@@ -1221,13 +1233,13 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   {/* 2C. Location: Quick Options + Country + City */}
                   <div className="space-y-2">
                     <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300">
-                      الموقع (الدولة / المدينة)
+                      {t('nearbyLocationLabel')}
                     </label>
                     <div className="grid grid-cols-3 gap-2">
                       {[
-                        { id: 'all' as const, label: 'لا أفضلية' },
-                        { id: 'same-city' as const, label: 'نفس المدينة' },
-                        { id: 'same-country' as const, label: 'نفس البلد' },
+                        { id: 'all' as const, label: t('nearbyNoPreference') },
+                        { id: 'same-city' as const, label: t('nearbySameCity') },
+                        { id: 'same-country' as const, label: t('nearbySameCountry') },
                       ].map((locOpt) => {
                         const active = filters.locationScope === locOpt.id;
                         return (
@@ -1258,7 +1270,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                 }));
                               }
                             }}
-                            className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-colors ${
+                            className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-colors leading-snug ${
                               active
                                 ? 'border-[#FF6B8B] bg-[#FF6B8B]/10 text-[#FF6B8B]'
                                 : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
@@ -1283,7 +1295,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         }
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                       >
-                        <option value="">جميع الدول</option>
+                        <option value="">{t('nearbyAllCountries')}</option>
                         {COUNTRIES.map((c) => {
                           const label = isRtl ? c.nameAr : c.nameEn;
                           return (
@@ -1305,10 +1317,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         }
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                       >
-                        <option value="">لا أفضلية</option>
+                        <option value="">{t('nearbyNoPreference')}</option>
                         {availableCities.map((city) => (
                           <option key={city} value={city}>
-                            {city}
+                            {translateProfileValue(city, t)}
                           </option>
                         ))}
                       </select>
@@ -1318,7 +1330,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   {/* 2D. Last Active */}
                   <div>
                     <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                      آخر نشاط
+                      {t('nearbyLastActiveLabel')}
                     </label>
                     <select
                       value={filters.lastActiveHours ?? ''}
@@ -1330,11 +1342,11 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       }
                       className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                     >
-                      <option value="">لا أفضلية</option>
-                      <option value="0.25">على الإنترنت الآن</option>
-                      <option value="1">خلال ساعة</option>
-                      <option value="24">خلال 24 ساعة</option>
-                      <option value="168">خلال أسبوع</option>
+                      <option value="">{t('nearbyNoPreference')}</option>
+                      <option value="0.25">{t('nearbyOnlineFilterNow')}</option>
+                      <option value="1">{t('nearbyWithin1Hour')}</option>
+                      <option value="24">{t('nearbyWithin24Hours')}</option>
+                      <option value="168">{t('nearbyWithinWeek')}</option>
                     </select>
                   </div>
 
@@ -1342,11 +1354,13 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-[#161616] border border-neutral-100 dark:border-neutral-800 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
-                        الحد الأدنى للطول
+                        {t('nearbyMinHeightLabel')}
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
-                          {filters.minHeight === null ? 'لا أفضلية' : `${filters.minHeight}+ سم`}
+                          {filters.minHeight === null
+                            ? t('nearbyNoPreference')
+                            : `${filters.minHeight}+ ${t('profileCmUnit')}`}
                         </span>
                         {filters.minHeight !== null && (
                           <button
@@ -1354,7 +1368,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                             onClick={() => setFilters((f) => ({ ...f, minHeight: null }))}
                             className="px-2 py-0.5 rounded-lg bg-neutral-200/80 dark:bg-neutral-800 text-[10px] font-bold text-neutral-700 dark:text-neutral-300"
                           >
-                            لا أفضلية
+                            {t('nearbyNoPreference')}
                           </button>
                         )}
                       </div>
@@ -1379,7 +1393,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                        هدف التواصل / الارتباط
+                        {t('nearbyRelationshipGoalLabel')}
                       </label>
                       <select
                         value={filters.relationship}
@@ -1388,10 +1402,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         }
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                       >
-                        <option value="">لا أفضلية</option>
+                        <option value="">{t('nearbyNoPreference')}</option>
                         {RELATIONSHIP_OPTIONS.filter((r) => r !== 'لا أفضلية').map((r) => (
                           <option key={r} value={r}>
-                            {r}
+                            {translateProfileValue(r, t)}
                           </option>
                         ))}
                       </select>
@@ -1399,17 +1413,17 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
                     <div>
                       <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                        البرج
+                        {t('nearbyZodiacLabel')}
                       </label>
                       <select
                         value={filters.zodiac}
                         onChange={(e) => setFilters((f) => ({ ...f, zodiac: e.target.value }))}
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                       >
-                        <option value="">لا أفضلية</option>
+                        <option value="">{t('nearbyNoPreference')}</option>
                         {ZODIAC_SIGNS.map((z) => (
                           <option key={z} value={z}>
-                            {z}
+                            {translateProfileValue(z, t)}
                           </option>
                         ))}
                       </select>
@@ -1420,7 +1434,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                        المؤهل العلمي
+                        {t('nearbyEducationLabel')}
                       </label>
                       <select
                         value={filters.education}
@@ -1429,10 +1443,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         }
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100"
                       >
-                        <option value="">لا أفضلية</option>
+                        <option value="">{t('nearbyNoPreference')}</option>
                         {EDUCATION_OPTIONS.map((edu) => (
                           <option key={edu} value={edu}>
-                            {edu}
+                            {translateProfileValue(edu, t)}
                           </option>
                         ))}
                       </select>
@@ -1440,7 +1454,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
                     <div>
                       <label className="block text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1">
-                        الوظيفة
+                        {t('nearbyJobLabel')}
                       </label>
                       <input
                         type="text"
@@ -1448,7 +1462,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         onChange={(e) =>
                           setFilters((f) => ({ ...f, jobQuery: e.target.value }))
                         }
-                        placeholder="لا أفضلية"
+                        placeholder={t('nearbyNoPreference')}
                         maxLength={60}
                         className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-none focus:border-[#FF6B8B]"
                       />

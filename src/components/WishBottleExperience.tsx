@@ -40,9 +40,16 @@ import {
 type BottleView = 'home' | 'compose' | 'read' | 'mailbox' | 'chat';
 type MailboxTab = 'messages' | 'my-bottles';
 
+type BottleThemeLabelKey =
+  | 'wbThemeOcean'
+  | 'wbThemeSunset'
+  | 'wbThemeAmber'
+  | 'wbThemeLavender'
+  | 'wbThemeMint';
+
 interface BottleThemeConfig {
   id: BottleThemeId;
-  label: string;
+  labelKey: BottleThemeLabelKey;
   swatchClass: string;
   cardBgClass: string;
   textClass: string;
@@ -53,7 +60,7 @@ interface BottleThemeConfig {
 const BOTTLE_THEMES: BottleThemeConfig[] = [
   {
     id: 'ocean-teal',
-    label: 'نسيم البحر',
+    labelKey: 'wbThemeOcean',
     swatchClass: 'bg-cyan-500',
     cardBgClass:
       'bg-gradient-to-br from-[#E6FAFC] via-[#F2FDFF] to-[#D9F4F7] dark:from-[#0E2F38] dark:via-[#113944] dark:to-[#0C262E]',
@@ -63,7 +70,7 @@ const BOTTLE_THEMES: BottleThemeConfig[] = [
   },
   {
     id: 'sunset-coral',
-    label: 'غروب دافئ',
+    labelKey: 'wbThemeSunset',
     swatchClass: 'bg-[#FF6B8B]',
     cardBgClass:
       'bg-gradient-to-br from-[#FFF0F3] via-[#FFF8F9] to-[#FFE3EA] dark:from-[#3A1924] dark:via-[#431D2A] dark:to-[#2F131D]',
@@ -73,7 +80,7 @@ const BOTTLE_THEMES: BottleThemeConfig[] = [
   },
   {
     id: 'amber-sand',
-    label: 'ورق الشاطئ',
+    labelKey: 'wbThemeAmber',
     swatchClass: 'bg-amber-400',
     cardBgClass:
       'bg-gradient-to-br from-[#FFF8E7] via-[#FFFDF7] to-[#FDEEC9] dark:from-[#342815] dark:via-[#3B2E19] dark:to-[#2B2111]',
@@ -83,7 +90,7 @@ const BOTTLE_THEMES: BottleThemeConfig[] = [
   },
   {
     id: 'lavender-twilight',
-    label: 'أمواج المساء',
+    labelKey: 'wbThemeLavender',
     swatchClass: 'bg-indigo-400',
     cardBgClass:
       'bg-gradient-to-br from-[#F2F1FF] via-[#FAF9FF] to-[#E5E3FF] dark:from-[#211E3F] dark:via-[#28244B] dark:to-[#1B1835]',
@@ -93,7 +100,7 @@ const BOTTLE_THEMES: BottleThemeConfig[] = [
   },
   {
     id: 'mint-breeze',
-    label: 'صفاء الفجر',
+    labelKey: 'wbThemeMint',
     swatchClass: 'bg-emerald-400',
     cardBgClass:
       'bg-gradient-to-br from-[#E9FBF3] via-[#F5FEFA] to-[#D6F5E7] dark:from-[#123328] dark:via-[#173D30] dark:to-[#0E2920]',
@@ -103,32 +110,26 @@ const BOTTLE_THEMES: BottleThemeConfig[] = [
   },
 ];
 
-const BOTTLE_SUGGESTIONS: string[] = [
-  'مرحباً يا غريب! أتمنى أن يصلك هذا السلام مع نسيم البحر، كيف كان يومك اليوم؟',
-  'لو كنت تستطيع السفر الآن إلى أي مدينة عربية، أي مدينة ستختار ولماذا؟',
-  'أرسل هذه الزجاجة لأبحث عن صديق صادق يشاركني الحديث في أوقات الفراغ والقهوة.',
-  'ما هو أجمل هدف تسعى لتحقيقه هذه السنة؟ شاركني أمنيتك!',
-  'أحياناً نحتاج فقط إلى مساحة هادئة وكلمة طيبة من شخص لا يعرفنا... مساؤك خير.',
-  'أهلاً بمن التقط زجاجتي! ما هي الأغنية أو الكتاب الذي لا تمل منه أبداً؟',
-];
+const BOTTLE_SUGGESTION_KEYS = [
+  'wbSug1',
+  'wbSug2',
+  'wbSug3',
+  'wbSug4',
+  'wbSug5',
+  'wbSug6',
+] as const;
 
-const REPORT_REASONS: string[] = [
-  'ألفاظ مسيئة أو غير لائقة',
-  'إزعاج أو تحرش',
-  'روابط مشبوهة أو ترويج تجاري',
-  'انتحال شخصية أو معلومات مضللة',
-];
+const REPORT_REASON_KEYS = [
+  'wbReport1',
+  'wbReport2',
+  'wbReport3',
+  'wbReport4',
+] as const;
 
 const MAX_MESSAGE_LENGTH = 300;
 
 function getThemeConfig(id?: BottleThemeId): BottleThemeConfig {
   return BOTTLE_THEMES.find((t) => t.id === id) || BOTTLE_THEMES[0];
-}
-
-function formatGenderPreferenceLabel(pref: BottleGenderPreference): string {
-  if (pref === 'male') return 'ذكر';
-  if (pref === 'female') return 'أنثى';
-  return 'لا أفضلية';
 }
 
 const BottleArtSvg: React.FC<{ color?: string; className?: string }> = ({
@@ -250,13 +251,28 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
   const [removingChat, setRemovingChat] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
+  const bottleSuggestions = useMemo(
+    () => BOTTLE_SUGGESTION_KEYS.map((key) => t(key)),
+    [t]
+  );
+  const reportReasons = useMemo(
+    () => REPORT_REASON_KEYS.map((key) => t(key)),
+    [t]
+  );
+
+  const formatGenderPreferenceLabel = (pref: BottleGenderPreference): string => {
+    if (pref === 'male') return t('male');
+    if (pref === 'female') return t('pvGenderFemale');
+    return t('wbPrefAnyShort');
+  };
+
   // Report modal state (usable from Read Bottle screen or Bottle Chat options)
   const [reportTarget, setReportTarget] = useState<{
     user: UserProfile;
     bottleId?: string;
     fromReadScreen?: boolean;
   } | null>(null);
-  const [selectedReportReason, setSelectedReportReason] = useState(REPORT_REASONS[0]);
+  const [selectedReportReasonIdx, setSelectedReportReasonIdx] = useState(0);
 
   const activeChat = useMemo(
     () =>
@@ -392,9 +408,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
     try {
       await onUpdateGenderPreference(pref);
       setPrefSheetOpen(false);
-      onToast(`تم تحديث تفضيل الزجاجات إلى: ${formatGenderPreferenceLabel(pref)}`);
+      onToast(t('wbToastPrefUpdated', { pref: formatGenderPreferenceLabel(pref) }));
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'تعذّر حفظ التفضيل.');
+      onToast(err instanceof Error ? err.message : t('wbToastPrefSaveErr'));
     } finally {
       setSavingPref(false);
     }
@@ -404,7 +420,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
     if (isCatchingAnimation) return;
 
     if (remainingCatchCount <= 0) {
-      onToast(`استهلكت الحد اليومي لالتقاط الزجاجات (${MAX_BOTTLES_CAUGHT_PER_DAY} زجاجة اليوم). عُد غداً!`);
+      onToast(t('wbToastCatchLimit', { max: MAX_BOTTLES_CAUGHT_PER_DAY }));
       return;
     }
 
@@ -428,10 +444,12 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
     if (genderMatched.length === 0) {
       if (effectiveGenderPref !== 'any' && baseCandidates.length > 0) {
         onToast(
-          `لا توجد زجاجات من تفضيل "${formatGenderPreferenceLabel(effectiveGenderPref)}" في البحر الآن، جرّب "لا أفضلية" أو عاود المحاولة لاحقاً.`
+          t('wbToastNoGenderMatch', {
+            pref: formatGenderPreferenceLabel(effectiveGenderPref),
+          })
         );
       } else {
-        onToast('البحر هادئ الآن ولا توجد زجاجات جديدة! أرسل زجاجتك أو حاول بعد قليل.');
+        onToast(t('wbToastSeaQuiet'));
       }
       return;
     }
@@ -448,7 +466,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
       setCaughtBottle(picked);
       setView('read');
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'تعذّر التقاط الزجاجة الآن.');
+      onToast(err instanceof Error ? err.message : t('wbToastCatchErr'));
     } finally {
       setIsCatchingAnimation(false);
     }
@@ -458,12 +476,12 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
     e.preventDefault();
     if (sendingBottle) return;
     if (remainingSendCount <= 0) {
-      onToast(`وصلت للحد الأقصى اليومي (${MAX_BOTTLES_SENT_PER_DAY} زجاجات في اليوم). سيتجدد رصيدك غداً.`);
+      onToast(t('wbToastSendLimit', { max: MAX_BOTTLES_SENT_PER_DAY }));
       return;
     }
     const clean = composeText.trim();
     if (!clean) {
-      onToast('اكتب رسالة جميلة داخل الزجاجة أولاً.');
+      onToast(t('wbToastEmptyMsg'));
       return;
     }
     setSendingBottle(true);
@@ -472,7 +490,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
       setComposeText('');
       setView('home');
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'تعذّر إرسال الزجاجة في البحر.');
+      onToast(err instanceof Error ? err.message : t('wbToastSendErr'));
     } finally {
       setSendingBottle(false);
     }
@@ -494,7 +512,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
         setView('mailbox');
       }
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'تعذّر الاحتفاظ بالزجاجة.');
+      onToast(err instanceof Error ? err.message : t('wbToastKeepErr'));
       setCaughtBottle(null);
       setView('home');
     } finally {
@@ -509,7 +527,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
       await onTossBackBottle(caughtBottle);
       setCaughtBottle(null);
       setView('home');
-      onToast('أعدت الزجاجة إلى أمواج البحر.');
+      onToast(t('wbToastTossedBack'));
     } finally {
       setThrowingBack(false);
     }
@@ -525,7 +543,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
       await onSendBottleChatMessage(activeChat.id, text);
     } catch (err) {
       setChatInput(text);
-      onToast(err instanceof Error ? err.message : 'تعذّر إرسال الرسالة.');
+      onToast(err instanceof Error ? err.message : t('wbToastChatSendErr'));
     } finally {
       setSendingChatMsg(false);
     }
@@ -542,9 +560,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
       setFallbackActiveChat(null);
       setMailboxTab('messages');
       setView('mailbox');
-      onToast('تمت إزالة محادثة الزجاجة.');
+      onToast(t('wbToastChatRemoved'));
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'تعذّر إزالة المحادثة.');
+      onToast(err instanceof Error ? err.message : t('wbToastChatRemoveErr'));
     } finally {
       setRemovingChat(false);
     }
@@ -552,7 +570,8 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
 
   const handleConfirmReport = async () => {
     if (!reportTarget) return;
-    onReportBottleUser(reportTarget.user, `بلاغ زجاجة أمنيات: ${selectedReportReason}`);
+    const reasonText = reportReasons[selectedReportReasonIdx] || reportReasons[0];
+    onReportBottleUser(reportTarget.user, t('wbReportPrefix', { reason: reasonText }));
     const wasFromRead = reportTarget.fromReadScreen;
     const bottleRef = caughtBottle;
     setReportTarget(null);
@@ -564,9 +583,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
   };
 
   const cycleSuggestion = () => {
-    const nextIdx = (suggestionIdx + 1) % BOTTLE_SUGGESTIONS.length;
+    const nextIdx = (suggestionIdx + 1) % bottleSuggestions.length;
     setSuggestionIdx(nextIdx);
-    setComposeText(BOTTLE_SUGGESTIONS[nextIdx].slice(0, MAX_MESSAGE_LENGTH));
+    setComposeText(bottleSuggestions[nextIdx].slice(0, MAX_MESSAGE_LENGTH));
   };
 
   const currentComposeTheme = getThemeConfig(composeTheme);
@@ -638,7 +657,8 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-amber-200 shrink-0" />
                 <span>
-                  الرغبة في التعرف على: <strong className="text-amber-200">{formatGenderPreferenceLabel(effectiveGenderPref)}</strong>
+                  {t('wbPrefLabel')}{' '}
+                  <strong className="text-amber-200">{formatGenderPreferenceLabel(effectiveGenderPref)}</strong>
                 </span>
                 {!isVipSubscriber && (
                   <Lock className="w-3 h-3 text-amber-200/90 shrink-0" />
@@ -646,7 +666,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               </button>
 
               <div className="text-[11px] font-bold text-cyan-100/90 tabular-nums shrink-0">
-                في البحر: {floatingBottles.filter((b) => b.authorId !== currentUser.id).length}
+                {t('wbInSeaCount', {
+                  count: floatingBottles.filter((b) => b.authorId !== currentUser.id).length,
+                })}
               </div>
             </div>
 
@@ -697,7 +719,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   onClick={handleTriggerCatch}
                   disabled={isCatchingAnimation}
                   className="absolute left-3 top-6 p-2 rounded-3xl hover:bg-white/10 active:scale-95 transition-transform animate-bottle-bob-slow"
-                  aria-label="التقاط زجاجة عائمة"
+                  aria-label={t('wbCatchFloatingAria')}
                   style={{ animationDelay: '-1.4s' }}
                 >
                   <BottleArtSvg color="#FDA4AF" className="w-16 h-16 drop-shadow-lg opacity-90" />
@@ -711,11 +733,11 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   className={`group relative p-5 rounded-full bg-white/10 border border-white/20 backdrop-blur-xs shadow-xl active:scale-95 transition-transform ${
                     isCatchingAnimation ? 'scale-110 opacity-75' : 'animate-bottle-bob'
                   }`}
-                  aria-label="التقاط زجاجة عشوائية من البحر"
+                  aria-label={t('wbCatchRandomAria')}
                 >
                   <BottleArtSvg color="#5EEAD4" className="w-24 h-24 drop-shadow-xl" />
                   <span className="mt-1 block text-xs font-extrabold text-white">
-                    {isCatchingAnimation ? 'جارٍ سحب الزجاجة...' : 'اضغط لالتقاط زجاجة'}
+                    {isCatchingAnimation ? t('wbCatchingBtn') : t('wbTapToCatch')}
                   </span>
                 </button>
 
@@ -725,7 +747,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   onClick={handleTriggerCatch}
                   disabled={isCatchingAnimation}
                   className="absolute right-4 bottom-8 p-2 rounded-3xl hover:bg-white/10 active:scale-95 transition-transform animate-bottle-bob-slow"
-                  aria-label="التقاط زجاجة عائمة"
+                  aria-label={t('wbCatchFloatingAria')}
                   style={{ animationDelay: '-2.7s' }}
                 >
                   <BottleArtSvg color="#FDE68A" className="w-14 h-14 drop-shadow-lg opacity-90" />
@@ -746,10 +768,13 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   <Compass className="w-5 h-5 text-teal-600 shrink-0" />
                   <div className={isRtl ? 'text-right' : 'text-left'}>
                     <div className="text-xs font-extrabold leading-snug">
-                      التقاط زجاجة
+                      {t('wbCatchBtnTitle')}
                     </div>
                     <div className="text-[10px] font-bold text-slate-500 tabular-nums leading-snug">
-                      المتبقي: {remainingCatchCount} / {MAX_BOTTLES_CAUGHT_PER_DAY}
+                      {t('wbRemainingQuota', {
+                        rem: remainingCatchCount,
+                        max: MAX_BOTTLES_CAUGHT_PER_DAY,
+                      })}
                     </div>
                   </div>
                 </button>
@@ -762,10 +787,13 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   <Edit3 className="w-5 h-5 text-white shrink-0" />
                   <div className={isRtl ? 'text-right' : 'text-left'}>
                     <div className="text-xs font-extrabold leading-snug">
-                      كتابة زجاجة
+                      {t('wbWriteBtnTitle')}
                     </div>
                     <div className="text-[10px] font-bold text-rose-100 tabular-nums leading-snug">
-                      المتبقي: {remainingSendCount} / {MAX_BOTTLES_SENT_PER_DAY}
+                      {t('wbRemainingQuota', {
+                        rem: remainingSendCount,
+                        max: MAX_BOTTLES_SENT_PER_DAY,
+                      })}
                     </div>
                   </div>
                 </button>
@@ -782,10 +810,13 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <Waves className="w-4 h-4 text-cyan-200" />
-                  <span>قائمة الرسائل وزجاجاتي</span>
+                  <span>{t('wbMailboxShortcutTitle')}</span>
                 </span>
                 <span className="text-[11px] text-cyan-100 tabular-nums">
-                  {bottleChats.length} محادثة · {mySentBottles.length} مرسلة
+                  {t('wbMailboxShortcutSummary', {
+                    chats: bottleChats.length,
+                    sent: mySentBottles.length,
+                  })}
                 </span>
               </button>
             </div>
@@ -808,10 +839,13 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               </button>
               <div className="text-center">
                 <h2 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                  كتابة زجاجة أمنيات
+                  {t('wbComposeTitle')}
                 </h2>
                 <p className="text-[11px] text-neutral-500 dark:text-neutral-400 tabular-nums">
-                  المتبقي اليوم: {remainingSendCount} من {MAX_BOTTLES_SENT_PER_DAY} زجاجات
+                  {t('wbComposeRemaining', {
+                    rem: remainingSendCount,
+                    max: MAX_BOTTLES_SENT_PER_DAY,
+                  })}
                 </p>
               </div>
               <div className="w-[44px]" />
@@ -824,7 +858,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               {/* Color Theme Selector */}
               <div>
                 <div className="text-xs font-extrabold text-neutral-700 dark:text-neutral-200 mb-2">
-                  اختر لون ورقة الرسالة
+                  {t('wbPaperColorLabel')}
                 </div>
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                   {BOTTLE_THEMES.map((theme) => {
@@ -841,7 +875,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                         }`}
                       >
                         <span className={`w-3.5 h-3.5 rounded-full ${theme.swatchClass}`} />
-                        <span className="leading-snug">{theme.label}</span>
+                        <span className="leading-snug">{t(theme.labelKey)}</span>
                       </button>
                     );
                   })}
@@ -854,7 +888,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               >
                 <div className="flex items-center justify-between mb-2">
                   <span className={`text-xs font-extrabold ${currentComposeTheme.subTextClass}`}>
-                    رسالتك إلى البحر
+                    {t('wbYourSeaMessage')}
                   </span>
                   <span
                     className={`text-xs font-bold tabular-nums ${
@@ -874,13 +908,13 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   }
                   rows={6}
                   disabled={remainingSendCount <= 0}
-                  placeholder="اكتب أمنيتك، سؤالاً لطيفاً، أو بداية حديث دافئ ليلتقطه شخص ما..."
+                  placeholder={t('wbComposePlaceholder')}
                   className={`w-full bg-transparent resize-none text-sm leading-relaxed focus:outline-none placeholder:opacity-55 ${currentComposeTheme.textClass}`}
                 />
 
                 <div className="mt-3 pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2 flex-wrap">
                   <div className={`text-[11px] font-semibold ${currentComposeTheme.subTextClass}`}>
-                    المرسل: {currentUser.name} {currentUser.countryFlag}
+                    {t('wbSenderPrefix')} {currentUser.name} {currentUser.countryFlag}
                   </div>
                   <button
                     type="button"
@@ -889,7 +923,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                     className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/80 dark:bg-black/30 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center gap-1.5 shadow-2xs hover:bg-white transition-colors disabled:opacity-50 leading-snug"
                   >
                     <RefreshCw className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
-                    <span>اقتراح رسالة جاهزة</span>
+                    <span>{t('wbSuggestReadyBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -897,23 +931,23 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               {/* Daily Limit Warning if 10/10 reached */}
               {remainingSendCount <= 0 && (
                 <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold leading-relaxed">
-                  وصلت للحد الأقصى اليومي للإرسال ({MAX_BOTTLES_SENT_PER_DAY} رسائل في اليوم). لا يمكن إرسال المزيد الآن، وسيتجدد رصيدك تلقائياً غداً.
+                  {t('wbDailyLimitWarning', { max: MAX_BOTTLES_SENT_PER_DAY })}
                 </div>
               )}
 
               {/* Quick Suggestions List */}
               <div className="space-y-2">
                 <div className="text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400">
-                  أو اختر فكرة سريعة:
+                  {t('wbQuickIdeasLabel')}
                 </div>
                 <div className="grid grid-cols-1 gap-2">
-                  {BOTTLE_SUGGESTIONS.slice(0, 3).map((sug, idx) => (
+                  {bottleSuggestions.slice(0, 3).map((sug, idx) => (
                     <button
                       key={idx}
                       type="button"
                       disabled={remainingSendCount <= 0}
                       onClick={() => setComposeText(sug.slice(0, MAX_MESSAGE_LENGTH))}
-                      className="text-right p-3 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 text-xs text-neutral-700 dark:text-neutral-300 hover:border-[#FF6B8B]/50 transition-colors disabled:opacity-50"
+                      className="text-start p-3 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 text-xs text-neutral-700 dark:text-neutral-300 hover:border-[#FF6B8B]/50 transition-colors disabled:opacity-50 leading-relaxed"
                     >
                       {sug}
                     </button>
@@ -930,10 +964,10 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   <Send className="w-4 h-4" />
                   <span>
                     {sendingBottle
-                      ? 'جارٍ إلقاء الزجاجة في البحر...'
+                      ? t('wbSendingBottleBtn')
                       : remainingSendCount <= 0
-                      ? 'انتهى الحد اليومي للإرسال (10/10)'
-                      : 'إرسال الزجاجة في البحر'}
+                      ? t('wbSendLimitDoneBtn', { max: MAX_BOTTLES_SENT_PER_DAY })
+                      : t('wbSendBottleBtn')}
                   </span>
                 </button>
               </div>
@@ -954,15 +988,19 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   type="button"
                   onClick={() => setView('home')}
                   className="min-h-[44px] min-w-[44px] rounded-2xl bg-white/15 text-white flex items-center justify-center"
-                  aria-label="رجوع للبحر"
+                  aria-label={t('wbReadBackAria')}
                 >
-                  <ArrowRight className="w-5 h-5" />
+                  <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
                 </button>
 
                 <div className="text-center">
-                  <h2 className="text-sm font-extrabold text-white">زجاجة من البحر</h2>
+                  <h2 className="text-sm font-extrabold text-white">{t('wbReadHeaderTitle')}</h2>
                   <p className="text-[11px] text-cyan-100/85 tabular-nums">
-                    التقاط اليوم: {quotaState.caughtCount} / {MAX_BOTTLES_CAUGHT_PER_DAY} (المتبقي {remainingCatchCount})
+                    {t('wbReadDailyCount', {
+                      count: quotaState.caughtCount,
+                      max: MAX_BOTTLES_CAUGHT_PER_DAY,
+                      rem: remainingCatchCount,
+                    })}
                   </p>
                 </div>
 
@@ -978,7 +1016,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   className="min-h-[44px] px-3 rounded-2xl bg-rose-500/25 border border-rose-300/30 text-rose-100 text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <Flag className="w-3.5 h-3.5" />
-                  <span>تقرير</span>
+                  <span>{t('wbReportBtn')}</span>
                 </button>
               </header>
 
@@ -991,7 +1029,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectUser(authorProfile)}
-                      className="flex items-center gap-3 text-right min-w-0"
+                      className="flex items-center gap-3 text-start min-w-0"
                     >
                       <AvatarWithFrame
                         src={caughtBottle.authorAvatar}
@@ -1042,7 +1080,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
 
                   {/* Date & Time */}
                   <div className="pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between text-[11px] font-bold tabular-nums">
-                    <span className={theme.subTextClass}>تاريخ الإرسال: {caughtBottle.timestamp}</span>
+                    <span className={theme.subTextClass}>
+                      {t('wbSentDate', { date: caughtBottle.timestamp })}
+                    </span>
                     <Sparkles className={`w-4 h-4 ${theme.subTextClass}`} />
                   </div>
                 </div>
@@ -1057,7 +1097,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   className="min-h-[50px] rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                 >
                   <Waves className="w-4 h-4" />
-                  <span>{throwingBack ? 'جارٍ الإرجاع...' : 'ارمي الزجاجة'}</span>
+                  <span>{throwingBack ? t('wbTossingBack') : t('wbTossBackBtn')}</span>
                 </button>
 
                 <button
@@ -1067,7 +1107,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   className="min-h-[50px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shadow-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>{keepingBottle ? 'جارٍ الحفظ...' : 'احتفظ بالزجاجة'}</span>
+                  <span>{keepingBottle ? t('wbKeeping') : t('wbKeepBtn')}</span>
                 </button>
               </div>
             </div>
@@ -1075,7 +1115,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
         })()}
 
         {/* ================================================================
-            VIEW 4: MAILBOX ("رسائل" & "زجاجاتي")
+            VIEW 4: MAILBOX ("Messages" & "My Bottles")
         ================================================================= */}
         {view === 'mailbox' && (
           <div className="flex-1 flex flex-col bg-[#FAFAFA] dark:bg-[#121212] overflow-hidden">
@@ -1085,11 +1125,11 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 onClick={() => setView('home')}
                 className="min-h-[44px] px-3 rounded-2xl bg-cyan-50 dark:bg-cyan-950/50 text-cyan-800 dark:text-cyan-200 text-xs font-extrabold flex items-center gap-1.5"
               >
-                <ArrowRight className="w-4 h-4" />
-                <span>العودة للبحر</span>
+                <ArrowRight className={`w-4 h-4 ${!isRtl ? 'rotate-180' : ''}`} />
+                <span>{t('wbBackToSeaBtn')}</span>
               </button>
               <h2 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                صندوق الزجاجات
+                {t('wbMailboxTitle')}
               </h2>
               <button
                 type="button"
@@ -1097,7 +1137,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 className="min-h-[44px] px-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center gap-1"
               >
                 <Edit3 className="w-3.5 h-3.5" />
-                <span>جديدة</span>
+                <span>{t('wbNewBtn')}</span>
               </button>
             </header>
 
@@ -1113,7 +1153,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                       : 'text-neutral-600 dark:text-neutral-400'
                   }`}
                 >
-                  رسائل ({bottleChats.length})
+                  {t('wbTabMessagesCount', { count: bottleChats.length })}
                 </button>
                 <button
                   type="button"
@@ -1124,7 +1164,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                       : 'text-neutral-600 dark:text-neutral-400'
                   }`}
                 >
-                  زجاجاتي ({mySentBottles.length})
+                  {t('wbTabMyBottlesCount', { count: mySentBottles.length })}
                 </button>
               </div>
             </div>
@@ -1137,10 +1177,10 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                       <Mail className="w-7 h-7 text-cyan-600 dark:text-cyan-400" />
                     </div>
                     <p className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
-                      لا توجد محادثات زجاجات حالياً
+                      {t('wbEmptyChatsTitle')}
                     </p>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-[260px] mx-auto">
-                      التقط زجاجة من البحر واضغط على &quot;احتفظ بالزجاجة&quot; لبدء المحادثة هنا.
+                      {t('wbEmptyChatsDesc')}
                     </p>
                   </div>
                 ) : (
@@ -1154,7 +1194,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                         setChatMenuOpen(false);
                         setView('chat');
                       }}
-                      className="w-full p-3.5 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 flex items-center gap-3 text-right hover:border-[#FF6B8B]/40 transition-colors"
+                      className="w-full p-3.5 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 flex items-center gap-3 text-start hover:border-[#FF6B8B]/40 transition-colors"
                     >
                       <AvatarWithFrame
                         src={thread.partner.avatar}
@@ -1179,7 +1219,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                           </span>
                         </div>
                         <div className="text-[11px] text-cyan-700 dark:text-cyan-300 truncate mt-0.5">
-                          الزجاجة: {thread.bottleMessage}
+                          {t('wbBottleLabelPrefix', { msg: thread.bottleMessage })}
                         </div>
                         <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
                           {thread.lastMessagePreview}
@@ -1194,14 +1234,14 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                     <BottleArtSvg color="#FF6B8B" className="w-10 h-10" />
                   </div>
                   <p className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
-                    لم ترسل أي زجاجة أمنيات بعد
+                    {t('wbEmptySentTitle')}
                   </p>
                   <button
                     type="button"
                     onClick={() => setView('compose')}
                     className="px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
                   >
-                    اكتب أول زجاجة الآن
+                    {t('wbWriteFirstBtn')}
                   </button>
                 </div>
               ) : (
@@ -1222,7 +1262,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                               : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
-                          الحالة: {isKept ? 'محفوظ' : 'مفقود'}
+                          {t('wbStatusLabel')} {isKept ? t('wbStatusKept') : t('wbStatusLost')}
                         </span>
                         <span className={`text-[11px] tabular-nums ${theme.subTextClass}`}>
                           {bottle.timestamp}
@@ -1237,7 +1277,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                         {isKept ? (
                           <>
                             <span className={`text-[11px] font-bold ${theme.subTextClass}`}>
-                              احتفظ بها: {bottle.keptByName || 'عضو'}
+                              {t('wbKeptBy', {
+                                name: bottle.keptByName || t('wbMemberFallback'),
+                              })}
                             </span>
                             {relatedChat && (
                               <button
@@ -1250,7 +1292,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                                 className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center gap-1"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
-                                <span>فتح المحادثة</span>
+                                <span>{t('wbOpenChatBtn')}</span>
                               </button>
                             )}
                           </>
@@ -1258,8 +1300,8 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                           <>
                             <span className={`text-[11px] ${theme.subTextClass}`}>
                               {bottle.status === 'lost'
-                                ? 'أُزيلت أو فُقدت في البحر'
-                                : 'تطفو في البحر ولم تُحفظ بعد'}
+                                ? t('wbBottleLostHint')
+                                : t('wbBottleFloatingHint')}
                             </span>
                             <button
                               type="button"
@@ -1267,7 +1309,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                               className="min-h-[36px] px-2.5 py-1 rounded-xl bg-white/70 dark:bg-black/25 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                              <span>حذف</span>
+                              <span>{t('delete')}</span>
                             </button>
                           </>
                         )}
@@ -1297,15 +1339,15 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                       setView('mailbox');
                     }}
                     className="min-h-[44px] min-w-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 flex items-center justify-center shrink-0"
-                    aria-label="الرجوع لقائمة الرسائل"
+                    aria-label={t('wbBackToMessagesAria')}
                   >
-                    <ArrowRight className="w-5 h-5" />
+                    <ArrowRight className={`w-5 h-5 ${!isRtl ? 'rotate-180' : ''}`} />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onSelectUser(activeChat.partner)}
-                    className="flex items-center gap-2.5 text-right min-w-0"
+                    className="flex items-center gap-2.5 text-start min-w-0"
                   >
                     <AvatarWithFrame
                       src={activeChat.partner.avatar}
@@ -1325,7 +1367,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                         />
                       </div>
                       <div className="text-[10px] text-neutral-500 dark:text-neutral-400">
-                        محادثة زجاجة أمنيات
+                        {t('wbChatHeaderSubtitle')}
                       </div>
                     </div>
                   </button>
@@ -1337,7 +1379,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                     type="button"
                     onClick={() => setChatMenuOpen((v) => !v)}
                     className="min-h-[44px] min-w-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 flex items-center justify-center"
-                    aria-label="خيارات المحادثة"
+                    aria-label={t('wbChatOptionsAria')}
                   >
                     <MoreVertical className="w-5 h-5" />
                   </button>
@@ -1354,10 +1396,10 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                             fromReadScreen: false,
                           });
                         }}
-                        className="w-full min-h-[44px] px-3.5 text-right text-xs font-extrabold text-amber-600 dark:text-amber-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center gap-2"
+                        className="w-full min-h-[44px] px-3.5 text-start text-xs font-extrabold text-amber-600 dark:text-amber-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center gap-2"
                       >
                         <Flag className="w-4 h-4" />
-                        <span>تقرير</span>
+                        <span>{t('wbReportBtn')}</span>
                       </button>
                       <button
                         type="button"
@@ -1365,10 +1407,10 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                           setChatMenuOpen(false);
                           setConfirmRemoveOpen(true);
                         }}
-                        className="w-full min-h-[44px] px-3.5 text-right text-xs font-extrabold text-rose-600 dark:text-rose-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 border-t border-neutral-100 dark:border-neutral-800 flex items-center gap-2"
+                        className="w-full min-h-[44px] px-3.5 text-start text-xs font-extrabold text-rose-600 dark:text-rose-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 border-t border-neutral-100 dark:border-neutral-800 flex items-center gap-2"
                       >
                         <Trash2 className="w-4 h-4" />
-                        <span>إزالة</span>
+                        <span>{t('wbRemoveBtn')}</span>
                       </button>
                     </div>
                   )}
@@ -1382,7 +1424,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className={`text-[11px] font-extrabold ${bottleTheme.subTextClass}`}>
-                      رسالة الزجاجة الأصلية
+                      {t('wbOriginalBottleMsg')}
                     </span>
                     <span className={`text-[10px] tabular-nums ${bottleTheme.subTextClass}`}>
                       {activeChat.bottleTimestamp}
@@ -1402,7 +1444,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               >
                 {displayedChatMessages.length === 0 ? (
                   <div className="py-10 text-center text-xs text-neutral-500 dark:text-neutral-400">
-                    تم حفظ الزجاجة! ابدأ المحادثة بإرسال أول رسالة الآن 👋
+                    {t('wbFirstMsgPrompt')}
                   </div>
                 ) : (
                   displayedChatMessages.map((msg) => {
@@ -1440,14 +1482,14 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   maxLength={900}
-                  placeholder="اكتب ردك على الزجاجة..."
+                  placeholder={t('wbChatInputPlaceholder')}
                   className="flex-1 min-h-[44px] px-4 rounded-2xl bg-neutral-100 dark:bg-[#262626] text-neutral-900 dark:text-white text-xs focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!chatInput.trim() || sendingChatMsg}
                   className="min-h-[44px] min-w-[44px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white flex items-center justify-center shrink-0 transition-colors"
-                  aria-label="إرسال"
+                  aria-label={t('send')}
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -1471,10 +1513,10 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
                 <div>
                   <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
-                    الرغبة في التعرف على
+                    {t('wbPrefSheetTitle')}
                   </h3>
                   <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                    خيار &quot;لا أفضلية&quot; متاح للجميع، وتحديد الجنس لمشتركي VIP
+                    {t('wbPrefSheetSubtitle')}
                   </p>
                 </div>
                 <button
@@ -1488,9 +1530,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
 
               {(
                 [
-                  { id: 'any' as const, label: 'لا أفضلية (الجميع)', vipOnly: false },
-                  { id: 'male' as const, label: 'ذكر', vipOnly: true },
-                  { id: 'female' as const, label: 'أنثى', vipOnly: true },
+                  { id: 'any' as const, label: t('wbPrefAnyFull'), vipOnly: false },
+                  { id: 'male' as const, label: t('male'), vipOnly: true },
+                  { id: 'female' as const, label: t('pvGenderFemale'), vipOnly: true },
                 ] as const
               ).map((option) => {
                 const selected = effectiveGenderPref === option.id;
@@ -1515,7 +1557,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                       </span>
                     ) : (
                       <span className="text-xs font-bold">
-                        {selected ? 'مفعّل' : 'اختيار'}
+                        {selected ? t('wbPrefActive') : t('wbPrefChoose')}
                       </span>
                     )}
                   </button>
@@ -1542,11 +1584,10 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-base font-extrabold text-neutral-900 dark:text-white">
-                  تفضيل الجنس مخصص للمشتركين
+                  {t('wbVipGateTitle')}
                 </h3>
                 <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  اختيار التقاط زجاجات &quot;ذكر&quot; أو &quot;أنثى&quot; متاح حصرياً لمشتركي باقات{' '}
-                  <strong>VIP</strong> و <strong>SVIP</strong> و <strong>ultimate VIP</strong>. خيار &quot;لا أفضلية&quot; متاح دائماً مجاناً للجميع.
+                  {t('wbVipGateDesc')}
                 </p>
               </div>
               <div className="space-y-2 pt-1">
@@ -1560,14 +1601,14 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   className="w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-1.5"
                 >
                   <Crown className="w-4 h-4" />
-                  <span>فتح صفحة الاشتراكات</span>
+                  <span>{t('wbVipGateOpenSubs')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setVipUpgradeModalOpen(false)}
                   className="w-full min-h-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
                 >
-                  الاستمرار بخيار لا أفضلية
+                  {t('wbVipGateContinueFree')}
                 </button>
               </div>
             </div>
@@ -1589,7 +1630,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5">
                   <Flag className="w-4 h-4 text-rose-500" />
-                  <span>الإبلاغ عن محتوى مسيء</span>
+                  <span>{t('wbReportModalTitle')}</span>
                 </h3>
                 <button
                   type="button"
@@ -1601,13 +1642,13 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               </div>
 
               <div className="space-y-2">
-                {REPORT_REASONS.map((reason) => (
+                {reportReasons.map((reason, idx) => (
                   <button
-                    key={reason}
+                    key={idx}
                     type="button"
-                    onClick={() => setSelectedReportReason(reason)}
-                    className={`w-full min-h-[44px] px-3.5 rounded-2xl border text-right text-xs font-bold transition-colors ${
-                      selectedReportReason === reason
+                    onClick={() => setSelectedReportReasonIdx(idx)}
+                    className={`w-full min-h-[44px] px-3.5 rounded-2xl border text-start text-xs font-bold transition-colors ${
+                      selectedReportReasonIdx === idx
                         ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-500 text-rose-700 dark:text-rose-300'
                         : 'bg-neutral-50 dark:bg-[#141414] border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300'
                     }`}
@@ -1622,7 +1663,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 onClick={() => void handleConfirmReport()}
                 className="w-full min-h-[46px] rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold"
               >
-                إرسال البلاغ الآن
+                {t('wbReportSubmitBtn')}
               </button>
             </div>
           </div>
@@ -1641,10 +1682,10 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               <h3 className="text-base font-extrabold text-neutral-900 dark:text-white">
-                إزالة محادثة الزجاجة؟
+                {t('wbRemoveModalTitle')}
               </h3>
               <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                سيتم حذف هذه المحادثة نهائياً وتتحول الزجاجة إلى حالة &quot;مفقود&quot;.
+                {t('wbRemoveModalDesc')}
               </p>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -1652,7 +1693,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   onClick={() => setConfirmRemoveOpen(false)}
                   className="min-h-[44px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
                 <button
                   type="button"
@@ -1660,7 +1701,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   onClick={() => void handleConfirmRemoveChat()}
                   className="min-h-[44px] rounded-2xl bg-rose-500 text-white text-xs font-extrabold disabled:opacity-50"
                 >
-                  {removingChat ? 'جارٍ الإزالة...' : 'تأكيد الإزالة'}
+                  {removingChat ? t('wbRemoving') : t('wbRemoveConfirmBtn')}
                 </button>
               </div>
             </div>

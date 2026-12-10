@@ -6,6 +6,7 @@ import { uploadProfilePhotoToStorage } from '../services/firebaseService';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
+import { translateProfileValue } from '../i18n/profileValues';
 import {
   X,
   Plus,
@@ -364,7 +365,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 2. الرغبة في التعرف على */}
           <FieldRow
             label={t('editFieldInterestedIn')}
-            value={form.interestedIn}
+            value={translateProfileValue(form.interestedIn, t)}
             onClick={() =>
               openSelectEditor('interestedIn', t('editFieldInterestedIn'), [
                 'ذكر',
@@ -391,7 +392,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 4. الحالة النصية */}
           <FieldRow
             label={t('editFieldStatus')}
-            value={form.statusText || t('editNotSet')}
+            value={form.statusText ? translateProfileValue(form.statusText, t) : t('editNotSet')}
             onClick={() =>
               openTextEditor(
                 'statusText',
@@ -436,7 +437,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                 }}
               >
                 <span>
-                  {t('editFieldZodiacPrefix')} {form.zodiac}
+                  {t('editFieldZodiacPrefix')} {translateProfileValue(form.zodiac, t)}
                 </span>
                 <span>{form.age}</span>
                 <span>{form.gender === 'male' ? '♂' : '♀'}</span>
@@ -490,7 +491,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 12. الدخل السنوي */}
           <FieldRow
             label={t('editFieldIncome')}
-            value={form.annualIncome}
+            value={translateProfileValue(form.annualIncome, t)}
             onClick={() =>
               openSelectEditor('annualIncome', t('editFieldIncome'), [
                 '$0 - $20,000',
@@ -527,7 +528,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 15. شكل الجسم */}
           <FieldRow
             label={t('editFieldBody')}
-            value={form.bodyType}
+            value={translateProfileValue(form.bodyType, t)}
             onClick={() =>
               openSelectEditor('bodyType', t('editFieldBody'), [
                 'نحيف',
@@ -542,7 +543,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 16. الهيئة */}
           <FieldRow
             label={t('editFieldAppearance')}
-            value={form.appearance}
+            value={translateProfileValue(form.appearance, t)}
             onClick={() =>
               openSelectEditor('appearance', t('editFieldAppearance'), [
                 'الشرق الاوسط',
@@ -558,7 +559,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 17. لون الشعر */}
           <FieldRow
             label={t('editFieldHair')}
-            value={form.hairColor}
+            value={translateProfileValue(form.hairColor, t, 'hairColor')}
             onClick={() =>
               openSelectEditor('hairColor', t('editFieldHair'), [
                 'أسود',
@@ -574,7 +575,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 18. لون العيون */}
           <FieldRow
             label={t('editFieldEye')}
-            value={form.eyeColor}
+            value={translateProfileValue(form.eyeColor, t, 'eyeColor')}
             onClick={() =>
               openSelectEditor('eyeColor', t('editFieldEye'), [
                 'بني',
@@ -600,7 +601,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 20. الارتباط العاطفي */}
           <FieldRow
             label={t('editFieldRelationship')}
-            value={form.relationship}
+            value={translateProfileValue(form.relationship, t)}
             onClick={() =>
               openSelectEditor('relationship', t('editFieldRelationship'), [
                 'أعزب',
@@ -615,7 +616,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 21. الاطفال */}
           <FieldRow
             label={t('editFieldChildren')}
-            value={form.childrenStatus}
+            value={translateProfileValue(form.childrenStatus, t)}
             onClick={() =>
               openSelectEditor('childrenStatus', t('editFieldChildren'), [
                 'لايوجد',
@@ -628,7 +629,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 22. تدخين */}
           <FieldRow
             label={t('editFieldSmoking')}
-            value={form.smoking}
+            value={translateProfileValue(form.smoking, t)}
             onClick={() =>
               openSelectEditor('smoking', t('editFieldSmoking'), ['نعم', 'لا', 'أحياناً'])
             }
@@ -637,7 +638,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 23. الشرب */}
           <FieldRow
             label={t('editFieldDrinking')}
-            value={form.drinking}
+            value={translateProfileValue(form.drinking, t)}
             onClick={() =>
               openSelectEditor('drinking', t('editFieldDrinking'), ['نعم', 'لا', 'أحياناً'])
             }
@@ -646,7 +647,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 24. حمية */}
           <FieldRow
             label={t('editFieldDiet')}
-            value={form.diet}
+            value={translateProfileValue(form.diet, t)}
             onClick={() =>
               openSelectEditor('diet', t('editFieldDiet'), [
                 'أي شيء',
@@ -661,7 +662,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 25. الخلفية الاكاديمية */}
           <FieldRow
             label={t('editFieldEducation')}
-            value={form.education}
+            value={translateProfileValue(form.education, t)}
             onClick={() =>
               openSelectEditor('education', t('editFieldEducation'), [
                 'الثانوية العليا',
@@ -677,8 +678,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           <FieldRow
             label={t('editFieldTraits')}
             value={
-              (form.personalityTraits || []).slice(0, 3).join(', ') ||
-              t('editFieldTraitsSelect')
+              (form.personalityTraits || [])
+                .slice(0, 3)
+                .map((tr) => translateProfileValue(tr, t))
+                .join(', ') || t('editFieldTraitsSelect')
             }
             onClick={() => setEditor({ type: 'personality' })}
           />
@@ -686,7 +689,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 27. النمط */}
           <FieldRow
             label={t('editFieldStyle')}
-            value={form.styleType}
+            value={translateProfileValue(form.styleType, t, 'styleType')}
             onClick={() =>
               openSelectEditor('styleType', t('editFieldStyle'), [
                 'مثالي',
@@ -702,8 +705,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           <FieldRow
             label={t('editFieldHobbies')}
             value={
-              (form.interests || []).slice(0, 3).join(', ') ||
-              t('editFieldHobbiesSelect')
+              (form.interests || [])
+                .slice(0, 3)
+                .map((hb) => translateProfileValue(hb, t))
+                .join(', ') || t('editFieldHobbiesSelect')
             }
             onClick={() => setEditor({ type: 'hobbies' })}
           />
@@ -996,7 +1001,15 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                             selected ? 'text-[#FF6B8B]' : 'text-neutral-800 dark:text-neutral-200'
                           }`}
                         >
-                          {opt}
+                          {translateProfileValue(
+                            opt,
+                            t,
+                            editor.key === 'hairColor' ||
+                              editor.key === 'eyeColor' ||
+                              editor.key === 'styleType'
+                              ? editor.key
+                              : undefined
+                          )}
                         </span>
                         {selected && <Check className="w-4 h-4 text-[#FF6B8B] shrink-0" />}
                       </button>
@@ -1229,7 +1242,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       }}
                     >
                       <span>
-                        {t('editFieldZodiacPrefix')} {form.zodiac}
+                        {t('editFieldZodiacPrefix')} {translateProfileValue(form.zodiac, t)}
                       </span>
                       <span>{form.age}</span>
                       <span>{form.gender === 'male' ? '♂' : '♀'}</span>
@@ -1292,7 +1305,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                             : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
                         }`}
                       >
-                        {trait}
+                        {translateProfileValue(trait, t)}
                       </button>
                     );
                   })}
@@ -1348,7 +1361,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                             : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
                         }`}
                       >
-                        {hobby}
+                        {translateProfileValue(hobby, t)}
                       </button>
                     );
                   })}

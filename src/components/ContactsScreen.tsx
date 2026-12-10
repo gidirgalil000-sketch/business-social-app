@@ -175,16 +175,16 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                     <span className="font-extrabold text-sm text-neutral-900 dark:text-white">
                       Support
                     </span>
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold">
-                      رسمي
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold leading-snug">
+                      {t('contactsOfficialBadge')}
                     </span>
                   </div>
                   <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
-                    مثبت
+                    {t('contactsPinnedBadge')}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
-                  مرحباً بك في تطبيق بزنس (Business)! لا تتردد في إبلاغنا عن أي مشكلة
+                  {t('supportGreetingShort')}
                 </p>
               </div>
             </button>

@@ -3,6 +3,26 @@ export type MusicCategoryId = 'dynamic' | 'happy' | 'relaxing';
 export interface MusicPresetTrack {
   id: string;
   category: MusicCategoryId;
+  titleKey:
+    | 'vrTrackDyn1Title'
+    | 'vrTrackDyn2Title'
+    | 'vrTrackDyn3Title'
+    | 'vrTrackHap1Title'
+    | 'vrTrackHap2Title'
+    | 'vrTrackHap3Title'
+    | 'vrTrackRel1Title'
+    | 'vrTrackRel2Title'
+    | 'vrTrackRel3Title';
+  subtitleKey:
+    | 'vrTrackDyn1Sub'
+    | 'vrTrackDyn2Sub'
+    | 'vrTrackDyn3Sub'
+    | 'vrTrackHap1Sub'
+    | 'vrTrackHap2Sub'
+    | 'vrTrackHap3Sub'
+    | 'vrTrackRel1Sub'
+    | 'vrTrackRel2Sub'
+    | 'vrTrackRel3Sub';
   title: string;
   subtitle: string;
   durationLabel: string;
@@ -29,10 +49,14 @@ export const INITIAL_MUSIC_PLAYER_STATE: MusicPlayerState = {
   audioUrl: null,
 };
 
-export const MUSIC_CATEGORIES: { id: MusicCategoryId; label: string }[] = [
-  { id: 'dynamic', label: 'ديناميكي' },
-  { id: 'happy', label: 'سعيد' },
-  { id: 'relaxing', label: 'مريح' },
+export const MUSIC_CATEGORIES: {
+  id: MusicCategoryId;
+  label: string;
+  labelKey: 'vrMusicCatDynamic' | 'vrMusicCatHappy' | 'vrMusicCatRelaxing';
+}[] = [
+  { id: 'dynamic', label: 'ديناميكي', labelKey: 'vrMusicCatDynamic' },
+  { id: 'happy', label: 'سعيد', labelKey: 'vrMusicCatHappy' },
+  { id: 'relaxing', label: 'مريح', labelKey: 'vrMusicCatRelaxing' },
 ];
 
 export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
@@ -40,6 +64,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'dyn-1',
     category: 'dynamic',
+    titleKey: 'vrTrackDyn1Title',
+    subtitleKey: 'vrTrackDyn1Sub',
     title: 'نبض السهرة الإيقاعي',
     subtitle: 'موسيقى إلكترونية حماسية للجلسات الجماعية',
     durationLabel: '06:12',
@@ -48,6 +74,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'dyn-2',
     category: 'dynamic',
+    titleKey: 'vrTrackDyn2Title',
+    subtitleKey: 'vrTrackDyn2Sub',
     title: 'إضاءة نيون ليلية',
     subtitle: 'إيقاع متجدد وأجواء سهرة حيوية',
     durationLabel: '05:02',
@@ -56,6 +84,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'dyn-3',
     category: 'dynamic',
+    titleKey: 'vrTrackDyn3Title',
+    subtitleKey: 'vrTrackDyn3Sub',
     title: 'طاقة الأصدقاء',
     subtitle: 'إيقاعات حديثة ونبض متواصل',
     durationLabel: '07:00',
@@ -65,6 +95,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'hap-1',
     category: 'happy',
+    titleKey: 'vrTrackHap1Title',
+    subtitleKey: 'vrTrackHap1Sub',
     title: 'صباح مشرق ومبهج',
     subtitle: 'ألحان مشرقة ومليئة بالحيوية',
     durationLabel: '07:05',
@@ -73,6 +105,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'hap-2',
     category: 'happy',
+    titleKey: 'vrTrackHap2Title',
+    subtitleKey: 'vrTrackHap2Sub',
     title: 'ضحكة القهوة',
     subtitle: 'نغمات خفيفة ترفع المزاج العام',
     durationLabel: '05:54',
@@ -81,6 +115,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'hap-3',
     category: 'happy',
+    titleKey: 'vrTrackHap3Title',
+    subtitleKey: 'vrTrackHap3Sub',
     title: 'أجواء احتفالية',
     subtitle: 'مقطوعة مرحة للترحيب والهدايا',
     durationLabel: '05:25',
@@ -90,6 +126,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'rel-1',
     category: 'relaxing',
+    titleKey: 'vrTrackRel1Title',
+    subtitleKey: 'vrTrackRel1Sub',
     title: 'هدوء المساء',
     subtitle: 'مقطوعة هادئة ومريحة للأذن أثناء الحديث',
     durationLabel: '05:44',
@@ -98,6 +136,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'rel-2',
     category: 'relaxing',
+    titleKey: 'vrTrackRel2Title',
+    subtitleKey: 'vrTrackRel2Sub',
     title: 'نسيم البحر الدافئ',
     subtitle: 'ألحان ناعمة للنقاشات الهادئة والسمر',
     durationLabel: '04:39',
@@ -106,6 +146,8 @@ export const PRESET_MUSIC_TRACKS: MusicPresetTrack[] = [
   {
     id: 'rel-3',
     category: 'relaxing',
+    titleKey: 'vrTrackRel3Title',
+    subtitleKey: 'vrTrackRel3Sub',
     title: 'جلسة استرخاء صافية',
     subtitle: 'موسيقى لطيفة للاستماع المتواصل',
     durationLabel: '06:29',
@@ -127,7 +169,7 @@ export function validateDirectAudioUrl(raw: string): string | null {
   }
 }
 
-export function extractAudioTitleFromUrl(url: string): string {
+export function extractAudioTitleFromUrl(url: string, fallbackTitle = 'Link Track'): string {
   try {
     const parsed = new URL(url);
     const segment = parsed.pathname.split('/').filter(Boolean).pop() || '';
@@ -135,9 +177,9 @@ export function extractAudioTitleFromUrl(url: string): string {
     if (decoded.length >= 2) {
       return decoded.slice(0, 60);
     }
-    return parsed.hostname || 'أغنية عبر الرابط';
+    return parsed.hostname || fallbackTitle;
   } catch {
-    return 'أغنية عبر الرابط';
+    return fallbackTitle;
   }
 }
 
