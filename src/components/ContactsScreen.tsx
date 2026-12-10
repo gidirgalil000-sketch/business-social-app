@@ -7,6 +7,7 @@ import { CountryFlag } from './CountryFlag';
 import { isUserActivelyOnline } from '../services/firebaseService';
 import { compareUsersByVipPriority } from '../utils/vipPriority';
 import { useI18n } from '../i18n';
+import { translateLocationLabel } from '../i18n/profileValues';
 import {
   MoreVertical,
   UserPlus,
@@ -42,7 +43,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
   onInviteFriends,
   onUnblockUser,
 }) => {
-  const { t, isRtl } = useI18n();
+  const { t, isRtl, language } = useI18n();
   const [subTab, setSubTab] = useState<'friends' | 'groups'>('friends');
   const [showMenu, setShowMenu] = useState(false);
   const [showBlockedModal, setShowBlockedModal] = useState(false);
@@ -292,7 +293,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                         </span>
                       </div>
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
-                        {grp.regionHeader}
+                        {translateLocationLabel(grp.regionHeader, t, language)}
                       </p>
                     </div>
                   </button>

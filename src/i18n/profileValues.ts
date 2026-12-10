@@ -1,4 +1,7 @@
+import type { AppLanguage } from './types';
 import type { TranslationKey } from './translations';
+import { MAP_PRESET_CITIES } from '../utils/geolocation';
+import { ALL_COUNTRIES } from '../data/countries';
 
 type TranslatorFn = (key: TranslationKey, vars?: Record<string, string | number>) => string;
 
@@ -9,6 +12,18 @@ const PROFILE_VALUE_KEY_MAP: Record<string, TranslationKey> = {
   'نشط': 'nearbyOnlineNow',
   'رسمي': 'contactsOfficialBadge',
   'دبي': 'pvCityDubai',
+  'غير محدد': 'locUnspecified',
+  'موقع مخصص': 'locCustomLocation',
+
+  // Chat System Statuses & Previews
+  'بدأت محادثة جديدة': 'chatNewConversationPreview',
+  'تم مسح سجل المحادثة': 'chatHistoryClearedPreview',
+  'تم الاحتفاظ بالزجاجة وبدأت المحادثة': 'chatBottleKeptPreview',
+  'الآن': 'chatJustNow',
+  'رسالة صوتية': 'chatVoiceLabel',
+  '🎤 رسالة صوتية': 'chatVoicePreview',
+  '📷 صورة': 'chatImagePreview',
+  '🎬 فيديو': 'chatVideoPreview',
 
   // Preferences / Gender
   'ذكر': 'male',
@@ -165,6 +180,64 @@ const PROFILE_VALUE_KEY_MAP: Record<string, TranslationKey> = {
   'أمان المجتمع': 'pvHobbySafety',
 };
 
+const EXTRA_CITY_EN_MAP: Record<string, string> = {
+  'عمان': 'Amman',
+  'جبيل': 'Byblos',
+  'الجهراء': 'Al Jahra',
+  'الخور': 'Al Khor',
+  'لوسيل': 'Lusail',
+  'المحرق': 'Muharraq',
+  'الرفاع': 'Riffa',
+  'صحار': 'Sohar',
+  'نزوى': 'Nizwa',
+  'الخليل': 'Hebron',
+  'قسنطينة': 'Constantine',
+  'عنابة': 'Annaba',
+  'صفاقس': 'Sfax',
+  'بنزرت': 'Bizerte',
+  'مصراتة': 'Misrata',
+  'تعز': 'Taiz',
+  'حضرموت': 'Hadhramaut',
+  'أم درمان': 'Omdurman',
+  'بورتسودان': 'Port Sudan',
+  'إزمير': 'Izmir',
+  'أنطاليا': 'Antalya',
+  'غازي عنتاب': 'Gaziantep',
+  'فرانكفورت': 'Frankfurt',
+  'هامبورغ': 'Hamburg',
+  'مانشستر': 'Manchester',
+  'برمنغهام': 'Birmingham',
+  'ليفربول': 'Liverpool',
+  'ليون': 'Lyon',
+  'مارسيليا': 'Marseille',
+  'نيس': 'Nice',
+  'لوس أنجلوس': 'Los Angeles',
+  'شيكاغو': 'Chicago',
+  'ديترويت': 'Detroit',
+  'مونتريال': 'Montreal',
+  'أوتاوا': 'Ottawa',
+  'فانكوفر': 'Vancouver',
+  'الرياض': 'Riyadh',
+  'جدة': 'Jeddah',
+  'القاهرة': 'Cairo',
+  'دمشق': 'Damascus',
+  'بيروت': 'Beirut',
+  'بغداد': 'Baghdad',
+  'الكويت': 'Kuwait',
+};
+
+const PRESET_CITY_EN_BY_AR: Record<string, string> = {
+  ...Object.fromEntries(MAP_PRESET_CITIES.map((c) => [c.nameAr, c.nameEn])),
+  ...EXTRA_CITY_EN_MAP,
+};
+
+const PRESET_CITY_AR_BY_EN: Record<string, string> = {
+  ...Object.fromEntries(MAP_PRESET_CITIES.map((c) => [c.nameEn.toLowerCase(), c.nameAr])),
+  ...Object.fromEntries(
+    Object.entries(EXTRA_CITY_EN_MAP).map(([ar, en]) => [en.toLowerCase(), ar])
+  ),
+};
+
 const HAIR_OVERRIDE_KEYS: Record<string, TranslationKey> = {
   'أسود': 'pvHairBlack',
 };
@@ -199,3 +272,55 @@ export function translateProfileValue(
   const key = PROFILE_VALUE_KEY_MAP[trimmed];
   return key ? t(key) : rawValue;
 }
+
+export function translateLocationLabel(
+  rawValue: string | undefined | null,
+  t: TranslatorFn,
+  language: AppLanguage
+): string {
+  if (!rawValue) return '';
+  const trimmed = rawValue.trim();
+  if (!trimmed) return '';
+
+  // Handle compound "City - Country" group region headers
+  if (trimmed.includes(' - ')) {
+    const parts = trimmed.split(' - ').map((part) => translateLocationLabel(part, t, language));
+    return parts.join(' - ');
+  }
+
+  const sysKey = PROFILE_VALUE_KEY_MAP[trimmed];
+  if (sysKey) {
+    return t(sysKey);
+  }
+
+  if (language === 'ar') {
+    const matchedArCity = PRESET_CITY_AR_BY_EN[trimmed.toLowerCase()];
+    if (matchedArCity) return matchedArCity;
+    const matchedArCountry = ALL_COUNTRIES.find(
+      (c) => c.nameEn.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (matchedArCountry) return matchedArCountry.nameAr;
+    return rawValue;
+  }
+
+  const matchedEnCity = PRESET_CITY_EN_BY_AR[trimmed];
+  if (matchedEnCity) return matchedEnCity;
+
+  const matchedCountry = ALL_COUNTRIES.find((c) => c.nameAr === trimmed);
+  if (matchedCountry) return matchedCountry.nameEn;
+
+  return rawValue;
+}
+
+export function translateChatSystemText(
+  rawValue: string | undefined | null,
+  t: TranslatorFn
+): string {
+  if (!rawValue) return '';
+  const trimmed = rawValue.trim();
+  if (!trimmed) return '';
+
+  const key = PROFILE_VALUE_KEY_MAP[trimmed];
+  return key ? t(key) : rawValue;
+}
+

@@ -13,6 +13,7 @@ import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
+import { translateChatSystemText } from '../i18n/profileValues';
 import {
   MAX_BOTTLES_CAUGHT_PER_DAY,
   MAX_BOTTLES_SENT_PER_DAY,
@@ -1215,14 +1216,14 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                             />
                           </div>
                           <span className="text-[10px] text-neutral-400 tabular-nums shrink-0">
-                            {thread.lastTimestamp}
+                            {translateChatSystemText(thread.lastTimestamp, t)}
                           </span>
                         </div>
                         <div className="text-[11px] text-cyan-700 dark:text-cyan-300 truncate mt-0.5">
                           {t('wbBottleLabelPrefix', { msg: thread.bottleMessage })}
                         </div>
                         <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
-                          {thread.lastMessagePreview}
+                          {translateChatSystemText(thread.lastMessagePreview, t)}
                         </div>
                       </div>
                     </button>
@@ -1265,7 +1266,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                           {t('wbStatusLabel')} {isKept ? t('wbStatusKept') : t('wbStatusLost')}
                         </span>
                         <span className={`text-[11px] tabular-nums ${theme.subTextClass}`}>
-                          {bottle.timestamp}
+                          {translateChatSystemText(bottle.timestamp, t)}
                         </span>
                       </div>
 
@@ -1464,7 +1465,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                           <p className="break-words">{msg.text}</p>
                         </div>
                         <span className="mt-1 px-1 text-[10px] text-neutral-400 tabular-nums">
-                          {msg.timestamp}
+                          {translateChatSystemText(msg.timestamp, t)}
                         </span>
                       </div>
                     );

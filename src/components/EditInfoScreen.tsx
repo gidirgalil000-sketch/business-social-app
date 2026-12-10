@@ -6,7 +6,7 @@ import { uploadProfilePhotoToStorage } from '../services/firebaseService';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
-import { translateProfileValue } from '../i18n/profileValues';
+import { translateLocationLabel, translateProfileValue } from '../i18n/profileValues';
 import {
   X,
   Plus,
@@ -136,7 +136,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   onPersistPhotos,
   onToast,
 }) => {
-  const { t, dir, isRtl } = useI18n();
+  const { t, dir, isRtl, language } = useI18n();
   const [form, setForm] = useState<UserProfile>(() => ({
     ...user,
     photos: user.photos && user.photos.length > 0 ? user.photos : [user.avatar],
@@ -481,7 +481,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 11. مدينة */}
           <FieldRow
             label={t('editFieldCity')}
-            value={form.city || t('editFieldCityPlaceholder')}
+            value={form.city ? translateLocationLabel(form.city, t, language) : t('editFieldCityPlaceholder')}
             onClick={() => {
               setTempText(form.city || '');
               setEditor({ type: 'city' });

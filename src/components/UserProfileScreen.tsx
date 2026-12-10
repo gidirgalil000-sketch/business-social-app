@@ -8,7 +8,7 @@ import { formatSmartLastSeen, isOnlineStatusHidden, isUserActivelyOnline } from 
 import { getLocalizedCountryName } from '../data/countries';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
-import { translateProfileValue } from '../i18n/profileValues';
+import { translateLocationLabel, translateProfileValue } from '../i18n/profileValues';
 import {
   ArrowRight,
   Ban,
@@ -326,13 +326,13 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     <MapPin className="w-3 h-3 text-[#FF6B8B] shrink-0" />
                     <span>
                       {user.city && countryLabel
-                        ? `${translateProfileValue(user.city, t)}, ${countryLabel}`
-                        : translateProfileValue(user.city, t) || countryLabel}
+                        ? `${translateLocationLabel(user.city, t, language)}, ${countryLabel}`
+                        : translateLocationLabel(user.city, t, language) || countryLabel}
                     </span>
                   </span>
 
                   {showDistance && !user.isOfficialSupport && (
-                    <span className="tabular-nums">• {user.distanceLabel}</span>
+                    <span className="tabular-nums">• {translateLocationLabel(user.distanceLabel, t, language)}</span>
                   )}
                 </div>
 

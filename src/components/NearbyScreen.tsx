@@ -26,7 +26,7 @@ import { compareUsersByVipPriority } from '../utils/vipPriority';
 import { NativeFeedAdCard } from './NativeFeedAdCard';
 import { LocationPickerModal } from './LocationPickerModal';
 import { useI18n } from '../i18n';
-import { translateProfileValue } from '../i18n/profileValues';
+import { translateLocationLabel, translateProfileValue } from '../i18n/profileValues';
 import {
   User,
   Heart,
@@ -540,7 +540,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <span className="text-[11px] font-extrabold text-neutral-800 dark:text-neutral-100 truncate">
                     {t('nearbyCustomLocationActive')}{' '}
                     {[
-                      currentUser.city,
+                      translateLocationLabel(currentUser.city, t, language),
                       getLocalizedCountryName(
                         currentUser.countryCode,
                         currentUser.countryNameAr,
@@ -590,7 +590,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                           ? t('nearbyLocDeniedSaved')
                           : t('nearbyLocDeniedCity', {
                               city:
-                                currentUser.city?.trim() ||
+                                translateLocationLabel(currentUser.city?.trim(), t, language) ||
                                 getLocalizedCountryName(
                                   currentUser.countryCode,
                                   currentUser.countryNameAr,
@@ -692,7 +692,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                   language
                                 )}
                                 {showDistance
-                                  ? ` • ${translateProfileValue(user.distanceLabel, t)}`
+                                  ? ` • ${translateLocationLabel(user.distanceLabel, t, language)}`
                                   : ''}
                               </span>
                             </div>
@@ -781,7 +781,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               groupedByRegion.map(([region, items]) => (
                 <div key={region}>
                   <div className="px-4 py-2 bg-neutral-100 dark:bg-[#161616] text-xs font-bold text-neutral-600 dark:text-neutral-300">
-                    {region}
+                    {translateLocationLabel(region, t, language)}
                   </div>
                   <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
                     {items.map((grp) => {
@@ -927,9 +927,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         <AgeGenderBadge gender={user.gender} age={user.age} />
                       </div>
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1">
-                        {translateProfileValue(user.city, t)}
+                        {translateLocationLabel(user.city, t, language)}
                         {user.privacySettings?.showDistance !== false
-                          ? ` · ${translateProfileValue(user.distanceLabel, t)}`
+                          ? ` · ${translateLocationLabel(user.distanceLabel, t, language)}`
                           : ''}
                       </p>
                     </div>
@@ -1320,7 +1320,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         <option value="">{t('nearbyNoPreference')}</option>
                         {availableCities.map((city) => (
                           <option key={city} value={city}>
-                            {translateProfileValue(city, t)}
+                            {translateLocationLabel(city, t, language)}
                           </option>
                         ))}
                       </select>

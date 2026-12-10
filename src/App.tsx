@@ -2210,9 +2210,9 @@ export default function App() {
         userId: user.id,
         user,
         unreadCount: 0,
-        lastMessagePreview: 'بدأت محادثة جديدة',
+        lastMessagePreview: t('chatNewConversationPreview'),
         lastMessageType: 'text',
-        lastTimestamp: 'الآن',
+        lastTimestamp: t('chatJustNow'),
         messages: [],
       };
       setLocalThreads((prev) => [newThread, ...prev]);
@@ -2271,7 +2271,7 @@ export default function App() {
       return;
     }
 
-    const nowLabel = 'الآن';
+    const nowLabel = t('chatJustNow');
     const newMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       senderId: currentUser.id,
@@ -2288,11 +2288,11 @@ export default function App() {
 
     const preview =
       payload.type === 'voice'
-        ? 'رسالة صوتية'
+        ? t('chatVoiceLabel')
         : payload.type === 'image'
-        ? '📷 صورة'
+        ? t('chatImagePreview')
         : payload.type === 'video'
-        ? '🎬 فيديو'
+        ? t('chatVideoPreview')
         : payload.text || '';
 
     setLocalThreads((prev) =>
@@ -2394,46 +2394,46 @@ export default function App() {
   const handleDeleteMessage = (threadId: string, messageId: string) => {
     if (authMode === 'firebase' && realChatSummaries.some((c) => c.chatId === threadId)) {
       void deleteChatMessageFirestore(threadId, messageId);
-      showToast('تم حذف الرسالة');
+      showToast(t('chatMessageDeletedToast'));
       return;
     }
     setLocalThreads((prev) =>
-      prev.map((t) =>
-        t.id === threadId
-          ? { ...t, messages: t.messages.filter((m) => m.id !== messageId) }
-          : t
+      prev.map((tItem) =>
+        tItem.id === threadId
+          ? { ...tItem, messages: tItem.messages.filter((m) => m.id !== messageId) }
+          : tItem
       )
     );
-    showToast('تم حذف الرسالة');
+    showToast(t('chatMessageDeletedToast'));
   };
 
   const handleClearChatHistory = (threadId: string) => {
     if (!currentUser) return;
     if (authMode === 'firebase' && realChatSummaries.some((c) => c.chatId === threadId)) {
       void clearChatHistoryFirestore(threadId, currentUser.id);
-      showToast('تم مسح سجل المحادثة');
+      showToast(t('chatHistoryClearedToast'));
       return;
     }
     setLocalThreads((prev) =>
-      prev.map((t) =>
-        t.id === threadId
+      prev.map((tItem) =>
+        tItem.id === threadId
           ? {
-              ...t,
+              ...tItem,
               messages: [],
               unreadCount: 0,
-              lastMessagePreview: 'تم مسح سجل المحادثة',
+              lastMessagePreview: t('chatHistoryClearedPreview'),
               lastMessageType: 'text',
-              lastTimestamp: 'الآن',
+              lastTimestamp: t('chatJustNow'),
             }
-          : t
+          : tItem
       )
     );
-    showToast('تم مسح سجل المحادثة');
+    showToast(t('chatHistoryClearedToast'));
   };
 
   const handleDeleteChat = (threadId: string) => {
     if (threadId === 'c-support') {
-      showToast('لا يمكن حذف محادثة الدعم الرسمي');
+      showToast(t('chatCannotDeleteSupport'));
       return;
     }
     if (activeThreadId === threadId) {
@@ -2441,11 +2441,11 @@ export default function App() {
     }
     if (authMode === 'firebase' && realChatSummaries.some((c) => c.chatId === threadId)) {
       void deleteChatThreadFirestore(threadId);
-      showToast('تم حذف المحادثة بالكامل');
+      showToast(t('chatDeletedToast'));
       return;
     }
-    setLocalThreads((prev) => prev.filter((t) => t.id !== threadId));
-    showToast('تم حذف المحادثة بالكامل');
+    setLocalThreads((prev) => prev.filter((tItem) => tItem.id !== threadId));
+    showToast(t('chatDeletedToast'));
   };
 
   const handleCreateVoiceRoom = async (

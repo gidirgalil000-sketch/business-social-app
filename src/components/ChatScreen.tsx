@@ -15,6 +15,7 @@ import { CountryFlag } from './CountryFlag';
 import { RealTimeCallModal } from './RealTimeCallModal';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
+import { translateChatSystemText, translateLocationLabel } from '../i18n/profileValues';
 import {
   formatSmartLastSeen,
   isOnlineStatusHidden,
@@ -68,11 +69,12 @@ const MessageStatusTicks: React.FC<{ status?: MessageStatus; onDark?: boolean }>
   status = 'sent',
   onDark = false,
 }) => {
+  const { t } = useI18n();
   if (status === 'read') {
     return (
       <CheckCheck
         className={`w-3.5 h-3.5 shrink-0 ${onDark ? 'text-sky-200' : 'text-sky-500'}`}
-        aria-label="تمت القراءة"
+        aria-label={t('chatStatusRead')}
       />
     );
   }
@@ -80,14 +82,14 @@ const MessageStatusTicks: React.FC<{ status?: MessageStatus; onDark?: boolean }>
     return (
       <CheckCheck
         className={`w-3.5 h-3.5 shrink-0 ${onDark ? 'text-white/75' : 'text-neutral-400'}`}
-        aria-label="تم التسليم"
+        aria-label={t('chatStatusDelivered')}
       />
     );
   }
   return (
     <Check
       className={`w-3.5 h-3.5 shrink-0 ${onDark ? 'text-white/75' : 'text-neutral-400'}`}
-      aria-label="تم الإرسال"
+      aria-label={t('chatStatusSent')}
     />
   );
 };
@@ -112,14 +114,14 @@ function pickSupportedAudioMimeType(): string | undefined {
   });
 }
 
-function blobToAudioDataUrl(blob: Blob): Promise<string> {
+function blobToAudioDataUrl(blob: Blob, readErrorMsg = 'Failed to read audio file'): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
       if (typeof reader.result === 'string') {
         resolve(reader.result);
       } else {
-        reject(new Error('تعذر قراءة الملف الصوتي'));
+        reject(new Error(readErrorMsg));
       }
     };
     reader.onerror = () => reject(reader.error || new Error('FileReader error'));
@@ -435,11 +437,16 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   }, [isRecording]);
 
   const visibleThreads = threads
-    .filter((t) => !blockedIds.includes(t.userId))
-    .filter((t) =>
-      t.user.name.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-      t.lastMessagePreview.toLowerCase().includes(searchQuery.trim().toLowerCase())
-    );
+    .filter((tItem) => !blockedIds.includes(tItem.userId))
+    .filter((tItem) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        tItem.user.name.toLowerCase().includes(q) ||
+        tItem.lastMessagePreview.toLowerCase().includes(q) ||
+        translateChatSystemText(tItem.lastMessagePreview, t).toLowerCase().includes(q)
+      );
+    });
 
   const currentCard = forYouDeck[0] || null;
 
@@ -500,11 +507,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   };
 
   const getMessageSnippet = (m: ChatMessage): string => {
-    if (m.type === 'voice') return '🎤 رسالة صوتية';
-    if (m.type === 'image') return '📷 صورة';
-    if (m.type === 'video') return '🎬 فيديو';
-    if (m.type === 'gift') return `🎁 ${m.giftName || 'هدية'}`;
-    if (m.type === 'ai-song') return `🎵 ${m.songTitle || 'أغنية AI'}`;
+    if (m.type === 'voice') return t('chatVoicePreview');
+    if (m.type === 'image') return t('chatImagePreview');
+    if (m.type === 'video') return t('chatVideoPreview');
+    if (m.type === 'gift') return `🎁 ${m.giftName || t('chatGiftFallback')}`;
+    if (m.type === 'ai-song') return `🎵 ${m.songTitle || t('chatAiSongFallback')}`;
     return m.text || '';
   };
 
@@ -520,13 +527,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     const content = getMessageSnippet(m);
     if (!content) return;
     navigator.clipboard?.writeText(content).catch(() => {});
-    onToast?.('تم نسخ نص الرسالة');
+    onToast?.(t('chatCopiedToast'));
   };
 
   const scrollToOriginalMessage = (targetId: string) => {
     const node = msgNodeRefs.current[targetId];
     if (!node) {
-      onToast?.('الرسالة الأصلية غير موجودة');
+      onToast?.(t('chatOriginalMsgMissing'));
       return;
     }
     node.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -542,7 +549,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     setVoiceError(null);
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setVoiceError('متصفحك الحالي لا يدعم تسجيل الرسائل الصوتية');
+      setVoiceError(t('chatVoiceUnsupported'));
       return;
     }
 
@@ -627,7 +634,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               voiceUrl: localUrl,
               replyTo: replySnapshot,
               status: 'sent',
-              timestamp: 'الآن',
+              timestamp: t('chatJustNow'),
               isSending: true,
             },
           ],
@@ -639,7 +646,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           try {
             const voiceUrl = isActiveRealChatRef.current
               ? await uploadVoiceMessageAudio(targetThread.id, currentUser.id, audioBlob)
-              : await blobToAudioDataUrl(audioBlob);
+              : await blobToAudioDataUrl(audioBlob, t('chatAudioReadErr'));
 
             await onSendMessage(targetThread.id, {
               type: 'voice',
@@ -669,7 +676,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             if (playingMsgIdRef.current !== tempId) {
               URL.revokeObjectURL(localUrl);
             }
-            setVoiceError('تعذر إرسال الرسالة الصوتية، حاول تسجيل مقطع أقصر');
+            setVoiceError(t('chatVoiceSendErr'));
           }
         })();
       };
@@ -680,7 +687,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setRecordSeconds(0);
       setIsRecording(true);
     } catch {
-      setVoiceError('يرجى السماح بالوصول إلى الميكروفون لتسجيل رسالة صوتية');
+      setVoiceError(t('chatMicPermissionErr'));
     }
   };
 
@@ -715,7 +722,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       const reason =
         err instanceof Error && err.message.trim()
           ? err.message
-          : 'تعذّر إرسال الصورة المختارة، يرجى المحاولة مرة أخرى.';
+          : t('chatImageSendErr');
       setImageUploadError(reason);
       onToast?.(reason);
     } finally {
@@ -761,19 +768,19 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     const isVideoMime = safeType.startsWith('video/');
     const hasVideoExt = /\.(mp4|webm|mov|m4v|3gp|mkv|avi)$/i.test(safeName);
     if (!isVideoMime && !hasVideoExt) {
-      const msg = 'صيغة الملف غير مدعومة. يرجى اختيار ملف فيديو صالح (MP4 أو WebM أو MOV).';
+      const msg = t('chatVideoFormatErr');
       setVideoUploadError(msg);
       onToast?.(msg);
       return;
     }
     if (!Number.isFinite(file.size) || file.size <= 0) {
-      const msg = 'ملف الفيديو فارغ أو تالف، يرجى اختيار ملف آخر.';
+      const msg = t('chatVideoEmptyErr');
       setVideoUploadError(msg);
       onToast?.(msg);
       return;
     }
     if (file.size > 50 * 1024 * 1024) {
-      const msg = 'حجم الفيديو يتجاوز الحد الأقصى المسموح (50 ميغابايت).';
+      const msg = t('chatVideoSizeErr');
       setVideoUploadError(msg);
       onToast?.(msg);
       return;
@@ -800,7 +807,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           localUrl,
           progress: 2,
           replyTo: replySnapshot,
-          timestamp: 'الآن',
+          timestamp: t('chatJustNow'),
         },
       ],
     }));
@@ -866,12 +873,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         }
 
         if (err instanceof VideoUploadCancelledError) {
-          onToast?.('تم إلغاء رفع الفيديو');
+          onToast?.(t('chatVideoUploadCancelled'));
         } else {
           const reason =
             err instanceof Error && err.message.trim()
               ? err.message
-              : 'تعذّر إرسال الفيديو المختار، يرجى المحاولة مرة أخرى.';
+              : t('chatVideoSendErr');
           console.error('ChatScreen video upload error:', err);
           setVideoUploadError(reason);
           onToast?.(reason);
@@ -919,7 +926,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     }
 
     if (!msg.voiceUrl) {
-      setVoiceError('المقطع الصوتي غير متاح للتشغيل');
+      setVoiceError(t('chatVoicePlayMissing'));
       return;
     }
 
@@ -933,7 +940,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setVoiceElapsedSec(0);
       void audioEl.play().catch(() => {
         setPlayingMsgId(null);
-        setVoiceError('تعذر تشغيل الصوت على هذا المتصفح');
+        setVoiceError(t('chatVoicePlayErr'));
       });
     } catch {
       setPlayingMsgId(null);
@@ -1083,12 +1090,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       {friendIds.includes(partner.id) ? (
                         <>
                           <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-                          <span>إزالة من قائمة الأصدقاء</span>
+                          <span>{t('chatRemoveFriend')}</span>
                         </>
                       ) : (
                         <>
                           <UserPlus className="w-4 h-4 text-emerald-500 shrink-0" />
-                          <span>إضافة إلى قائمة الأصدقاء</span>
+                          <span>{t('chatAddFriend')}</span>
                         </>
                       )}
                     </button>
@@ -1129,7 +1136,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 <button
                   onClick={() => {
                     setShowChatMenu(false);
-                    onReportUser(partner, 'إساءة في الدردشة');
+                    onReportUser(partner, t('chatReportAbuseReason'));
                   }}
                   className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
                 >
@@ -1244,7 +1251,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1"
                       >
                         <Reply className="w-3.5 h-3.5 text-[#FF6B8B]" />
-                        <span>رد</span>
+                        <span>{t('chatReplyBtn')}</span>
                       </button>
                       {getMessageSnippet(m) && (
                         <button
@@ -1256,7 +1263,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1"
                         >
                           <Copy className="w-3.5 h-3.5 text-sky-500" />
-                          <span>نسخ النص</span>
+                          <span>{t('chatCopyTextBtn')}</span>
                         </button>
                       )}
                       {isMine && onDeleteMessage && (
@@ -1269,7 +1276,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-[11px] font-bold text-[#FF4D4F] flex items-center gap-1"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>حذف الرسالة</span>
+                          <span>{t('chatDeleteMsgBtn')}</span>
                         </button>
                       )}
                     </div>
@@ -1287,13 +1294,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         <GiftIllustration giftId={m.giftId || 'gift-heart'} className="w-11 h-11 shrink-0" />
                         <div>
                           <div className="text-xs font-extrabold text-[#FF6B8B]">
-                            {isMine ? 'أرسلت هدية!' : 'أرسل لك هدية!'}
+                            {isMine ? t('chatSentGiftTitle') : t('chatReceivedGiftTitle')}
                           </div>
                           <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
                             {m.giftName} ({m.giftCost} P)
                           </div>
                           <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-0.5">
-                            هدية معنوية · +{m.giftCost || 0} كاريزما
+                            {t('chatCharismaGiftMeta', { cost: m.giftCost || 0 })}
                           </div>
                         </div>
                       </div>
@@ -1304,13 +1311,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         </div>
                         <div>
                           <div className="text-xs font-extrabold text-purple-600 dark:text-purple-300">
-                            أغنية AI مهداة
+                            {t('chatAiSongBadge')}
                           </div>
                           <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
                             {m.songTitle}
                           </div>
                           <div className="text-[10px] font-bold text-purple-500 dark:text-purple-300 mt-0.5">
-                            هدية معنوية · ترفع الشعبية
+                            {t('chatAiSongMeta')}
                           </div>
                         </div>
                       </div>
@@ -1404,7 +1411,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         )}
                         <img
                           src={m.imageUrl}
-                          alt="مرفق صورة"
+                          alt={t('chatImageAlt')}
                           referrerPolicy="no-referrer"
                           className="w-full h-44 object-cover"
                         />
@@ -1436,7 +1443,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                               setLightboxVideoUrl(m.videoUrl || null);
                             }}
                             className="relative block w-full h-full group focus:outline-none"
-                            aria-label="تشغيل الفيديو بالحجم الكامل"
+                            aria-label={t('chatPlayFullscreenAria')}
                           >
                             <video
                               src={m.videoUrl}
@@ -1460,11 +1467,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                                   e.stopPropagation();
                                   cancelOptimisticVideo(activeThread.id, m.id, m.videoUrl);
                                 }}
-                                aria-label="إلغاء إرسال الفيديو"
+                                aria-label={t('chatCancelVideoAria')}
                                 className="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-black/70 hover:bg-black/85 text-white text-[10px] font-extrabold flex items-center gap-1 backdrop-blur-xs transition-colors"
                               >
                                 <X className="w-3 h-3" />
-                                <span>إلغاء</span>
+                                <span>{t('cancel')}</span>
                               </button>
                               <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
                                 {Math.min(99, Math.max(1, uploadProgress ?? 0))}%
@@ -1516,7 +1523,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       setActionMenuMsgId((curr) => (curr === m.id ? null : m.id));
                     }}
                     className="w-6 h-6 rounded-full text-neutral-400 hover:text-[#FF6B8B] hover:bg-neutral-200/60 dark:hover:bg-neutral-800 flex items-center justify-center shrink-0 opacity-75 group-hover:opacity-100 transition-opacity"
-                    aria-label="خيارات الرسالة"
+                    aria-label={t('chatMsgOptionsAria')}
                   >
                     <MoreHorizontal className="w-3.5 h-3.5" />
                   </button>
@@ -1553,17 +1560,19 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   {isSendingVoice ? (
                     m.type === 'video' ? (
                       <span className="text-[10px] font-semibold text-[#FF6B8B] tabular-nums">
-                        جاري الإرسال {Math.min(99, Math.max(1, uploadProgress ?? 0))}%
+                        {t('chatSendingPct', { pct: Math.min(99, Math.max(1, uploadProgress ?? 0)) })}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#FF6B8B]">
                         <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                        <span>جاري الإرسال...</span>
+                        <span>{t('chatSending')}</span>
                       </span>
                     )
                   ) : (
                     <>
-                      <span className="text-[10px] text-neutral-400">{m.timestamp}</span>
+                      <span className="text-[10px] text-neutral-400">
+                        {translateChatSystemText(m.timestamp, t)}
+                      </span>
                       {isMine && <MessageStatusTicks status={m.status} />}
                     </>
                   )}
@@ -1594,7 +1603,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <div className="animate-gift-pop bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md px-6 py-5 rounded-3xl shadow-2xl border-2 border-[#FF6B8B] flex flex-col items-center">
               <GiftIllustration giftId={giftOverlayAnim.id} className="w-20 h-20" />
               <div className="text-sm font-extrabold text-[#FF6B8B] mt-2">
-                تم إرسال {giftOverlayAnim.nameAr}!
+                {t('chatGiftSentBanner', { name: giftOverlayAnim.nameAr })}
               </div>
               <div className="text-xs font-bold text-amber-500 tabular-nums mt-0.5">
                 -{giftOverlayAnim.cost} P
@@ -1633,7 +1642,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             {uploadingImage ? (
               <div className="flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>جاري إرسال الصورة...</span>
+                <span>{t('chatSendingImage')}</span>
               </div>
             ) : (
               <div
@@ -1648,7 +1657,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setImageUploadError(null)}
-                aria-label="إغلاق"
+                aria-label={t('close')}
                 className="text-neutral-400 hover:text-neutral-600"
               >
                 <X className="w-4 h-4" />
@@ -1671,7 +1680,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setVideoUploadError(null)}
-                aria-label="إغلاق"
+                aria-label={t('close')}
                 className="text-neutral-400 hover:text-neutral-600"
               >
                 <X className="w-4 h-4" />
@@ -1720,7 +1729,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           <div className="px-4 py-2 bg-neutral-50 dark:bg-[#191919] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1 border-r-3 border-[#FF6B8B] pr-2.5">
               <div className="text-[11px] font-extrabold text-[#FF6B8B] truncate">
-                الرد على {replyTarget.senderName}
+                {t('chatReplyingTo', { name: replyTarget.senderName })}
               </div>
               <div className="text-xs text-neutral-600 dark:text-neutral-300 truncate">
                 {replyTarget.text}
@@ -1730,7 +1739,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               type="button"
               onClick={() => setReplyTarget(null)}
               className="w-7 h-7 rounded-full bg-neutral-200/70 dark:bg-neutral-800 flex items-center justify-center shrink-0"
-              aria-label="إلغاء الرد"
+              aria-label={t('chatCancelReplyAria')}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -1919,7 +1928,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   ? 'bg-[#FF6B8B] text-white shadow-sm shadow-[#FF6B8B]/30'
                   : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-[#FF6B8B]/12 hover:text-[#FF6B8B]'
               }`}
-              aria-label="المزيد من الخيارات"
+              aria-label={t('chatMoreOptionsAria')}
               aria-expanded={showPlusMenu}
             >
               {uploadingImage ? (
@@ -1972,13 +1981,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             >
               <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
                 {confirmDialog.mode === 'clear'
-                  ? 'مسح سجل المحادثة'
-                  : 'حذف المحادثة بالكامل'}
+                  ? t('chatClearConfirmTitle')
+                  : t('chatDeleteConfirmTitle')}
               </h3>
               <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-2 leading-relaxed">
                 {confirmDialog.mode === 'clear'
-                  ? `هل تريد مسح جميع الرسائل في محادثتك مع ${confirmDialog.partnerName} مع إبقاء المحادثة في القائمة؟`
-                  : `سيتم حذف المحادثة مع ${confirmDialog.partnerName} وجميع رسائلها نهائياً. هل أنت متأكد؟`}
+                  ? t('chatClearConfirmDesc', { name: confirmDialog.partnerName })
+                  : t('chatDeleteConfirmDesc', { name: confirmDialog.partnerName })}
               </p>
               <div className="mt-4 flex gap-2">
                 <button
@@ -1992,16 +2001,16 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       onDeleteChat?.(target.threadId);
                     }
                   }}
-                  className="flex-1 py-2.5 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold"
+                  className="flex-1 py-2.5 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold leading-snug"
                 >
-                  {confirmDialog.mode === 'clear' ? 'مسح السجل' : 'حذف نهائي'}
+                  {confirmDialog.mode === 'clear' ? t('chatClearBtn') : t('chatDeletePermanentBtn')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDialog(null)}
-                  className="flex-1 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold"
+                  className="flex-1 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold leading-snug"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </div>
@@ -2018,7 +2027,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               type="button"
               onClick={() => setLightboxVideoUrl(null)}
               className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
-              aria-label="إغلاق الفيديو"
+              aria-label={t('chatCloseVideoAria')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -2138,7 +2147,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 threadLongPressTimerRef.current = setTimeout(() => {
                   suppressThreadClickRef.current = true;
                   if (thread.user.isOfficialSupport) {
-                    onToast?.('لا يمكن حذف محادثة الدعم الرسمي');
+                    onToast?.(t('chatCannotDeleteSupport'));
                     return;
                   }
                   setConfirmDialog({
@@ -2157,7 +2166,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 onContextMenu={(e) => {
                   e.preventDefault();
                   if (thread.user.isOfficialSupport) {
-                    onToast?.('لا يمكن حذف محادثة الدعم الرسمي');
+                    onToast?.(t('chatCannotDeleteSupport'));
                     return;
                   }
                   setConfirmDialog({
@@ -2192,8 +2201,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     onSelectUser(thread.user);
                   }}
                   className="relative shrink-0 rounded-full focus:outline-none hover:scale-105 transition-transform"
-                  aria-label={`عرض الملف الشخصي لـ ${thread.user.name}`}
-                  title="عرض البروفايل"
+                  aria-label={t('chatViewProfileAria', { name: thread.user.name })}
+                  title={t('chatViewProfileTitle')}
                 >
                   <AvatarWithFrame
                     src={thread.user.avatar}
@@ -2235,7 +2244,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       )}
                     </div>
                     <span className="text-[11px] text-neutral-400 whitespace-nowrap shrink-0 tabular-nums">
-                      {thread.lastTimestamp}
+                      {translateChatSystemText(thread.lastTimestamp, t)}
                     </span>
                   </div>
 
@@ -2270,7 +2279,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           ? t('chatVideoPreview')
                           : thread.lastMessageType === 'image'
                           ? t('chatImagePreview')
-                          : thread.lastMessagePreview}
+                          : translateChatSystemText(thread.lastMessagePreview, t)}
                       </p>
                     </div>
                     {!thread.user.isOfficialSupport && (() => {
@@ -2312,9 +2321,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
                   {/* Report ! Button */}
                   <button
-                    onClick={() => onReportUser(currentCard, 'بلاغ من بطاقة المطابقة')}
+                    onClick={() => onReportUser(currentCard, t('chatReportSwipeReason'))}
                     className="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/40 backdrop-blur-xs text-white flex items-center justify-center font-extrabold text-sm"
-                    aria-label="إبلاغ"
+                    aria-label={t('reportAction')}
                   >
                     <AlertTriangle className="w-4 h-4" />
                   </button>
@@ -2339,7 +2348,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       <AgeGenderBadge gender={currentCard.gender} age={currentCard.age} />
                     </div>
                     <p className="text-xs text-white/85 mt-1">
-                      {currentCard.city} · {currentCard.distanceLabel}
+                      {translateLocationLabel(currentCard.city, t, language)} · {translateLocationLabel(currentCard.distanceLabel, t, language)}
                     </p>
                     <p className="text-xs text-white/95 mt-1.5 line-clamp-2">{currentCard.bio}</p>
                   </div>
@@ -2351,28 +2360,28 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     onClick={onUndoDeck}
                     disabled={!canUndoDeck}
                     className="w-12 h-12 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-amber-500 disabled:opacity-35 flex items-center justify-center active:scale-95 transition-transform"
-                    aria-label="تراجع"
+                    aria-label={t('chatUndoAria')}
                   >
                     <RotateCcw className="w-5 h-5" />
                   </button>
                   <button
                     onClick={() => onRejectFromDeck(currentCard)}
                     className="w-14 h-14 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-neutral-500 hover:text-[#FF4D4F] flex items-center justify-center active:scale-95 transition-transform"
-                    aria-label="تخطي"
+                    aria-label={t('chatSkipAria')}
                   >
                     <Trash2 className="w-6 h-6" />
                   </button>
                   <button
                     onClick={() => onLikeFromDeck(currentCard)}
                     className="w-16 h-16 rounded-full bg-[#FF6B8B] shadow-lg shadow-[#FF6B8B]/35 text-white flex items-center justify-center active:scale-95 transition-transform"
-                    aria-label="إعجاب"
+                    aria-label={t('chatLikeAria')}
                   >
                     <Heart className="w-7 h-7 fill-white" />
                   </button>
                   <button
                     onClick={() => onSelectUser(currentCard)}
                     className="w-12 h-12 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-sky-500 flex items-center justify-center active:scale-95 transition-transform"
-                    aria-label="عرض الملف الشخصي"
+                    aria-label={t('chatViewProfileTitle')}
                   >
                     <Eye className="w-5 h-5" />
                   </button>
@@ -2450,10 +2459,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
                           <AgeGenderBadge gender={u.gender} age={u.age} />
                         </div>
-                        <div className="text-[11px] text-neutral-500 mt-0.5">{u.city}</div>
+                        <div className="text-[11px] text-neutral-500 mt-0.5">
+                          {translateLocationLabel(u.city, t, language)}
+                        </div>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-[#FF6B8B]">فتح الملف</span>
+                    <span className="text-xs font-bold text-[#FF6B8B]">{t('chatOpenProfileBtn')}</span>
                   </button>
                 ))
               )}
