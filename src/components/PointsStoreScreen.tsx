@@ -287,7 +287,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   return (
     <div dir={dir} className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
       {/* Top Pink Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe shrink-0 shadow-sm">
+      <header className="bg-[#FF6B8B] text-white pt-safe-2 shrink-0 shadow-sm">
         <div className="px-4 py-3 flex items-center justify-between">
           <button
             onClick={onBack}

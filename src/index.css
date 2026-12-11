@@ -6,7 +6,7 @@
     --brand-pink: #FF6B8B;
     --brand-pink-hover: #F55579;
     --brand-red: #FF4D4F;
-    --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--status-bar-height, 0px));
     --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   }
 
@@ -24,41 +24,29 @@
   }
 }
 
-html.is-capacitor-native body::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--safe-top);
-  background-color: #12151E;
-  z-index: 120;
-  pointer-events: none;
-}
-
 .leaflet-container img {
   max-width: none !important;
   max-height: none !important;
 }
 
 .pt-safe {
-  padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  padding-top: var(--safe-top);
 }
 
 .pt-safe-2 {
-  padding-top: calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 0.5rem);
+  padding-top: calc(var(--safe-top) + 0.5rem);
 }
 
 .pt-safe-3 {
-  padding-top: calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 0.75rem);
+  padding-top: calc(var(--safe-top) + 0.75rem);
 }
 
 .pt-safe-4 {
-  padding-top: calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 1rem);
+  padding-top: calc(var(--safe-top) + 1rem);
 }
 
 .pt-safe-10 {
-  padding-top: calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 2.5rem);
+  padding-top: calc(var(--safe-top) + 2.5rem);
 }
 
 .pb-safe {

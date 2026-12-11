@@ -1087,7 +1087,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       />
 
       {/* Unified Pink Group Top Bar (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe shadow-sm shrink-0 relative z-30">
+      <header className="bg-[#FF6B8B] text-white pt-safe-2 shadow-sm shrink-0 relative z-30">
         <div className="px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <button

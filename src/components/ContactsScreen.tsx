@@ -72,7 +72,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
       {/* Pink Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe sticky top-0 z-30 shadow-sm">
+      <header className="bg-[#FF6B8B] text-white pt-safe-2 sticky top-0 z-30 shadow-sm">
         <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2 relative">
           {/* 2 Tabs */}
           <div className="flex items-center gap-1 flex-wrap">

@@ -1853,7 +1853,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   return (
     <div className="flex flex-col h-full bg-white dark:bg-[#121212] overflow-y-auto pb-24">
       {/* Curved Pink Top Header (#FF6B8B) */}
-      <div className="relative bg-[#FF6B8B] text-white pt-safe pb-16 px-4 rounded-b-[40px]">
+      <div className="relative bg-[#FF6B8B] text-white pt-safe-2 pb-16 px-4 rounded-b-[40px]">
         <div className="h-[52px] flex items-center justify-between">
           <button
             onClick={handleCopyId}

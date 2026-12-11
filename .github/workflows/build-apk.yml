@@ -100,7 +100,7 @@ jobs:
           fs.writeFileSync(manifestPath, xml, "utf8");
           '
 
-      - name: Configure dark Android status bar theme
+      - name: Configure transparent pink-matched Android status bar theme
         run: |
           node -e '
           const fs = require("fs");
@@ -108,8 +108,10 @@ jobs:
           if (!fs.existsSync(stylesPath)) process.exit(0);
           let xml = fs.readFileSync(stylesPath, "utf8");
           const additions = [
-            `<item name="android:windowBackground">#12151E</item>`,
-            `<item name="android:statusBarColor">#12151E</item>`,
+            `<item name="android:windowBackground">#FF6B8B</item>`,
+            `<item name="android:statusBarColor">@android:color/transparent</item>`,
+            `<item name="android:windowTranslucentStatus">false</item>`,
+            `<item name="android:windowDrawsSystemBarBackgrounds">true</item>`,
             `<item name="android:navigationBarColor">#12151E</item>`,
             `<item name="android:windowLightStatusBar">false</item>`
           ].filter((item) => !xml.includes(item.split(">")[0]));

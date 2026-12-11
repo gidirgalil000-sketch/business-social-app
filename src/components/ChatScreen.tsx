@@ -1019,7 +1019,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     return (
       <div dir={dir} className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
         {/* Pink Chat Top Bar */}
-        <header className="bg-[#FF6B8B] text-white pt-safe shadow-sm shrink-0">
+        <header className="bg-[#FF6B8B] text-white pt-safe-2 shadow-sm shrink-0">
           <div className="h-[56px] px-3 flex items-center justify-between relative">
             <div className="flex items-center gap-2 min-w-0">
               <button
@@ -2044,7 +2044,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
       {/* Pink Top Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe sticky top-0 z-30 shadow-sm">
+      <header className="bg-[#FF6B8B] text-white pt-safe-2 sticky top-0 z-30 shadow-sm">
         <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2">
           {/* Messages & For You Tabs */}
           <div className="flex items-center gap-1 flex-wrap">

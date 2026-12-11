@@ -458,7 +458,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       {/* Top Pink Header (#FF6B8B) */}
       <header
         data-nearby-header="true"
-        className="bg-[#FF6B8B] text-white pt-safe sticky top-0 z-30 shadow-sm"
+        className="bg-[#FF6B8B] text-white pt-safe-2 sticky top-0 z-30 shadow-sm"
       >
         <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2">
           {/* 3 Navigation Tabs */}

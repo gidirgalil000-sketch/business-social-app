@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, clearRememberedLoginData } from './firebase';
 import {
@@ -535,6 +537,36 @@ export default function App() {
       // ignore URL/storage issues
     }
   }, []);
+
+  // Keep native Android StatusBar overlaid and icon contrast matched to the active header
+  useEffect(() => {
+    if (!isCapacitorNative()) return;
+    const isLightHeader =
+      Boolean(currentUser) &&
+      activeTab === 'discover' &&
+      !darkMode &&
+      !activeCall &&
+      !incomingCall &&
+      !adminOpen &&
+      !leaderboardOpen &&
+      !selectedProfileUser;
+    void StatusBar.setStyle({
+      style: isLightHeader ? Style.Light : Style.Dark,
+    }).catch(() => {});
+    void SystemBars.setStyle({
+      style: isLightHeader ? SystemBarsStyle.Light : SystemBarsStyle.Dark,
+      bar: SystemBarType.StatusBar,
+    }).catch(() => {});
+  }, [
+    currentUser,
+    activeTab,
+    darkMode,
+    activeCall,
+    incomingCall,
+    adminOpen,
+    leaderboardOpen,
+    selectedProfileUser,
+  ]);
 
   // Unlock Web Audio API on first user gesture & keep browser notification permission synced
   useEffect(() => {
