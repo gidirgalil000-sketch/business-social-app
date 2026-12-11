@@ -27,6 +27,7 @@ import {
   VoiceChatRoom,
 } from './types/app';
 import { buildCallRoomId } from './config/callsConfig';
+import { isCapacitorNative } from './utils/apiBase';
 import { OFFICIAL_SUPPORT_USER, VIRTUAL_GIFTS } from './data/mockData';
 
 const OFFICIAL_SUPPORT_BASE_THREAD: ChatThread = {
@@ -525,8 +526,9 @@ export default function App() {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
-  // Capture ?ref=CODE immediately on boot so it persists in localStorage
+  // Mark native Capacitor runtime & capture ?ref=CODE immediately on boot
   useEffect(() => {
+    document.documentElement.classList.toggle('is-capacitor-native', isCapacitorNative());
     try {
       captureReferralFromUrl();
     } catch {

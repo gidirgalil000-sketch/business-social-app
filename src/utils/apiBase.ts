@@ -4,6 +4,7 @@
  */
 
 const API_BASE_STORAGE_KEY = 'biz_api_base_url_v1';
+export const DEFAULT_PRODUCTION_API_BASE_URL = 'https://business-social-app.vercel.app';
 
 interface CapacitorGlobal {
   Capacitor?: {
@@ -51,7 +52,7 @@ export function getConfiguredApiBaseUrl(): string {
       // ignore storage errors
     }
   }
-  return '';
+  return DEFAULT_PRODUCTION_API_BASE_URL;
 }
 
 export function resolveApiUrl(path: string): string {
@@ -63,7 +64,7 @@ export function resolveApiUrl(path: string): string {
     return configuredBase ? `${configuredBase}${cleanPath}` : cleanPath;
   }
 
-  // On web, keep same-origin relative /api/* paths intact unless an explicit cross-origin API base is desired
+  // On web, keep same-origin relative /api/* paths intact
   return cleanPath;
 }
 

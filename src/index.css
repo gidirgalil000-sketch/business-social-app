@@ -24,6 +24,18 @@
   }
 }
 
+html.is-capacitor-native body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--safe-top);
+  background-color: #12151E;
+  z-index: 120;
+  pointer-events: none;
+}
+
 .leaflet-container img {
   max-width: none !important;
   max-height: none !important;

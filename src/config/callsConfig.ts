@@ -1,4 +1,5 @@
 import {
+  DEFAULT_PRODUCTION_API_BASE_URL,
   isCapacitorNative,
   isCrossOriginUrl,
   normalizeBaseUrl,
@@ -71,7 +72,11 @@ export function resolveCallTokenEndpoint(): string {
   if (explicitBase && isCapacitorNative()) {
     return `${explicitBase}${CALLS_CONFIG.tokenEndpoint}`;
   }
-  return resolveApiUrl(CALLS_CONFIG.tokenEndpoint);
+  const resolved = resolveApiUrl(CALLS_CONFIG.tokenEndpoint);
+  if (isCapacitorNative() && resolved.startsWith('/')) {
+    return `${DEFAULT_PRODUCTION_API_BASE_URL}${resolved}`;
+  }
+  return resolved;
 }
 
 export function isCallsSdkConfigured(): boolean {
@@ -122,14 +127,6 @@ export async function fetchCallToken(
   const endpoint = resolveCallTokenEndpoint();
   const crossOrigin = isCrossOriginUrl(endpoint);
   const fetchCredentials: RequestCredentials = crossOrigin ? 'omit' : 'same-origin';
-
-  if (isCapacitorNative() && endpoint.startsWith('/')) {
-    return {
-      ok: false,
-      reason:
-        'يرجى ضبط رابط الخادم الكامل في VITE_API_BASE_URL داخل إعدادات البناء ليعمل الصوت المباشر في تطبيق الأندرويد',
-    };
-  }
 
   try {
     let res = await fetch(endpoint, {

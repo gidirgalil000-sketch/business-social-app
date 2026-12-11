@@ -33,7 +33,7 @@ jobs:
 
       - name: Build web app
         env:
-          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL || vars.VITE_API_BASE_URL || '' }}
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL || vars.VITE_API_BASE_URL || 'https://business-social-app.vercel.app' }}
           VITE_CALLS_TOKEN_URL: ${{ secrets.VITE_CALLS_TOKEN_URL || vars.VITE_CALLS_TOKEN_URL || '' }}
           VITE_CALLS_APP_ID: ${{ secrets.VITE_CALLS_APP_ID || vars.VITE_CALLS_APP_ID || '' }}
         run: npm run build
@@ -67,6 +67,28 @@ jobs:
           if (missing) {
             xml = xml.replace("</manifest>", `${missing}\n</manifest>`);
             fs.writeFileSync(manifestPath, xml, "utf8");
+          }
+          '
+
+      - name: Configure dark Android status bar theme
+        run: |
+          node -e '
+          const fs = require("fs");
+          const stylesPath = "android/app/src/main/res/values/styles.xml";
+          if (!fs.existsSync(stylesPath)) process.exit(0);
+          let xml = fs.readFileSync(stylesPath, "utf8");
+          const additions = [
+            `<item name="android:windowBackground">#12151E</item>`,
+            `<item name="android:statusBarColor">#12151E</item>`,
+            `<item name="android:navigationBarColor">#12151E</item>`,
+            `<item name="android:windowLightStatusBar">false</item>`
+          ].filter((item) => !xml.includes(item.split(">")[0]));
+          if (additions.length > 0 && xml.includes(`<style name="AppTheme.NoActionBar"`)) {
+            xml = xml.replace(
+              /(<style name="AppTheme\.NoActionBar"[^>]*>)/,
+              `$1\n        ${additions.join("\n        ")}`
+            );
+            fs.writeFileSync(stylesPath, xml, "utf8");
           }
           '
 
