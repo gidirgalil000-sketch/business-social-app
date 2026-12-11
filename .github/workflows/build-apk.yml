@@ -38,6 +38,10 @@ jobs:
           VITE_CALLS_APP_ID: ${{ secrets.VITE_CALLS_APP_ID || vars.VITE_CALLS_APP_ID || '' }}
         run: npm run build
 
+      - name: Upload live update bundle to Capgo
+        if: ${{ secrets.CAPGO_TOKEN != '' }}
+        run: npx @capgo/cli@latest bundle upload --apikey ${{ secrets.CAPGO_TOKEN }} --channel Production
+
       - name: Add or sync Capacitor Android platform
         run: |
           if [ ! -d "android" ]; then
