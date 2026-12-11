@@ -5,6 +5,7 @@ import { RewardedAdModal } from './RewardedAdModal';
 import { DailySpinWheelModal } from './DailySpinWheelModal';
 import { useLocalizedStoreCatalog } from '../utils/storePricing';
 import { TranslationKey, useI18n } from '../i18n/index.tsx';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   captureReferralFromUrl,
   DAILY_SPIN_COOLDOWN_MS,
@@ -141,6 +142,9 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   const [rewardedAdOpen, setRewardedAdOpen] = useState(false);
   const [isRewardedAdBusy, setIsRewardedAdBusy] = useState(false);
   const [dailyWheelOpen, setDailyWheelOpen] = useState(false);
+
+  useRegisterBackHandler(inviteOpen, () => setInviteOpen(false), 56);
+  useRegisterBackHandler(redeemOpen, () => setRedeemOpen(false), 56);
 
   const { pointsPackages } = useLocalizedStoreCatalog(currentUser.countryCode);
 

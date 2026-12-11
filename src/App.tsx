@@ -3758,8 +3758,20 @@ export default function App() {
     showToast(`تم إرسال البلاغ عن ${reportedUser.name}`);
   };
 
-  if (authMode === 'loading') {
-    return (
+  const isInMainShell =
+    authMode !== 'loading' &&
+    Boolean(effectiveCurrentUser) &&
+    !(effectiveCurrentUser?.isBanned && !isRealAdmin);
+
+  return (
+    <BackNavigationProvider
+      activeTab={isInMainShell ? activeTab : 'nearby'}
+      onReturnToNearby={handleReturnToNearby}
+      onShowExitToast={triggerExitPromptToast}
+    >
+      {(() => {
+        if (authMode === 'loading') {
+          return (
       <div className="min-h-dvh w-full bg-neutral-100 dark:bg-[#0A0A0A] flex justify-center">
         <div className="w-full max-w-[430px] min-h-dvh bg-gradient-to-b from-[#FF6B8B] to-[#FF8DA6] flex flex-col items-center justify-center text-white gap-4 px-6 text-center shadow-2xl">
           <div className="w-20 h-20 rounded-3xl bg-white shadow-lg flex items-center justify-center">
@@ -3984,25 +3996,27 @@ export default function App() {
     label: string;
     icon: React.ReactNode;
     badge?: number;
+    hotBadge?: boolean;
   }[] = [
-    { id: 'nearby', label: t('navNearby'), icon: <MapPin className="w-5 h-5" /> },
+    {
+      id: 'nearby',
+      label: t('navNearby'),
+      icon: <MapPin className="w-[19px] h-[19px]" />,
+      hotBadge: true,
+    },
     {
       id: 'chat',
       label: t('navChat'),
-      icon: <MessageCircle className="w-5 h-5" />,
+      icon: <MessageCircle className="w-[19px] h-[19px]" />,
       badge: totalUnreadCount,
     },
-    { id: 'discover', label: t('navDiscover'), icon: <LayoutGrid className="w-5 h-5" /> },
-    { id: 'contacts', label: t('navContacts'), icon: <Users className="w-5 h-5" /> },
-    { id: 'me', label: t('navMe'), icon: <IdCard className="w-5 h-5" /> },
+    { id: 'discover', label: t('navDiscover'), icon: <LayoutGrid className="w-[19px] h-[19px]" /> },
+    { id: 'contacts', label: t('navContacts'), icon: <Users className="w-[19px] h-[19px]" /> },
+    { id: 'me', label: t('navMe'), icon: <IdCard className="w-[19px] h-[19px]" /> },
   ];
 
   return (
-    <BackNavigationProvider
-      activeTab={activeTab}
-      onReturnToNearby={handleReturnToNearby}
-      onShowExitToast={triggerExitPromptToast}
-    >
+    <>
       <GlobalBackHandlers
         hasPermissionModal={pendingPermissionModal !== null}
         onDismissPermissionModal={() => {
@@ -4660,10 +4674,10 @@ export default function App() {
         {/* Bottom 5-Tab Navigation Bar (Hidden during full-screen inside-chat) */}
         {!activeThreadId && (
           <nav
-            className="mb-[65px] bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border-t border-b border-neutral-200 dark:border-neutral-800 pb-safe shrink-0 z-30"
+            className="mb-0 bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border-t border-neutral-200 dark:border-neutral-800 pb-safe-nav shrink-0 z-30 relative overflow-visible"
             aria-label={t('mainNavLabel')}
           >
-            <div className="grid grid-cols-5 h-[62px]">
+            <div className="grid grid-cols-5 h-[58px] overflow-visible">
               {navItems.map((item) => {
                 const isActive = activeTab === item.id;
                 const isJustTapped = navAnimState.tab === item.id && navAnimState.seq > 0;
@@ -4674,7 +4688,7 @@ export default function App() {
                       setActiveTab(item.id);
                       setNavAnimState((prev) => ({ tab: item.id, seq: prev.seq + 1 }));
                     }}
-                    className={`group relative flex flex-col items-center justify-center gap-1 select-none transition-colors duration-300 ease-out active:scale-90 ${
+                    className={`group relative overflow-visible pt-1 flex flex-col items-center justify-center gap-0.5 select-none transition-colors duration-300 ease-out active:scale-90 ${
                       isActive
                         ? 'text-[#FF6B8B]'
                         : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300'
@@ -4687,7 +4701,7 @@ export default function App() {
                       }`}
                     />
 
-                    <div className="relative flex items-center justify-center w-9 h-7">
+                    <div className="relative overflow-visible flex items-center justify-center w-8 h-6">
                       {/* Soft progressive background glow for active tab */}
                       <span
                         className={`absolute inset-0 rounded-xl bg-[#FF6B8B]/12 dark:bg-[#FF6B8B]/18 transition-all duration-300 ease-out ${
@@ -4717,18 +4731,20 @@ export default function App() {
                         {item.icon}
                       </span>
 
+                      {item.hotBadge && (
+                        <span className="absolute -top-2 -right-3 z-20 px-1.5 py-[1px] rounded-full bg-[#FF4D4F] text-white text-[8.5px] font-extrabold leading-none tracking-tight flex items-center justify-center border border-white dark:border-[#1E1E1E] shadow-xs pointer-events-none">
+                          HOT
+                        </span>
+                      )}
+
                       {typeof item.badge === 'number' && item.badge > 0 && (
-                        <span className="absolute -top-1 -left-2 z-20 min-w-[19px] h-[17px] px-1 rounded-full bg-[#FF4D4F] text-white text-[10px] font-extrabold flex items-center justify-center border border-white dark:border-[#1E1E1E] tabular-nums transition-transform duration-300 ease-out">
+                        <span className="absolute -top-1.5 -left-2 z-20 min-w-[18px] h-[16px] px-1 rounded-full bg-[#FF4D4F] text-white text-[10px] font-extrabold flex items-center justify-center border border-white dark:border-[#1E1E1E] tabular-nums transition-transform duration-300 ease-out">
                           {item.badge}
                         </span>
                       )}
                     </div>
 
-                    <span
-                      className={`text-[11px] text-center leading-tight px-0.5 transition-all duration-300 ease-out ${
-                        isActive ? 'font-extrabold tracking-tight' : 'font-semibold'
-                      }`}
-                    >
+                    <span className="text-[11px] font-semibold text-center leading-tight px-0.5 transition-colors duration-300 ease-out">
                       {item.label}
                     </span>
                   </button>
@@ -5083,15 +5099,6 @@ export default function App() {
         {/* Offline Connectivity Indicator */}
         <OfflineIndicator />
 
-        {/* Android Double-Back Exit Toast */}
-        {exitPromptToast && (
-          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[95] pointer-events-none max-w-[90%]">
-            <div className="bg-neutral-900/90 dark:bg-white/95 text-white dark:text-neutral-900 px-4 py-2 rounded-full shadow-lg text-xs font-bold text-center">
-              {t('pressAgainToExit')}
-            </div>
-          </div>
-        )}
-
         {/* Floating Animated Gift Celebration Card (12.5s non-blocking center overlay) */}
         <GiftCelebrationOverlay
           celebration={activeGiftCelebration}
@@ -5108,6 +5115,18 @@ export default function App() {
         )}
       </div>
     </div>
+    </>
+  );
+      })()}
+
+      {/* Android Double-Back Exit Toast */}
+      {exitPromptToast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[95] pointer-events-none max-w-[90%]">
+          <div className="bg-neutral-900/90 dark:bg-white/95 text-white dark:text-neutral-900 px-4 py-2 rounded-full shadow-lg text-xs font-bold text-center">
+            {t('pressAgainToExit')}
+          </div>
+        </div>
+      )}
     </BackNavigationProvider>
   );
 }

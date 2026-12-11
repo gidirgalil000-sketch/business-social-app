@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useId, useCallback } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { MainTab } from '../types/app';
+import { isCapacitorNative } from './apiBase';
 
 interface BackHandlerEntry {
   id: string;
@@ -22,6 +25,16 @@ interface BackNavigationProviderProps {
   children: React.ReactNode;
 }
 
+const DOUBLE_BACK_EXIT_WINDOW_MS = 2000;
+
+function isRunningCapacitorNative(): boolean {
+  try {
+    return Capacitor.isNativePlatform() || isCapacitorNative();
+  } catch {
+    return isCapacitorNative();
+  }
+}
+
 export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
   activeTab,
   onReturnToNearby,
@@ -42,8 +55,16 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
   const exitArmedUntilRef = useRef(0);
   const rearmTimerRef = useRef<number | null>(null);
 
+  const clearExitArming = useCallback(() => {
+    exitArmedUntilRef.current = 0;
+    if (rearmTimerRef.current !== null) {
+      window.clearTimeout(rearmTimerRef.current);
+      rearmTimerRef.current = null;
+    }
+  }, []);
+
   const pushGuardState = useCallback(() => {
-    if (guardActiveRef.current) return;
+    if (isRunningCapacitorNative() || guardActiveRef.current) return;
     try {
       window.history.pushState({ __bizGuard: true }, '', window.location.href);
       guardActiveRef.current = true;
@@ -51,6 +72,54 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
       // Ignore history restriction errors
     }
   }, []);
+
+  const handleBackStep = useCallback((): boolean => {
+    // 1. If any modal, voice room, chat, or sub-page is open -> close the topmost one
+    if (handlersRef.current.length > 0) {
+      const sorted = [...handlersRef.current].sort((a, b) =>
+        b.priority !== a.priority ? b.priority - a.priority : b.order - a.order
+      );
+      const top = sorted[0];
+      if (top) {
+        clearExitArming();
+        top.onBack();
+        return true;
+      }
+    }
+
+    // 2. If on another main tab -> navigate back to 'nearby'
+    if (activeTabRef.current !== 'nearby') {
+      clearExitArming();
+      onReturnToNearbyRef.current();
+      return true;
+    }
+
+    // 3. Already at 'nearby' root: require 2 presses within 2 seconds to exit
+    const now = Date.now();
+    if (now < exitArmedUntilRef.current) {
+      clearExitArming();
+      if (isRunningCapacitorNative()) {
+        void CapacitorApp.exitApp().catch(() => {
+          // Ignore exit failures outside native Android
+        });
+      }
+      return false;
+    }
+
+    // First back press at root -> show exit toast & arm 2-second window
+    exitArmedUntilRef.current = now + DOUBLE_BACK_EXIT_WINDOW_MS;
+    onShowExitToastRef.current();
+    if (rearmTimerRef.current !== null) {
+      window.clearTimeout(rearmTimerRef.current);
+    }
+    rearmTimerRef.current = window.setTimeout(() => {
+      exitArmedUntilRef.current = 0;
+      rearmTimerRef.current = null;
+      pushGuardState();
+    }, DOUBLE_BACK_EXIT_WINDOW_MS + 50);
+
+    return true;
+  }, [clearExitArming, pushGuardState]);
 
   const register = useCallback(
     (id: string, priority: number, onBack: () => void) => {
@@ -79,14 +148,47 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
     handlersRef.current = handlersRef.current.filter((h) => h.id !== id);
   }, []);
 
-  // Push guard whenever user switches away from root tab or interacts with the app
+  // Push guard whenever user switches away from root tab on web
   useEffect(() => {
     if (activeTab !== 'nearby') {
       pushGuardState();
     }
   }, [activeTab, pushGuardState]);
 
+  // Native Android hardware Back button handling via @capacitor/app
   useEffect(() => {
+    if (!isRunningCapacitorNative()) return;
+
+    let disposed = false;
+    let listenerHandle: PluginListenerHandle | null = null;
+
+    void CapacitorApp.addListener('backButton', () => {
+      handleBackStep();
+    })
+      .then((handle) => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          listenerHandle = handle;
+        }
+      })
+      .catch(() => {
+        // Ignore plugin registration errors outside Capacitor runtime
+      });
+
+    return () => {
+      disposed = true;
+      if (listenerHandle) {
+        void listenerHandle.remove();
+      }
+      clearExitArming();
+    };
+  }, [handleBackStep, clearExitArming]);
+
+  // Browser / PWA history popstate fallback (web only)
+  useEffect(() => {
+    if (isRunningCapacitorNative()) return;
+
     pushGuardState();
 
     const handleUserGesture = () => {
@@ -96,51 +198,11 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
     };
 
     const handlePopState = () => {
-      // Browser just popped our guard entry
       guardActiveRef.current = false;
-
-      // 1. If any modal, overlay, chat thread, or sub-screen is open -> close the topmost one
-      if (handlersRef.current.length > 0) {
-        const sorted = [...handlersRef.current].sort((a, b) =>
-          b.priority !== a.priority ? b.priority - a.priority : b.order - a.order
-        );
-        const top = sorted[0];
-        if (top) {
-          top.onBack();
-          pushGuardState();
-          return;
-        }
-      }
-
-      // 2. If on another main tab -> navigate back to 'nearby'
-      if (activeTabRef.current !== 'nearby') {
-        onReturnToNearbyRef.current();
+      const shouldKeepGuard = handleBackStep();
+      if (shouldKeepGuard && Date.now() >= exitArmedUntilRef.current) {
         pushGuardState();
-        return;
       }
-
-      // 3. Already at 'nearby' root: check 2-second double-back exit confirmation
-      const now = Date.now();
-      if (now < exitArmedUntilRef.current) {
-        // User pressed back twice within 2 seconds -> allow natural exit
-        if (rearmTimerRef.current !== null) {
-          window.clearTimeout(rearmTimerRef.current);
-          rearmTimerRef.current = null;
-        }
-        return;
-      }
-
-      // First back press at root -> show subtle bottom message for 2s & arm exit
-      exitArmedUntilRef.current = now + 2000;
-      onShowExitToastRef.current();
-      if (rearmTimerRef.current !== null) {
-        window.clearTimeout(rearmTimerRef.current);
-      }
-      rearmTimerRef.current = window.setTimeout(() => {
-        exitArmedUntilRef.current = 0;
-        rearmTimerRef.current = null;
-        pushGuardState();
-      }, 2050);
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -151,11 +213,9 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('pointerdown', handleUserGesture);
       window.removeEventListener('keydown', handleUserGesture);
-      if (rearmTimerRef.current !== null) {
-        window.clearTimeout(rearmTimerRef.current);
-      }
+      clearExitArming();
     };
-  }, [pushGuardState]);
+  }, [pushGuardState, handleBackStep, clearExitArming]);
 
   return (
     <BackNavigationContext.Provider value={{ register, unregister }}>

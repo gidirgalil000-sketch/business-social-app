@@ -4,6 +4,7 @@ import { COUNTRIES, AVATARS } from '../data/mockData';
 import { LegalDocKind, LegalDocModal } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   captureReferralFromUrl,
   createUserProfileInFirestore,
@@ -136,6 +137,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [resetError, setResetError] = useState('');
   const [resetSuccess, setResetSuccess] = useState('');
   const [sendingReset, setSendingReset] = useState(false);
+
+  useRegisterBackHandler(activeLegalDoc !== null, () => setActiveLegalDoc(null), 65);
+  useRegisterBackHandler(forgotModalOpen && !sendingReset, () => setForgotModalOpen(false), 64);
+  useRegisterBackHandler(showCountryPicker, () => setShowCountryPicker(false), 63);
 
   useEffect(() => {
     if (pendingFirebaseUser) {

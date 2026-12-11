@@ -6,6 +6,7 @@ import { uploadProfilePhotoToStorage } from '../services/firebaseService';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   translateGiftName,
   translateLocationLabel,
@@ -199,6 +200,8 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   const [photoUploadError, setPhotoUploadError] = useState('');
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  useRegisterBackHandler(editor !== null, () => setEditor(null), 58);
 
   useEffect(() => {
     if (!isRecordingVoice) return;

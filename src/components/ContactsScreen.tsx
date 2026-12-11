@@ -8,6 +8,7 @@ import { isUserActivelyOnline } from '../services/firebaseService';
 import { compareUsersByVipPriority } from '../utils/vipPriority';
 import { useI18n } from '../i18n';
 import { translateLocationLabel } from '../i18n/profileValues';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 import {
   MoreVertical,
   UserPlus,
@@ -49,6 +50,17 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
   const [showBlockedModal, setShowBlockedModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchBar, setShowSearchBar] = useState(false);
+
+  useRegisterBackHandler(showBlockedModal, () => setShowBlockedModal(false), 53);
+  useRegisterBackHandler(showMenu, () => setShowMenu(false), 52);
+  useRegisterBackHandler(
+    showSearchBar,
+    () => {
+      setSearchQuery('');
+      setShowSearchBar(false);
+    },
+    46
+  );
 
   const filteredFriends = friends
     .filter((f) => f.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))

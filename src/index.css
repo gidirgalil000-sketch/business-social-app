@@ -65,6 +65,10 @@ html.is-capacitor-native body::before {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
 
+.pb-safe-nav {
+  padding-bottom: max(6px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

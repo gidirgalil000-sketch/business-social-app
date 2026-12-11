@@ -21,6 +21,7 @@ import {
 import { useI18n } from '../i18n';
 import type { AppLanguage } from '../i18n/types';
 import type { TranslationKey } from '../i18n/translations';
+import { useRegisterBackHandler } from '../utils/backNavigation';
 
 export const SUPERSTAR_STAY_DAYS = 7;
 export const SUPERSTAR_STAY_MS = SUPERSTAR_STAY_DAYS * 24 * 60 * 60 * 1000;
@@ -167,6 +168,8 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number>(0);
   const [extraBid, setExtraBid] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useRegisterBackHandler(detailsModalOpen, () => setDetailsModalOpen(false), 62);
 
   // Periodic timer so remaining durations stay fresh and expired seats clear promptly
   useEffect(() => {
