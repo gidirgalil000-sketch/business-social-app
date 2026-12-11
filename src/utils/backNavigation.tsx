@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useId, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useId, useCallback, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { MainTab } from '../types/app';
@@ -14,6 +14,7 @@ interface BackHandlerEntry {
 interface BackNavigationContextValue {
   register: (id: string, priority: number, onBack: () => void) => void;
   unregister: (id: string) => void;
+  hasActiveHandlers: boolean;
 }
 
 const BackNavigationContext = createContext<BackNavigationContextValue | null>(null);
@@ -43,8 +44,14 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
 }) => {
   const handlersRef = useRef<BackHandlerEntry[]>([]);
   const orderCounterRef = useRef(0);
+  const [hasActiveHandlers, setHasActiveHandlers] = useState(false);
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+
+  const syncHasActiveHandlers = useCallback(() => {
+    const next = handlersRef.current.length > 0;
+    setHasActiveHandlers((prev) => (prev === next ? prev : next));
+  }, []);
 
   const onReturnToNearbyRef = useRef(onReturnToNearby);
   onReturnToNearbyRef.current = onReturnToNearby;
@@ -139,14 +146,19 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
           onBack,
         });
       }
+      syncHasActiveHandlers();
       pushGuardState();
     },
-    [pushGuardState]
+    [pushGuardState, syncHasActiveHandlers]
   );
 
-  const unregister = useCallback((id: string) => {
-    handlersRef.current = handlersRef.current.filter((h) => h.id !== id);
-  }, []);
+  const unregister = useCallback(
+    (id: string) => {
+      handlersRef.current = handlersRef.current.filter((h) => h.id !== id);
+      syncHasActiveHandlers();
+    },
+    [syncHasActiveHandlers]
+  );
 
   // Push guard whenever user switches away from root tab on web
   useEffect(() => {
@@ -218,11 +230,16 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
   }, [pushGuardState, handleBackStep, clearExitArming]);
 
   return (
-    <BackNavigationContext.Provider value={{ register, unregister }}>
+    <BackNavigationContext.Provider value={{ register, unregister, hasActiveHandlers }}>
       {children}
     </BackNavigationContext.Provider>
   );
 };
+
+export function useHasActiveBackHandlers(): boolean {
+  const ctx = useContext(BackNavigationContext);
+  return Boolean(ctx?.hasActiveHandlers);
+}
 
 export function useRegisterBackHandler(
   active: boolean,

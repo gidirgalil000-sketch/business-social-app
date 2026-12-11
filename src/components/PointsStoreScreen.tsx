@@ -6,6 +6,7 @@ import { DailySpinWheelModal } from './DailySpinWheelModal';
 import { useLocalizedStoreCatalog } from '../utils/storePricing';
 import { TranslationKey, useI18n } from '../i18n/index.tsx';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { isAdMobNativeSupported, showAdMobRewardedVideoAd } from '../services/admobService';
 import {
   captureReferralFromUrl,
   DAILY_SPIN_COOLDOWN_MS,
@@ -246,6 +247,36 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
     onToast?.(t('storeShareCopiedToast'));
   };
 
+  const handleWatchVideoAdClick = async () => {
+    if (rewardedAdOpen || isRewardedAdBusy) return;
+
+    if (!isAdMobNativeSupported()) {
+      setIsRewardedAdBusy(true);
+      setRewardedAdOpen(true);
+      return;
+    }
+
+    setIsRewardedAdBusy(true);
+    try {
+      const result = await showAdMobRewardedVideoAd();
+      if (result.rewarded) {
+        if (onCompleteVideoAdReward) {
+          await onCompleteVideoAdReward();
+        } else {
+          onClaimTask('watch-video', 20, t('storeTaskVideoTitle'));
+        }
+      } else if (result.reason === 'dismissed') {
+        onToast?.(t('adWatchFullToEarn'));
+      } else {
+        onToast?.(t('adRewardLoadFailed'));
+      }
+    } catch {
+      onToast?.(t('adRewardLoadFailed'));
+    } finally {
+      setIsRewardedAdBusy(false);
+    }
+  };
+
   const balanceLabel =
     pointsBalance === 0
       ? t('storeBalanceZero')
@@ -444,9 +475,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (rewardedAdOpen || isRewardedAdBusy) return;
-                            setIsRewardedAdBusy(true);
-                            setRewardedAdOpen(true);
+                            void handleWatchVideoAdClick();
                           }}
                           disabled={rewardedAdOpen || isRewardedAdBusy}
                           className="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white active:scale-95"

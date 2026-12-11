@@ -53,7 +53,7 @@ jobs:
             rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
           fi
 
-      - name: Ensure Android permissions for ZEGOCLOUD and location
+      - name: Ensure Android permissions and AdMob App ID in AndroidManifest.xml
         run: |
           node -e '
           const fs = require("fs");
@@ -61,6 +61,8 @@ jobs:
           if (!fs.existsSync(manifestPath)) process.exit(0);
           let xml = fs.readFileSync(manifestPath, "utf8");
           const perms = [
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.RECORD_AUDIO",
             "android.permission.CAMERA",
             "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -73,8 +75,19 @@ jobs:
             .join("\n");
           if (missing) {
             xml = xml.replace("</manifest>", `${missing}\n</manifest>`);
-            fs.writeFileSync(manifestPath, xml, "utf8");
           }
+          const admobMetaKey = "com.google.android.gms.ads.APPLICATION_ID";
+          const admobAppId = "ca-app-pub-8982974867252484~8989960234";
+          const admobMetaTag = `        <meta-data\n            android:name="${admobMetaKey}"\n            android:value="${admobAppId}" />`;
+          if (xml.includes(admobMetaKey)) {
+            xml = xml.replace(
+              /<meta-data\s+[^>]*android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"[^>]*\/?>/,
+              admobMetaTag.trim()
+            );
+          } else if (xml.includes("</application>")) {
+            xml = xml.replace("</application>", `${admobMetaTag}\n    </application>`);
+          }
+          fs.writeFileSync(manifestPath, xml, "utf8");
           '
 
       - name: Configure dark Android status bar theme

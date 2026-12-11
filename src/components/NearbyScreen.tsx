@@ -21,7 +21,7 @@ import {
   isOnlineStatusHidden,
   isUserActivelyOnline,
 } from '../services/firebaseService';
-import { useRegisterBackHandler } from '../utils/backNavigation';
+import { useHasActiveBackHandlers, useRegisterBackHandler } from '../utils/backNavigation';
 import { compareUsersByVipPriority } from '../utils/vipPriority';
 import { NativeFeedAdCard } from './NativeFeedAdCard';
 import { LocationPickerModal } from './LocationPickerModal';
@@ -130,6 +130,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const [locationBannerDismissed, setLocationBannerDismissed] = useState(false);
   const [nearbyLocationPickerOpen, setNearbyLocationPickerOpen] = useState(false);
   const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
+  const hasActiveBackHandlers = useHasActiveBackHandlers();
 
   useEffect(() => {
     const id = window.setInterval(() => setPresenceNowMs(Date.now()), 30000);
@@ -455,7 +456,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
       {/* Top Pink Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe sticky top-0 z-30 shadow-sm">
+      <header
+        data-nearby-header="true"
+        className="bg-[#FF6B8B] text-white pt-safe sticky top-0 z-30 shadow-sm"
+      >
         <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2">
           {/* 3 Navigation Tabs */}
           <div className="flex items-center gap-1 flex-wrap">
@@ -729,7 +733,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     })()}
                   </button>
                   {index === 2 && (
-                    <NativeFeedAdCard onInternalCtaClick={onOpenVipCarousel} />
+                    <NativeFeedAdCard
+                      onInternalCtaClick={onOpenVipCarousel}
+                      bannerVisibleAllowed={subTab === 'people' && !hasActiveBackHandlers}
+                    />
                   )}
                 </React.Fragment>
               ))
