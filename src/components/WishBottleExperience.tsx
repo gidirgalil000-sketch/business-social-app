@@ -611,7 +611,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
             />
 
             {/* Top Navigation Bar */}
-            <header className="relative z-20 pt-safe px-4 pt-3.5 pb-3 flex items-center justify-between gap-2">
+            <header className="relative z-20 pt-safe-4 px-4 pb-3 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={onClose}
@@ -829,7 +829,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
         ================================================================= */}
         {view === 'compose' && (
           <div className="flex-1 flex flex-col bg-[#FAFAFA] dark:bg-[#121212] overflow-hidden">
-            <header className="pt-safe px-4 py-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between">
+            <header className="pt-safe-3 px-4 pb-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setView('home')}
@@ -984,7 +984,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
           const authorProfile = resolveBottleAuthorProfile(caughtBottle);
           return (
             <div className="flex-1 flex flex-col bg-gradient-to-b from-[#0E566E] via-[#0B3C50] to-[#082433] overflow-hidden">
-              <header className="pt-safe px-4 py-3 flex items-center justify-between">
+              <header className="pt-safe-3 px-4 pb-3 flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setView('home')}
@@ -1120,7 +1120,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
         ================================================================= */}
         {view === 'mailbox' && (
           <div className="flex-1 flex flex-col bg-[#FAFAFA] dark:bg-[#121212] overflow-hidden">
-            <header className="pt-safe px-4 py-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+            <header className="pt-safe-3 px-4 pb-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setView('home')}
@@ -1331,7 +1331,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
           return (
             <div className="flex-1 flex flex-col bg-[#FAFAFA] dark:bg-[#121212] overflow-hidden">
               {/* Top Bar with Options Menu (Report & Remove) */}
-              <header className="relative z-30 pt-safe px-4 py-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+              <header className="relative z-30 pt-safe-3 px-4 pb-3 bg-white dark:bg-[#1A1A1A] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
                     type="button"

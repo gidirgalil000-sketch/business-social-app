@@ -39,6 +39,7 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { resolveApiUrl } from '../utils/apiBase';
 import {
   auth,
   db,
@@ -3110,7 +3111,7 @@ async function uploadVideoViaAppServer(
       }
     });
 
-    xhr.open('POST', '/api/media/upload-video', true);
+    xhr.open('POST', resolveApiUrl('/api/media/upload-video'), true);
     xhr.timeout = 180000;
     xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
     xhr.setRequestHeader('Content-Type', mimeType || 'video/mp4');
@@ -3183,7 +3184,8 @@ async function uploadVideoViaAppServer(
 
       if (xhr.status >= 200 && xhr.status < 300 && parsed?.url) {
         options?.onProgress?.(100);
-        resolve(parsed.url);
+        const resolvedUrl = parsed.url.startsWith('/') ? resolveApiUrl(parsed.url) : parsed.url;
+        resolve(resolvedUrl);
         return;
       }
 

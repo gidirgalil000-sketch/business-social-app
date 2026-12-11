@@ -1,3 +1,10 @@
+import {
+  isCapacitorNative,
+  isCrossOriginUrl,
+  normalizeBaseUrl,
+  resolveApiUrl,
+} from '../utils/apiBase';
+
 /**
  * إعدادات نظام المكالمات الصوتية والمرئية المباشرة (ZEGOCLOUD Real-Time Audio & Video Calls)
  */
@@ -48,6 +55,25 @@ export const CALLS_CONFIG: CallsConfig = {
   },
 };
 
+export function resolveCallTokenEndpoint(): string {
+  const explicitTokenUrl = (
+    (import.meta.env.VITE_CALLS_TOKEN_URL as string | undefined) || ''
+  ).trim();
+  if (/^https?:\/\//i.test(explicitTokenUrl)) {
+    return explicitTokenUrl.replace(/\/+$/, '');
+  }
+  if (explicitTokenUrl.startsWith('/')) {
+    return resolveApiUrl(explicitTokenUrl);
+  }
+  const explicitBase = normalizeBaseUrl(
+    (import.meta.env.VITE_API_BASE_URL as string | undefined) || ''
+  );
+  if (explicitBase && isCapacitorNative()) {
+    return `${explicitBase}${CALLS_CONFIG.tokenEndpoint}`;
+  }
+  return resolveApiUrl(CALLS_CONFIG.tokenEndpoint);
+}
+
 export function isCallsSdkConfigured(): boolean {
   return Boolean(CALLS_CONFIG.APP_ID);
 }
@@ -93,10 +119,22 @@ export async function fetchCallToken(
   userId: string,
   roomId: string
 ): Promise<ResolveCallTokenResult> {
+  const endpoint = resolveCallTokenEndpoint();
+  const crossOrigin = isCrossOriginUrl(endpoint);
+  const fetchCredentials: RequestCredentials = crossOrigin ? 'omit' : 'same-origin';
+
+  if (isCapacitorNative() && endpoint.startsWith('/')) {
+    return {
+      ok: false,
+      reason:
+        'يرجى ضبط رابط الخادم الكامل في VITE_API_BASE_URL داخل إعدادات البناء ليعمل الصوت المباشر في تطبيق الأندرويد',
+    };
+  }
+
   try {
-    let res = await fetch(CALLS_CONFIG.tokenEndpoint, {
+    let res = await fetch(endpoint, {
       method: 'POST',
-      credentials: 'same-origin',
+      credentials: fetchCredentials,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId, roomId }),
     });
@@ -106,9 +144,10 @@ export async function fetchCallToken(
     // If a proxy redirect or gateway converted/rejected POST or returned HTML, retry via GET
     if ((!parsed.isJson || res.status === 405) && res.status !== 503 && res.status !== 400) {
       const qs = new URLSearchParams({ userId, roomId }).toString();
-      res = await fetch(`${CALLS_CONFIG.tokenEndpoint}?${qs}`, {
+      const separator = endpoint.includes('?') ? '&' : '?';
+      res = await fetch(`${endpoint}${separator}${qs}`, {
         method: 'GET',
-        credentials: 'same-origin',
+        credentials: fetchCredentials,
       });
       parsed = await parseTokenResponse(res);
     }

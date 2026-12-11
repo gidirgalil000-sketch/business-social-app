@@ -70,7 +70,15 @@ interface ServerlessReq extends IncomingMessage {
   query?: Record<string, string | string[] | undefined>;
 }
 
+function applyCors(res: ServerResponse) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Max-Age', '86400');
+}
+
 function sendJson(res: ServerResponse, status: number, payload: unknown) {
+  applyCors(res);
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -78,6 +86,12 @@ function sendJson(res: ServerResponse, status: number, payload: unknown) {
 }
 
 export default async function handler(req: ServerlessReq, res: ServerResponse) {
+  applyCors(res);
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
   if (req.method !== 'POST' && req.method !== 'GET') {
     sendJson(res, 405, { configured: false, error: 'Method not allowed' });
     return;

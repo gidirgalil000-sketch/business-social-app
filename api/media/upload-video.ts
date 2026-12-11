@@ -73,8 +73,16 @@ function resolveVideoExtension(contentType: string, extHeader: string): string |
   return 'mp4';
 }
 
+function applyCors(res: ServerResponse) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-File-Ext, X-Chat-Id');
+  res.setHeader('Access-Control-Max-Age', '86400');
+}
+
 function sendJson(res: ServerResponse, status: number, payload: unknown) {
   if (res.headersSent) return;
+  applyCors(res);
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -102,6 +110,12 @@ export const config = {
 };
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  applyCors(res);
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
   if (req.method !== 'POST') {
     sendJson(res, 405, { ok: false, code: 'method-not-allowed', error: 'Method not allowed' });
     return;

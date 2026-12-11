@@ -274,7 +274,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
       className="fixed inset-0 z-40 bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
     >
       {/* Top Pink Header (#FF6B8B) with Title & Close (×) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe px-4 min-h-[calc(54px+env(safe-area-inset-top,0px))] py-2 flex items-center justify-between gap-2 shrink-0 shadow-xs">
+      <header className="bg-[#FF6B8B] text-white pt-safe-2 px-4 min-h-[calc(54px+var(--safe-top))] pb-2 flex items-center justify-between gap-2 shrink-0 shadow-xs">
         <button
           onClick={() => onSaveAndClose(form)}
           className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors shrink-0"

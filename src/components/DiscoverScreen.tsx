@@ -304,7 +304,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
       {/* Direct Clean Header */}
-      <header className="pt-safe px-5 pt-4 pb-2.5 bg-white dark:bg-[#121212] border-b border-neutral-100 dark:border-neutral-800/70">
+      <header className="pt-safe-4 px-5 pb-2.5 bg-white dark:bg-[#121212] border-b border-neutral-100 dark:border-neutral-800/70">
         <h1 className="text-xl font-extrabold text-neutral-900 dark:text-white leading-snug">{t('discoverTitle')}</h1>
         <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
           {t('discoverSubtitle')}

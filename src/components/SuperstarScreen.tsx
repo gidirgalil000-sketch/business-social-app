@@ -291,7 +291,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
       <div className="pointer-events-none absolute bottom-28 left-4 w-32 h-32 rounded-full bg-pink-200/15 blur-2xl" />
 
       {/* Top Header */}
-      <header className="relative z-10 pt-safe px-4 py-3 flex items-center justify-between shrink-0">
+      <header className="relative z-10 pt-safe-3 px-4 pb-3 flex items-center justify-between shrink-0">
         <button
           onClick={onBack}
           className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center hover:bg-white/30 active:scale-95 transition-all"

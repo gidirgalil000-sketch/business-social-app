@@ -170,7 +170,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/65 via-black/20 to-transparent" />
 
             {/* Top Bar Controls */}
-            <div className="absolute inset-x-0 top-0 pt-safe px-4 py-3 flex items-center justify-between z-20">
+            <div className="absolute inset-x-0 top-0 pt-safe-3 px-4 pb-3 flex items-center justify-between z-20">
               <button
                 type="button"
                 onClick={onClose}

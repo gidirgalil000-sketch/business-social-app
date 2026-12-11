@@ -102,7 +102,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-[85] bg-gradient-to-b from-neutral-900/95 via-neutral-950/95 to-black/95 backdrop-blur-md text-white flex flex-col justify-between max-w-[430px] mx-auto px-6 py-10 pt-safe pb-safe"
+      className="fixed inset-0 z-[85] bg-gradient-to-b from-neutral-900/95 via-neutral-950/95 to-black/95 backdrop-blur-md text-white flex flex-col justify-between max-w-[430px] mx-auto px-6 pt-safe-10 pb-10 pb-safe"
     >
       {/* Top badge */}
       <div className="flex justify-center">

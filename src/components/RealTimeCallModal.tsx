@@ -245,7 +245,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
       )}
 
       {/* Top Call Bar */}
-      <div className="relative z-10 pt-safe px-5 pt-4 flex items-center justify-between">
+      <div className="relative z-10 pt-safe-4 px-5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-xs font-bold flex items-center gap-1.5">
             {mode === 'video' ? (

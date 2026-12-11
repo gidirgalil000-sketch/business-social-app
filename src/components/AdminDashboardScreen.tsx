@@ -108,7 +108,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
       className="fixed inset-0 z-50 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
     >
       {/* Top Pink Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe px-4 py-3 flex items-center justify-between shrink-0 shadow-sm">
+      <header className="bg-[#FF6B8B] text-white pt-safe-3 px-4 pb-3 flex items-center justify-between shrink-0 shadow-sm">
         <button
           type="button"
           onClick={onBack}
