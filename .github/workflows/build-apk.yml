@@ -43,7 +43,7 @@ jobs:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
         run: |
           if [ -n "$CAPGO_TOKEN" ]; then
-            npx @capgo/cli@latest bundle upload --apikey "$CAPGO_TOKEN" --channel Production
+            npx @capgo/cli@latest bundle upload --apikey "$CAPGO_TOKEN" --channel Production --bundle "1.0.${{ github.run_number }}"
           else
             echo "CAPGO_TOKEN secret not configured; skipping Capgo bundle upload."
           fi
