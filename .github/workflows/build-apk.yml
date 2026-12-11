@@ -46,6 +46,13 @@ jobs:
             npx cap sync android
           fi
 
+      - name: Generate Android app icon and splash assets
+        run: |
+          npx capacitor-assets generate --android
+          if [ ! -f "assets/icon-foreground.png" ]; then
+            rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          fi
+
       - name: Ensure Android permissions for ZEGOCLOUD and location
         run: |
           node -e '
