@@ -39,8 +39,14 @@ jobs:
         run: npm run build
 
       - name: Upload live update bundle to Capgo
-        if: ${{ secrets.CAPGO_TOKEN != '' }}
-        run: npx @capgo/cli@latest bundle upload --apikey ${{ secrets.CAPGO_TOKEN }} --channel Production
+        env:
+          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+        run: |
+          if [ -n "$CAPGO_TOKEN" ]; then
+            npx @capgo/cli@latest bundle upload --apikey "$CAPGO_TOKEN" --channel Production
+          else
+            echo "CAPGO_TOKEN secret not configured; skipping Capgo bundle upload."
+          fi
 
       - name: Add or sync Capacitor Android platform
         run: |
