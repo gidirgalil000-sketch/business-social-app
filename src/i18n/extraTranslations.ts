@@ -510,7 +510,7 @@ const en = {
   giftAnimSentLabel: 'Special Gift',
   giftAnimFromLabel: 'From',
   giftAnimToLabel: 'To',
-  adWatchFullToEarn: 'Please watch the full video ad to earn +20 points.',
+  adWatchFullToEarn: 'Please watch the full video ad to earn +5 points.',
   adRewardLoadFailed: 'Unable to load video ad right now. Please try again shortly.',
 } as const;
 
@@ -1021,7 +1021,7 @@ const ar: Record<ExtraKey, string> = {
   giftAnimSentLabel: 'هدية مميزة',
   giftAnimFromLabel: 'المرسل',
   giftAnimToLabel: 'المستلم',
-  adWatchFullToEarn: 'يرجى إكمال مشاهدة الإعلان بالكامل للحصول على +20 نقطة.',
+  adWatchFullToEarn: 'يرجى إكمال مشاهدة الإعلان بالكامل للحصول على +5 نقاط.',
   adRewardLoadFailed: 'تعذر تحميل إعلان الفيديو حالياً، حاول مرة أخرى لاحقاً.',
 };
 
@@ -1530,7 +1530,7 @@ const tr: Record<ExtraKey, string> = {
   giftAnimSentLabel: 'Özel Hediye',
   giftAnimFromLabel: 'Gönderen',
   giftAnimToLabel: 'Alıcı',
-  adWatchFullToEarn: '+20 puan kazanmak için lütfen video reklamı sonuna kadar izleyin.',
+  adWatchFullToEarn: '+5 puan kazanmak için lütfen video reklamı sonuna kadar izleyin.',
   adRewardLoadFailed: 'Video reklam şu anda yüklenemedi. Lütfen biraz sonra tekrar deneyin.',
 };
 
@@ -2039,7 +2039,7 @@ const fr: Record<ExtraKey, string> = {
   giftAnimSentLabel: 'Cadeau spécial',
   giftAnimFromLabel: 'De',
   giftAnimToLabel: 'À',
-  adWatchFullToEarn: 'Veuillez regarder la vidéo jusqu’à la fin pour gagner +20 points.',
+  adWatchFullToEarn: 'Veuillez regarder la vidéo jusqu’à la fin pour gagner +5 points.',
   adRewardLoadFailed: 'Impossible de charger la publicité vidéo pour le moment. Réessayez plus tard.',
 };
 
@@ -2548,7 +2548,7 @@ const es: Record<ExtraKey, string> = {
   giftAnimSentLabel: 'Regalo especial',
   giftAnimFromLabel: 'De',
   giftAnimToLabel: 'Para',
-  adWatchFullToEarn: 'Mira el anuncio completo para recibir +20 puntos.',
+  adWatchFullToEarn: 'Mira el anuncio completo para recibir +5 puntos.',
   adRewardLoadFailed: 'No se pudo cargar el anuncio de video en este momento. Inténtalo más tarde.',
 };
 
@@ -3057,7 +3057,7 @@ const hi: Record<ExtraKey, string> = {
   giftAnimSentLabel: 'विशेष उपहार',
   giftAnimFromLabel: 'प्रेषक',
   giftAnimToLabel: 'प्राप्तकर्ता',
-  adWatchFullToEarn: '+20 पॉइंट्स पाने के लिए कृपया पूरा वीडियो विज्ञापन देखें।',
+  adWatchFullToEarn: '+5 पॉइंट्स पाने के लिए कृपया पूरा वीडियो विज्ञापन देखें।',
   adRewardLoadFailed: 'अभी वीडियो विज्ञापन लोड नहीं हो सका। कृपया थोड़ी देर बाद पुनः प्रयास करें।',
 };
 
@@ -3566,7 +3566,7 @@ const zh: Record<ExtraKey, string> = {
   giftAnimSentLabel: '专属礼物',
   giftAnimFromLabel: '发送者',
   giftAnimToLabel: '接收者',
-  adWatchFullToEarn: '请完整观看视频广告以获得 +20 积分。',
+  adWatchFullToEarn: '请完整观看视频广告以获得 +5 积分。',
   adRewardLoadFailed: '暂时无法加载视频广告，请稍后再试。',
 };
 
@@ -4075,7 +4075,7 @@ const ru: Record<ExtraKey, string> = {
   giftAnimSentLabel: 'Особый подарок',
   giftAnimFromLabel: 'От',
   giftAnimToLabel: 'Кому',
-  adWatchFullToEarn: 'Пожалуйста, досмотрите видеорекламу до конца, чтобы получить +20 баллов.',
+  adWatchFullToEarn: 'Пожалуйста, досмотрите видеорекламу до конца, чтобы получить +5 баллов.',
   adRewardLoadFailed: 'Не удалось загрузить видеорекламу. Попробуйте чуть позже.',
 };
 

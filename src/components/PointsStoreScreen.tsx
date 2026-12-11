@@ -63,7 +63,7 @@ const FREE_EARN_TASKS = [
     id: 'watch-video',
     title: 'مشاهدة الفيديو',
     subtitle: 'شاهد إعلاناً قصيراً لكسب النقاط فوراً',
-    points: 20,
+    points: 5,
     icon: <Video className="w-5 h-5 text-sky-500" />,
     repeatable: true,
   },
@@ -263,7 +263,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
         if (onCompleteVideoAdReward) {
           await onCompleteVideoAdReward();
         } else {
-          onClaimTask('watch-video', 20, t('storeTaskVideoTitle'));
+          onClaimTask('watch-video', 5, t('storeTaskVideoTitle'));
         }
       } else if (result.reason === 'dismissed') {
         onToast?.(t('adWatchFullToEarn'));
@@ -737,12 +737,12 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 
       <RewardedAdModal
         open={rewardedAdOpen}
-        rewardPoints={20}
+        rewardPoints={5}
         onCompleteReward={async () => {
           if (onCompleteVideoAdReward) {
             await onCompleteVideoAdReward();
           } else {
-            onClaimTask('watch-video', 20, t('storeTaskVideoTitle'));
+            onClaimTask('watch-video', 5, t('storeTaskVideoTitle'));
           }
         }}
         onClose={() => {

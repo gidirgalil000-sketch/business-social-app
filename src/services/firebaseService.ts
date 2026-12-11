@@ -1216,7 +1216,7 @@ function formatFirestoreErrorReason(error: unknown): string {
 
 export async function awardVideoAdRewardInFirestore(
   uid: string,
-  points = 20
+  points = 5
 ): Promise<number> {
   if (!uid) {
     throw new Error('معرّف المستخدم غير متوفر.');

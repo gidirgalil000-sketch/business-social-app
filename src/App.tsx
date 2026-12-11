@@ -2165,13 +2165,13 @@ export default function App() {
     try {
       let nextBalance: number;
       if (authMode === 'firebase') {
-        nextBalance = await awardVideoAdRewardInFirestore(currentUser.id, 20);
+        nextBalance = await awardVideoAdRewardInFirestore(currentUser.id, 5);
       } else {
-        nextBalance = pointsBalance + 20;
+        nextBalance = pointsBalance + 5;
       }
       setPointsBalance(nextBalance);
       setCurrentUser((prev) => (prev ? { ...prev, pointsBalance: nextBalance } : prev));
-      showToast('تمت إضافة +20 نقطة إلى رصيدك!');
+      showToast('تمت إضافة +5 نقاط إلى رصيدك!');
     } catch (err) {
       const reason =
         err instanceof Error && err.message.trim()

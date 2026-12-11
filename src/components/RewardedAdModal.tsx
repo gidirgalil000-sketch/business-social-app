@@ -37,7 +37,7 @@ function getSafeHttpsUrl(raw?: string): string | null {
 
 export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
   open,
-  rewardPoints = 20,
+  rewardPoints = 5,
   onCompleteReward,
   onClose,
 }) => {
