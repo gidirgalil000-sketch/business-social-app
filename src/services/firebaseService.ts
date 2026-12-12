@@ -71,6 +71,8 @@ import {
   MessageStatus,
   NearbyGroup,
   SupportAnnouncement,
+  SupportChatMessage,
+  SupportThreadState,
   UserProfile,
   UserReport,
   VipTierId,
@@ -4985,10 +4987,16 @@ export function subscribeToReportsForAdmin(
           const data = d.data() as Record<string, unknown>;
           const createdAtMs =
             data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+          const repliedAtMs =
+            data.repliedAt instanceof Timestamp ? data.repliedAt.toMillis() : undefined;
           const status: UserReport['status'] =
             data.status === 'resolved' || data.status === 'dismissed'
               ? data.status
               : 'new';
+          const ticketType: UserReport['ticketType'] =
+            data.ticketType === 'support' || data.reportedUserId === 'support-official'
+              ? 'support'
+              : 'abuse';
           return {
             id: d.id,
             reporterId: String(data.reporterId || ''),
@@ -4997,6 +5005,15 @@ export function subscribeToReportsForAdmin(
             reportedUserName: String(data.reportedUserName || 'عضو'),
             reason: String(data.reason || ''),
             status,
+            ticketType,
+            supportThreadUid:
+              typeof data.supportThreadUid === 'string' && data.supportThreadUid
+                ? data.supportThreadUid
+                : ticketType === 'support'
+                ? String(data.reporterId || '')
+                : undefined,
+            adminReply: typeof data.adminReply === 'string' ? data.adminReply : undefined,
+            repliedAtMs,
             timestamp: formatFirestoreTimestamp(data.createdAt),
             createdAtMs,
           };
@@ -5017,6 +5034,312 @@ export async function adminUpdateReportStatusInFirestore(
     await updateDoc(doc(db, 'reports', reportId), { status });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export const SUPPORT_REPLY_LOCK_MS = 12 * 60 * 60 * 1000;
+
+export function isSupportThreadLocked(
+  state: SupportThreadState | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  if (!state || state.status !== 'waiting_admin' || !state.lastUserMessageAtMs) {
+    return false;
+  }
+  if (state.lastAdminReplyAtMs && state.lastAdminReplyAtMs >= state.lastUserMessageAtMs) {
+    return false;
+  }
+  return nowMs - state.lastUserMessageAtMs < SUPPORT_REPLY_LOCK_MS;
+}
+
+export function subscribeToMySupportThread(
+  uid: string,
+  onState: (state: SupportThreadState | null) => void
+): Unsubscribe {
+  const path = `supportThreads/${uid}`;
+  return onSnapshot(
+    doc(db, 'supportThreads', uid),
+    (snap) => {
+      if (!snap.exists()) {
+        onState(null);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const status: SupportThreadState['status'] =
+        data.status === 'waiting_admin'
+          ? 'waiting_admin'
+          : data.status === 'replied'
+          ? 'replied'
+          : 'idle';
+      const lastUserMessageAtMs =
+        data.lastUserMessageAt instanceof Timestamp
+          ? data.lastUserMessageAt.toMillis()
+          : status === 'waiting_admin'
+          ? Date.now()
+          : 0;
+      const lastAdminReplyAtMs =
+        data.lastAdminReplyAt instanceof Timestamp
+          ? data.lastAdminReplyAt.toMillis()
+          : undefined;
+      const updatedAtMs =
+        data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : Date.now();
+
+      onState({
+        uid: String(data.uid || uid),
+        status,
+        lastUserMessageText:
+          typeof data.lastUserMessageText === 'string' ? data.lastUserMessageText : undefined,
+        lastUserMessageAtMs,
+        lastAdminReplyText:
+          typeof data.lastAdminReplyText === 'string' ? data.lastAdminReplyText : undefined,
+        lastAdminReplyAtMs,
+        updatedAtMs,
+      });
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path)
+  );
+}
+
+export function subscribeToMySupportMessages(
+  uid: string,
+  onMessages: (messages: SupportChatMessage[]) => void
+): Unsubscribe {
+  const path = `supportThreads/${uid}/messages`;
+  const q = query(
+    collection(db, 'supportThreads', uid, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limitToLast(200)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const msgs: SupportChatMessage[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const createdAtMs =
+          data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+        const senderRole: SupportChatMessage['senderRole'] =
+          data.senderRole === 'admin' ? 'admin' : 'user';
+        return {
+          id: d.id,
+          senderId:
+            senderRole === 'admin' ? 'support-official' : String(data.senderId || uid),
+          senderRole,
+          type: (data.type as ChatMessage['type']) || 'text',
+          text: typeof data.text === 'string' ? data.text : undefined,
+          voiceDurationSec:
+            typeof data.voiceDurationSec === 'number' ? data.voiceDurationSec : undefined,
+          voiceUrl: typeof data.voiceUrl === 'string' ? data.voiceUrl : undefined,
+          imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+          videoUrl: typeof data.videoUrl === 'string' ? data.videoUrl : undefined,
+          replyTo: parseReplyTo(data.replyTo),
+          status: parseMessageStatus(data.status),
+          timestamp: formatFirestoreTimestamp(data.createdAt),
+          createdAtMs,
+        };
+      });
+      onMessages(msgs);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function sendSupportMessageFirestore(
+  sender: UserProfile,
+  payload: {
+    type: 'text' | 'voice' | 'image' | 'video';
+    text?: string;
+    voiceDurationSec?: number;
+    voiceUrl?: string;
+    imageUrl?: string;
+    videoUrl?: string;
+    replyTo?: MessageReplyTo;
+  }
+): Promise<void> {
+  const threadRef = doc(db, 'supportThreads', sender.id);
+  const msgRef = doc(collection(db, 'supportThreads', sender.id, 'messages'));
+  const reportRef = doc(collection(db, 'reports'));
+
+  const preview =
+    payload.type === 'voice'
+      ? '🎤 رسالة صوتية'
+      : payload.type === 'image'
+      ? '📷 صورة'
+      : payload.type === 'video'
+      ? '🎬 فيديو'
+      : clampString(payload.text, 300, 'رسالة دعم فني');
+
+  const ticketReason =
+    payload.type === 'text' && payload.text?.trim()
+      ? clampString(payload.text.trim(), 1000, 'رسالة دعم فني')
+      : preview;
+
+  const msgData: Record<string, unknown> = {
+    senderId: sender.id,
+    senderRole: 'user',
+    type: payload.type,
+    status: 'sent',
+    createdAt: serverTimestamp(),
+  };
+  if (payload.type === 'text' && payload.text) {
+    msgData.text = clampString(payload.text, 1000);
+  }
+  if (payload.type === 'voice') {
+    if (typeof payload.voiceDurationSec === 'number') {
+      msgData.voiceDurationSec = Math.min(
+        600,
+        Math.max(0, Math.round(payload.voiceDurationSec))
+      );
+    }
+    if (payload.voiceUrl && payload.voiceUrl.length <= 500000) {
+      msgData.voiceUrl = payload.voiceUrl;
+    }
+  }
+  if (payload.type === 'image' && payload.imageUrl) {
+    msgData.imageUrl = clampString(payload.imageUrl, 500);
+  }
+  if (payload.type === 'video' && payload.videoUrl) {
+    msgData.videoUrl = payload.videoUrl.slice(0, 500000);
+  }
+  if (payload.replyTo && payload.replyTo.id && payload.replyTo.senderId) {
+    const replyPreview =
+      payload.replyTo.type === 'voice'
+        ? '🎤 رسالة صوتية'
+        : payload.replyTo.type === 'image'
+        ? '📷 صورة'
+        : payload.replyTo.type === 'video'
+        ? '🎬 فيديو'
+        : clampString(payload.replyTo.text, 200, '');
+    msgData.replyTo = {
+      messageId: clampString(payload.replyTo.id, 128),
+      senderId: clampString(payload.replyTo.senderId, 128),
+      senderName: clampString(payload.replyTo.senderName, 60, 'عضو') || 'عضو',
+      type: payload.replyTo.type,
+      previewText: replyPreview,
+    };
+  }
+
+  try {
+    const existingSnap = await getDoc(threadRef);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as Record<string, unknown>;
+      const existingLastMs =
+        existingData.lastUserMessageAt instanceof Timestamp
+          ? existingData.lastUserMessageAt.toMillis()
+          : 0;
+      if (
+        existingData.status === 'waiting_admin' &&
+        existingLastMs > 0 &&
+        Date.now() - existingLastMs < SUPPORT_REPLY_LOCK_MS
+      ) {
+        throw new Error('تم استلام رسالتك، يُرجى انتظار رد فريق الدعم قبل إرسال رسالة جديدة');
+      }
+    }
+
+    const batch = writeBatch(db);
+    if (!existingSnap.exists()) {
+      batch.set(threadRef, {
+        uid: clampString(sender.id, 128),
+        userName: clampString(sender.name, 60, 'عضو'),
+        userAvatar: clampString(sender.avatar, 500, ''),
+        lastUserMessageText: clampString(preview, 300, 'رسالة دعم فني'),
+        lastUserMessageAt: serverTimestamp(),
+        status: 'waiting_admin',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(threadRef, {
+        userName: clampString(sender.name, 60, 'عضو'),
+        userAvatar: clampString(sender.avatar, 500, ''),
+        lastUserMessageText: clampString(preview, 300, 'رسالة دعم فني'),
+        lastUserMessageAt: serverTimestamp(),
+        status: 'waiting_admin',
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.set(msgRef, msgData);
+    batch.set(reportRef, {
+      reporterId: clampString(sender.id, 128),
+      reporterName: clampString(sender.name, 60, 'عضو'),
+      reportedUserId: 'support-official',
+      reportedUserName: 'Support',
+      reason: ticketReason,
+      status: 'new',
+      ticketType: 'support',
+      supportThreadUid: clampString(sender.id, 128),
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes('يُرجى انتظار رد فريق الدعم')
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `supportThreads/${sender.id}`);
+  }
+}
+
+export async function adminReplyToSupportTicketInFirestore(params: {
+  reportId: string;
+  targetUid: string;
+  targetUserName?: string;
+  targetUserAvatar?: string;
+  originalMessage?: string;
+  replyText: string;
+}): Promise<void> {
+  const cleanReply = clampString(params.replyText.trim(), 1000, '');
+  if (!cleanReply) return;
+
+  const threadRef = doc(db, 'supportThreads', params.targetUid);
+  const msgRef = doc(collection(db, 'supportThreads', params.targetUid, 'messages'));
+  const reportRef = doc(db, 'reports', params.reportId);
+
+  try {
+    const threadSnap = await getDoc(threadRef);
+    const batch = writeBatch(db);
+
+    batch.set(msgRef, {
+      senderId: 'support-official',
+      senderRole: 'admin',
+      type: 'text',
+      text: cleanReply,
+      status: 'delivered',
+      createdAt: serverTimestamp(),
+    });
+
+    if (threadSnap.exists()) {
+      batch.update(threadRef, {
+        lastAdminReplyText: clampString(cleanReply, 300, ''),
+        lastAdminReplyAt: serverTimestamp(),
+        status: 'replied',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(threadRef, {
+        uid: clampString(params.targetUid, 128),
+        userName: clampString(params.targetUserName, 60, 'عضو'),
+        userAvatar: clampString(params.targetUserAvatar, 500, ''),
+        lastUserMessageText: clampString(params.originalMessage, 300, 'رسالة دعم فني'),
+        lastUserMessageAt: serverTimestamp(),
+        lastAdminReplyText: clampString(cleanReply, 300, ''),
+        lastAdminReplyAt: serverTimestamp(),
+        status: 'replied',
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.update(reportRef, {
+      status: 'resolved',
+      adminReply: cleanReply,
+      repliedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `supportThreads/${params.targetUid}`);
   }
 }
 

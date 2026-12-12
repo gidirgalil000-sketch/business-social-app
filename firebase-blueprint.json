@@ -240,18 +240,57 @@
     },
     "UserReport": {
       "title": "UserReport",
-      "description": "Abuse or safety report submitted by a user and reviewed by the administrator.",
+      "description": "Abuse report or direct Support ticket submitted by a user and reviewed/replied by the administrator.",
       "type": "object",
       "properties": {
         "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "reporterName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "reportedUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "reportedUserName": { "type": "string", "minLength": 1, "maxLength": 60 },
-        "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1000 },
         "status": { "type": "string", "enum": ["new", "resolved", "dismissed"] },
+        "ticketType": { "type": "string", "enum": ["abuse", "support"] },
+        "supportThreadUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminReply": { "type": "string", "maxLength": 1000 },
+        "repliedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["reporterId", "reporterName", "reportedUserId", "reportedUserName", "reason", "status", "createdAt"]
+    },
+    "SupportThread": {
+      "title": "SupportThread",
+      "description": "Per-user 1-on-1 Support conversation metadata and 12-hour anti-spam lock state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "userAvatar": { "type": "string", "maxLength": 500 },
+        "lastUserMessageText": { "type": "string", "maxLength": 300 },
+        "lastUserMessageAt": { "type": "string", "format": "date-time" },
+        "lastAdminReplyText": { "type": "string", "maxLength": 300 },
+        "lastAdminReplyAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["waiting_admin", "replied"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userName", "userAvatar", "lastUserMessageText", "lastUserMessageAt", "status", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Persisted 1-on-1 message exchanged between a user and official Support/Admin.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["user", "admin"] },
+        "type": { "type": "string", "enum": ["text", "voice", "image", "video"] },
+        "text": { "type": "string", "maxLength": 1000 },
+        "voiceDurationSec": { "type": "number" },
+        "voiceUrl": { "type": "string", "maxLength": 500000 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 500000 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderRole", "type", "createdAt"]
     },
     "SupportAnnouncement": {
       "title": "SupportAnnouncement",
@@ -604,6 +643,14 @@
     "/voiceRooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/VoiceRoomMessage" },
       "description": "Real-time messages inside a public voice chat room."
+    },
+    "/supportThreads/{userId}": {
+      "schema": { "$ref": "#/entities/SupportThread" },
+      "description": "Per-user 1-on-1 Support ticket status and 12-hour anti-spam lock metadata."
+    },
+    "/supportThreads/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "1-on-1 Support chat messages between a user and official admin."
     }
   }
 }

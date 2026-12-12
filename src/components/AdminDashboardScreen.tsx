@@ -24,6 +24,8 @@ import {
   Plus,
   Minus,
   XCircle,
+  MessageSquareReply,
+  Loader2,
 } from 'lucide-react';
 
 interface AdminDashboardScreenProps {
@@ -37,6 +39,7 @@ interface AdminDashboardScreenProps {
   onToggleUserBan: (user: UserProfile) => void;
   onBanFromReport: (report: UserReport) => void;
   onDismissReport: (report: UserReport) => void;
+  onReplyToSupportTicket: (report: UserReport, replyText: string) => void | Promise<void>;
   onSendSupportBroadcast: (message: string, title?: string) => void;
 }
 
@@ -53,6 +56,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   onToggleUserBan,
   onBanFromReport,
   onDismissReport,
+  onReplyToSupportTicket,
   onSendSupportBroadcast,
 }) => {
   const { t, dir, isRtl } = useI18n();
@@ -61,6 +65,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   const [pointsInputs, setPointsInputs] = useState<Record<string, string>>({});
   const [broadcastTitle, setBroadcastTitle] = useState('');
   const [broadcastMsg, setBroadcastMsg] = useState('');
+  const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replySendingId, setReplySendingId] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const totalUsers = users.length;
@@ -388,81 +395,228 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
           </div>
         )}
 
-        {/* 3. Reports & Complaints */}
+        {/* 3. Reports, Complaints & Support Tickets */}
         {activeTab === 'reports' && (
           <div className="px-4 space-y-3">
             {reports.length === 0 ? (
               <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-8 text-center text-xs text-neutral-500">
-                لا توجد بلاغات مسجلة حالياً.
+                لا توجد بلاغات أو تذاكر دعم مسجلة حالياً.
               </div>
             ) : (
-              reports.map((rep) => (
-                <div
-                  key={rep.id}
-                  className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 border border-neutral-100 dark:border-neutral-800 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                        rep.status === 'new'
-                          ? 'bg-rose-100 text-[#FF4D4F] dark:bg-rose-950/50'
+              reports.map((rep) => {
+                const isSupportTicket =
+                  rep.ticketType === 'support' || rep.reportedUserId === 'support-official';
+                const senderUser = users.find((u) => u.id === rep.reporterId);
+                const isReplyOpen = replyOpenId === rep.id;
+                const draft = replyDrafts[rep.id] ?? '';
+                const isSending = replySendingId === rep.id;
+
+                return (
+                  <div
+                    key={rep.id}
+                    className={`bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 border space-y-2.5 ${
+                      isSupportTicket && rep.status === 'new'
+                        ? 'border-[#FF6B8B]/40 dark:border-[#FF6B8B]/30'
+                        : 'border-neutral-100 dark:border-neutral-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          isSupportTicket
+                            ? rep.status === 'new'
+                              ? 'bg-[#FF6B8B]/15 text-[#FF6B8B]'
+                              : rep.status === 'resolved'
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400'
+                              : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
+                            : rep.status === 'new'
+                            ? 'bg-rose-100 text-[#FF4D4F] dark:bg-rose-950/50'
+                            : rep.status === 'resolved'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400'
+                            : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
+                        }`}
+                      >
+                        {isSupportTicket
+                          ? rep.status === 'new'
+                            ? 'تذكرة دعم جديدة'
+                            : rep.status === 'resolved'
+                            ? 'تذكرة دعم · تم الرد'
+                            : 'تذكرة دعم · مغلقة'
+                          : rep.status === 'new'
+                          ? 'بلاغ جديد'
                           : rep.status === 'resolved'
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400'
-                          : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
-                      }`}
-                    >
-                      {rep.status === 'new'
-                        ? 'بلاغ جديد'
-                        : rep.status === 'resolved'
-                        ? 'تم الحظر والمعالجة'
-                        : 'مغلق'}
-                    </span>
-                    <span className="text-[11px] text-neutral-400 tabular-nums">
-                      {rep.timestamp}
-                    </span>
-                  </div>
-
-                  <div className="text-xs space-y-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-neutral-500">المُبلِّغ:</span>
-                      <span className="font-bold text-neutral-900 dark:text-white">
-                        {rep.reporterName}
+                          ? 'تم الحظر والمعالجة'
+                          : 'مغلق'}
+                      </span>
+                      <span className="text-[11px] text-neutral-400 tabular-nums">
+                        {rep.timestamp}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-neutral-500">المُبلَّغ عنه:</span>
-                      <span className="font-extrabold text-[#FF4D4F]">
-                        {rep.reportedUserName}
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 leading-relaxed">
-                      <span className="font-bold text-neutral-900 dark:text-white">السبب: </span>
-                      {rep.reason}
-                    </div>
-                  </div>
 
-                  {rep.status === 'new' && (
-                    <div className="flex gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => onBanFromReport(rep)}
-                        className="flex-1 py-2 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <Ban className="w-3.5 h-3.5" />
-                        <span>حظر المخالف فوراً</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDismissReport(rep)}
-                        className="px-3.5 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold flex items-center justify-center gap-1"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>تجاهل</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))
+                    {isSupportTicket ? (
+                      <div className="text-xs space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-neutral-500">المُرسل:</span>
+                            <span className="font-extrabold text-neutral-900 dark:text-white">
+                              {rep.reporterName}
+                            </span>
+                            {senderUser?.numericId && (
+                              <span
+                                dir="ltr"
+                                className="text-[10px] text-neutral-400 tabular-nums"
+                              >
+                                (ID: {senderUser.numericId})
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] font-bold text-[#FF6B8B]">
+                            محادثة Support
+                          </span>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-neutral-800 dark:text-neutral-200 leading-relaxed">
+                          <span className="font-bold text-neutral-900 dark:text-white">
+                            الرسالة:{' '}
+                          </span>
+                          {rep.reason}
+                        </div>
+
+                        {rep.adminReply && (
+                          <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 text-emerald-900 dark:text-emerald-200 leading-relaxed">
+                            <span className="font-extrabold">رد فريق الدعم: </span>
+                            {rep.adminReply}
+                          </div>
+                        )}
+
+                        {isReplyOpen ? (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const trimmed = draft.trim();
+                              if (!trimmed || isSending) return;
+                              setReplySendingId(rep.id);
+                              try {
+                                await onReplyToSupportTicket(rep, trimmed);
+                                setReplyDrafts((prev) => ({ ...prev, [rep.id]: '' }));
+                                setReplyOpenId(null);
+                              } finally {
+                                setReplySendingId(null);
+                              }
+                            }}
+                            className="space-y-2 pt-1"
+                          >
+                            <textarea
+                              rows={3}
+                              maxLength={1000}
+                              value={draft}
+                              onChange={(e) =>
+                                setReplyDrafts((prev) => ({
+                                  ...prev,
+                                  [rep.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="اكتب ردك المباشر ليصل إلى محادثة Support لدى المستخدم..."
+                              className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] resize-none"
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="submit"
+                                disabled={!draft.trim() || isSending}
+                                className="flex-1 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                              >
+                                {isSending ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Send className="w-3.5 h-3.5" />
+                                )}
+                                <span>إرسال الرد للمستخدم</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSending}
+                                onClick={() => setReplyOpenId(null)}
+                                className="px-3.5 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold"
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyOpenId(rep.id);
+                              }}
+                              className="flex-1 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              <MessageSquareReply className="w-3.5 h-3.5" />
+                              <span>
+                                {rep.adminReply ? 'إرسال رد إضافي' : 'رد مباشر على المستخدم'}
+                              </span>
+                            </button>
+                            {rep.status === 'new' && (
+                              <button
+                                type="button"
+                                onClick={() => onDismissReport(rep)}
+                                className="px-3.5 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold flex items-center justify-center gap-1"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>إغلاق</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-xs space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-neutral-500">المُبلِّغ:</span>
+                            <span className="font-bold text-neutral-900 dark:text-white">
+                              {rep.reporterName}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-neutral-500">المُبلَّغ عنه:</span>
+                            <span className="font-extrabold text-[#FF4D4F]">
+                              {rep.reportedUserName}
+                            </span>
+                          </div>
+                          <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                            <span className="font-bold text-neutral-900 dark:text-white">
+                              السبب:{' '}
+                            </span>
+                            {rep.reason}
+                          </div>
+                        </div>
+
+                        {rep.status === 'new' && (
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => onBanFromReport(rep)}
+                              className="flex-1 py-2 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                              <span>حظر المخالف فوراً</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDismissReport(rep)}
+                              className="px-3.5 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold flex items-center justify-center gap-1"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>تجاهل</span>
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
         )}

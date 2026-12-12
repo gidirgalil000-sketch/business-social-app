@@ -498,15 +498,67 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'reporterId', 'reporterName', 'reportedUserId', 'reportedUserName',
-        'reason', 'status', 'createdAt'
+        'reason', 'status', 'ticketType', 'supportThreadUid', 'adminReply', 'repliedAt', 'createdAt'
       ]) &&
       isValidId(data.reporterId) &&
       isValidString(data.reporterName, 1, 60) &&
       isValidId(data.reportedUserId) &&
       isValidString(data.reportedUserName, 1, 60) &&
-      isValidString(data.reason, 1, 300) &&
+      isValidString(data.reason, 1, 1000) &&
       data.status in ['new', 'resolved', 'dismissed'] &&
+      (!('ticketType' in data) || data.ticketType in ['abuse', 'support']) &&
+      (!('supportThreadUid' in data) || isValidId(data.supportThreadUid)) &&
+      isValidOptString(data, 'adminReply', 1000) &&
+      (!('repliedAt' in data) || data.repliedAt is timestamp) &&
       data.createdAt is timestamp;
+    }
+
+    function isValidSupportThread(data) {
+      return data.keys().hasAll([
+        'uid', 'userName', 'userAvatar', 'lastUserMessageText',
+        'lastUserMessageAt', 'status', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'userName', 'userAvatar', 'lastUserMessageText',
+        'lastUserMessageAt', 'lastAdminReplyText', 'lastAdminReplyAt',
+        'status', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      isValidString(data.userName, 1, 60) &&
+      isValidString(data.userAvatar, 0, 500) &&
+      isValidString(data.lastUserMessageText, 0, 300) &&
+      data.lastUserMessageAt is timestamp &&
+      isValidOptString(data, 'lastAdminReplyText', 300) &&
+      (!('lastAdminReplyAt' in data) || data.lastAdminReplyAt is timestamp) &&
+      data.status in ['waiting_admin', 'replied'] &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll([
+        'senderId', 'senderRole', 'type', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'senderId', 'senderRole', 'type', 'text', 'voiceDurationSec',
+        'voiceUrl', 'imageUrl', 'videoUrl', 'replyTo', 'status', 'createdAt'
+      ]) &&
+      isValidId(data.senderId) &&
+      data.senderRole in ['user', 'admin'] &&
+      data.type in ['text', 'voice', 'image', 'video'] &&
+      data.createdAt is timestamp &&
+      isValidOptString(data, 'text', 1000) &&
+      (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
+      isValidOptString(data, 'voiceUrl', 500000) &&
+      isValidOptString(data, 'imageUrl', 500) &&
+      isValidOptString(data, 'videoUrl', 500000) &&
+      (!('replyTo' in data) || isValidReplyTo(data.replyTo)) &&
+      (!('status' in data) || data.status in ['sent', 'delivered', 'read']);
+    }
+
+    function canUserSendSupportMessage(userId) {
+      return !exists(/databases/$(database)/documents/supportThreads/$(userId)) ||
+        get(/databases/$(database)/documents/supportThreads/$(userId)).data.status != 'waiting_admin' ||
+        request.time >= get(/databases/$(database)/documents/supportThreads/$(userId)).data.lastUserMessageAt + duration.value(12, 'h');
     }
 
     function isValidSupportAnnouncement(data) {
@@ -1246,7 +1298,7 @@ service cloud.firestore {
         incoming().createdAt == request.time;
     }
 
-    // 6. Safety Reports (Created by users, read/managed strictly by Admin)
+    // 6. Safety Reports & Support Tickets (Created by users, read/replied strictly by Admin)
     match /reports/{reportId} {
       allow get: if isAdmin() && isValidId(reportId);
       allow list: if isAdmin();
@@ -1255,14 +1307,24 @@ service cloud.firestore {
         isValidReport(incoming()) &&
         incoming().reporterId == request.auth.uid &&
         incoming().status == 'new' &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time &&
+        !('adminReply' in incoming()) &&
+        !('repliedAt' in incoming()) &&
+        (
+          incoming().get('ticketType', 'abuse') != 'support' ||
+          (
+            incoming().reportedUserId == 'support-official' &&
+            incoming().get('supportThreadUid', '') == request.auth.uid &&
+            canUserSendSupportMessage(request.auth.uid)
+          )
+        );
       allow update: if isAdmin() &&
         isValidId(reportId) &&
         isValidReport(incoming()) &&
         incoming().reporterId == existing().reporterId &&
         incoming().reportedUserId == existing().reportedUserId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'repliedAt']);
       allow delete: if isAdmin() && isValidId(reportId);
     }
 
@@ -1489,6 +1551,78 @@ service cloud.firestore {
           isValidId(chatId) &&
           isValidId(messageId) &&
           request.auth.uid in get(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds;
+      }
+    }
+
+    // 14. 1-on-1 Official Support Threads & Anti-Spam Locked Tickets
+    match /supportThreads/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidSupportThread(incoming()) &&
+        incoming().uid == userId &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner(userId) &&
+            incoming().status == 'waiting_admin' &&
+            incoming().lastUserMessageAt == request.time &&
+            !('lastAdminReplyText' in incoming()) &&
+            !('lastAdminReplyAt' in incoming())
+          ) ||
+          (
+            isAdmin() &&
+            incoming().status == 'replied' &&
+            incoming().lastAdminReplyAt == request.time
+          )
+        );
+      allow update: if isValidId(userId) &&
+        isValidSupportThread(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner(userId) &&
+            incoming().status == 'waiting_admin' &&
+            incoming().lastUserMessageAt == request.time &&
+            incoming().get('lastAdminReplyText', '') == existing().get('lastAdminReplyText', '') &&
+            (
+              (!('lastAdminReplyAt' in incoming()) && !('lastAdminReplyAt' in existing())) ||
+              (('lastAdminReplyAt' in incoming()) && ('lastAdminReplyAt' in existing()) && incoming().lastAdminReplyAt == existing().lastAdminReplyAt)
+            ) &&
+            (
+              existing().status != 'waiting_admin' ||
+              request.time >= existing().lastUserMessageAt + duration.value(12, 'h')
+            )
+          ) ||
+          (
+            isAdmin() &&
+            incoming().status == 'replied' &&
+            incoming().lastUserMessageAt == existing().lastUserMessageAt &&
+            incoming().lastAdminReplyAt == request.time
+          )
+        );
+
+      match /messages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) &&
+          isValidId(messageId) &&
+          isValidSupportMessage(incoming()) &&
+          incoming().createdAt == request.time &&
+          (
+            (
+              isOwner(userId) &&
+              incoming().senderRole == 'user' &&
+              incoming().senderId == request.auth.uid &&
+              canUserSendSupportMessage(userId)
+            ) ||
+            (
+              isAdmin() &&
+              incoming().senderRole == 'admin' &&
+              incoming().senderId == 'support-official'
+            )
+          );
       }
     }
   }

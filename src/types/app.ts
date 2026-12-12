@@ -362,7 +362,26 @@ export interface UserReport {
   reportedUserName: string;
   reason: string;
   status: 'new' | 'resolved' | 'dismissed';
+  ticketType?: 'abuse' | 'support';
+  supportThreadUid?: string;
+  adminReply?: string;
+  repliedAtMs?: number;
   timestamp: string;
+  createdAtMs: number;
+}
+
+export interface SupportThreadState {
+  uid: string;
+  status: 'idle' | 'waiting_admin' | 'replied';
+  lastUserMessageText?: string;
+  lastUserMessageAtMs: number;
+  lastAdminReplyText?: string;
+  lastAdminReplyAtMs?: number;
+  updatedAtMs: number;
+}
+
+export interface SupportChatMessage extends ChatMessage {
+  senderRole: 'user' | 'admin';
   createdAtMs: number;
 }
 

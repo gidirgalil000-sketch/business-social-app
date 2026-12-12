@@ -22,6 +22,8 @@ import {
   PermissionState,
   ProfileVisitor,
   SupportAnnouncement,
+  SupportChatMessage,
+  SupportThreadState,
   UserProfile,
   UserReport,
   VipTierId,
@@ -85,6 +87,7 @@ import {
 } from './components/GiftCelebrationOverlay';
 import {
   adminPublishSupportAnnouncement,
+  adminReplyToSupportTicketInFirestore,
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
   awardVideoAdRewardInFirestore,
@@ -122,6 +125,7 @@ import {
   GroupMessagePayload,
   INVITEE_WELCOME_BONUS_POINTS,
   isFirebaseAdminEmail,
+  isSupportThreadLocked,
   isUserActivelyOnline,
   joinGroupInFirestore,
   JoinGroupResult,
@@ -146,6 +150,7 @@ import {
   sendBottleChatMessageInFirestore,
   sendChatMessageFirestore,
   sendGiftInFirestore,
+  sendSupportMessageFirestore,
   sendVoiceRoomMessageFirestore,
   setChatTypingStatusFirestore,
   setLikeInFirestore,
@@ -166,6 +171,8 @@ import {
   subscribeToGiftTransactions,
   subscribeToIncomingCalls,
   subscribeToMySentBottles,
+  subscribeToMySupportMessages,
+  subscribeToMySupportThread,
   subscribeToProfileVisitors,
   subscribeToPublicGroups,
   subscribeToReportsForAdmin,
@@ -175,6 +182,7 @@ import {
   subscribeToUserLikes,
   subscribeToUserPrivate,
   subscribeToVoiceRooms,
+  SUPPORT_REPLY_LOCK_MS,
   throwDriftBottleInFirestore,
   toggleGroupModeratorInFirestore,
   toggleMessageReactionFirestore,
@@ -540,13 +548,17 @@ export default function App() {
   activeCallRef.current = activeCall;
   const [incomingCall, setIncomingCall] = useState<CallSession | null>(null);
 
-  // Admin & Support Broadcast state
+  // Admin & Support Broadcast / Ticket state
   const [adminRealUsers, setAdminRealUsers] = useState<UserProfile[]>([]);
   const [realReports, setRealReports] = useState<UserReport[]>([]);
   const [realSupportAnnouncements, setRealSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
+  const [realSupportThreadState, setRealSupportThreadState] = useState<SupportThreadState | null>(null);
+  const [realSupportMessages, setRealSupportMessages] = useState<SupportChatMessage[]>([]);
   const [demoUsersState, setDemoUsersState] = useState<UserProfile[]>([]);
   const [demoReports, setDemoReports] = useState<UserReport[]>([]);
   const [demoSupportAnnouncements, setDemoSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
+  const [demoSupportThreadState, setDemoSupportThreadState] = useState<SupportThreadState | null>(null);
+  const [supportLockTick, setSupportLockTick] = useState(0);
 
   // Superstar 3-tier stage seats (loaded live from Firestore)
   const [superstarStage, setSuperstarStage] = useState<SuperstarStageState>(() =>
@@ -882,6 +894,26 @@ export default function App() {
     authMode === 'firebase' && isFirebaseAdminEmail(auth.currentUser?.email)
   );
   const canAccessAdmin = isRealAdmin || authMode === 'demo';
+  const activeSupportThreadState =
+    authMode === 'firebase' ? realSupportThreadState : demoSupportThreadState;
+  const isSupportLocked = useMemo(() => {
+    void supportLockTick;
+    return isSupportThreadLocked(activeSupportThreadState, Date.now());
+  }, [activeSupportThreadState, supportLockTick]);
+
+  useEffect(() => {
+    if (!isSupportLocked || !activeSupportThreadState?.lastUserMessageAtMs) return;
+    const remainingMs =
+      activeSupportThreadState.lastUserMessageAtMs + SUPPORT_REPLY_LOCK_MS - Date.now();
+    if (remainingMs <= 0) {
+      setSupportLockTick((n) => n + 1);
+      return;
+    }
+    const timerId = window.setTimeout(() => {
+      setSupportLockTick((n) => n + 1);
+    }, Math.min(remainingMs + 50, 2147483647));
+    return () => window.clearTimeout(timerId);
+  }, [isSupportLocked, activeSupportThreadState?.lastUserMessageAtMs]);
 
   const showInAppBanner = useCallback(
     (payload: { chatId: string; user: UserProfile; preview: string }) => {
@@ -978,6 +1010,8 @@ export default function App() {
       setRealLikedIds([]);
       setGiftTxs([]);
       setRealSupportAnnouncements([]);
+      setRealSupportThreadState(null);
+      setRealSupportMessages([]);
       setSuperstarStage(emptySuperstarStage());
       setRealVisitorRecords([]);
       setRealFloatingBottles([]);
@@ -1002,8 +1036,10 @@ export default function App() {
 
     let initialChatLoad = true;
     let initialAnnLoad = true;
+    let initialSupportMsgsLoad = true;
     let initialGiftLoad = true;
     let knownAnnIds = new Set<string>();
+    let knownSupportMsgIds = new Set<string>();
     const knownGiftTxIds = new Set<string>();
 
     const unsubs = [
@@ -1169,6 +1205,32 @@ export default function App() {
           }
         }
         setRealSupportAnnouncements(anns);
+      }),
+      subscribeToMySupportThread(firebaseUid, setRealSupportThreadState),
+      subscribeToMySupportMessages(firebaseUid, (msgs) => {
+        if (initialSupportMsgsLoad) {
+          knownSupportMsgIds = new Set(msgs.map((m) => m.id));
+          initialSupportMsgsLoad = false;
+          setRealSupportMessages(msgs);
+          return;
+        }
+        const newestAdminMsg = [...msgs]
+          .reverse()
+          .find((m) => m.senderRole === 'admin' && !knownSupportMsgIds.has(m.id));
+        msgs.forEach((m) => knownSupportMsgIds.add(m.id));
+        if (newestAdminMsg) {
+          if (soundEnabledRef.current) {
+            playMessageNotificationChime();
+          }
+          if (!(activeTabRef.current === 'chat' && activeThreadIdRef.current === 'c-support')) {
+            showInAppBanner({
+              chatId: 'c-support',
+              user: OFFICIAL_SUPPORT_USER,
+              preview: newestAdminMsg.text || 'رد جديد من فريق الدعم',
+            });
+          }
+        }
+        setRealSupportMessages(msgs);
       }),
       subscribeToSuperstarSeats(setSuperstarStage),
       subscribeToFloatingBottles(setRealFloatingBottles),
@@ -1953,7 +2015,7 @@ export default function App() {
     [activeGroupId, groups]
   );
 
-  // Merge Official Support thread + Support broadcast announcements + Real Firestore chat threads ONLY
+  // Merge Official Support thread + Support broadcast announcements + 1-on-1 Support tickets + Real Firestore chat threads
   const threads = useMemo(() => {
     const supportBase =
       localThreads.find((th) => th.id === 'c-support') || OFFICIAL_SUPPORT_BASE_THREAD;
@@ -1963,45 +2025,93 @@ export default function App() {
       activeAnnouncements.length > 0
         ? activeAnnouncements[activeAnnouncements.length - 1].createdAtMs
         : 0;
-    const annMessages: ChatMessage[] = activeAnnouncements.map((ann) => ({
-      id: `supp-ann-${ann.id}`,
+    const annEntries: Array<{ createdAtMs: number; message: ChatMessage }> = activeAnnouncements.map(
+      (ann) => ({
+        createdAtMs: ann.createdAtMs,
+        message: {
+          id: `supp-ann-${ann.id}`,
+          senderId: OFFICIAL_SUPPORT_USER.id,
+          type: 'text',
+          text: ann.title ? `📢 ${ann.title}\n${ann.message}` : ann.message,
+          timestamp: ann.timestamp,
+        },
+      })
+    );
+
+    const localizedGreeting = {
+      id: 'm-sup-1',
       senderId: OFFICIAL_SUPPORT_USER.id,
-      type: 'text',
-      text: ann.title ? `📢 ${ann.title}\n${ann.message}` : ann.message,
-      timestamp: ann.timestamp,
-    }));
+      type: 'text' as const,
+      text: t('supportGreetingFull'),
+      timestamp: t('supportThreadTag'),
+    };
+
+    const ticketEntries: Array<{ createdAtMs: number; message: ChatMessage }> =
+      authMode === 'firebase'
+        ? realSupportMessages.map((m) => ({
+            createdAtMs: m.createdAtMs,
+            message: m,
+          }))
+        : supportBase.messages
+            .filter((m) => m.id !== 'm-sup-1')
+            .map((m, idx) => ({
+              createdAtMs: idx + 1,
+              message: m,
+            }));
+
+    const timelineEntries = [...annEntries, ...ticketEntries].sort(
+      (a, b) => a.createdAtMs - b.createdAtMs
+    );
+    const mergedSupportMessages: ChatMessage[] = [
+      localizedGreeting,
+      ...timelineEntries.map((entry) => entry.message),
+    ];
+
+    const latestAdminMsgMs =
+      authMode === 'firebase'
+        ? realSupportMessages
+            .filter((m) => m.senderRole === 'admin')
+            .reduce((maxMs, m) => Math.max(maxMs, m.createdAtMs), 0)
+        : demoSupportThreadState?.lastAdminReplyAtMs || 0;
+    const latestSupportIncomingMs = Math.max(latestAnnMs, latestAdminMsgMs);
     const hasUnseenSupport =
-      latestAnnMs > 0 &&
-      (seenChatTimestamps['c-support'] || 0) < latestAnnMs &&
+      latestSupportIncomingMs > 0 &&
+      (seenChatTimestamps['c-support'] || 0) < latestSupportIncomingMs &&
       activeThreadId !== 'c-support';
 
-    const localizedSupportMessages = supportBase.messages.map((m) =>
-      m.id === 'm-sup-1'
-        ? {
-            ...m,
-            text: t('supportGreetingFull'),
-            timestamp: t('supportThreadTag'),
-          }
-        : m
-    );
-    const baseSupportPreview =
-      supportBase.lastMessagePreview === OFFICIAL_SUPPORT_BASE_THREAD.lastMessagePreview
-        ? t('supportGreetingShort')
-        : supportBase.lastMessagePreview;
+    const latestMessageObj = mergedSupportMessages[mergedSupportMessages.length - 1];
+    const latestSupportPreview =
+      mergedSupportMessages.length > 1 && latestMessageObj
+        ? latestMessageObj.type === 'voice'
+          ? t('chatVoicePreview')
+          : latestMessageObj.type === 'image'
+          ? t('chatImagePreview')
+          : latestMessageObj.type === 'video'
+          ? t('chatVideoPreview')
+          : latestMessageObj.text || t('supportGreetingShort')
+        : t('supportGreetingShort');
+    const latestSupportTimestamp =
+      mergedSupportMessages.length > 1 && latestMessageObj
+        ? latestMessageObj.timestamp
+        : supportBase.lastTimestamp;
+
+    const latestMessageType: ChatThread['lastMessageType'] =
+      latestMessageObj?.type === 'voice' ||
+      latestMessageObj?.type === 'image' ||
+      latestMessageObj?.type === 'video' ||
+      latestMessageObj?.type === 'gift'
+        ? latestMessageObj.type
+        : 'text';
 
     const supportThread: ChatThread = {
       ...supportBase,
       user: OFFICIAL_SUPPORT_USER,
       unreadCount: hasUnseenSupport ? 1 : 0,
-      lastMessagePreview:
-        annMessages.length > 0
-          ? annMessages[annMessages.length - 1].text || baseSupportPreview
-          : baseSupportPreview,
-      lastTimestamp:
-        activeAnnouncements.length > 0
-          ? activeAnnouncements[activeAnnouncements.length - 1].timestamp
-          : supportBase.lastTimestamp,
-      messages: [...localizedSupportMessages, ...annMessages],
+      lastMessagePreview: latestSupportPreview,
+      lastMessageType: latestMessageType,
+      lastSenderId: latestMessageObj?.senderId,
+      lastTimestamp: latestSupportTimestamp,
+      messages: mergedSupportMessages,
     };
 
     if (!currentUser || authMode !== 'firebase') {
@@ -2049,7 +2159,9 @@ export default function App() {
     users,
     realChatSummaries,
     realSupportAnnouncements,
+    realSupportMessages,
     demoSupportAnnouncements,
+    demoSupportThreadState?.lastAdminReplyAtMs,
     seenChatTimestamps,
     activeThreadId,
     activeRealMessages,
@@ -2448,6 +2560,97 @@ export default function App() {
   ): Promise<void> => {
     if (!currentUser) return;
     const targetThread = threads.find((t) => t.id === threadId);
+    const isSupportTarget = Boolean(
+      targetThread?.user.isOfficialSupport || threadId === 'c-support'
+    );
+
+    if (isSupportTarget) {
+      if (isSupportLocked) {
+        showToast(t('supportSpamLockNotice'));
+        return;
+      }
+
+      const nowLabel = t('chatJustNow');
+      const preview =
+        payload.type === 'voice'
+          ? t('chatVoiceLabel')
+          : payload.type === 'image'
+          ? t('chatImagePreview')
+          : payload.type === 'video'
+          ? t('chatVideoPreview')
+          : payload.text || '';
+
+      if (authMode === 'firebase') {
+        try {
+          await sendSupportMessageFirestore(currentUser, payload);
+        } catch (err) {
+          const reason =
+            err instanceof Error && err.message.trim()
+              ? err.message
+              : t('supportSpamLockNotice');
+          showToast(reason);
+        }
+        return;
+      }
+
+      const nowMs = Date.now();
+      const newSupportMsg: ChatMessage = {
+        id: `m-${nowMs}`,
+        senderId: currentUser.id,
+        type: payload.type,
+        text: payload.text,
+        voiceDurationSec: payload.voiceDurationSec,
+        voiceUrl: payload.voiceUrl,
+        imageUrl: payload.imageUrl,
+        videoUrl: payload.videoUrl,
+        replyTo: payload.replyTo,
+        status: 'sent',
+        timestamp: nowLabel,
+      };
+
+      setLocalThreads((prev) =>
+        prev.map((th) =>
+          th.id === 'c-support'
+            ? {
+                ...th,
+                lastMessagePreview: preview,
+                lastMessageType: payload.type,
+                lastSenderId: currentUser.id,
+                lastMessageStatus: 'sent',
+                lastTimestamp: nowLabel,
+                messages: [...th.messages, newSupportMsg],
+              }
+            : th
+        )
+      );
+      setDemoSupportThreadState({
+        uid: currentUser.id,
+        status: 'waiting_admin',
+        lastUserMessageText: preview,
+        lastUserMessageAtMs: nowMs,
+        updatedAtMs: nowMs,
+      });
+      const ticketReason =
+        payload.type === 'text' && payload.text?.trim() ? payload.text.trim() : preview;
+      setDemoReports((prev) => [
+        {
+          id: `sup-rep-${nowMs}`,
+          reporterId: currentUser.id,
+          reporterName: currentUser.name,
+          reportedUserId: OFFICIAL_SUPPORT_USER.id,
+          reportedUserName: OFFICIAL_SUPPORT_USER.name,
+          reason: ticketReason,
+          status: 'new',
+          ticketType: 'support',
+          supportThreadUid: currentUser.id,
+          timestamp: nowLabel,
+          createdAtMs: nowMs,
+        },
+        ...prev,
+      ]);
+      return;
+    }
+
     if (
       authMode === 'firebase' &&
       targetThread &&
@@ -2518,9 +2721,7 @@ export default function App() {
       }, 300);
 
       setTimeout(() => {
-        const replyText = targetThread.user.isOfficialSupport
-          ? t('supportAutoReply')
-          : t('memberAutoReply');
+        const replyText = t('memberAutoReply');
         setLocalThreads((prev) =>
           prev.map((th) =>
             th.id === threadId
@@ -4381,6 +4582,7 @@ export default function App() {
               onToast={showToast}
               friendIds={friendIds}
               onToggleFriend={handleToggleFriend}
+              isSupportLocked={isSupportLocked}
             />
           )}
 
@@ -5219,6 +5421,81 @@ export default function App() {
                 );
               }
               showToast('تم إغلاق البلاغ');
+            }}
+            onReplyToSupportTicket={async (rep, replyText) => {
+              const cleanReply = replyText.trim();
+              if (!cleanReply) return;
+              if (authMode === 'firebase') {
+                const targetUid = rep.supportThreadUid || rep.reporterId;
+                const targetUser = adminRealUsers.find((u) => u.id === targetUid);
+                await adminReplyToSupportTicketInFirestore({
+                  reportId: rep.id,
+                  targetUid,
+                  targetUserName: rep.reporterName,
+                  targetUserAvatar: targetUser?.avatar || '',
+                  originalMessage: rep.reason,
+                  replyText: cleanReply,
+                });
+              } else {
+                const nowMs = Date.now();
+                const nowLabel = t('chatJustNow');
+                setDemoReports((prev) =>
+                  prev.map((r) =>
+                    r.id === rep.id
+                      ? {
+                          ...r,
+                          status: 'resolved',
+                          adminReply: cleanReply,
+                          repliedAtMs: nowMs,
+                        }
+                      : r
+                  )
+                );
+                setLocalThreads((prev) =>
+                  prev.map((th) =>
+                    th.id === 'c-support'
+                      ? {
+                          ...th,
+                          lastMessagePreview: cleanReply,
+                          lastMessageType: 'text',
+                          lastSenderId: OFFICIAL_SUPPORT_USER.id,
+                          lastMessageStatus: 'read',
+                          lastTimestamp: nowLabel,
+                          messages: [
+                            ...th.messages,
+                            {
+                              id: `m-admin-${nowMs}`,
+                              senderId: OFFICIAL_SUPPORT_USER.id,
+                              type: 'text',
+                              text: cleanReply,
+                              status: 'read',
+                              timestamp: nowLabel,
+                            },
+                          ],
+                        }
+                      : th
+                  )
+                );
+                setDemoSupportThreadState((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        status: 'replied',
+                        lastAdminReplyText: cleanReply,
+                        lastAdminReplyAtMs: nowMs,
+                        updatedAtMs: nowMs,
+                      }
+                    : {
+                        uid: rep.supportThreadUid || rep.reporterId,
+                        status: 'replied',
+                        lastUserMessageAtMs: rep.createdAtMs,
+                        lastAdminReplyText: cleanReply,
+                        lastAdminReplyAtMs: nowMs,
+                        updatedAtMs: nowMs,
+                      }
+                );
+              }
+              showToast('تم إرسال الرد إلى محادثة Support الخاصة بالمستخدم');
             }}
             onSendSupportBroadcast={(message, title) => {
               if (authMode === 'firebase') {

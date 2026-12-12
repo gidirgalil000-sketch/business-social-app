@@ -178,6 +178,7 @@ interface ChatScreenProps {
   onToggleFriend?: (user: UserProfile) => void;
   activeSubTab?: 'messages' | 'foryou';
   onSubTabChange?: (tab: 'messages' | 'foryou') => void;
+  isSupportLocked?: boolean;
 }
 
 export const ChatScreen: React.FC<ChatScreenProps> = ({
@@ -214,6 +215,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   onToggleFriend,
   activeSubTab,
   onSubTabChange,
+  isSupportLocked = false,
 }) => {
   const [internalSubTab, setInternalSubTab] = useState<'messages' | 'foryou'>('messages');
   const subTab = activeSubTab ?? internalSubTab;
@@ -330,6 +332,22 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   const effectiveGiftTarget = giftModalOpenForUser || localGiftTarget;
   const partnerIsTyping = Boolean(activeThread?.isPartnerTyping || docIsPartnerTyping);
+  const isComposerLocked = Boolean(
+    activeThread?.user.isOfficialSupport && isSupportLocked
+  );
+  const isComposerLockedRef = useRef(isComposerLocked);
+  isComposerLockedRef.current = isComposerLocked;
+
+  useEffect(() => {
+    if (!isComposerLocked) return;
+    setShowPlusMenu(false);
+    setReplyTarget(null);
+    if (isRecording) {
+      voiceCancelledRef.current = true;
+      setIsRecording(false);
+      setRecordSeconds(0);
+    }
+  }, [isComposerLocked, isRecording]);
 
   // Android Back Button handlers in strict priority order
   useRegisterBackHandler(lightboxVideoUrl !== null, () => setLightboxVideoUrl(null), 73);
@@ -508,7 +526,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   const handleSendText = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread || !msgInput.trim()) return;
+    if (!activeThread) return;
+    if (isComposerLockedRef.current) {
+      onToast?.(t('supportSpamLockNotice'));
+      return;
+    }
+    if (!msgInput.trim()) return;
     if (typingTimeoutRef.current) {
       clearTimeout(typingTimeoutRef.current);
       typingTimeoutRef.current = null;
@@ -726,6 +749,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     e.target.value = '';
     const targetThread = activeThreadRef.current;
     if (!file || !targetThread) return;
+    if (isComposerLockedRef.current) {
+      onToast?.(t('supportSpamLockNotice'));
+      return;
+    }
 
     const replySnapshot = replyTargetRef.current || undefined;
     const isLikelyDemoThread =
@@ -792,6 +819,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     }
     const targetThread = activeThreadRef.current;
     if (!file || !targetThread) return;
+    if (isComposerLockedRef.current) {
+      onToast?.(t('supportSpamLockNotice'));
+      return;
+    }
 
     const safeType = typeof file.type === 'string' ? file.type : '';
     const safeName = typeof file.name === 'string' ? file.name : '';
@@ -936,6 +967,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   const handleVoiceToggle = () => {
     if (!activeThread) return;
+    if (isComposerLockedRef.current) {
+      onToast?.(t('supportSpamLockNotice'));
+      return;
+    }
     if (!isRecording) {
       onRequestCameraMic(() => {
         void startRealVoiceRecording();
@@ -1759,9 +1794,25 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           </div>
         )}
 
+        {/* Official Support Anti-Spam Lock Notice */}
+        {isComposerLocked && (
+          <div
+            role="status"
+            className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/35 border-t border-amber-200 dark:border-amber-800/70 flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-200"
+          >
+            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="leading-relaxed">{t('supportSpamLockNotice')}</span>
+          </div>
+        )}
+
         {/* Bottom Chat Input Bar */}
         <form
           onSubmit={(e) => {
+            if (isComposerLocked) {
+              e.preventDefault();
+              onToast?.(t('supportSpamLockNotice'));
+              return;
+            }
             if (isRecording) {
               e.preventDefault();
               finishVoiceRecording(false);
@@ -1773,8 +1824,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         >
           <button
             type="submit"
-            disabled={!isRecording && !msgInput.trim()}
-            className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors"
+            disabled={isComposerLocked || (!isRecording && !msgInput.trim())}
+            className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors"
             aria-label={isRecording ? t('chatSendVoiceAria') : t('send')}
           >
             <Send className="w-4 h-4" />
@@ -1803,16 +1854,22 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <input
               type="text"
               value={msgInput}
+              disabled={isComposerLocked}
               onChange={(e) => handleInputChange(e.target.value)}
-              placeholder={t('chatComposerPlaceholder')}
-              className="flex-1 min-w-0 px-4 py-2.5 rounded-full bg-neutral-100 dark:bg-[#121212] text-sm text-neutral-900 dark:text-white focus:outline-none"
+              placeholder={
+                isComposerLocked
+                  ? t('supportSpamLockNotice')
+                  : t('chatComposerPlaceholder')
+              }
+              className="flex-1 min-w-0 px-4 py-2.5 rounded-full bg-neutral-100 dark:bg-[#121212] text-sm text-neutral-900 dark:text-white focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
             />
           )}
 
           <button
             type="button"
+            disabled={isComposerLocked}
             onClick={handleVoiceToggle}
-            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               isRecording
                 ? 'bg-[#FF4D4F] text-white animate-pulse'
                 : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:text-[#FF6B8B]'
@@ -1930,13 +1987,17 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
             <button
               type="button"
-              disabled={isRecording || uploadingImage}
+              disabled={isComposerLocked || isRecording || uploadingImage}
               onClick={() => {
+                if (isComposerLocked) {
+                  onToast?.(t('supportSpamLockNotice'));
+                  return;
+                }
                 setImageUploadError(null);
                 setVideoUploadError(null);
                 setShowPlusMenu((v) => !v);
               }}
-              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all disabled:opacity-40 ${
+              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                 showPlusMenu
                   ? 'bg-[#FF6B8B] text-white shadow-sm shadow-[#FF6B8B]/30'
                   : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-[#FF6B8B]/12 hover:text-[#FF6B8B]'
