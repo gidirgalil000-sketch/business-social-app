@@ -344,6 +344,22 @@ function markManualLogout(uid: string | null | undefined): void {
 
 const MAIN_TABS_ORDER: MainTab[] = ['nearby', 'chat', 'discover', 'contacts', 'me'];
 
+type UnifiedNavStep =
+  | { tab: 'nearby'; nearbySub: 'people' | 'groups' | 'vip' }
+  | { tab: 'chat'; chatSub: 'foryou' | 'messages' }
+  | { tab: 'discover' | 'contacts' | 'me' };
+
+const UNIFIED_SWIPE_SEQUENCE: UnifiedNavStep[] = [
+  { tab: 'nearby', nearbySub: 'people' },
+  { tab: 'nearby', nearbySub: 'groups' },
+  { tab: 'nearby', nearbySub: 'vip' },
+  { tab: 'chat', chatSub: 'foryou' },
+  { tab: 'chat', chatSub: 'messages' },
+  { tab: 'discover' },
+  { tab: 'contacts' },
+  { tab: 'me' },
+];
+
 export default function App() {
   const { t, dir, isRtl } = useI18n();
   const [authMode, setAuthMode] = useState<'loading' | 'firebase' | 'demo' | null>('loading');
@@ -356,6 +372,8 @@ export default function App() {
     useState<PendingFirebaseAuthUser | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('nearby');
+  const [nearbySubTab, setNearbySubTab] = useState<'people' | 'groups' | 'vip'>('people');
+  const [chatSubTab, setChatSubTab] = useState<'messages' | 'foryou'>('messages');
   const [tabTransitionDir, setTabTransitionDir] = useState<'from-left' | 'from-right' | null>(null);
   const mainSwipeRef = useRef<{
     startX: number;
@@ -4071,9 +4089,49 @@ export default function App() {
             : 'from-left'
         );
       }
+      if (nextTab === 'nearby') {
+        setNearbySubTab('people');
+      } else if (nextTab === 'chat') {
+        setChatSubTab('messages');
+      }
       setActiveTab(nextTab);
     }
     setNavAnimState((prev) => ({ tab: nextTab, seq: prev.seq + 1 }));
+  };
+
+  const getCurrentUnifiedSwipeIndex = (): number => {
+    if (activeTab === 'nearby') {
+      if (nearbySubTab === 'people') return 0;
+      if (nearbySubTab === 'groups') return 1;
+      return 2;
+    }
+    if (activeTab === 'chat') {
+      return chatSubTab === 'foryou' ? 3 : 4;
+    }
+    if (activeTab === 'discover') return 5;
+    if (activeTab === 'contacts') return 6;
+    return 7;
+  };
+
+  const applyUnifiedSwipeStep = (target: UnifiedNavStep, directionSign: 1 | -1) => {
+    const dirClass: 'from-left' | 'from-right' = isRtl
+      ? directionSign > 0
+        ? 'from-left'
+        : 'from-right'
+      : directionSign > 0
+      ? 'from-right'
+      : 'from-left';
+
+    if (target.tab !== activeTab) {
+      setTabTransitionDir(dirClass);
+      setActiveTab(target.tab);
+      setNavAnimState((prev) => ({ tab: target.tab, seq: prev.seq + 1 }));
+    }
+    if (target.tab === 'nearby') {
+      setNearbySubTab(target.nearbySub);
+    } else if (target.tab === 'chat') {
+      setChatSubTab(target.chatSub);
+    }
   };
 
   return (
@@ -4150,9 +4208,9 @@ export default function App() {
             const absDy = Math.abs(touch.clientY - swipe.startY);
             if (!swipe.locked) {
               if (absDx < 12 && absDy < 12) return;
-              if (absDy >= absDx * 0.9) {
+              if (absDy >= absDx * 0.85) {
                 swipe.locked = 'vertical';
-              } else if (absDx > absDy * 1.15) {
+              } else if (absDx >= 16 && absDx > absDy * 1.4) {
                 swipe.locked = 'horizontal';
               }
             }
@@ -4164,14 +4222,16 @@ export default function App() {
             const touch = e.changedTouches[0];
             if (!touch) return;
             const dx = touch.clientX - swipe.startX;
-            if (Math.abs(dx) < 50) return;
+            const dy = touch.clientY - swipe.startY;
+            const absDx = Math.abs(dx);
+            const absDy = Math.abs(dy);
+            if (absDx < 50 || absDx <= absDy * 1.2) return;
 
-            const currentIdx = MAIN_TABS_ORDER.indexOf(activeTab);
-            if (currentIdx === -1) return;
-            const step = isRtl ? (dx > 0 ? 1 : -1) : dx < 0 ? 1 : -1;
+            const currentIdx = getCurrentUnifiedSwipeIndex();
+            const step: 1 | -1 = isRtl ? (dx > 0 ? 1 : -1) : dx < 0 ? 1 : -1;
             const nextIdx = currentIdx + step;
-            if (nextIdx >= 0 && nextIdx < MAIN_TABS_ORDER.length) {
-              switchMainTab(MAIN_TABS_ORDER[nextIdx]);
+            if (nextIdx >= 0 && nextIdx < UNIFIED_SWIPE_SEQUENCE.length) {
+              applyUnifiedSwipeStep(UNIFIED_SWIPE_SEQUENCE[nextIdx], step);
             }
           }}
           onTouchCancel={() => {
@@ -4198,6 +4258,8 @@ export default function App() {
               currentUserTier={effectiveCurrentUser.vipTier}
               locationPermission={permissions.location}
               isSyncingLocation={isSyncingLocation}
+              activeSubTab={nearbySubTab}
+              onSubTabChange={setNearbySubTab}
               onRequestLocationPermission={() => syncCurrentUserLocation({ interactive: true })}
               onConfirmCustomLocation={handleConfirmCustomMapLocation}
               onResetToRealGps={handleResetToRealGpsLocation}
@@ -4250,6 +4312,8 @@ export default function App() {
               pointsBalance={pointsBalance}
               blockedIds={blockedIds}
               giftModalOpenForUser={giftModalUser}
+              activeSubTab={chatSubTab}
+              onSubTabChange={setChatSubTab}
               onSetActiveThreadId={handleSelectThread}
               onSendMessage={handleSendMessage}
               onSendGift={handleSendGift}

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   NearbyGroup,
   PermissionState,
@@ -76,6 +76,8 @@ interface NearbyScreenProps {
   onOpenGroup?: (group: NearbyGroup) => void;
   onOpenVipCarousel: () => void;
   onDeductAdvancedSearchPoints: (cost: number) => Promise<boolean>;
+  activeSubTab?: 'people' | 'groups' | 'vip';
+  onSubTabChange?: (tab: 'people' | 'groups' | 'vip') => void;
 }
 
 const EDUCATION_OPTIONS = [
@@ -121,9 +123,37 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   onOpenGroup,
   onOpenVipCarousel,
   onDeductAdvancedSearchPoints,
+  activeSubTab,
+  onSubTabChange,
 }) => {
   const { t, isRtl, language } = useI18n();
-  const [subTab, setSubTab] = useState<'people' | 'groups' | 'vip'>('people');
+  const [internalSubTab, setInternalSubTab] = useState<'people' | 'groups' | 'vip'>('people');
+  const subTab = activeSubTab ?? internalSubTab;
+  const setSubTab = (next: 'people' | 'groups' | 'vip') => {
+    setInternalSubTab(next);
+    onSubTabChange?.(next);
+  };
+  const prevSubTabRef = useRef<'people' | 'groups' | 'vip'>(subTab);
+  const [subTabSlideDir, setSubTabSlideDir] = useState<'from-left' | 'from-right' | null>(null);
+
+  useEffect(() => {
+    const prev = prevSubTabRef.current;
+    if (prev !== subTab) {
+      const order: ('people' | 'groups' | 'vip')[] = ['people', 'groups', 'vip'];
+      const advancing = order.indexOf(subTab) > order.indexOf(prev);
+      setSubTabSlideDir(
+        isRtl
+          ? advancing
+            ? 'from-left'
+            : 'from-right'
+          : advancing
+          ? 'from-right'
+          : 'from-left'
+      );
+      prevSubTabRef.current = subTab;
+    }
+  }, [subTab, isRtl]);
+
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [searchTab, setSearchTab] = useState<'basic' | 'advanced' | 'id'>('basic');
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
@@ -454,7 +484,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
     Boolean(appliedFilters.jobQuery.trim());
 
   return (
-    <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
+    <div className="relative flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
       {/* Top Pink Header (#FF6B8B) */}
       <header
         data-nearby-header="true"
@@ -534,7 +564,17 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       )}
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto pb-20">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden pb-20">
+        <div
+          key={subTab}
+          className={`min-h-full ${
+            subTabSlideDir === 'from-left'
+              ? 'animate-tab-from-left'
+              : subTabSlideDir === 'from-right'
+              ? 'animate-tab-from-right'
+              : ''
+          }`}
+        >
         {subTab === 'people' && (
           <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
             {currentUser.isCustomLocation && (
@@ -846,18 +886,6 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 </div>
               ))
             )}
-
-            {/* Floating Action Button (+) */}
-            <button
-              onClick={() => {
-                setCreateGroupError('');
-                setShowCreateGroupModal(true);
-              }}
-              className={`fixed bottom-[145px] ${isRtl ? 'left-5 sm:left-5' : 'right-5 sm:right-5'} sm:absolute sm:bottom-5 z-20 w-13 h-13 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white shadow-lg shadow-[#FF6B8B]/35 flex items-center justify-center transition-transform active:scale-95`}
-              aria-label={t('nearbyCreateGroupBtn')}
-            >
-              <Plus className="w-6 h-6" strokeWidth={2.5} />
-            </button>
           </div>
         )}
 
@@ -946,7 +974,21 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
+
+      {subTab === 'groups' && (
+        <button
+          onClick={() => {
+            setCreateGroupError('');
+            setShowCreateGroupModal(true);
+          }}
+          className={`fixed bottom-[145px] ${isRtl ? 'left-5 sm:left-5' : 'right-5 sm:right-5'} sm:absolute sm:bottom-5 z-20 w-13 h-13 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white shadow-lg shadow-[#FF6B8B]/35 flex items-center justify-center transition-transform active:scale-95`}
+          aria-label={t('nearbyCreateGroupBtn')}
+        >
+          <Plus className="w-6 h-6" strokeWidth={2.5} />
+        </button>
+      )}
 
       {/* Search & ID Lookup Modal */}
       {showSearchModal && (

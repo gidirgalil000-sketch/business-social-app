@@ -176,6 +176,8 @@ interface ChatScreenProps {
   onTypingChange?: (threadId: string, isTyping: boolean) => void;
   friendIds?: string[];
   onToggleFriend?: (user: UserProfile) => void;
+  activeSubTab?: 'messages' | 'foryou';
+  onSubTabChange?: (tab: 'messages' | 'foryou') => void;
 }
 
 export const ChatScreen: React.FC<ChatScreenProps> = ({
@@ -210,8 +212,15 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   onTypingChange,
   friendIds = [],
   onToggleFriend,
+  activeSubTab,
+  onSubTabChange,
 }) => {
-  const [subTab, setSubTab] = useState<'messages' | 'foryou'>('messages');
+  const [internalSubTab, setInternalSubTab] = useState<'messages' | 'foryou'>('messages');
+  const subTab = activeSubTab ?? internalSubTab;
+  const setSubTab = (next: 'messages' | 'foryou') => {
+    setInternalSubTab(next);
+    onSubTabChange?.(next);
+  };
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showMatchesModal, setShowMatchesModal] = useState(false);
@@ -2166,11 +2175,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
           if (!swipe.locked) {
             if (absDx < 12 && absDy < 12) return;
-            if (absDy >= absDx * 0.9) {
+            if (absDy >= absDx * 0.85) {
               swipe.locked = 'vertical';
               return;
             }
-            if (absDx > absDy * 1.15) {
+            if (absDx >= 16 && absDx > absDy * 1.4) {
               swipe.locked = 'horizontal';
               if (threadLongPressTimerRef.current) {
                 clearTimeout(threadLongPressTimerRef.current);
@@ -2183,24 +2192,25 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
           if (swipe.locked !== 'horizontal') return;
 
-          const wantsForYou = isRtl ? dx > 0 : dx < 0;
-          const wantsMessages = isRtl ? dx < 0 : dx > 0;
+          const wantsForward = isRtl ? dx > 0 : dx < 0;
+          const wantsBackward = isRtl ? dx < 0 : dx > 0;
           const isInnerDirection =
-            (subTab === 'messages' && wantsForYou) ||
-            (subTab === 'foryou' && wantsMessages);
+            (subTab === 'foryou' && wantsForward) ||
+            (subTab === 'messages' && wantsBackward);
 
           if (isInnerDirection) {
             swipe.handledInner = true;
             suppressThreadClickRef.current = true;
             setIsDraggingChatTab(true);
             const maxDrag = 340;
-            const clampedDx = Math.max(-maxDrag, Math.min(maxDrag, dx));
+            const clampedDx =
+              dx >= 0 ? Math.min(maxDrag, dx) : Math.max(-maxDrag, dx);
             setChatDragOffsetPx(clampedDx);
             e.stopPropagation();
-          } else {
-            if (swipe.handledInner) {
-              setChatDragOffsetPx(0);
-            }
+          } else if (swipe.handledInner) {
+            swipe.handledInner = false;
+            setIsDraggingChatTab(false);
+            setChatDragOffsetPx(0);
           }
         }}
         onTouchEnd={(e) => {
@@ -2216,20 +2226,22 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           const touch = e.changedTouches[0];
           if (!touch) return;
           const dx = touch.clientX - swipe.startX;
+          const dy = touch.clientY - swipe.startY;
           const absDx = Math.abs(dx);
-          const wantsForYou = isRtl ? dx > 0 : dx < 0;
-          const wantsMessages = isRtl ? dx < 0 : dx > 0;
+          const absDy = Math.abs(dy);
+          const wantsForward = isRtl ? dx > 0 : dx < 0;
+          const wantsBackward = isRtl ? dx < 0 : dx > 0;
           const isInnerDirection =
-            (subTab === 'messages' && wantsForYou) ||
-            (subTab === 'foryou' && wantsMessages);
+            (subTab === 'foryou' && wantsForward) ||
+            (subTab === 'messages' && wantsBackward);
 
           if (isInnerDirection || swipe.handledInner) {
             e.stopPropagation();
-            if (absDx >= 50) {
-              if (subTab === 'messages' && wantsForYou) {
-                setSubTab('foryou');
-              } else if (subTab === 'foryou' && wantsMessages) {
+            if (absDx >= 50 && absDx > absDy * 1.2) {
+              if (subTab === 'foryou' && wantsForward) {
                 setSubTab('messages');
+              } else if (subTab === 'messages' && wantsBackward) {
+                setSubTab('foryou');
               }
             }
             window.setTimeout(() => {
@@ -2246,10 +2258,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       >
         {(() => {
           const trackBasePercent = isRtl
-            ? subTab === 'foryou'
+            ? subTab === 'messages'
               ? 0
               : -50
-            : subTab === 'messages'
+            : subTab === 'foryou'
             ? 0
             : -50;
 
@@ -2546,7 +2558,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 transform: `translate3d(calc(${trackBasePercent}% + ${chatDragOffsetPx}px), 0, 0)`,
               }}
             >
-              {isRtl ? [forYouPane, messagesPane] : [messagesPane, forYouPane]}
+              {isRtl ? [messagesPane, forYouPane] : [forYouPane, messagesPane]}
             </div>
           );
         })()}
