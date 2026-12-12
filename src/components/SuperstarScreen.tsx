@@ -321,19 +321,170 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
 
       {/* 3-Tier Superstar Stage */}
       <div className="relative z-10 flex-1 overflow-y-auto px-4 pt-2 pb-28">
-        {/* TIER 1: Rank 1 "نجم القمة" in Golden Frame */}
-        <div className="flex flex-col items-center pt-2">
+        {/* TIER 1: Rank 1 "نجم القمة" Animated Royal Throne Stage */}
+        <div className="relative flex flex-col items-center pt-7 pb-2 overflow-visible">
+          {/* Rotating Golden Sunburst Rays + Pulsing Royal Aura */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[-18px] left-1/2 -translate-x-1/2 w-[280px] h-[280px] flex items-center justify-center"
+          >
+            <div
+              className="w-44 h-44 rounded-full blur-2xl animate-royal-halo"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(254,240,138,0.68) 0%, rgba(251,113,133,0.38) 52%, rgba(232,67,110,0) 78%)',
+              }}
+            />
+            <svg
+              viewBox="0 0 240 240"
+              className="absolute inset-0 w-full h-full animate-royal-rays opacity-55"
+              fill="none"
+            >
+              <defs>
+                <linearGradient id="royalRayGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#FEF08A" stopOpacity="0" />
+                  <stop offset="55%" stopColor="#FDE047" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {Array.from({ length: 12 }).map((_, rayIdx) => (
+                <polygon
+                  key={rayIdx}
+                  points="114,120 126,120 133,8 107,8"
+                  fill="url(#royalRayGrad)"
+                  transform={`rotate(${rayIdx * 30} 120 120)`}
+                />
+              ))}
+            </svg>
+          </div>
+
+          {/* Ornate Royal Golden Throne & Wings SVG Behind Rank 1 */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 340 210"
+            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[312px] h-[192px] animate-royal-wings drop-shadow-[0_8px_22px_rgba(180,83,9,0.45)]"
+            fill="none"
+          >
+            <defs>
+              <linearGradient id="throneGoldGrad" x1="170" y1="12" x2="170" y2="188" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#FEF9C3" />
+                <stop offset="35%" stopColor="#FACC15" />
+                <stop offset="72%" stopColor="#D97706" />
+                <stop offset="100%" stopColor="#92400E" />
+              </linearGradient>
+              <linearGradient id="wingGoldLeft" x1="18" y1="45" x2="145" y2="145" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.95" />
+                <stop offset="48%" stopColor="#F59E0B" stopOpacity="0.88" />
+                <stop offset="100%" stopColor="#BE123C" stopOpacity="0.55" />
+              </linearGradient>
+              <linearGradient id="wingGoldRight" x1="322" y1="45" x2="195" y2="145" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.95" />
+                <stop offset="48%" stopColor="#F59E0B" stopOpacity="0.88" />
+                <stop offset="100%" stopColor="#BE123C" stopOpacity="0.55" />
+              </linearGradient>
+              <radialGradient id="throneRubyCore" cx="50%" cy="45%" r="55%">
+                <stop offset="0%" stopColor="#FDA4AF" stopOpacity="0.92" />
+                <stop offset="45%" stopColor="#E11D48" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#881337" stopOpacity="0.9" />
+              </radialGradient>
+            </defs>
+
+            {/* Left Sweeping Royal Wing (Layered Feathers) */}
+            <path
+              d="M142 108 C110 86 78 52 20 42 C36 68 58 84 86 94 C54 88 30 82 14 78 C32 102 62 114 96 118 C64 118 42 118 26 116 C48 136 80 142 126 138 Z"
+              fill="url(#wingGoldLeft)"
+              stroke="#FEF08A"
+              strokeOpacity="0.65"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M138 118 C112 102 82 78 44 68 C62 88 86 102 114 110 C84 110 62 108 46 104 C66 122 92 128 128 128 Z"
+              fill="#FEF9C3"
+              fillOpacity="0.28"
+            />
+
+            {/* Right Sweeping Royal Wing (Layered Feathers) */}
+            <path
+              d="M198 108 C230 86 262 52 320 42 C304 68 282 84 254 94 C286 88 310 82 326 78 C308 102 278 114 244 118 C276 118 298 118 314 116 C292 136 260 142 214 138 Z"
+              fill="url(#wingGoldRight)"
+              stroke="#FEF08A"
+              strokeOpacity="0.65"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M202 118 C228 102 258 78 296 68 C278 88 254 102 226 110 C256 110 278 108 294 104 C274 122 248 128 212 128 Z"
+              fill="#FEF9C3"
+              fillOpacity="0.28"
+            />
+
+            {/* Royal Throne Backrest Arch */}
+            <path
+              d="M118 158 L112 86 C112 52 138 28 170 22 C202 28 228 52 228 86 L222 158 Z"
+              fill="url(#throneRubyCore)"
+              stroke="url(#throneGoldGrad)"
+              strokeWidth="5"
+            />
+            {/* Inner Gold Filigree Arch */}
+            <path
+              d="M126 150 L122 88 C122 60 143 39 170 34 C197 39 218 60 218 88 L214 150"
+              stroke="#FEF08A"
+              strokeOpacity="0.65"
+              strokeWidth="1.5"
+              strokeDasharray="4 4"
+            />
+            {/* Ornate Side Throne Pillars & Armrest Scrolls */}
+            <path
+              d="M104 124 C96 124 92 132 96 142 C100 152 112 156 124 156 L216 156 C228 156 240 152 244 142 C248 132 244 124 236 124 C230 124 226 130 228 136 L112 136 C114 130 110 124 104 124 Z"
+              fill="url(#throneGoldGrad)"
+              stroke="#FEF9C3"
+              strokeOpacity="0.7"
+              strokeWidth="1"
+            />
+            {/* Throne Crest Gem */}
+            <circle cx="170" cy="24" r="6" fill="#E11D48" stroke="#FEF08A" strokeWidth="2" />
+            <circle cx="114" cy="76" r="3.5" fill="#FDE047" />
+            <circle cx="226" cy="76" r="3.5" fill="#FDE047" />
+          </svg>
+
+          {/* Twinkling Golden Stars & Sparkle Particles */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-44 max-w-[320px] mx-auto">
+            {[
+              { top: '12%', left: '16%', size: 'w-3.5 h-3.5', delay: '0s' },
+              { top: '18%', right: '15%', size: 'w-3 h-3', delay: '0.6s' },
+              { top: '48%', left: '7%', size: 'w-2.5 h-2.5', delay: '1.1s' },
+              { top: '44%', right: '8%', size: 'w-3 h-3', delay: '1.7s' },
+              { top: '76%', left: '22%', size: 'w-2.5 h-2.5', delay: '0.4s' },
+              { top: '74%', right: '21%', size: 'w-2.5 h-2.5', delay: '1.4s' },
+            ].map((sp, i) => (
+              <svg
+                key={i}
+                viewBox="0 0 24 24"
+                style={{
+                  top: sp.top,
+                  left: sp.left,
+                  right: sp.right,
+                  animationDelay: sp.delay,
+                }}
+                className={`absolute ${sp.size} text-amber-200 animate-royal-sparkle drop-shadow-[0_0_6px_rgba(253,224,71,0.9)]`}
+                fill="currentColor"
+              >
+                <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+              </svg>
+            ))}
+          </div>
+
           {topStar ? (
             <button
               onClick={() => openDetailsFor(1, 0)}
-              className="group flex flex-col items-center focus:outline-none"
+              className="relative z-10 group flex flex-col items-center focus:outline-none"
             >
               <div className="relative">
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-20 drop-shadow-md">
-                  <RankCrown rank={1} className="w-10 h-10" />
+                {/* Floating Glowing Golden Crown */}
+                <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-20 animate-royal-crown drop-shadow-[0_0_14px_rgba(253,224,71,0.9)]">
+                  <RankCrown rank={1} className="w-11 h-11" />
                 </div>
 
-                <div className="p-[4px] rounded-full bg-gradient-to-tr from-amber-500 via-yellow-200 to-amber-600 shadow-[0_0_28px_rgba(255,215,0,0.65)] group-active:scale-95 transition-transform">
+                <div className="p-[4px] rounded-full bg-gradient-to-tr from-amber-500 via-yellow-200 to-amber-500 shadow-[0_0_32px_rgba(253,224,71,0.78)] group-active:scale-95 transition-transform">
                   <div className="p-[3px] rounded-full bg-[#FF6B8B]">
                     <div className="w-24 h-24 rounded-full overflow-hidden bg-white">
                       {renderSeatAvatarImg(topStar, 'w-full h-full')}
@@ -341,7 +492,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                   </div>
                 </div>
 
-                <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-amber-950 text-[10px] font-black shadow-md border border-yellow-100 flex items-center gap-1 max-w-[140px] text-center leading-snug">
+                <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 text-amber-950 text-[10px] font-black shadow-md border border-yellow-100 flex items-center gap-1 max-w-[140px] text-center leading-snug whitespace-nowrap">
                   <Crown className="w-3 h-3 fill-amber-900 shrink-0" />
                   <span>{t('superstarTopStar')}</span>
                 </div>
@@ -357,7 +508,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                     flag={topStar.countryFlag}
                     size="sm"
                   />
-                  <span className="px-2 py-0.5 rounded-full bg-amber-300/25 border border-amber-200/50 text-[10px] font-black text-amber-50 tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full bg-amber-300/25 border border-amber-200/60 text-[10px] font-black text-amber-50 tabular-nums">
                     {topStar.cost}P
                   </span>
                 </div>
@@ -371,81 +522,133 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
           ) : (
             <button
               onClick={() => openDetailsFor(1, 0)}
-              className="flex flex-col items-center group"
+              className="relative z-10 flex flex-col items-center group"
             >
-              <div className="w-24 h-24 rounded-full border-2 border-dashed border-amber-200 bg-white/15 flex flex-col items-center justify-center shadow-[0_0_20px_rgba(255,215,0,0.3)] group-active:scale-95 transition-transform">
-                <Crown className="w-7 h-7 text-amber-200 mb-1" />
-                <span className="text-[11px] font-extrabold leading-snug">{t('superstarAvailable')}</span>
+              <div className="relative">
+                <div className="absolute -top-7 left-1/2 -translate-x-1/2 z-20 animate-royal-crown drop-shadow-[0_0_12px_rgba(253,224,71,0.85)]">
+                  <RankCrown rank={1} className="w-10 h-10" />
+                </div>
+                <div className="w-24 h-24 rounded-full border-2 border-dashed border-amber-200 bg-gradient-to-b from-amber-200/25 to-rose-500/25 backdrop-blur-xs flex flex-col items-center justify-center shadow-[0_0_26px_rgba(255,215,0,0.42)] group-active:scale-95 transition-transform">
+                  <Crown className="w-7 h-7 text-amber-200 mb-1" />
+                  <span className="text-[11px] font-extrabold leading-snug">{t('superstarAvailable')}</span>
+                </div>
               </div>
-              <span className="mt-2 text-xs font-bold text-amber-100 leading-snug">
+              <span className="mt-3 text-xs font-extrabold text-amber-100 leading-snug drop-shadow-xs">
                 {t('superstarTopStar')} ({SUPERSTAR_BASE_COST[1]}P)
               </span>
             </button>
           )}
         </div>
 
-        {/* TIER 2: Two Featured Seats Below Rank 1 */}
-        <div className="mt-6 grid grid-cols-2 gap-5 max-w-[270px] mx-auto">
-          {activeStage.tier2.map((seat, idx) => (
-            <div key={idx} className="flex flex-col items-center">
-              {seat ? (
-                <button
-                  onClick={() => openDetailsFor(2, idx)}
-                  className="group flex flex-col items-center"
+        {/* TIER 2: Two Featured Seats Below Rank 1 with Subtle Royal Mini-Wings & Breathing Glow */}
+        <div className="mt-5 grid grid-cols-2 gap-4 max-w-[290px] mx-auto">
+          {activeStage.tier2.map((seat, idx) => {
+            const isSilver = idx === 0;
+            return (
+              <div key={idx} className="relative flex flex-col items-center pt-1">
+                {/* Subtle Breathing Aura & Mini Wings Behind Tier 2 Seat */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[134px] h-[72px] flex items-center justify-center"
                 >
-                  <div className="relative">
-                    <div
-                      className={`p-[3px] rounded-full shadow-lg group-active:scale-95 transition-transform ${
-                        idx === 0
-                          ? 'bg-gradient-to-tr from-slate-200 via-white to-slate-400'
-                          : 'bg-gradient-to-tr from-amber-600 via-orange-300 to-amber-700'
-                      }`}
-                    >
-                      <div className="p-[2px] rounded-full bg-[#FF6B8B]">
-                        <div className="w-16 h-16 rounded-full overflow-hidden bg-white">
-                          {renderSeatAvatarImg(seat, 'w-full h-full')}
+                  <div
+                    className={`w-20 h-20 rounded-full blur-xl animate-tier2-halo ${
+                      isSilver ? 'bg-slate-100/40' : 'bg-amber-200/40'
+                    }`}
+                  />
+                  <svg
+                    viewBox="0 0 150 76"
+                    className="absolute inset-0 w-full h-full animate-tier2-halo"
+                    fill="none"
+                  >
+                    <path
+                      d="M48 40 C34 30 22 18 8 16 C16 26 24 32 34 36 C22 36 14 35 10 34 C18 44 30 48 46 48 Z"
+                      fill={isSilver ? '#F8FAFC' : '#FDE68A'}
+                      fillOpacity="0.38"
+                    />
+                    <path
+                      d="M102 40 C116 30 128 18 142 16 C134 26 126 32 116 36 C128 36 136 35 140 34 C132 44 120 48 104 48 Z"
+                      fill={isSilver ? '#F8FAFC' : '#FDE68A'}
+                      fillOpacity="0.38"
+                    />
+                    <path
+                      d="M22 12 L23.5 16 L27.5 17.5 L23.5 19 L22 23 L20.5 19 L16.5 17.5 L20.5 16 Z"
+                      fill={isSilver ? '#FFFFFF' : '#FEF08A'}
+                      fillOpacity="0.7"
+                    />
+                    <path
+                      d="M128 12 L129.2 15.2 L132.5 16.5 L129.2 17.8 L128 21 L126.8 17.8 L123.5 16.5 L126.8 15.2 Z"
+                      fill={isSilver ? '#FFFFFF' : '#FEF08A'}
+                      fillOpacity="0.7"
+                    />
+                  </svg>
+                </div>
+
+                {seat ? (
+                  <button
+                    onClick={() => openDetailsFor(2, idx)}
+                    className="relative z-10 group flex flex-col items-center"
+                  >
+                    <div className="relative">
+                      <div
+                        className={`p-[3px] rounded-full shadow-lg group-active:scale-95 transition-transform ${
+                          isSilver
+                            ? 'bg-gradient-to-tr from-slate-200 via-white to-slate-400 shadow-[0_0_16px_rgba(241,245,249,0.45)]'
+                            : 'bg-gradient-to-tr from-amber-500 via-amber-200 to-amber-600 shadow-[0_0_16px_rgba(253,224,71,0.45)]'
+                        }`}
+                      >
+                        <div className="p-[2px] rounded-full bg-[#FF6B8B]">
+                          <div className="w-16 h-16 rounded-full overflow-hidden bg-white">
+                            {renderSeatAvatarImg(seat, 'w-full h-full')}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <span
-                      className={`absolute -bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full text-[9px] font-black shadow border leading-snug ${
-                        idx === 0
-                          ? 'bg-slate-100 text-slate-800 border-white'
-                          : 'bg-amber-200 text-amber-950 border-amber-100'
-                      }`}
-                    >
-                      {t('superstarSeatRankLabel', { rank: idx + 2 })}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex flex-col items-center gap-1 max-w-[120px]">
-                    <span className="text-xs font-extrabold text-white truncate max-w-full">
-                      {seat.name}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <CountryFlag code={seat.countryCode} flag={seat.countryFlag} size="xs" />
-                      <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[9px] font-black text-white tabular-nums">
-                        {seat.cost}P
+                      <span
+                        className={`absolute -bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full text-[9px] font-black shadow border leading-snug whitespace-nowrap ${
+                          isSilver
+                            ? 'bg-slate-100 text-slate-800 border-white'
+                            : 'bg-amber-200 text-amber-950 border-amber-100'
+                        }`}
+                      >
+                        {t('superstarSeatRankLabel', { rank: idx + 2 })}
                       </span>
                     </div>
-                  </div>
-                </button>
-              ) : (
-                <button
-                  onClick={() => openDetailsFor(2, idx)}
-                  className="flex flex-col items-center group"
-                >
-                  <div className="w-16 h-16 rounded-full border-2 border-dashed border-white/60 bg-white/15 flex flex-col items-center justify-center group-active:scale-95 transition-transform">
-                    <Star className="w-5 h-5 text-amber-200" />
-                    <span className="text-[9px] font-bold mt-0.5 leading-snug">{t('superstarAvailable')}</span>
-                  </div>
-                  <span className="mt-2 text-[11px] font-bold text-white/90 tabular-nums">
-                    {SUPERSTAR_BASE_COST[2]}P
-                  </span>
-                </button>
-              )}
-            </div>
-          ))}
+
+                    <div className="mt-3 flex flex-col items-center gap-1 max-w-[120px]">
+                      <span className="text-xs font-extrabold text-white truncate max-w-full">
+                        {seat.name}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <CountryFlag code={seat.countryCode} flag={seat.countryFlag} size="xs" />
+                        <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[9px] font-black text-white tabular-nums">
+                          {seat.cost}P
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => openDetailsFor(2, idx)}
+                    className="relative z-10 flex flex-col items-center group"
+                  >
+                    <div
+                      className={`w-16 h-16 rounded-full border-2 border-dashed bg-white/15 flex flex-col items-center justify-center group-active:scale-95 transition-transform ${
+                        isSilver
+                          ? 'border-slate-100/80 shadow-[0_0_14px_rgba(241,245,249,0.28)]'
+                          : 'border-amber-200/80 shadow-[0_0_14px_rgba(253,224,71,0.28)]'
+                      }`}
+                    >
+                      <Star className={`w-5 h-5 ${isSilver ? 'text-slate-100' : 'text-amber-200'}`} />
+                      <span className="text-[9px] font-bold mt-0.5 leading-snug">{t('superstarAvailable')}</span>
+                    </div>
+                    <span className="mt-2 text-[11px] font-bold text-white/90 tabular-nums">
+                      {SUPERSTAR_BASE_COST[2]}P
+                    </span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* Section Divider */}

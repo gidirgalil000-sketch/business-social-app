@@ -342,8 +342,10 @@ function markManualLogout(uid: string | null | undefined): void {
   }
 }
 
+const MAIN_TABS_ORDER: MainTab[] = ['nearby', 'chat', 'discover', 'contacts', 'me'];
+
 export default function App() {
-  const { t, dir } = useI18n();
+  const { t, dir, isRtl } = useI18n();
   const [authMode, setAuthMode] = useState<'loading' | 'firebase' | 'demo' | null>('loading');
   const authModeRef = useRef(authMode);
   authModeRef.current = authMode;
@@ -354,6 +356,12 @@ export default function App() {
     useState<PendingFirebaseAuthUser | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('nearby');
+  const [tabTransitionDir, setTabTransitionDir] = useState<'from-left' | 'from-right' | null>(null);
+  const mainSwipeRef = useRef<{
+    startX: number;
+    startY: number;
+    locked: 'horizontal' | 'vertical' | null;
+  } | null>(null);
   const [navAnimState, setNavAnimState] = useState<{ tab: MainTab; seq: number }>({
     tab: 'nearby',
     seq: 0,
@@ -4047,6 +4055,27 @@ export default function App() {
     { id: 'me', label: t('navMe'), icon: <IdCard className="w-[19px] h-[19px]" /> },
   ];
 
+  const switchMainTab = (nextTab: MainTab) => {
+    if (nextTab !== activeTab) {
+      const prevIdx = MAIN_TABS_ORDER.indexOf(activeTab);
+      const nextIdx = MAIN_TABS_ORDER.indexOf(nextTab);
+      if (prevIdx !== -1 && nextIdx !== -1) {
+        const advancing = nextIdx > prevIdx;
+        setTabTransitionDir(
+          isRtl
+            ? advancing
+              ? 'from-left'
+              : 'from-right'
+            : advancing
+            ? 'from-right'
+            : 'from-left'
+        );
+      }
+      setActiveTab(nextTab);
+    }
+    setNavAnimState((prev) => ({ tab: nextTab, seq: prev.seq + 1 }));
+  };
+
   return (
     <>
       <GlobalBackHandlers
@@ -4069,7 +4098,96 @@ export default function App() {
         {/* Mobile Capacitor Viewport Frame: max-w-[430px] centered on desktop, 100vw/100dvh on mobile */}
         <div className="relative w-full max-w-[430px] h-[100dvh] bg-white dark:bg-[#121212] shadow-2xl overflow-hidden flex flex-col">
         {/* Active Screen Viewport */}
-        <main className="flex-1 overflow-hidden relative">
+        <main
+          className="flex-1 overflow-hidden relative"
+          onTouchStart={(e) => {
+            if (
+              e.touches.length !== 1 ||
+              activeThreadId ||
+              selectedProfileUser ||
+              giftModalUser ||
+              leaderboardOpen ||
+              adminOpen ||
+              activeCall ||
+              incomingCall ||
+              pendingPermissionModal
+            ) {
+              mainSwipeRef.current = null;
+              return;
+            }
+            const targetEl = e.target as HTMLElement | null;
+            if (
+              targetEl?.closest(
+                '.fixed.inset-0, [role="dialog"], .leaflet-container, input, textarea, select, [data-no-tab-swipe="true"]'
+              )
+            ) {
+              mainSwipeRef.current = null;
+              return;
+            }
+            let node: HTMLElement | null = targetEl;
+            while (node && node !== e.currentTarget) {
+              if (node.scrollWidth > node.clientWidth + 6) {
+                const ovX = window.getComputedStyle(node).overflowX;
+                if (ovX === 'auto' || ovX === 'scroll') {
+                  mainSwipeRef.current = null;
+                  return;
+                }
+              }
+              node = node.parentElement;
+            }
+            const touch = e.touches[0];
+            mainSwipeRef.current = {
+              startX: touch.clientX,
+              startY: touch.clientY,
+              locked: null,
+            };
+          }}
+          onTouchMove={(e) => {
+            const swipe = mainSwipeRef.current;
+            if (!swipe || e.touches.length !== 1) return;
+            const touch = e.touches[0];
+            const absDx = Math.abs(touch.clientX - swipe.startX);
+            const absDy = Math.abs(touch.clientY - swipe.startY);
+            if (!swipe.locked) {
+              if (absDx < 12 && absDy < 12) return;
+              if (absDy >= absDx * 0.9) {
+                swipe.locked = 'vertical';
+              } else if (absDx > absDy * 1.15) {
+                swipe.locked = 'horizontal';
+              }
+            }
+          }}
+          onTouchEnd={(e) => {
+            const swipe = mainSwipeRef.current;
+            mainSwipeRef.current = null;
+            if (!swipe || swipe.locked !== 'horizontal') return;
+            const touch = e.changedTouches[0];
+            if (!touch) return;
+            const dx = touch.clientX - swipe.startX;
+            if (Math.abs(dx) < 50) return;
+
+            const currentIdx = MAIN_TABS_ORDER.indexOf(activeTab);
+            if (currentIdx === -1) return;
+            const step = isRtl ? (dx > 0 ? 1 : -1) : dx < 0 ? 1 : -1;
+            const nextIdx = currentIdx + step;
+            if (nextIdx >= 0 && nextIdx < MAIN_TABS_ORDER.length) {
+              switchMainTab(MAIN_TABS_ORDER[nextIdx]);
+            }
+          }}
+          onTouchCancel={() => {
+            mainSwipeRef.current = null;
+          }}
+        >
+          <div
+            key={activeTab}
+            className={`h-full w-full ${
+              tabTransitionDir === 'from-left'
+                ? 'animate-tab-from-left'
+                : tabTransitionDir === 'from-right'
+                ? 'animate-tab-from-right'
+                : ''
+            }`}
+          >
           {activeTab === 'nearby' && (
             <NearbyScreen
               currentUser={effectiveCurrentUser}
@@ -4701,6 +4819,7 @@ export default function App() {
               onResetToRealGps={handleResetToRealGpsLocation}
             />
           )}
+          </div>
         </main>
 
         {/* Bottom 5-Tab Navigation Bar (Hidden during full-screen inside-chat) */}
@@ -4716,10 +4835,7 @@ export default function App() {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setNavAnimState((prev) => ({ tab: item.id, seq: prev.seq + 1 }));
-                    }}
+                    onClick={() => switchMainTab(item.id)}
                     className={`group relative overflow-visible pt-1 flex flex-col items-center justify-center gap-0.5 select-none transition-colors duration-300 ease-out active:scale-90 ${
                       isActive
                         ? 'text-[#FF6B8B]'

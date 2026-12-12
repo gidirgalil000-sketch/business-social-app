@@ -159,6 +159,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     currentUser.vipTier === 'svip' ||
     currentUser.vipTier === 'ultimate';
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [voiceRoomsModalOpen, setVoiceRoomsModalOpen] = useState(false);
 
   // Active Voice Chat Rooms State (real Firestore or newly created)
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
@@ -224,7 +225,12 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     };
   }, [activeModal, activeRoom?.id, onLeaveVoiceRoomSeats]);
 
-  // Android Back Button handler for non-voice-room Discover modals
+  // Android Back Button handlers for Discover modals & Voice Rooms list screen
+  useRegisterBackHandler(
+    voiceRoomsModalOpen && activeModal === null,
+    () => setVoiceRoomsModalOpen(false),
+    45
+  );
   useRegisterBackHandler(
     activeModal !== null && activeModal !== 'bottle' && activeModal !== 'chat-room',
     () => setActiveModal(null),
@@ -268,9 +274,38 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     }
   };
 
-  const cards = [
+  const squareFeatureCards: {
+    id: string;
+    title: string;
+    subtitle: string;
+    gradient: string;
+    icon: React.ReactNode;
+    hasLock?: boolean;
+    badgeCount?: number;
+    onClick: () => void;
+  }[] = [
     {
-      id: 'visitors' as const,
+      id: 'voice-rooms',
+      title: t('discoverVoiceCardTitle'),
+      subtitle:
+        voiceRooms.length > 0
+          ? t('discoverVoiceCardLiveSub', { count: voiceRooms.length })
+          : t('discoverVoiceCardSub'),
+      gradient: 'linear-gradient(135deg, #FF5E7E 0%, #9333EA 100%)',
+      icon: <Mic className="w-8 h-8 text-white" />,
+      badgeCount: voiceRooms.length,
+      onClick: () => setVoiceRoomsModalOpen(true),
+    },
+    {
+      id: 'superstar',
+      title: t('superstarCardTitle'),
+      subtitle: t('discoverSuperstarShortSub'),
+      gradient: 'linear-gradient(135deg, #FF6B8B 0%, #E8436E 55%, #F59E0B 100%)',
+      icon: <Trophy className="w-8 h-8 text-amber-200" />,
+      onClick: () => setActiveModal('superstar'),
+    },
+    {
+      id: 'visitors',
       title: t('visitorsCardTitle'),
       subtitle: isVipSubscriber
         ? visitors.length > 0
@@ -278,16 +313,17 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           : t('visitorsNone')
         : t('visitorsVipOnly'),
       gradient: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)',
-      icon: <Eye className="w-7 h-7 text-white" />,
+      icon: <Eye className="w-8 h-8 text-white" />,
       hasLock: !isVipSubscriber,
+      onClick: () => setActiveModal('visitors'),
     },
     {
-      id: 'bottle' as const,
+      id: 'bottle',
       title: t('bottleCardTitle'),
       subtitle: t('bottleCardSubtitle'),
       gradient: 'linear-gradient(135deg, #2DD4BF 0%, #0E7490 100%)',
       icon: (
-        <svg viewBox="0 0 48 48" className="w-8 h-8" fill="none" aria-hidden="true">
+        <svg viewBox="0 0 48 48" className="w-9 h-9" fill="none" aria-hidden="true">
           <rect x="20" y="6" width="8" height="6" rx="1.5" fill="#FDE68A" />
           <path
             d="M19 12H29L33 20V38C33 40.2 31.2 42 29 42H19C16.8 42 15 40.2 15 38V20L19 12Z"
@@ -297,7 +333,23 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           <rect x="19" y="24" width="10" height="11" rx="2" fill="#2DD4BF" />
         </svg>
       ),
-      hasLock: false,
+      onClick: () => setActiveModal('bottle'),
+    },
+    {
+      id: 'leaderboard',
+      title: t('leaderboardCardTitle'),
+      subtitle: t('discoverLeaderboardShortSub'),
+      gradient: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 100%)',
+      icon: <Gift className="w-8 h-8 text-amber-200" />,
+      onClick: () => onOpenLeaderboard?.(),
+    },
+    {
+      id: 'guide',
+      title: t('aboutAppGuideTitle'),
+      subtitle: t('discoverGuideShortSub'),
+      gradient: 'linear-gradient(135deg, #334155 0%, #1E293B 100%)',
+      icon: <BookOpen className="w-8 h-8 text-sky-200" />,
+      onClick: () => setActiveModal('guide'),
     },
   ];
 
@@ -311,162 +363,103 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         </p>
       </header>
 
-      {/* Featured Superstar Banner Card + Balanced 2-Column Cards Grid + Active Voice Chat Rooms List */}
+      {/* Uniform 2-Column × 3-Row Square Feature Grid */}
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-24">
         <div className="grid grid-cols-2 gap-3.5 items-stretch">
-          {/* 1. First Card in List: Superstar */}
-          <button
-            type="button"
-            onClick={() => setActiveModal('superstar')}
-            style={{
-              backgroundImage: 'linear-gradient(135deg, #FF6B8B 0%, #E8436E 58%, #F59E0B 100%)',
-            }}
-            className={`col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
-          >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-10 -left-8 w-36 h-36 rounded-full bg-white/15"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-10 right-16 w-24 h-24 rounded-full bg-amber-200/20"
-            />
-
-            <div className="relative flex items-center gap-3.5 min-w-0">
-              <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-xs">
-                <Trophy className="w-8 h-8 text-amber-200" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-base font-extrabold leading-snug">{t('superstarCardTitle')}</h2>
-                <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
-                  {t('superstarCardSubtitle')}
-                </p>
-              </div>
-            </div>
-
-            <div className="relative w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-              <ChevronLeft className={`w-5 h-5 text-white ${!isRtl ? 'rotate-180' : ''}`} />
-            </div>
-          </button>
-
-          {cards.map((card) => (
+          {squareFeatureCards.map((card) => (
             <button
               key={card.id}
               type="button"
-              onClick={() => setActiveModal(card.id)}
+              onClick={card.onClick}
               style={{ backgroundImage: card.gradient }}
-              className={`relative rounded-3xl p-4 min-h-[164px] text-white flex flex-col justify-between shadow-md hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
+              className="aspect-square w-full relative rounded-3xl p-3.5 text-white flex flex-col items-center justify-center text-center shadow-md hover:opacity-95 active:scale-[0.97] transition-all overflow-hidden"
             >
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-6 -left-6 w-24 h-24 rounded-full bg-white/15"
+                className="pointer-events-none absolute -top-8 -left-8 w-24 h-24 rounded-full bg-white/15"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-10 -right-8 w-24 h-24 rounded-full bg-white/10"
               />
 
-              <div className="relative flex items-start justify-between gap-2 w-full">
-                <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
-                  {card.icon}
-                </div>
-                {card.hasLock && (
-                  <span
-                    className="w-8 h-8 rounded-full bg-white/25 flex items-center justify-center shrink-0"
-                    title={t('visitorsVipOnly')}
-                  >
-                    <Lock className="w-4 h-4 text-white" />
-                  </span>
-                )}
+              {card.hasLock && (
+                <span
+                  className="absolute top-3 left-3 w-7 h-7 rounded-full bg-black/20 backdrop-blur-xs flex items-center justify-center"
+                  title={t('visitorsVipOnly')}
+                >
+                  <Lock className="w-3.5 h-3.5 text-white" />
+                </span>
+              )}
+
+              {typeof card.badgeCount === 'number' && card.badgeCount > 0 && (
+                <span className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-white/25 backdrop-blur-xs text-[10px] font-black text-white tabular-nums leading-snug">
+                  {card.badgeCount}
+                </span>
+              )}
+
+              <div className="relative w-14 h-14 rounded-2xl bg-white/22 backdrop-blur-xs flex items-center justify-center shadow-xs mb-3 shrink-0">
+                {card.icon}
               </div>
 
-              <div className="relative pt-3">
-                <h2 className="text-sm font-extrabold leading-snug">{card.title}</h2>
-                <p className="text-[11px] text-white/90 mt-1 leading-relaxed">{card.subtitle}</p>
-              </div>
+              <h2 className="relative text-sm font-extrabold leading-snug line-clamp-1 max-w-full px-0.5">
+                {card.title}
+              </h2>
+              <p className="relative text-[11px] text-white/90 mt-1 leading-snug line-clamp-1 max-w-full px-0.5">
+                {card.subtitle}
+              </p>
             </button>
           ))}
+        </div>
+      </div>
 
-          {/* 4. Gift Senders Leaderboard Card */}
-          {onOpenLeaderboard && (
+      {/* Dedicated Live Voice Chat Rooms Subscreen */}
+      {voiceRoomsModalOpen && (
+        <div
+          dir={dir}
+          className="fixed inset-0 z-40 max-w-[430px] mx-auto bg-[#FAFAFA] dark:bg-[#121212] flex flex-col"
+        >
+          <header className="bg-[#FF6B8B] text-white pt-safe-2 px-4 py-3 flex items-center justify-between gap-2 shadow-sm shrink-0">
             <button
               type="button"
-              onClick={onOpenLeaderboard}
-              style={{
-                backgroundImage: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 100%)',
-              }}
-              className={`col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
+              onClick={() => setVoiceRoomsModalOpen(false)}
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors shrink-0"
+              aria-label={t('back')}
             >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-10 -left-8 w-36 h-36 rounded-full bg-white/15"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -bottom-10 right-16 w-24 h-24 rounded-full bg-amber-200/15"
-              />
-
-              <div className="relative flex items-center gap-3.5 min-w-0">
-                <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-xs">
-                  <Gift className="w-7 h-7 text-amber-200" />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-base font-extrabold leading-snug">{t('leaderboardCardTitle')}</h2>
-                  <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
-                    {t('leaderboardCardSubtitle')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="relative w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                <ChevronLeft className={`w-5 h-5 text-white ${!isRtl ? 'rotate-180' : ''}`} />
-              </div>
+              <ChevronLeft className={`w-5 h-5 text-white ${isRtl ? 'rotate-180' : ''}`} />
             </button>
-          )}
 
-          {/* 5. About App & User Guide Card */}
-          <button
-            type="button"
-            onClick={() => setActiveModal('guide')}
-            style={{
-              backgroundImage: 'linear-gradient(135deg, #334155 0%, #1E293B 100%)',
-            }}
-            className={`col-span-2 relative rounded-3xl p-4 sm:p-5 text-white flex items-center justify-between gap-3.5 shadow-md hover:opacity-95 active:scale-[0.985] transition-all overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
-          >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-10 -left-8 w-36 h-36 rounded-full bg-white/10"
+            <h2 className="text-base font-extrabold text-white truncate px-2">
+              {t('discoverVoiceCardTitle')}
+            </h2>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNewRoomName('');
+                setNewRoomTopic(ROOM_TOPICS[0].value);
+                setActiveModal('create-room');
+              }}
+              className="px-3 py-2 rounded-xl bg-white text-[#FF6B8B] text-xs font-extrabold shadow-xs active:scale-95 transition-transform shrink-0 flex items-center gap-1 leading-snug"
+            >
+              <Mic className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('createRoomShortBtn')}</span>
+            </button>
+          </header>
+
+          <div className="flex-1 overflow-y-auto px-4 pb-24">
+            <ActiveVoiceRoomsList
+              rooms={voiceRooms}
+              onJoinRoom={handleJoinVoiceRoom}
+              onCreateRoom={() => {
+                setNewRoomName('');
+                setNewRoomTopic(ROOM_TOPICS[0].value);
+                setActiveModal('create-room');
+              }}
             />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-10 right-16 w-24 h-24 rounded-full bg-sky-300/10"
-            />
-
-            <div className="relative flex items-center gap-3.5 min-w-0">
-              <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-xs">
-                <BookOpen className="w-7 h-7 text-sky-200" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-base font-extrabold leading-snug">{t('aboutAppGuideTitle')}</h2>
-                <p className="text-[11px] text-white/85 mt-0.5 leading-relaxed">
-                  {t('aboutAppGuideSubtitle')}
-                </p>
-              </div>
-            </div>
-
-            <div className="relative w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0">
-              <ChevronLeft className={`w-5 h-5 text-white ${!isRtl ? 'rotate-180' : ''}`} />
-            </div>
-          </button>
+          </div>
         </div>
-
-        {/* Active Voice Chat Rooms List Component */}
-        <ActiveVoiceRoomsList
-          rooms={voiceRooms}
-          onJoinRoom={handleJoinVoiceRoom}
-          onCreateRoom={() => {
-            setNewRoomName('');
-            setNewRoomTopic(ROOM_TOPICS[0].value);
-            setActiveModal('create-room');
-          }}
-        />
-      </div>
+      )}
 
       {/* Create Voice Room Modal */}
       {activeModal === 'create-room' && (

@@ -282,6 +282,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const [localGiftTarget, setLocalGiftTarget] = useState<UserProfile | null>(null);
 
   const { t, dir, isRtl, language } = useI18n();
+  const [chatDragOffsetPx, setChatDragOffsetPx] = useState(0);
+  const [isDraggingChatTab, setIsDraggingChatTab] = useState(false);
+  const chatSwipeRef = useRef<{
+    startX: number;
+    startY: number;
+    locked: 'horizontal' | 'vertical' | null;
+    handledInner: boolean;
+  } | null>(null);
   const [docIsPartnerTyping, setDocIsPartnerTyping] = useState(false);
   const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
 
@@ -2125,282 +2133,423 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         </div>
       )}
 
-      {/* Tab Content */}
-      <div className="flex-1 overflow-y-auto pb-20">
-        {subTab === 'messages' ? (
-          <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
-            {visibleThreads.map((thread) => {
-              const clearThreadLongPress = () => {
-                if (threadLongPressTimerRef.current) {
-                  clearTimeout(threadLongPressTimerRef.current);
-                  threadLongPressTimerRef.current = null;
-                }
-              };
+      {/* Tab Content — Smooth Horizontal Sliding Track */}
+      <div
+        className="flex-1 overflow-hidden relative"
+        style={{ touchAction: 'pan-y' }}
+        onTouchStart={(e) => {
+          if (e.touches.length !== 1 || showMatchesModal || confirmDialog || effectiveGiftTarget) {
+            chatSwipeRef.current = null;
+            return;
+          }
+          const targetEl = e.target as HTMLElement | null;
+          if (targetEl?.closest('input, textarea, select, [data-no-tab-swipe="true"]')) {
+            chatSwipeRef.current = null;
+            return;
+          }
+          const touch = e.touches[0];
+          chatSwipeRef.current = {
+            startX: touch.clientX,
+            startY: touch.clientY,
+            locked: null,
+            handledInner: false,
+          };
+        }}
+        onTouchMove={(e) => {
+          const swipe = chatSwipeRef.current;
+          if (!swipe || e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          const dx = touch.clientX - swipe.startX;
+          const dy = touch.clientY - swipe.startY;
+          const absDx = Math.abs(dx);
+          const absDy = Math.abs(dy);
 
-              const startThreadLongPress = () => {
-                clearThreadLongPress();
-                suppressThreadClickRef.current = false;
-                threadLongPressTimerRef.current = setTimeout(() => {
-                  suppressThreadClickRef.current = true;
-                  if (thread.user.isOfficialSupport) {
-                    onToast?.(t('chatCannotDeleteSupport'));
-                    return;
-                  }
-                  setConfirmDialog({
-                    mode: 'delete',
-                    threadId: thread.id,
-                    partnerName: thread.user.name,
-                  });
-                }, 480);
-              };
+          if (!swipe.locked) {
+            if (absDx < 12 && absDy < 12) return;
+            if (absDy >= absDx * 0.9) {
+              swipe.locked = 'vertical';
+              return;
+            }
+            if (absDx > absDy * 1.15) {
+              swipe.locked = 'horizontal';
+              if (threadLongPressTimerRef.current) {
+                clearTimeout(threadLongPressTimerRef.current);
+                threadLongPressTimerRef.current = null;
+              }
+            } else {
+              return;
+            }
+          }
 
-              return (
-              <div
-                key={thread.id}
-                role="button"
-                tabIndex={0}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  if (thread.user.isOfficialSupport) {
-                    onToast?.(t('chatCannotDeleteSupport'));
-                    return;
-                  }
-                  setConfirmDialog({
-                    mode: 'delete',
-                    threadId: thread.id,
-                    partnerName: thread.user.name,
-                  });
-                }}
-                onPointerDown={startThreadLongPress}
-                onPointerUp={clearThreadLongPress}
-                onPointerCancel={clearThreadLongPress}
-                onPointerMove={clearThreadLongPress}
-                onClick={() => {
-                  if (suppressThreadClickRef.current) {
+          if (swipe.locked !== 'horizontal') return;
+
+          const wantsForYou = isRtl ? dx > 0 : dx < 0;
+          const wantsMessages = isRtl ? dx < 0 : dx > 0;
+          const isInnerDirection =
+            (subTab === 'messages' && wantsForYou) ||
+            (subTab === 'foryou' && wantsMessages);
+
+          if (isInnerDirection) {
+            swipe.handledInner = true;
+            suppressThreadClickRef.current = true;
+            setIsDraggingChatTab(true);
+            const maxDrag = 340;
+            const clampedDx = Math.max(-maxDrag, Math.min(maxDrag, dx));
+            setChatDragOffsetPx(clampedDx);
+            e.stopPropagation();
+          } else {
+            if (swipe.handledInner) {
+              setChatDragOffsetPx(0);
+            }
+          }
+        }}
+        onTouchEnd={(e) => {
+          const swipe = chatSwipeRef.current;
+          chatSwipeRef.current = null;
+          setIsDraggingChatTab(false);
+          setChatDragOffsetPx(0);
+
+          if (!swipe || swipe.locked !== 'horizontal') {
+            return;
+          }
+
+          const touch = e.changedTouches[0];
+          if (!touch) return;
+          const dx = touch.clientX - swipe.startX;
+          const absDx = Math.abs(dx);
+          const wantsForYou = isRtl ? dx > 0 : dx < 0;
+          const wantsMessages = isRtl ? dx < 0 : dx > 0;
+          const isInnerDirection =
+            (subTab === 'messages' && wantsForYou) ||
+            (subTab === 'foryou' && wantsMessages);
+
+          if (isInnerDirection || swipe.handledInner) {
+            e.stopPropagation();
+            if (absDx >= 50) {
+              if (subTab === 'messages' && wantsForYou) {
+                setSubTab('foryou');
+              } else if (subTab === 'foryou' && wantsMessages) {
+                setSubTab('messages');
+              }
+            }
+            window.setTimeout(() => {
+              suppressThreadClickRef.current = false;
+            }, 60);
+          }
+        }}
+        onTouchCancel={() => {
+          chatSwipeRef.current = null;
+          setIsDraggingChatTab(false);
+          setChatDragOffsetPx(0);
+          suppressThreadClickRef.current = false;
+        }}
+      >
+        {(() => {
+          const trackBasePercent = isRtl
+            ? subTab === 'foryou'
+              ? 0
+              : -50
+            : subTab === 'messages'
+            ? 0
+            : -50;
+
+          const messagesPane = (
+            <div key="messages-pane" dir={dir} className="w-1/2 h-full overflow-y-auto overscroll-y-contain pb-20">
+              <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
+                {visibleThreads.map((thread) => {
+                  const clearThreadLongPress = () => {
+                    if (threadLongPressTimerRef.current) {
+                      clearTimeout(threadLongPressTimerRef.current);
+                      threadLongPressTimerRef.current = null;
+                    }
+                  };
+
+                  const startThreadLongPress = () => {
+                    clearThreadLongPress();
                     suppressThreadClickRef.current = false;
-                    return;
-                  }
-                  onSetActiveThreadId(thread.id);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSetActiveThreadId(thread.id);
-                  }
-                }}
-                className={`w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors cursor-pointer select-none ${isRtl ? 'text-right' : 'text-left'}`}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectUser(thread.user);
-                  }}
-                  className="relative shrink-0 rounded-full focus:outline-none hover:scale-105 transition-transform"
-                  aria-label={t('chatViewProfileAria', { name: thread.user.name })}
-                  title={t('chatViewProfileTitle')}
-                >
-                  <AvatarWithFrame
-                    src={thread.user.avatar}
-                    name={thread.user.name}
-                    frame={thread.user.frame}
-                    vipTier={thread.user.vipTier}
-                    size="md"
-                    online={Boolean(
-                      thread.user.isOfficialSupport ||
-                        isUserActivelyOnline(thread.user, presenceNowMs)
-                    )}
-                    showOfflineDot={!thread.user.isOfficialSupport}
-                    isOfficialSupport={thread.user.isOfficialSupport}
-                  />
-                  {thread.unreadCount > 0 && (
-                    <span className="absolute -top-1 -left-1 min-w-[20px] h-5 px-1 rounded-full bg-[#FF4D4F] text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-white dark:border-[#1E1E1E] tabular-nums">
-                      {thread.unreadCount}
-                    </span>
-                  )}
-                </button>
+                    threadLongPressTimerRef.current = setTimeout(() => {
+                      suppressThreadClickRef.current = true;
+                      if (thread.user.isOfficialSupport) {
+                        onToast?.(t('chatCannotDeleteSupport'));
+                        return;
+                      }
+                      setConfirmDialog({
+                        mode: 'delete',
+                        threadId: thread.id,
+                        partnerName: thread.user.name,
+                      });
+                    }, 480);
+                  };
 
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
-                        {thread.user.name}
-                      </span>
-                      {!thread.user.isOfficialSupport && (
-                        <VipBadge
-                          tier={thread.user.vipTier}
-                          subscriptionCount={thread.user.subscriptionCount}
-                          compact
-                        />
-                      )}
-                      {thread.user.isOfficialSupport && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold shrink-0 leading-snug">
-                          {t('contactsOfficialBadge')}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-neutral-400 whitespace-nowrap shrink-0 tabular-nums">
-                      {translateChatSystemText(thread.lastTimestamp, t)}
-                    </span>
-                  </div>
-
-                  {!thread.user.isOfficialSupport && (
-                    <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                      <CountryFlag code={thread.user.countryCode} flag={thread.user.countryFlag} size="xs" />
-                      <AgeGenderBadge gender={thread.user.gender} age={thread.user.age} />
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between gap-2 mt-1">
-                    <div className="flex items-center gap-1 min-w-0">
-                      {!thread.isPartnerTyping &&
-                        thread.lastSenderId === currentUser.id &&
-                        thread.lastMessageStatus && (
-                          <MessageStatusTicks status={thread.lastMessageStatus} />
-                        )}
-                      <p
-                        className={`text-xs truncate ${
-                          thread.isPartnerTyping
-                            ? 'font-bold text-[#FF6B8B]'
-                            : thread.unreadCount > 0
-                            ? 'font-bold text-neutral-800 dark:text-neutral-200'
-                            : 'text-neutral-500 dark:text-neutral-400'
-                        }`}
+                  return (
+                    <div
+                      key={thread.id}
+                      role="button"
+                      tabIndex={0}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        if (thread.user.isOfficialSupport) {
+                          onToast?.(t('chatCannotDeleteSupport'));
+                          return;
+                        }
+                        setConfirmDialog({
+                          mode: 'delete',
+                          threadId: thread.id,
+                          partnerName: thread.user.name,
+                        });
+                      }}
+                      onPointerDown={startThreadLongPress}
+                      onPointerUp={clearThreadLongPress}
+                      onPointerCancel={clearThreadLongPress}
+                      onPointerMove={clearThreadLongPress}
+                      onClick={() => {
+                        if (suppressThreadClickRef.current) {
+                          suppressThreadClickRef.current = false;
+                          return;
+                        }
+                        onSetActiveThreadId(thread.id);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSetActiveThreadId(thread.id);
+                        }
+                      }}
+                      className={`w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors cursor-pointer select-none ${isRtl ? 'text-right' : 'text-left'}`}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectUser(thread.user);
+                        }}
+                        className="relative shrink-0 rounded-full focus:outline-none hover:scale-105 transition-transform"
+                        aria-label={t('chatViewProfileAria', { name: thread.user.name })}
+                        title={t('chatViewProfileTitle')}
                       >
-                        {thread.isPartnerTyping
-                          ? t('chatTypingIndicator')
-                          : thread.lastMessageType === 'voice'
-                          ? t('chatVoicePreview')
-                          : thread.lastMessageType === 'video'
-                          ? t('chatVideoPreview')
-                          : thread.lastMessageType === 'image'
-                          ? t('chatImagePreview')
-                          : translateChatSystemText(thread.lastMessagePreview, t)}
-                      </p>
+                        <AvatarWithFrame
+                          src={thread.user.avatar}
+                          name={thread.user.name}
+                          frame={thread.user.frame}
+                          vipTier={thread.user.vipTier}
+                          size="md"
+                          online={Boolean(
+                            thread.user.isOfficialSupport ||
+                              isUserActivelyOnline(thread.user, presenceNowMs)
+                          )}
+                          showOfflineDot={!thread.user.isOfficialSupport}
+                          isOfficialSupport={thread.user.isOfficialSupport}
+                        />
+                        {thread.unreadCount > 0 && (
+                          <span className="absolute -top-1 -left-1 min-w-[20px] h-5 px-1 rounded-full bg-[#FF4D4F] text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-white dark:border-[#1E1E1E] tabular-nums">
+                            {thread.unreadCount}
+                          </span>
+                        )}
+                      </button>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
+                              {thread.user.name}
+                            </span>
+                            {!thread.user.isOfficialSupport && (
+                              <VipBadge
+                                tier={thread.user.vipTier}
+                                subscriptionCount={thread.user.subscriptionCount}
+                                compact
+                              />
+                            )}
+                            {thread.user.isOfficialSupport && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold shrink-0 leading-snug">
+                                {t('contactsOfficialBadge')}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-neutral-400 whitespace-nowrap shrink-0 tabular-nums">
+                            {translateChatSystemText(thread.lastTimestamp, t)}
+                          </span>
+                        </div>
+
+                        {!thread.user.isOfficialSupport && (
+                          <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            <CountryFlag code={thread.user.countryCode} flag={thread.user.countryFlag} size="xs" />
+                            <AgeGenderBadge gender={thread.user.gender} age={thread.user.age} />
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2 mt-1">
+                          <div className="flex items-center gap-1 min-w-0">
+                            {!thread.isPartnerTyping &&
+                              thread.lastSenderId === currentUser.id &&
+                              thread.lastMessageStatus && (
+                                <MessageStatusTicks status={thread.lastMessageStatus} />
+                              )}
+                            <p
+                              className={`text-xs truncate ${
+                                thread.isPartnerTyping
+                                  ? 'font-bold text-[#FF6B8B]'
+                                  : thread.unreadCount > 0
+                                  ? 'font-bold text-neutral-800 dark:text-neutral-200'
+                                  : 'text-neutral-500 dark:text-neutral-400'
+                              }`}
+                            >
+                              {thread.isPartnerTyping
+                                ? t('chatTypingIndicator')
+                                : thread.lastMessageType === 'voice'
+                                ? t('chatVoicePreview')
+                                : thread.lastMessageType === 'video'
+                                ? t('chatVideoPreview')
+                                : thread.lastMessageType === 'image'
+                                ? t('chatImagePreview')
+                                : translateChatSystemText(thread.lastMessagePreview, t)}
+                            </p>
+                          </div>
+                          {!thread.user.isOfficialSupport && (() => {
+                            const hideOnline = isOnlineStatusHidden(thread.user);
+                            const activeTs = thread.user.lastActiveMs ?? thread.user.lastSeenMs;
+                            const visibleOnline = isUserActivelyOnline(thread.user, presenceNowMs);
+                            return (
+                              <span
+                                className={`text-[10px] shrink-0 font-semibold ${
+                                  visibleOnline
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-neutral-400'
+                                }`}
+                              >
+                                {formatSmartLastSeen(thread.user.isOnline, activeTs, hideOnline, presenceNowMs, language)}
+                              </span>
+                            );
+                          })()}
+                        </div>
+                      </div>
                     </div>
-                    {!thread.user.isOfficialSupport && (() => {
-                      const hideOnline = isOnlineStatusHidden(thread.user);
-                      const activeTs = thread.user.lastActiveMs ?? thread.user.lastSeenMs;
-                      const visibleOnline = isUserActivelyOnline(thread.user, presenceNowMs);
-                      return (
-                        <span
-                          className={`text-[10px] shrink-0 font-semibold ${
-                            visibleOnline
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-neutral-400'
-                          }`}
-                        >
-                          {formatSmartLastSeen(thread.user.isOnline, activeTs, hideOnline, presenceNowMs, language)}
-                        </span>
-                      );
-                    })()}
-                  </div>
-                </div>
+                  );
+                })}
               </div>
-              );
-            })}
-          </div>
-        ) : (
-          /* "لك" (For You) Swipe/Match Cards */
-          <div className="p-4 flex flex-col items-center justify-center min-h-[calc(100dvh-160px)]">
-            {currentCard ? (
-              <div className="w-full max-w-[360px]">
-                <div className="relative rounded-3xl overflow-hidden bg-neutral-200 dark:bg-neutral-800 aspect-[3/4] shadow-xl">
-                  <img
-                    src={currentCard.avatar}
-                    alt={currentCard.name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                  {/* Scrim */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+            </div>
+          );
 
-                  {/* Report ! Button */}
-                  <button
-                    onClick={() => onReportUser(currentCard, t('chatReportSwipeReason'))}
-                    className="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/40 backdrop-blur-xs text-white flex items-center justify-center font-extrabold text-sm"
-                    aria-label={t('reportAction')}
-                  >
-                    <AlertTriangle className="w-4 h-4" />
-                  </button>
-
-                  {/* I ❤️ U Badge */}
-                  <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#FF6B8B] text-white text-xs font-extrabold shadow-md">
-                    I ❤️ U
-                  </div>
-
-                  {/* Card Info */}
-                  <div className="absolute bottom-5 inset-x-5 text-white">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <h3 className="text-xl font-extrabold truncate">{currentCard.name}</h3>
-                      <VipBadge
-                        tier={currentCard.vipTier}
-                        subscriptionCount={currentCard.subscriptionCount}
-                        compact
+          const forYouPane = (
+            <div key="foryou-pane" dir={dir} className="w-1/2 h-full overflow-y-auto overscroll-y-contain pb-20">
+              {/* "لك" (For You) Swipe/Match Cards */}
+              <div className="p-4 flex flex-col items-center justify-center min-h-[calc(100dvh-185px)]">
+                {currentCard ? (
+                  <div className="w-full max-w-[360px]">
+                    <div className="relative rounded-3xl overflow-hidden bg-neutral-200 dark:bg-neutral-800 aspect-[3/4] shadow-xl">
+                      <img
+                        src={currentCard.avatar}
+                        alt={currentCard.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
                       />
-                    </div>
-                    <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                      <CountryFlag code={currentCard.countryCode} flag={currentCard.countryFlag} size="md" />
-                      <AgeGenderBadge gender={currentCard.gender} age={currentCard.age} />
-                    </div>
-                    <p className="text-xs text-white/85 mt-1">
-                      {translateLocationLabel(currentCard.city, t, language)} · {translateLocationLabel(currentCard.distanceLabel, t, language)}
-                    </p>
-                    <p className="text-xs text-white/95 mt-1.5 line-clamp-2">{currentCard.bio}</p>
-                  </div>
-                </div>
+                      {/* Scrim */}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
 
-                {/* 4 Circular Action Buttons: Undo, Trash/Reject, Heart/Like, View Profile */}
-                <div className="mt-5 flex items-center justify-center gap-4">
-                  <button
-                    onClick={onUndoDeck}
-                    disabled={!canUndoDeck}
-                    className="w-12 h-12 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-amber-500 disabled:opacity-35 flex items-center justify-center active:scale-95 transition-transform"
-                    aria-label={t('chatUndoAria')}
-                  >
-                    <RotateCcw className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => onRejectFromDeck(currentCard)}
-                    className="w-14 h-14 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-neutral-500 hover:text-[#FF4D4F] flex items-center justify-center active:scale-95 transition-transform"
-                    aria-label={t('chatSkipAria')}
-                  >
-                    <Trash2 className="w-6 h-6" />
-                  </button>
-                  <button
-                    onClick={() => onLikeFromDeck(currentCard)}
-                    className="w-16 h-16 rounded-full bg-[#FF6B8B] shadow-lg shadow-[#FF6B8B]/35 text-white flex items-center justify-center active:scale-95 transition-transform"
-                    aria-label={t('chatLikeAria')}
-                  >
-                    <Heart className="w-7 h-7 fill-white" />
-                  </button>
-                  <button
-                    onClick={() => onSelectUser(currentCard)}
-                    className="w-12 h-12 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-sky-500 flex items-center justify-center active:scale-95 transition-transform"
-                    aria-label={t('chatViewProfileTitle')}
-                  >
-                    <Eye className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-12 px-6">
-                <Sparkles className="w-12 h-12 text-[#FF6B8B] mx-auto mb-3" />
-                <h3 className="text-base font-extrabold text-neutral-900 dark:text-white leading-snug">
-                  {t('chatEmptyForYou')}
-                </h3>
-                {canUndoDeck && (
-                  <button
-                    onClick={onUndoDeck}
-                    className="mt-4 px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold leading-snug"
-                  >
-                    {t('chatUndo')}
-                  </button>
+                      {/* Report ! Button */}
+                      <button
+                        onClick={() => onReportUser(currentCard, t('chatReportSwipeReason'))}
+                        className="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/40 backdrop-blur-xs text-white flex items-center justify-center font-extrabold text-sm"
+                        aria-label={t('reportAction')}
+                      >
+                        <AlertTriangle className="w-4 h-4" />
+                      </button>
+
+                      {/* I ❤️ U Badge */}
+                      <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#FF6B8B] text-white text-xs font-extrabold shadow-md">
+                        I ❤️ U
+                      </div>
+
+                      {/* Card Info */}
+                      <div className="absolute bottom-5 inset-x-5 text-white">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h3 className="text-xl font-extrabold truncate">{currentCard.name}</h3>
+                          <VipBadge
+                            tier={currentCard.vipTier}
+                            subscriptionCount={currentCard.subscriptionCount}
+                            compact
+                          />
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          <CountryFlag code={currentCard.countryCode} flag={currentCard.countryFlag} size="md" />
+                          <AgeGenderBadge gender={currentCard.gender} age={currentCard.age} />
+                        </div>
+                        <p className="text-xs text-white/85 mt-1">
+                          {translateLocationLabel(currentCard.city, t, language)} · {translateLocationLabel(currentCard.distanceLabel, t, language)}
+                        </p>
+                        <p className="text-xs text-white/95 mt-1.5 line-clamp-2">{currentCard.bio}</p>
+                      </div>
+                    </div>
+
+                    {/* 4 Circular Action Buttons: Undo, Trash/Reject, Heart/Like, View Profile */}
+                    <div className="mt-5 flex items-center justify-center gap-4">
+                      <button
+                        onClick={onUndoDeck}
+                        disabled={!canUndoDeck}
+                        className="w-12 h-12 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-amber-500 disabled:opacity-35 flex items-center justify-center active:scale-95 transition-transform"
+                        aria-label={t('chatUndoAria')}
+                      >
+                        <RotateCcw className="w-5 h-5" />
+                      </button>
+                      <button
+                        onClick={() => onRejectFromDeck(currentCard)}
+                        className="w-14 h-14 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-neutral-500 hover:text-[#FF4D4F] flex items-center justify-center active:scale-95 transition-transform"
+                        aria-label={t('chatSkipAria')}
+                      >
+                        <Trash2 className="w-6 h-6" />
+                      </button>
+                      <button
+                        onClick={() => onLikeFromDeck(currentCard)}
+                        className="w-16 h-16 rounded-full bg-[#FF6B8B] shadow-lg shadow-[#FF6B8B]/35 text-white flex items-center justify-center active:scale-95 transition-transform"
+                        aria-label={t('chatLikeAria')}
+                      >
+                        <Heart className="w-7 h-7 fill-white" />
+                      </button>
+                      <button
+                        onClick={() => onSelectUser(currentCard)}
+                        className="w-12 h-12 rounded-full bg-white dark:bg-[#1E1E1E] shadow-md border border-neutral-100 dark:border-neutral-800 text-sky-500 flex items-center justify-center active:scale-95 transition-transform"
+                        aria-label={t('chatViewProfileTitle')}
+                      >
+                        <Eye className="w-5 h-5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 px-6">
+                    <Sparkles className="w-12 h-12 text-[#FF6B8B] mx-auto mb-3" />
+                    <h3 className="text-base font-extrabold text-neutral-900 dark:text-white leading-snug">
+                      {t('chatEmptyForYou')}
+                    </h3>
+                    {canUndoDeck && (
+                      <button
+                        onClick={onUndoDeck}
+                        className="mt-4 px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold leading-snug"
+                      >
+                        {t('chatUndo')}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          );
+
+          return (
+            <div
+              dir="ltr"
+              className={`w-[200%] h-full flex ${
+                isDraggingChatTab
+                  ? 'transition-none'
+                  : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+              }`}
+              style={{
+                transform: `translate3d(calc(${trackBasePercent}% + ${chatDragOffsetPx}px), 0, 0)`,
+              }}
+            >
+              {isRtl ? [forYouPane, messagesPane] : [messagesPane, forYouPane]}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Matches Modal */}

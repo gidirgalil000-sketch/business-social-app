@@ -512,6 +512,12 @@ const en = {
   giftAnimToLabel: 'To',
   adWatchFullToEarn: 'Please watch the full video ad to earn +5 points.',
   adRewardLoadFailed: 'Unable to load video ad right now. Please try again shortly.',
+  discoverVoiceCardTitle: 'Voice Chat Rooms',
+  discoverVoiceCardSub: 'Join live audio rooms or host yours',
+  discoverVoiceCardLiveSub: '{count} active rooms live now',
+  discoverSuperstarShortSub: 'Royal stage · Reserve 7 days',
+  discoverLeaderboardShortSub: 'Global top gift senders',
+  discoverGuideShortSub: 'Rooms, chat, points & VIP guide',
 } as const;
 
 type ExtraKey = keyof typeof en;
@@ -1023,6 +1029,12 @@ const ar: Record<ExtraKey, string> = {
   giftAnimToLabel: 'المستلم',
   adWatchFullToEarn: 'يرجى إكمال مشاهدة الإعلان بالكامل للحصول على +5 نقاط.',
   adRewardLoadFailed: 'تعذر تحميل إعلان الفيديو حالياً، حاول مرة أخرى لاحقاً.',
+  discoverVoiceCardTitle: 'غرف الدردشة الصوتية',
+  discoverVoiceCardSub: 'انضم للبث المباشر أو أنشئ غرفتك',
+  discoverVoiceCardLiveSub: '{count} غرفة صوتية نشطة الآن',
+  discoverSuperstarShortSub: 'منصة العرش الملكي لمدة 7 أيام',
+  discoverLeaderboardShortSub: 'قائمة متصدري إرسال الهدايا',
+  discoverGuideShortSub: 'شرح الغرف والدردشة والعضويات',
 };
 
 const tr: Record<ExtraKey, string> = {
@@ -1532,6 +1544,12 @@ const tr: Record<ExtraKey, string> = {
   giftAnimToLabel: 'Alıcı',
   adWatchFullToEarn: '+5 puan kazanmak için lütfen video reklamı sonuna kadar izleyin.',
   adRewardLoadFailed: 'Video reklam şu anda yüklenemedi. Lütfen biraz sonra tekrar deneyin.',
+  discoverVoiceCardTitle: 'Sesli Sohbet Odaları',
+  discoverVoiceCardSub: 'Canlı odalara katıl veya oda aç',
+  discoverVoiceCardLiveSub: 'Şu an {count} aktif oda',
+  discoverSuperstarShortSub: '7 günlük kraliyet sahnesi',
+  discoverLeaderboardShortSub: 'Küresel hediye sıralaması',
+  discoverGuideShortSub: 'Odalar, sohbet ve VIP rehberi',
 };
 
 const fr: Record<ExtraKey, string> = {
@@ -2041,6 +2059,12 @@ const fr: Record<ExtraKey, string> = {
   giftAnimToLabel: 'À',
   adWatchFullToEarn: 'Veuillez regarder la vidéo jusqu’à la fin pour gagner +5 points.',
   adRewardLoadFailed: 'Impossible de charger la publicité vidéo pour le moment. Réessayez plus tard.',
+  discoverVoiceCardTitle: 'Salons vocaux',
+  discoverVoiceCardSub: 'Rejoignez un salon ou créez-en un',
+  discoverVoiceCardLiveSub: '{count} salons actifs en direct',
+  discoverSuperstarShortSub: 'Scène royale · 7 jours',
+  discoverLeaderboardShortSub: 'Top mondial des cadeaux',
+  discoverGuideShortSub: 'Guide salons, chat et VIP',
 };
 
 const es: Record<ExtraKey, string> = {
@@ -2550,6 +2574,12 @@ const es: Record<ExtraKey, string> = {
   giftAnimToLabel: 'Para',
   adWatchFullToEarn: 'Mira el anuncio completo para recibir +5 puntos.',
   adRewardLoadFailed: 'No se pudo cargar el anuncio de video en este momento. Inténtalo más tarde.',
+  discoverVoiceCardTitle: 'Salas de chat de voz',
+  discoverVoiceCardSub: 'Únete en vivo o crea tu sala',
+  discoverVoiceCardLiveSub: '{count} salas activas ahora',
+  discoverSuperstarShortSub: 'Escenario real · 7 días',
+  discoverLeaderboardShortSub: 'Top global de regalos',
+  discoverGuideShortSub: 'Guía de salas, chat y VIP',
 };
 
 const hi: Record<ExtraKey, string> = {
@@ -3059,6 +3089,12 @@ const hi: Record<ExtraKey, string> = {
   giftAnimToLabel: 'प्राप्तकर्ता',
   adWatchFullToEarn: '+5 पॉइंट्स पाने के लिए कृपया पूरा वीडियो विज्ञापन देखें।',
   adRewardLoadFailed: 'अभी वीडियो विज्ञापन लोड नहीं हो सका। कृपया थोड़ी देर बाद पुनः प्रयास करें।',
+  discoverVoiceCardTitle: 'वॉयस चैट रूम',
+  discoverVoiceCardSub: 'लाइव रूम में जुड़ें या नया बनाएं',
+  discoverVoiceCardLiveSub: 'अभी {count} सक्रिय रूम',
+  discoverSuperstarShortSub: '7 दिनों का रॉयल स्टेज',
+  discoverLeaderboardShortSub: 'ग्लोबल गिफ्ट लीडरबोर्ड',
+  discoverGuideShortSub: 'रूम, चैट और VIP गाइड',
 };
 
 const zh: Record<ExtraKey, string> = {
@@ -3568,6 +3604,12 @@ const zh: Record<ExtraKey, string> = {
   giftAnimToLabel: '接收者',
   adWatchFullToEarn: '请完整观看视频广告以获得 +5 积分。',
   adRewardLoadFailed: '暂时无法加载视频广告，请稍后再试。',
+  discoverVoiceCardTitle: '语音聊天室',
+  discoverVoiceCardSub: '加入实时语音房或创建房间',
+  discoverVoiceCardLiveSub: '当前 {count} 个活跃房间',
+  discoverSuperstarShortSub: '7 天荣耀皇室舞台',
+  discoverLeaderboardShortSub: '全球送礼排行榜',
+  discoverGuideShortSub: '语音房、聊天与 VIP 指南',
 };
 
 const ru: Record<ExtraKey, string> = {
@@ -4077,6 +4119,12 @@ const ru: Record<ExtraKey, string> = {
   giftAnimToLabel: 'Кому',
   adWatchFullToEarn: 'Пожалуйста, досмотрите видеорекламу до конца, чтобы получить +5 баллов.',
   adRewardLoadFailed: 'Не удалось загрузить видеорекламу. Попробуйте чуть позже.',
+  discoverVoiceCardTitle: 'Голосовые комнаты',
+  discoverVoiceCardSub: 'Войдите в эфир или создайте чат',
+  discoverVoiceCardLiveSub: 'Сейчас активно комнат: {count}',
+  discoverSuperstarShortSub: 'Королевская сцена на 7 дней',
+  discoverLeaderboardShortSub: 'Мировой рейтинг подарков',
+  discoverGuideShortSub: 'Гид по комнатам, чату и VIP',
 };
 
 export const EXTRA_TRANSLATIONS = { en, ar, tr, fr, es, hi, zh, ru };
