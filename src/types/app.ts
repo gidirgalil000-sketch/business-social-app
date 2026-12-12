@@ -360,7 +360,10 @@ export interface UserReport {
   reporterName: string;
   reportedUserId: string;
   reportedUserName: string;
+  reportedUserAvatar?: string;
   reason: string;
+  chatEvidence?: string;
+  chatEvidenceCount?: number;
   status: 'new' | 'resolved' | 'dismissed';
   ticketType?: 'abuse' | 'support';
   supportThreadUid?: string;

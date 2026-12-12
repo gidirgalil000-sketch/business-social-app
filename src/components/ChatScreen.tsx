@@ -169,6 +169,7 @@ interface ChatScreenProps {
   onUndoDeck: () => void;
   canUndoDeck: boolean;
   onBlockUser: (userId: string) => void;
+  onUnblockUser?: (userId: string) => void;
   onReportUser: (user: UserProfile, reason: string) => void;
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
   onStartCall?: (user: UserProfile, mode: 'voice' | 'video') => void;
@@ -206,6 +207,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   onUndoDeck,
   canUndoDeck,
   onBlockUser,
+  onUnblockUser,
   onReportUser,
   onRequestCameraMic,
   onStartCall,
@@ -332,11 +334,19 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   const effectiveGiftTarget = giftModalOpenForUser || localGiftTarget;
   const partnerIsTyping = Boolean(activeThread?.isPartnerTyping || docIsPartnerTyping);
-  const isComposerLocked = Boolean(
-    activeThread?.user.isOfficialSupport && isSupportLocked
+  const isActivePartnerBlocked = Boolean(
+    activeThread && !activeThread.user.isOfficialSupport && blockedIds.includes(activeThread.userId)
   );
+  const isComposerLocked = Boolean(
+    (activeThread?.user.isOfficialSupport && isSupportLocked) || isActivePartnerBlocked
+  );
+  const lockNoticeText = isActivePartnerBlocked
+    ? t('chatBlockedNotice')
+    : t('supportSpamLockNotice');
   const isComposerLockedRef = useRef(isComposerLocked);
   isComposerLockedRef.current = isComposerLocked;
+  const lockNoticeTextRef = useRef(lockNoticeText);
+  lockNoticeTextRef.current = lockNoticeText;
 
   useEffect(() => {
     if (!isComposerLocked) return;
@@ -475,7 +485,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   }, [isRecording]);
 
   const visibleThreads = threads
-    .filter((tItem) => !blockedIds.includes(tItem.userId))
     .filter((tItem) => {
       const q = searchQuery.trim().toLowerCase();
       if (!q) return true;
@@ -528,7 +537,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     e.preventDefault();
     if (!activeThread) return;
     if (isComposerLockedRef.current) {
-      onToast?.(t('supportSpamLockNotice'));
+      onToast?.(lockNoticeTextRef.current);
       return;
     }
     if (!msgInput.trim()) return;
@@ -750,7 +759,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     const targetThread = activeThreadRef.current;
     if (!file || !targetThread) return;
     if (isComposerLockedRef.current) {
-      onToast?.(t('supportSpamLockNotice'));
+      onToast?.(lockNoticeTextRef.current);
       return;
     }
 
@@ -820,7 +829,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     const targetThread = activeThreadRef.current;
     if (!file || !targetThread) return;
     if (isComposerLockedRef.current) {
-      onToast?.(t('supportSpamLockNotice'));
+      onToast?.(lockNoticeTextRef.current);
       return;
     }
 
@@ -968,7 +977,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const handleVoiceToggle = () => {
     if (!activeThread) return;
     if (isComposerLockedRef.current) {
-      onToast?.(t('supportSpamLockNotice'));
+      onToast?.(lockNoticeTextRef.current);
       return;
     }
     if (!isRecording) {
@@ -1207,17 +1216,29 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   <span>{t('chatReportUser')}</span>
                 </button>
                 {!partner.isOfficialSupport && (
-                  <button
-                    onClick={() => {
-                      setShowChatMenu(false);
-                      onBlockUser(partner.id);
-                      onSetActiveThreadId(null);
-                    }}
-                    className={`w-full px-4 py-2.5 text-xs font-bold text-[#FF4D4F] flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
-                  >
-                    <Ban className="w-4 h-4 shrink-0" />
-                    <span>{t('chatBlockUser')}</span>
-                  </button>
+                  isActivePartnerBlocked ? (
+                    <button
+                      onClick={() => {
+                        setShowChatMenu(false);
+                        onUnblockUser?.(partner.id);
+                      }}
+                      className={`w-full px-4 py-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
+                    >
+                      <Ban className="w-4 h-4 shrink-0" />
+                      <span>{t('chatUnblockUser')}</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setShowChatMenu(false);
+                        onBlockUser(partner.id);
+                      }}
+                      className={`w-full px-4 py-2.5 text-xs font-bold text-[#FF4D4F] flex items-center gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 ${isRtl ? 'text-right' : 'text-left'}`}
+                    >
+                      <Ban className="w-4 h-4 shrink-0" />
+                      <span>{t('chatBlockUser')}</span>
+                    </button>
+                  )
                 )}
               </div>
             )}
@@ -1794,14 +1815,33 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           </div>
         )}
 
-        {/* Official Support Anti-Spam Lock Notice */}
+        {/* Official Support Anti-Spam Lock or Blocked User Notice */}
         {isComposerLocked && (
           <div
             role="status"
-            className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/35 border-t border-amber-200 dark:border-amber-800/70 flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-200"
+            className={`px-4 py-2.5 border-t flex items-center justify-between gap-2 text-xs font-bold ${
+              isActivePartnerBlocked
+                ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/70 text-[#FF4D4F] dark:text-rose-200'
+                : 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-200'
+            }`}
           >
-            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span className="leading-relaxed">{t('supportSpamLockNotice')}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              {isActivePartnerBlocked ? (
+                <Ban className="w-4 h-4 text-[#FF4D4F] dark:text-rose-400 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              )}
+              <span className="leading-relaxed">{lockNoticeText}</span>
+            </div>
+            {isActivePartnerBlocked && onUnblockUser && (
+              <button
+                type="button"
+                onClick={() => onUnblockUser(partner.id)}
+                className="px-2.5 py-1 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 text-white text-[11px] font-extrabold shrink-0 transition-colors"
+              >
+                {t('chatUnblockUser')}
+              </button>
+            )}
           </div>
         )}
 
@@ -1810,7 +1850,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           onSubmit={(e) => {
             if (isComposerLocked) {
               e.preventDefault();
-              onToast?.(t('supportSpamLockNotice'));
+              onToast?.(lockNoticeText);
               return;
             }
             if (isRecording) {
@@ -1858,7 +1898,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               onChange={(e) => handleInputChange(e.target.value)}
               placeholder={
                 isComposerLocked
-                  ? t('supportSpamLockNotice')
+                  ? lockNoticeText
                   : t('chatComposerPlaceholder')
               }
               className="flex-1 min-w-0 px-4 py-2.5 rounded-full bg-neutral-100 dark:bg-[#121212] text-sm text-neutral-900 dark:text-white focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
@@ -1990,7 +2030,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               disabled={isComposerLocked || isRecording || uploadingImage}
               onClick={() => {
                 if (isComposerLocked) {
-                  onToast?.(t('supportSpamLockNotice'));
+                  onToast?.(lockNoticeText);
                   return;
                 }
                 setImageUploadError(null);
@@ -2437,6 +2477,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             {thread.user.isOfficialSupport && (
                               <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold shrink-0 leading-snug">
                                 {t('contactsOfficialBadge')}
+                              </span>
+                            )}
+                            {!thread.user.isOfficialSupport && blockedIds.includes(thread.userId) && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/50 text-[#FF4D4F] text-[10px] font-extrabold shrink-0 leading-snug">
+                                {t('chatBlockedBadge')}
                               </span>
                             )}
                           </div>

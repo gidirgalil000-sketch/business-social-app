@@ -156,6 +156,7 @@ import {
   setLikeInFirestore,
   setUserPresenceInFirestore,
   signOutFirebase,
+  formatChatEvidenceText,
   submitReportInFirestore,
   subscribeToAllUsersForAdmin,
   subscribeToBottleChats,
@@ -2657,12 +2658,21 @@ export default function App() {
       (realUserIds.has(targetThread.userId) ||
         realChatSummaries.some((c) => c.chatId === threadId))
     ) {
+      if (blockedIds.includes(targetThread.userId)) {
+        showToast(t('chatBlockedNotice'));
+        return;
+      }
       const partner = realUsers.find((u) => u.id === targetThread.userId);
       const initialStatus: MessageStatus = isUserActivelyOnline(partner) ? 'delivered' : 'sent';
       await sendChatMessageFirestore(currentUser.id, targetThread.userId, {
         ...payload,
         initialStatus,
       });
+      return;
+    }
+
+    if (targetThread && blockedIds.includes(targetThread.userId)) {
+      showToast(t('chatBlockedNotice'));
       return;
     }
 
@@ -3318,6 +3328,10 @@ export default function App() {
       showToast('حساب الدعم الرسمي متاح للرسائل النصية والصوتية فقط');
       return;
     }
+    if (blockedIds.includes(targetUser.id)) {
+      showToast(t('chatBlockedNotice'));
+      return;
+    }
 
     if (authMode === 'firebase' && realUserIds.has(targetUser.id)) {
       void createCallInviteInFirestore(currentUser, targetUser, mode)
@@ -3395,6 +3409,10 @@ export default function App() {
 
   const handleSendGift = (targetUser: UserProfile, gift: VirtualGift): boolean => {
     if (!currentUser) return false;
+    if (blockedIds.includes(targetUser.id)) {
+      showToast(t('chatBlockedNotice'));
+      return false;
+    }
     if (pointsBalance < gift.cost) {
       showToast('رصيد النقاط غير كافٍ، اشحن محفظتك أولاً');
       return false;
@@ -4002,23 +4020,66 @@ export default function App() {
 
   const handleReportSubmission = (reportedUser: UserProfile, reason: string) => {
     if (!effectiveCurrentUser) return;
+    const matchingThread = threads.find((t) => t.userId === reportedUser.id);
+    const localMessages = matchingThread?.messages ?? [];
     if (authMode === 'firebase') {
-      void submitReportInFirestore(effectiveCurrentUser, reportedUser, reason);
+      void submitReportInFirestore(effectiveCurrentUser, reportedUser, reason, localMessages);
     } else {
+      const evidence = formatChatEvidenceText(effectiveCurrentUser, reportedUser, localMessages);
       const newRep: UserReport = {
         id: `rep-${Date.now()}`,
         reporterId: effectiveCurrentUser.id,
         reporterName: effectiveCurrentUser.name,
         reportedUserId: reportedUser.id,
         reportedUserName: reportedUser.name,
+        reportedUserAvatar: reportedUser.avatar,
         reason,
+        chatEvidence: evidence.text || undefined,
+        chatEvidenceCount: evidence.count,
         status: 'new',
+        ticketType: 'abuse',
         timestamp: 'الآن',
         createdAtMs: Date.now(),
       };
       setDemoReports((prev) => [newRep, ...prev]);
     }
     showToast(`تم إرسال البلاغ عن ${reportedUser.name}`);
+  };
+
+  const handleBlockUser = async (targetUid: string): Promise<void> => {
+    if (!effectiveCurrentUser || !targetUid || targetUid === OFFICIAL_SUPPORT_USER.id) return;
+    const nextBlocked = blockedIds.includes(targetUid)
+      ? blockedIds
+      : [...blockedIds, targetUid];
+    setBlockedIds(nextBlocked);
+    if (authMode === 'firebase') {
+      try {
+        await updateUserPrivateInFirestore(effectiveCurrentUser.id, {
+          blockedIds: nextBlocked,
+        });
+      } catch {
+        showToast('تعذّر تحديث قائمة الحظر في السحابة');
+        return;
+      }
+    }
+    showToast('تم حظر المستخدم مع الاحتفاظ بسجل المحادثة للقراءة فقط');
+  };
+
+  const handleUnblockUser = async (targetUid: string): Promise<void> => {
+    if (!effectiveCurrentUser || !targetUid) return;
+    const nextBlocked = blockedIds.filter((x) => x !== targetUid);
+    setBlockedIds(nextBlocked);
+    if (authMode === 'firebase') {
+      try {
+        await updateUserPrivateInFirestore(effectiveCurrentUser.id, {
+          blockedIds: nextBlocked,
+        });
+      } catch {
+        showToast('تعذّر إلغاء الحظر في قاعدة البيانات');
+        return;
+      }
+    }
+    showToast('تم إلغاء الحظر واستعادة إمكانية المراسلة');
   };
 
   const isInMainShell =
@@ -4200,7 +4261,24 @@ export default function App() {
     )
     .map((fid) => friendCandidateMap.get(fid))
     .filter((u): u is UserProfile => Boolean(u));
-  const blockedUsers = users.filter((u) => blockedIds.includes(u.id));
+  const blockedUsers: UserProfile[] = Array.from(new Set(blockedIds)).map((bid) => {
+    const found =
+      friendCandidateMap.get(bid) ||
+      users.find((u) => u.id === bid) ||
+      adminRealUsers.find((u) => u.id === bid);
+    if (found) return found;
+    return {
+      ...OFFICIAL_SUPPORT_USER,
+      id: bid,
+      numericId: '000000',
+      name: t('chatDefaultMemberName'),
+      avatar: '',
+      isOfficialSupport: false,
+      bio: '',
+      online: false,
+      isOnline: false,
+    };
+  });
 
   const isCurrentUserVipSubscriber =
     effectiveCurrentUser.vipTier === 'vip' ||
@@ -4557,16 +4635,10 @@ export default function App() {
               }}
               canUndoDeck={deckHistory.length > 0}
               onBlockUser={(id) => {
-                const nextBlocked = blockedIds.includes(id)
-                  ? blockedIds
-                  : [...blockedIds, id];
-                setBlockedIds(nextBlocked);
-                if (authMode === 'firebase') {
-                  void updateUserPrivateInFirestore(effectiveCurrentUser.id, {
-                    blockedIds: nextBlocked,
-                  });
-                }
-                showToast('تم حظر المستخدم وإخفاء رسائله');
+                void handleBlockUser(id);
+              }}
+              onUnblockUser={(id) => {
+                void handleUnblockUser(id);
               }}
               onReportUser={(u, reason) => {
                 handleReportSubmission(u, reason);
@@ -4900,14 +4972,7 @@ export default function App() {
               onOpenGroup={handleOpenGroup}
               onInviteFriends={() => setPendingPermissionModal('contacts')}
               onUnblockUser={(id) => {
-                const nextBlocked = blockedIds.filter((x) => x !== id);
-                setBlockedIds(nextBlocked);
-                if (authMode === 'firebase') {
-                  void updateUserPrivateInFirestore(effectiveCurrentUser.id, {
-                    blockedIds: nextBlocked,
-                  });
-                }
-                showToast('تم إلغاء الحظر');
+                void handleUnblockUser(id);
               }}
             />
           )}
@@ -5095,6 +5160,8 @@ export default function App() {
               isSyncingLocation={isSyncingLocation}
               onConfirmCustomLocation={handleConfirmCustomMapLocation}
               onResetToRealGps={handleResetToRealGpsLocation}
+              blockedUsers={blockedUsers}
+              onUnblockUser={handleUnblockUser}
             />
           )}
           </div>
@@ -5278,17 +5345,12 @@ export default function App() {
           onToggleFriend={handleToggleFriend}
           onToggleLike={(uid) => handleToggleLike(uid, 'like')}
           onToggleBlock={(uid) => {
-            const nextBlocked = blockedIds.includes(uid)
-              ? blockedIds.filter((x) => x !== uid)
-              : [...blockedIds, uid];
-            setBlockedIds(nextBlocked);
-            if (authMode === 'firebase') {
-              void updateUserPrivateInFirestore(effectiveCurrentUser.id, {
-                blockedIds: nextBlocked,
-              });
+            if (blockedIds.includes(uid)) {
+              void handleUnblockUser(uid);
+            } else {
+              void handleBlockUser(uid);
             }
             setSelectedProfileUser(null);
-            showToast('تم تحديث قائمة الحظر');
           }}
           onReport={(u, reason) => {
             handleReportSubmission(u, reason);

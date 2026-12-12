@@ -26,6 +26,9 @@ import {
   XCircle,
   MessageSquareReply,
   Loader2,
+  FileText,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 interface AdminDashboardScreenProps {
@@ -68,6 +71,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replySendingId, setReplySendingId] = useState<string | null>(null);
+  const [evidenceOpenId, setEvidenceOpenId] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const totalUsers = users.length;
@@ -76,6 +80,14 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
     const newReports = reports.filter((r) => r.status === 'new').length;
     return { totalUsers, totalPoints, vipCount, newReports };
   }, [users, reports]);
+
+  const abuseReports = useMemo(
+    () =>
+      reports.filter(
+        (r) => !(r.ticketType === 'support' || r.reportedUserId === 'support-official')
+      ),
+    [reports]
+  );
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -571,47 +583,204 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                       </div>
                     ) : (
                       <>
-                        <div className="text-xs space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-neutral-500">المُبلِّغ:</span>
-                            <span className="font-bold text-neutral-900 dark:text-white">
-                              {rep.reporterName}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-neutral-500">المُبلَّغ عنه:</span>
-                            <span className="font-extrabold text-[#FF4D4F]">
-                              {rep.reportedUserName}
-                            </span>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 leading-relaxed">
-                            <span className="font-bold text-neutral-900 dark:text-white">
-                              السبب:{' '}
-                            </span>
-                            {rep.reason}
-                          </div>
-                        </div>
+                        {(() => {
+                          const reportedUser = users.find((u) => u.id === rep.reportedUserId);
+                          const reportedAvatar = reportedUser?.avatar || rep.reportedUserAvatar;
+                          const previousReportsCount = abuseReports.filter(
+                            (r) =>
+                              r.reportedUserId === rep.reportedUserId &&
+                              r.id !== rep.id &&
+                              r.createdAtMs <= rep.createdAtMs
+                          ).length;
+                          const totalReportsForUser = abuseReports.filter(
+                            (r) => r.reportedUserId === rep.reportedUserId
+                          ).length;
+                          const isEvidenceOpen = evidenceOpenId === rep.id;
+                          const evidenceLines = rep.chatEvidence
+                            ? rep.chatEvidence.split('\n').filter((line) => line.trim().length > 0)
+                            : [];
 
-                        {rep.status === 'new' && (
-                          <div className="flex gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => onBanFromReport(rep)}
-                              className="flex-1 py-2 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
-                            >
-                              <Ban className="w-3.5 h-3.5" />
-                              <span>حظر المخالف فوراً</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDismissReport(rep)}
-                              className="px-3.5 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold flex items-center justify-center gap-1"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>تجاهل</span>
-                            </button>
-                          </div>
-                        )}
+                          return (
+                            <>
+                              <div className="text-xs space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-neutral-500">المُبلِّغ:</span>
+                                    <span className="font-bold text-neutral-900 dark:text-white">
+                                      {rep.reporterName}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                                      previousReportsCount > 0
+                                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                                        : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
+                                    }`}
+                                  >
+                                    بلاغات سابقة: {previousReportsCount}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-neutral-500">المُبلَّغ عنه:</span>
+                                  <span className="font-extrabold text-[#FF4D4F]">
+                                    {rep.reportedUserName}
+                                  </span>
+                                  {reportedUser?.numericId && (
+                                    <span
+                                      dir="ltr"
+                                      className="text-[10px] text-neutral-400 tabular-nums"
+                                    >
+                                      (ID: {reportedUser.numericId})
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                                  <span className="font-bold text-neutral-900 dark:text-white">
+                                    السبب:{' '}
+                                  </span>
+                                  {rep.reason}
+                                </div>
+                              </div>
+
+                              {/* Evidence Toggle Button */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEvidenceOpenId((prev) => (prev === rep.id ? null : rep.id))
+                                }
+                                className="w-full py-2 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors border border-neutral-200/70 dark:border-neutral-700/70"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <FileText className="w-3.5 h-3.5 text-[#FF6B8B]" />
+                                  <span>عرض سجل المحادثة / الأدلة</span>
+                                  {typeof rep.chatEvidenceCount === 'number' &&
+                                    rep.chatEvidenceCount > 0 && (
+                                      <span className="px-1.5 py-0.5 rounded-full bg-[#FF6B8B]/15 text-[#FF6B8B] text-[10px] font-extrabold tabular-nums">
+                                        {rep.chatEvidenceCount} رسائل
+                                      </span>
+                                    )}
+                                </span>
+                                {isEvidenceOpen ? (
+                                  <ChevronUp className="w-4 h-4 text-neutral-500 shrink-0" />
+                                ) : (
+                                  <ChevronDown className="w-4 h-4 text-neutral-500 shrink-0" />
+                                )}
+                              </button>
+
+                              {/* Expanded Evidence Panel */}
+                              {isEvidenceOpen && (
+                                <div className="rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50/90 dark:bg-[#141414] p-3 space-y-3 text-xs">
+                                  {/* Reported User Profile & Prior Reports Summary */}
+                                  <div className="flex items-center gap-3 pb-2.5 border-b border-neutral-200/80 dark:border-neutral-800">
+                                    {reportedAvatar ? (
+                                      <img
+                                        src={reportedAvatar}
+                                        alt={rep.reportedUserName}
+                                        referrerPolicy="no-referrer"
+                                        className="w-14 h-14 rounded-2xl object-cover shrink-0 border-2 border-[#FF4D4F]/30 shadow-xs"
+                                      />
+                                    ) : (
+                                      <div className="w-14 h-14 rounded-2xl bg-neutral-200 dark:bg-neutral-800 shrink-0 flex items-center justify-center text-neutral-500 font-extrabold text-base">
+                                        {rep.reportedUserName.slice(0, 1)}
+                                      </div>
+                                    )}
+
+                                    <div className="flex-1 min-w-0 space-y-1">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-extrabold text-neutral-900 dark:text-white truncate">
+                                          {rep.reportedUserName}
+                                        </span>
+                                        {reportedUser?.isBanned && (
+                                          <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-[#FF4D4F] text-[9px] font-extrabold">
+                                            محظور حالياً
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-neutral-500">
+                                        <span>
+                                          عدد البلاغات السابقة ضد هذا المستخدم:{' '}
+                                          <strong
+                                            className={
+                                              previousReportsCount > 0
+                                                ? 'text-[#FF4D4F] font-extrabold'
+                                                : 'text-neutral-800 dark:text-neutral-200 font-extrabold'
+                                            }
+                                          >
+                                            {previousReportsCount}
+                                          </strong>
+                                        </span>
+                                        {totalReportsForUser > 1 && (
+                                          <span className="text-[10px] text-neutral-400">
+                                            (الإجمالي: {totalReportsForUser})
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Attached Conversation Log */}
+                                  <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between text-[11px] font-extrabold text-neutral-700 dark:text-neutral-300">
+                                      <span>سجل المحادثة المرفق (آخر 10 رسائل):</span>
+                                      {evidenceLines.length > 0 && (
+                                        <span className="text-[10px] text-neutral-400 tabular-nums">
+                                          {evidenceLines.length} أسطر
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {evidenceLines.length > 0 ? (
+                                      <div className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
+                                        {evidenceLines.map((line, idx) => {
+                                          const isFromReported = line.includes('(المُبلَّغ عنه)');
+                                          return (
+                                            <div
+                                              key={`${rep.id}-ev-${idx}`}
+                                              className={`px-2.5 py-1.5 rounded-lg text-[11px] leading-relaxed break-words border ${
+                                                isFromReported
+                                                  ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200/70 dark:border-rose-900/40 text-neutral-900 dark:text-neutral-100'
+                                                  : 'bg-white dark:bg-[#1E1E1E] border-neutral-200/70 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300'
+                                              }`}
+                                            >
+                                              {line}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : (
+                                      <div className="p-2.5 rounded-lg bg-white dark:bg-[#1E1E1E] border border-dashed border-neutral-200 dark:border-neutral-700 text-[11px] text-neutral-500 text-center">
+                                        لا توجد رسائل متبادلة مسجلة بين الطرفين في هذا البلاغ.
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {rep.status === 'new' && (
+                                <div className="flex gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => onBanFromReport(rep)}
+                                    className="flex-1 py-2 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                                  >
+                                    <Ban className="w-3.5 h-3.5" />
+                                    <span>حظر المخالف فوراً</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onDismissReport(rep)}
+                                    className="px-3.5 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-xs font-bold flex items-center justify-center gap-1"
+                                  >
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>تجاهل</span>
+                                  </button>
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </>
                     )}
                   </div>

@@ -4953,22 +4953,153 @@ export async function adminUpdateUserInFirestore(
   }
 }
 
+export interface ChatEvidenceSnapshot {
+  text: string;
+  count: number;
+}
+
+export function formatChatEvidenceText(
+  reporter: Pick<UserProfile, 'id' | 'name'>,
+  reported: Pick<UserProfile, 'id' | 'name'>,
+  messages: Array<
+    Pick<
+      ChatMessage,
+      'senderId' | 'type' | 'text' | 'voiceDurationSec' | 'giftName' | 'songTitle' | 'timestamp'
+    >
+  >
+): ChatEvidenceSnapshot {
+  const recent = messages.slice(-10);
+  if (recent.length === 0) {
+    return { text: '', count: 0 };
+  }
+  const reporterLabel = clampString(reporter.name, 40, 'المُبلِّغ') || 'المُبلِّغ';
+  const reportedLabel = clampString(reported.name, 40, 'المُبلَّغ عنه') || 'المُبلَّغ عنه';
+  const lines = recent.map((msg) => {
+    const who =
+      msg.senderId === reporter.id
+        ? `${reporterLabel} (المُبلِّغ)`
+        : msg.senderId === reported.id
+        ? `${reportedLabel} (المُبلَّغ عنه)`
+        : 'عضو';
+    let body = '';
+    if (msg.type === 'text') {
+      body = clampString(msg.text, 400, '').replace(/\s+/g, ' ').trim();
+    } else if (msg.type === 'voice') {
+      body = `🎤 رسالة صوتية${
+        typeof msg.voiceDurationSec === 'number' && msg.voiceDurationSec > 0
+          ? ` (${Math.round(msg.voiceDurationSec)}ث)`
+          : ''
+      }`;
+    } else if (msg.type === 'image') {
+      body = '📷 صورة مرفقة';
+    } else if (msg.type === 'video') {
+      body = '🎬 مقطع فيديو';
+    } else if (msg.type === 'gift') {
+      body = `🎁 هدية${msg.giftName ? `: ${clampString(msg.giftName, 60)}` : ''}`;
+    } else if (msg.type === 'ai-song') {
+      body = `🎵 أغنية${msg.songTitle ? `: ${clampString(msg.songTitle, 60)}` : ''}`;
+    }
+    const timePart = msg.timestamp ? ` • ${clampString(msg.timestamp, 30)}` : '';
+    return `[${who}${timePart}]: ${body || '(رسالة)'}`;
+  });
+  // Keep UTF-16 length <= 4000 so UTF-8 byte size stays comfortably below 12000 bytes
+  const joined = lines.join('\n').slice(0, 4000);
+  return { text: joined, count: recent.length };
+}
+
+async function fetchLastChatEvidence(
+  reporter: UserProfile,
+  reported: UserProfile,
+  fallbackMessages?: ChatMessage[]
+): Promise<ChatEvidenceSnapshot> {
+  if (
+    reporter.id &&
+    reported.id &&
+    reporter.id !== reported.id &&
+    reported.id !== 'support-official'
+  ) {
+    const chatId = getChatDocId(reporter.id, reported.id);
+    if (/^[a-zA-Z0-9_-]{1,128}$/.test(chatId)) {
+      try {
+        const chatSnap = await getDoc(doc(db, 'chats', chatId));
+        if (chatSnap.exists()) {
+          const chatData = chatSnap.data() as Record<string, unknown>;
+          const participants = Array.isArray(chatData.participantIds)
+            ? chatData.participantIds
+            : [];
+          if (participants.includes(reporter.id)) {
+            const msgSnap = await getDocs(
+              query(
+                collection(db, 'chats', chatId, 'messages'),
+                orderBy('createdAt', 'desc'),
+                limit(10)
+              )
+            );
+            if (!msgSnap.empty) {
+              const ordered = [...msgSnap.docs].reverse().map((d) => {
+                const m = d.data() as Record<string, unknown>;
+                const rawType = String(m.type || 'text');
+                const msgType: ChatMessage['type'] =
+                  rawType === 'voice' ||
+                  rawType === 'gift' ||
+                  rawType === 'ai-song' ||
+                  rawType === 'image' ||
+                  rawType === 'video'
+                    ? rawType
+                    : 'text';
+                return {
+                  senderId: String(m.senderId || ''),
+                  type: msgType,
+                  text: typeof m.text === 'string' ? m.text : undefined,
+                  voiceDurationSec:
+                    typeof m.voiceDurationSec === 'number' ? m.voiceDurationSec : undefined,
+                  giftName: typeof m.giftName === 'string' ? m.giftName : undefined,
+                  songTitle: typeof m.songTitle === 'string' ? m.songTitle : undefined,
+                  timestamp: formatFirestoreTimestamp(m.createdAt),
+                };
+              });
+              return formatChatEvidenceText(reporter, reported, ordered);
+            }
+          }
+        }
+      } catch {
+        // Fallback to any locally loaded messages below without blocking report submission
+      }
+    }
+  }
+  if (fallbackMessages && fallbackMessages.length > 0) {
+    return formatChatEvidenceText(reporter, reported, fallbackMessages);
+  }
+  return { text: '', count: 0 };
+}
+
 export async function submitReportInFirestore(
   reporter: UserProfile,
   reported: UserProfile,
-  reason: string
+  reason: string,
+  fallbackMessages?: ChatMessage[]
 ): Promise<void> {
+  const evidence = await fetchLastChatEvidence(reporter, reported, fallbackMessages);
   const reportRef = doc(collection(db, 'reports'));
+  const payload: Record<string, unknown> = {
+    reporterId: clampString(reporter.id, 128),
+    reporterName: clampString(reporter.name, 60, 'عضو') || 'عضو',
+    reportedUserId: clampString(reported.id, 128),
+    reportedUserName: clampString(reported.name, 60, 'عضو') || 'عضو',
+    reason: clampString(reason, 500, 'مخالفة شروط الاستخدام') || 'مخالفة شروط الاستخدام',
+    status: 'new',
+    createdAt: serverTimestamp(),
+  };
+  const safeAvatar = clampString(reported.avatar, 500, '');
+  if (safeAvatar) {
+    payload.reportedUserAvatar = safeAvatar;
+  }
+  if (evidence.count > 0 && evidence.text) {
+    payload.chatEvidence = evidence.text;
+    payload.chatEvidenceCount = Math.min(10, Math.max(0, evidence.count));
+  }
   try {
-    await setDoc(reportRef, {
-      reporterId: clampString(reporter.id, 128),
-      reporterName: clampString(reporter.name, 60, 'عضو'),
-      reportedUserId: clampString(reported.id, 128),
-      reportedUserName: clampString(reported.name, 60, 'عضو'),
-      reason: clampString(reason, 300, 'مخالفة شروط الاستخدام'),
-      status: 'new',
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(reportRef, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `reports/${reportRef.id}`);
   }
@@ -5003,7 +5134,17 @@ export function subscribeToReportsForAdmin(
             reporterName: String(data.reporterName || 'عضو'),
             reportedUserId: String(data.reportedUserId || ''),
             reportedUserName: String(data.reportedUserName || 'عضو'),
+            reportedUserAvatar:
+              typeof data.reportedUserAvatar === 'string' && data.reportedUserAvatar
+                ? data.reportedUserAvatar
+                : undefined,
             reason: String(data.reason || ''),
+            chatEvidence:
+              typeof data.chatEvidence === 'string' && data.chatEvidence
+                ? data.chatEvidence
+                : undefined,
+            chatEvidenceCount:
+              typeof data.chatEvidenceCount === 'number' ? data.chatEvidenceCount : undefined,
             status,
             ticketType,
             supportThreadUid:

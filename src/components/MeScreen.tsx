@@ -55,6 +55,7 @@ import {
   Clock,
   Navigation,
   Globe,
+  Ban,
 } from 'lucide-react';
 import {
   changeUserPasswordInFirestoreAuth,
@@ -119,6 +120,8 @@ interface MeScreenProps {
     countryFlag?: string;
   }) => Promise<CustomLocationUpdateResult | void>;
   onResetToRealGps?: () => Promise<void> | void;
+  blockedUsers?: UserProfile[];
+  onUnblockUser?: (userId: string) => void | Promise<void>;
 }
 
 type MeSubScreen = null | 'superstar' | 'edit' | 'settings' | 'store';
@@ -163,6 +166,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   isSyncingLocation = false,
   onConfirmCustomLocation,
   onResetToRealGps,
+  blockedUsers = [],
+  onUnblockUser,
 }) => {
   const { t, dir, preference: languagePreference, language, detectedLanguage, setLanguagePreference, isRtl } =
     useI18n();
@@ -181,6 +186,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
   const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [blockedModalOpen, setBlockedModalOpen] = useState(false);
+  const [unblockingUserId, setUnblockingUserId] = useState<string | null>(null);
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
   const [locationCooldownAlertOpen, setLocationCooldownAlertOpen] = useState(false);
   const [cooldownTickMs, setCooldownTickMs] = useState(() => Date.now());
@@ -260,6 +267,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   );
   useRegisterBackHandler(languageModalOpen, () => setLanguageModalOpen(false), 55);
   useRegisterBackHandler(privacyModalOpen, () => setPrivacyModalOpen(false), 55);
+  useRegisterBackHandler(blockedModalOpen, () => setBlockedModalOpen(false), 55);
   useRegisterBackHandler(confirmDelete, () => setConfirmDelete(false), 54);
   useRegisterBackHandler(legalDoc !== null, () => setLegalDoc(null), 53);
   useRegisterBackHandler(
@@ -1063,6 +1071,41 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             );
           })()}
 
+          {/* Blocked Users Management */}
+          <button
+            type="button"
+            onClick={() => setBlockedModalOpen(true)}
+            className="w-full bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:scale-[0.99] transition-all text-start"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Ban className="w-5 h-5 text-[#FF4D4F] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
+                  {t('settingsBlockedUsersTitle')}
+                </div>
+                <div className="text-xs text-neutral-500 leading-snug mt-0.5">
+                  {t('settingsBlockedUsersSubtitle')}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                  blockedUsers.length > 0
+                    ? 'bg-rose-100 text-[#FF4D4F] dark:bg-rose-950/50'
+                    : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
+                }`}
+              >
+                {blockedUsers.length}
+              </span>
+              {isRtl ? (
+                <ChevronLeft className="w-4 h-4 text-neutral-400" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-neutral-400" />
+              )}
+            </div>
+          </button>
+
           {/* PWA App Install Card */}
           <PWAInstallButton onInstalledToast={onToast} />
 
@@ -1462,6 +1505,106 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 >
                   {savingPrivacy ? t('saving') : t('settingsSavePrivacy')}
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {blockedModalOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+            onClick={() => setBlockedModalOpen(false)}
+          >
+            <div
+              dir={dir}
+              className="w-full max-w-[380px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-2xl max-h-[80dvh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-rose-500/12 text-[#FF4D4F] flex items-center justify-center shrink-0">
+                    <Ban className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white leading-snug">
+                      {t('settingsBlockedUsersTitle')}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
+                      {t('contactsBlockedList', { count: blockedUsers.length })}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBlockedModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300 shrink-0"
+                  aria-label={t('close')}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="py-3 space-y-2.5 overflow-y-auto flex-1">
+                {blockedUsers.length === 0 ? (
+                  <div className="py-10 text-center space-y-2">
+                    <div className="w-11 h-11 rounded-2xl bg-neutral-100 dark:bg-neutral-800 mx-auto flex items-center justify-center text-neutral-400">
+                      <Ban className="w-5 h-5" />
+                    </div>
+                    <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                      {t('contactsNoBlocked')}
+                    </p>
+                  </div>
+                ) : (
+                  blockedUsers.map((u) => {
+                    const isUnblocking = unblockingUserId === u.id;
+                    return (
+                      <div
+                        key={u.id}
+                        className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-neutral-50 dark:bg-[#141414] border border-neutral-100 dark:border-neutral-800"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <AvatarWithFrame
+                            src={u.avatar}
+                            name={u.name}
+                            frame={u.frame}
+                            vipTier={u.vipTier}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
+                              {u.name}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-neutral-400">
+                              <CountryFlag code={u.countryCode} flag={u.countryFlag} size="xs" />
+                              {u.numericId && u.numericId !== '000000' && (
+                                <span dir="ltr" className="tabular-nums">
+                                  ID: {u.numericId}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isUnblocking || !onUnblockUser}
+                          onClick={async () => {
+                            if (!onUnblockUser || isUnblocking) return;
+                            setUnblockingUserId(u.id);
+                            try {
+                              await onUnblockUser(u.id);
+                            } finally {
+                              setUnblockingUserId((prev) => (prev === u.id ? null : prev));
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-[#FF6B8B]/40 hover:bg-[#FF6B8B] hover:text-white text-[#FF6B8B] text-xs font-extrabold leading-snug shrink-0 transition-colors disabled:opacity-50 flex items-center gap-1"
+                        >
+                          {isUnblocking && <Loader2 className="w-3 h-3 animate-spin" />}
+                          <span>{t('chatUnblockUser')}</span>
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>

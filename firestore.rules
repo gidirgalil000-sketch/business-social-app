@@ -498,13 +498,21 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'reporterId', 'reporterName', 'reportedUserId', 'reportedUserName',
-        'reason', 'status', 'ticketType', 'supportThreadUid', 'adminReply', 'repliedAt', 'createdAt'
+        'reportedUserAvatar', 'reason', 'chatEvidence', 'chatEvidenceCount',
+        'status', 'ticketType', 'supportThreadUid', 'adminReply', 'repliedAt', 'createdAt'
       ]) &&
       isValidId(data.reporterId) &&
       isValidString(data.reporterName, 1, 60) &&
       isValidId(data.reportedUserId) &&
       isValidString(data.reportedUserName, 1, 60) &&
+      isValidOptString(data, 'reportedUserAvatar', 500) &&
       isValidString(data.reason, 1, 1000) &&
+      isValidOptString(data, 'chatEvidence', 12000) &&
+      (!('chatEvidenceCount' in data) || (
+        data.chatEvidenceCount is int &&
+        data.chatEvidenceCount >= 0 &&
+        data.chatEvidenceCount <= 10
+      )) &&
       data.status in ['new', 'resolved', 'dismissed'] &&
       (!('ticketType' in data) || data.ticketType in ['abuse', 'support']) &&
       (!('supportThreadUid' in data) || isValidId(data.supportThreadUid)) &&
