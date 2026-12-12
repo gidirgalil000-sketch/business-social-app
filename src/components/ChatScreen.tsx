@@ -2144,6 +2144,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
       {/* Tab Content — Smooth Horizontal Sliding Track */}
       <div
+        dir="ltr"
         className="flex-1 overflow-hidden relative"
         style={{ touchAction: 'pan-y' }}
         onTouchStart={(e) => {
@@ -2195,8 +2196,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           const wantsForward = isRtl ? dx > 0 : dx < 0;
           const wantsBackward = isRtl ? dx < 0 : dx > 0;
           const isInnerDirection =
-            (subTab === 'foryou' && wantsForward) ||
-            (subTab === 'messages' && wantsBackward);
+            (subTab === 'messages' && wantsForward) ||
+            (subTab === 'foryou' && wantsBackward);
 
           if (isInnerDirection) {
             swipe.handledInner = true;
@@ -2232,16 +2233,16 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           const wantsForward = isRtl ? dx > 0 : dx < 0;
           const wantsBackward = isRtl ? dx < 0 : dx > 0;
           const isInnerDirection =
-            (subTab === 'foryou' && wantsForward) ||
-            (subTab === 'messages' && wantsBackward);
+            (subTab === 'messages' && wantsForward) ||
+            (subTab === 'foryou' && wantsBackward);
 
           if (isInnerDirection || swipe.handledInner) {
             e.stopPropagation();
             if (absDx >= 50 && absDx > absDy * 1.2) {
-              if (subTab === 'foryou' && wantsForward) {
-                setSubTab('messages');
-              } else if (subTab === 'messages' && wantsBackward) {
+              if (subTab === 'messages' && wantsForward) {
                 setSubTab('foryou');
+              } else if (subTab === 'foryou' && wantsBackward) {
+                setSubTab('messages');
               }
             }
             window.setTimeout(() => {
@@ -2258,10 +2259,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       >
         {(() => {
           const trackBasePercent = isRtl
-            ? subTab === 'messages'
+            ? subTab === 'foryou'
               ? 0
               : -50
-            : subTab === 'foryou'
+            : subTab === 'messages'
             ? 0
             : -50;
 
@@ -2549,7 +2550,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           return (
             <div
               dir="ltr"
-              className={`w-[200%] h-full flex ${
+              className={`absolute inset-y-0 left-0 w-[200%] flex ${
                 isDraggingChatTab
                   ? 'transition-none'
                   : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
@@ -2558,7 +2559,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 transform: `translate3d(calc(${trackBasePercent}% + ${chatDragOffsetPx}px), 0, 0)`,
               }}
             >
-              {isRtl ? [messagesPane, forYouPane] : [forYouPane, messagesPane]}
+              {isRtl ? [forYouPane, messagesPane] : [messagesPane, forYouPane]}
             </div>
           );
         })()}

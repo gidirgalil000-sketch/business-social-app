@@ -346,17 +346,20 @@ const MAIN_TABS_ORDER: MainTab[] = ['nearby', 'chat', 'discover', 'contacts', 'm
 
 type UnifiedNavStep =
   | { tab: 'nearby'; nearbySub: 'people' | 'groups' | 'vip' }
-  | { tab: 'chat'; chatSub: 'foryou' | 'messages' }
-  | { tab: 'discover' | 'contacts' | 'me' };
+  | { tab: 'chat'; chatSub: 'messages' | 'foryou' }
+  | { tab: 'discover' }
+  | { tab: 'contacts'; contactsSub: 'friends' | 'groups' }
+  | { tab: 'me' };
 
 const UNIFIED_SWIPE_SEQUENCE: UnifiedNavStep[] = [
   { tab: 'nearby', nearbySub: 'people' },
   { tab: 'nearby', nearbySub: 'groups' },
   { tab: 'nearby', nearbySub: 'vip' },
-  { tab: 'chat', chatSub: 'foryou' },
   { tab: 'chat', chatSub: 'messages' },
+  { tab: 'chat', chatSub: 'foryou' },
   { tab: 'discover' },
-  { tab: 'contacts' },
+  { tab: 'contacts', contactsSub: 'friends' },
+  { tab: 'contacts', contactsSub: 'groups' },
   { tab: 'me' },
 ];
 
@@ -374,6 +377,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('nearby');
   const [nearbySubTab, setNearbySubTab] = useState<'people' | 'groups' | 'vip'>('people');
   const [chatSubTab, setChatSubTab] = useState<'messages' | 'foryou'>('messages');
+  const [contactsSubTab, setContactsSubTab] = useState<'friends' | 'groups'>('friends');
   const [tabTransitionDir, setTabTransitionDir] = useState<'from-left' | 'from-right' | null>(null);
   const mainSwipeRef = useRef<{
     startX: number;
@@ -4093,6 +4097,8 @@ export default function App() {
         setNearbySubTab('people');
       } else if (nextTab === 'chat') {
         setChatSubTab('messages');
+      } else if (nextTab === 'contacts') {
+        setContactsSubTab('friends');
       }
       setActiveTab(nextTab);
     }
@@ -4106,11 +4112,13 @@ export default function App() {
       return 2;
     }
     if (activeTab === 'chat') {
-      return chatSubTab === 'foryou' ? 3 : 4;
+      return chatSubTab === 'messages' ? 3 : 4;
     }
     if (activeTab === 'discover') return 5;
-    if (activeTab === 'contacts') return 6;
-    return 7;
+    if (activeTab === 'contacts') {
+      return contactsSubTab === 'friends' ? 6 : 7;
+    }
+    return 8;
   };
 
   const applyUnifiedSwipeStep = (target: UnifiedNavStep, directionSign: 1 | -1) => {
@@ -4131,6 +4139,8 @@ export default function App() {
       setNearbySubTab(target.nearbySub);
     } else if (target.tab === 'chat') {
       setChatSubTab(target.chatSub);
+    } else if (target.tab === 'contacts') {
+      setContactsSubTab(target.contactsSub);
     }
   };
 
@@ -4680,6 +4690,8 @@ export default function App() {
               friends={friendUsers}
               groups={groups}
               blockedUsers={blockedUsers}
+              activeSubTab={contactsSubTab}
+              onSubTabChange={setContactsSubTab}
               onSelectUser={handleSelectProfileUser}
               onStartChat={handleOpenChatWithUser}
               onJoinGroup={handleJoinGroup}

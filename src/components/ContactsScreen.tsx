@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { NearbyGroup, UserProfile } from '../types/app';
 import { OFFICIAL_SUPPORT_USER } from '../data/mockData';
 import { AvatarWithFrame } from './AvatarWithFrame';
@@ -31,6 +31,8 @@ interface ContactsScreenProps {
   onOpenGroup?: (group: NearbyGroup) => void;
   onInviteFriends: () => void;
   onUnblockUser: (userId: string) => void;
+  activeSubTab?: 'friends' | 'groups';
+  onSubTabChange?: (tab: 'friends' | 'groups') => void;
 }
 
 export const ContactsScreen: React.FC<ContactsScreenProps> = ({
@@ -43,9 +45,36 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
   onOpenGroup,
   onInviteFriends,
   onUnblockUser,
+  activeSubTab,
+  onSubTabChange,
 }) => {
   const { t, isRtl, language } = useI18n();
-  const [subTab, setSubTab] = useState<'friends' | 'groups'>('friends');
+  const [internalSubTab, setInternalSubTab] = useState<'friends' | 'groups'>('friends');
+  const subTab = activeSubTab ?? internalSubTab;
+  const setSubTab = (next: 'friends' | 'groups') => {
+    setInternalSubTab(next);
+    onSubTabChange?.(next);
+  };
+  const prevSubTabRef = useRef<'friends' | 'groups'>(subTab);
+  const [subTabSlideDir, setSubTabSlideDir] = useState<'from-left' | 'from-right' | null>(null);
+
+  useEffect(() => {
+    const prev = prevSubTabRef.current;
+    if (prev !== subTab) {
+      const advancing = prev === 'friends' && subTab === 'groups';
+      setSubTabSlideDir(
+        isRtl
+          ? advancing
+            ? 'from-left'
+            : 'from-right'
+          : advancing
+          ? 'from-right'
+          : 'from-left'
+      );
+      prevSubTabRef.current = subTab;
+    }
+  }, [subTab, isRtl]);
+
   const [showMenu, setShowMenu] = useState(false);
   const [showBlockedModal, setShowBlockedModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -166,7 +195,17 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto pb-20">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden pb-20">
+        <div
+          key={subTab}
+          className={`min-h-full ${
+            subTabSlideDir === 'from-left'
+              ? 'animate-tab-from-left'
+              : subTabSlideDir === 'from-right'
+              ? 'animate-tab-from-right'
+              : ''
+          }`}
+        >
         {subTab === 'friends' ? (
           <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
             {/* Pinned Official Support Account */}
@@ -314,6 +353,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
             )}
           </div>
         )}
+        </div>
       </div>
 
       {/* Blocked Users Modal */}
