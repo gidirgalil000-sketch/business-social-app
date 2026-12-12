@@ -15,6 +15,9 @@
       "insetsHandling": "css",
       "initialViewportFitValueHint": "cover",
       "style": "DARK"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": true
     }
   }
 }

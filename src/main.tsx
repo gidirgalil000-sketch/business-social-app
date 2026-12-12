@@ -8,7 +8,8 @@ import { I18nProvider } from './i18n/index.tsx';
 import './index.css';
 
 if (Capacitor.isNativePlatform()) {
-  void CapacitorUpdater.notifyAppReady();
+  void CapacitorUpdater.notifyAppReady().catch(() => {});
+  void CapacitorUpdater.getLatest().catch(() => {});
   void (async () => {
     try {
       await StatusBar.setBackgroundColor({ color: '#FF6B8B' });
