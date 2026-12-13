@@ -90,7 +90,9 @@ export const VIRTUAL_GIFTS: VirtualGift[] = [
   // Frames
   { id: 'frame-pink', nameAr: 'إطار الورد الوردي', cost: 400, category: 'frame', accentColor: '#FF6B8B', frameId: 'pink-rose' },
   { id: 'frame-emerald', nameAr: 'إطار الزمرد', cost: 800, category: 'frame', accentColor: '#10B981', frameId: 'emerald-glow' },
+  { id: 'frame-flame', nameAr: 'إطار اللهب المميز', cost: 1200, category: 'frame', accentColor: '#F97316', frameId: 'flame-vip' },
   { id: 'frame-gold', nameAr: 'إطار التاج الذهبي', cost: 2000, category: 'frame', accentColor: '#F59E0B', frameId: 'gold-crown' },
+  { id: 'frame-galaxy', nameAr: 'إطار المجرة الملكي', cost: 3000, category: 'frame', accentColor: '#9333EA', frameId: 'royal-galaxy' },
   { id: 'frame-diamond', nameAr: 'إطار الماس الملكي', cost: 4500, category: 'frame', accentColor: '#38BDF8', frameId: 'royal-diamond' },
 ];
 

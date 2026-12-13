@@ -567,9 +567,11 @@ const en = {
   frameFlameTitle: 'Flame VIP Frame',
   frameFlameDesc: 'Bold fiery gradient for standout chat presence',
   frameGoldTitle: 'Gold Crown Frame',
-  frameGoldDesc: 'Golden frame topped with a royal crown over your avatar',
+  frameGoldDesc: 'Pulsing golden halo crowned with a sparkling royal crown',
+  frameGalaxyTitle: 'Royal Galaxy Frame',
+  frameGalaxyDesc: 'Animated violet-neon cosmic gradient with twinkling stars',
   frameDiamondTitle: 'Royal Diamond Frame',
-  frameDiamondDesc: 'Finest diamond frame with luxurious blue sparkle',
+  frameDiamondDesc: 'Animated blue diamond brilliance with gleaming royal gems',
 
   // Superstar Screen
   superstarTagline: 'Stars Stage · Unified {{days}}-day booking',
@@ -1235,15 +1237,17 @@ const ar: Record<TranslationKey, string> = {
   storeNoFrame: 'بدون إطار',
   storeRemoveFrame: 'إزالة الإطار',
   framePinkTitle: 'إطار الورد الوردي',
-  framePinkDesc: 'توهج وردي أنيق يلفت الأنظار في قوائم قريب',
+  framePinkDesc: 'تصميم وردي أنيق بلمعة ناعمة هادئة يلفت الأنظار في قريب',
   frameEmeraldTitle: 'إطار الزمرد الأخضر',
-  frameEmeraldDesc: 'هالة زمردية راقية تعكس الحضور المميز',
+  frameEmeraldDesc: 'هالة زمردية راقية بلمعة هادئة تعكس الحضور المميز',
   frameFlameTitle: 'إطار اللهب المميز',
-  frameFlameDesc: 'تدرج ناري جريء لحضور قوي في الدردشات',
+  frameFlameDesc: 'توهج ناري متحرك وتدرج جريء لحضور قوي ومشتعل',
   frameGoldTitle: 'إطار التاج الذهبي',
-  frameGoldDesc: 'إطار ذهبي مع تاج ملكي فخم فوق صورتك',
+  frameGoldDesc: 'لمعة ذهبية نابضة وتاج ملكي متلألئ فوق صورتك',
+  frameGalaxyTitle: 'إطار المجرة الملكي',
+  frameGalaxyDesc: 'تدرج بنفسجي ونيون متحرك مع نجوم صغيرة متلألئة',
   frameDiamondTitle: 'إطار الماس الملكي',
-  frameDiamondDesc: 'أرقى إطار ماسي ببريق أزرق فاخر',
+  frameDiamondDesc: 'بريق ماسي أزرق متحرك وجواهر لامعة فاخرة',
 
   // Superstar Screen
   superstarTagline: 'منصة النجوم • حجز موحد لمدة {{days}} أيام',
@@ -1897,6 +1901,8 @@ const tr: Partial<Record<TranslationKey, string>> = {
   frameFlameDesc: 'Sohbetlerde güçlü görünüm için ateşli degrade',
   frameGoldTitle: 'Altın Taç Çerçevesi',
   frameGoldDesc: 'Fotoğrafının üzerinde görkemli kraliyet tacı',
+  frameGalaxyTitle: 'Kraliyet Galaksi Çerçevesi',
+  frameGalaxyDesc: 'Parıldayan küçük yıldızlarla hareketli mor ve neon geçiş',
   frameDiamondTitle: 'Kraliyet Elmas Çerçevesi',
   frameDiamondDesc: 'Lüks mavi ışıltılı en seçkin elmas çerçeve',
 
@@ -2546,6 +2552,8 @@ const fr: Partial<Record<TranslationKey, string>> = {
   frameFlameDesc: 'Dégradé ardent audacieux dans les discussions',
   frameGoldTitle: 'Cadre Couronne d’Or',
   frameGoldDesc: 'Cadre doré surmonté d’une couronne royale',
+  frameGalaxyTitle: 'Cadre Galaxie Royale',
+  frameGalaxyDesc: 'Dégradé violet néon animé avec de petites étoiles scintillantes',
   frameDiamondTitle: 'Cadre Diamant Royal',
   frameDiamondDesc: 'Le plus prestigieux des cadres en diamant bleu',
 
@@ -3207,6 +3215,8 @@ const es: Partial<Record<TranslationKey, string>> = {
   frameFlameDesc: 'Degradado de fuego vibrante para destacar en el chat',
   frameGoldTitle: 'Marco Corona Dorada',
   frameGoldDesc: 'Marco dorado coronado con una corona real sobre tu avatar',
+  frameGalaxyTitle: 'Marco Galaxia Real',
+  frameGalaxyDesc: 'Degradado púrpura neón animado con pequeñas estrellas brillantes',
   frameDiamondTitle: 'Marco Diamante Real',
   frameDiamondDesc: 'El marco de diamante más lujoso con destello azul intenso',
 
@@ -3872,6 +3882,8 @@ const hi: Partial<Record<TranslationKey, string>> = {
   frameFlameDesc: 'चैट में अलग पहचान के लिए दमदार फ्लेम ग्रेडिएंट',
   frameGoldTitle: 'गोल्ड क्राउन फ्रेम',
   frameGoldDesc: 'आपके अवतार के ऊपर शाही ताज वाला सुनहरा फ्रेम',
+  frameGalaxyTitle: 'रॉयल गैलेक्सी फ्रेम',
+  frameGalaxyDesc: 'चमकते छोटे सितारों के साथ एनिमेटेड बैंगनी और नियॉन ग्रेडिएंट',
   frameDiamondTitle: 'रॉयल डायमंड फ्रेम',
   frameDiamondDesc: 'शानदार नीली चमक के साथ सबसे बेहतरीन डायमंड फ्रेम',
 
@@ -4534,6 +4546,8 @@ const zh: Partial<Record<TranslationKey, string>> = {
   frameFlameDesc: '炫目火焰渐变，让聊天室展示更吸睛',
   frameGoldTitle: '金色皇冠框',
   frameGoldDesc: '头像上方佩戴尊贵皇冠的金色边框',
+  frameGalaxyTitle: '皇家星河框',
+  frameGalaxyDesc: '流动紫霓虹宇宙渐变搭配闪烁星芒',
   frameDiamondTitle: '皇家钻石框',
   frameDiamondDesc: '奢华蔚蓝闪耀的顶级钻石头像框',
 
@@ -5199,6 +5213,8 @@ const ru: Partial<Record<TranslationKey, string>> = {
   frameFlameDesc: 'Яркий огненный градиент для заметности в чате',
   frameGoldTitle: 'Золотая корона',
   frameGoldDesc: 'Золотая рамка с королевской короной над вашим аватаром',
+  frameGalaxyTitle: 'Королевская галактика',
+  frameGalaxyDesc: 'Переливающийся неоново-фиолетовый градиент со звёздами',
   frameDiamondTitle: 'Королевский бриллиант',
   frameDiamondDesc: 'Роскошная бриллиантовая рамка с синим сиянием',
 

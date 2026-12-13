@@ -467,6 +467,86 @@
   animation: vip-frame-pulse 2.6s ease-in-out infinite;
 }
 
+@keyframes frame-gentle-shimmer {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes frame-flame-aura {
+  0%, 100% {
+    opacity: 0.58;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.96;
+    transform: scale(1.07);
+  }
+}
+
+@keyframes frame-crest-float {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.94;
+  }
+  50% {
+    transform: translateY(-1.5px) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes frame-star-twinkle {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.72) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(18deg);
+  }
+}
+
+.animate-frame-gentle-shimmer {
+  animation: frame-gentle-shimmer 3.8s ease-in-out infinite;
+}
+
+.animate-frame-flame-spin {
+  animation: vip-frame-spin 3.2s linear infinite;
+}
+
+.animate-frame-flame-aura {
+  animation: frame-flame-aura 1.45s ease-in-out infinite;
+}
+
+.animate-frame-gold-spin {
+  animation: vip-frame-spin 5.2s linear infinite;
+}
+
+.animate-frame-galaxy-spin {
+  animation: vip-frame-spin 5.6s linear infinite;
+}
+
+.animate-frame-diamond-spin {
+  animation: vip-frame-spin 4.4s linear infinite;
+}
+
+.animate-frame-crest-float {
+  animation: frame-crest-float 2.4s ease-in-out infinite;
+}
+
+.animate-frame-star-twinkle {
+  animation: frame-star-twinkle 2.1s ease-in-out infinite;
+}
+
+.animate-frame-star-twinkle-delay {
+  animation: frame-star-twinkle 2.1s ease-in-out 1.05s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-bottle-bob,
   .animate-bottle-bob-slow,
@@ -488,7 +568,16 @@
   .animate-tab-from-left,
   .animate-tab-from-right,
   .animate-vip-frame-spin,
-  .animate-vip-frame-pulse {
+  .animate-vip-frame-pulse,
+  .animate-frame-gentle-shimmer,
+  .animate-frame-flame-spin,
+  .animate-frame-flame-aura,
+  .animate-frame-gold-spin,
+  .animate-frame-galaxy-spin,
+  .animate-frame-diamond-spin,
+  .animate-frame-crest-float,
+  .animate-frame-star-twinkle,
+  .animate-frame-star-twinkle-delay {
     animation: none;
   }
 }

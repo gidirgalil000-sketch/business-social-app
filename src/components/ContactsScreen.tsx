@@ -387,7 +387,13 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                 blockedUsers.map((u) => (
                   <div key={u.id} className="flex items-center justify-between py-2 gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <AvatarWithFrame src={u.avatar} name={u.name} size="xs" />
+                      <AvatarWithFrame
+                        src={u.avatar}
+                        name={u.name}
+                        frame={u.frame}
+                        vipTier={u.vipTier}
+                        size="xs"
+                      />
                       <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100 truncate">
                         {u.name}
                       </span>

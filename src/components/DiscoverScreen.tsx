@@ -17,6 +17,7 @@ import { CountryFlag } from './CountryFlag';
 import { ActiveVoiceRoomsList } from './ActiveVoiceRoomsList';
 import { SuperstarScreen, SuperstarStageState } from './SuperstarScreen';
 import { WishBottleExperience } from './WishBottleExperience';
+import { DiscoverMiniGamesModal } from './DiscoverMiniGamesModal';
 import {
   VoiceRoomGiftMeta,
   VoiceRoomModal,
@@ -39,6 +40,8 @@ import {
   BookOpen,
   MessageCircle,
   Coins,
+  Dices,
+  Brain,
 } from 'lucide-react';
 
 interface DiscoverScreenProps {
@@ -98,9 +101,19 @@ interface DiscoverScreenProps {
   onToast: (msg: string) => void;
   isTempVoiceBanned?: boolean;
   onOpenTempBanNotice?: () => void;
+  onApplyMiniGamePointsDelta?: (delta: number) => Promise<number>;
 }
 
-type ActiveModal = null | 'superstar' | 'chat-room' | 'create-room' | 'bottle' | 'visitors' | 'guide';
+type ActiveModal =
+  | null
+  | 'superstar'
+  | 'chat-room'
+  | 'create-room'
+  | 'bottle'
+  | 'visitors'
+  | 'guide'
+  | 'dice'
+  | 'quiz';
 
 const ROOM_TOPICS = [
   { value: 'دردشة عامة', labelKey: 'roomTopicGeneral' as const },
@@ -156,6 +169,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onToast,
   isTempVoiceBanned = false,
   onOpenTempBanNotice,
+  onApplyMiniGamePointsDelta,
 }) => {
   const { t, dir, isRtl } = useI18n();
   const isVipSubscriber =
@@ -236,7 +250,11 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     45
   );
   useRegisterBackHandler(
-    activeModal !== null && activeModal !== 'bottle' && activeModal !== 'chat-room',
+    activeModal !== null &&
+      activeModal !== 'bottle' &&
+      activeModal !== 'chat-room' &&
+      activeModal !== 'dice' &&
+      activeModal !== 'quiz',
     () => setActiveModal(null),
     50
   );
@@ -359,6 +377,22 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
       icon: <BookOpen className="w-8 h-8 text-sky-200" />,
       onClick: () => setActiveModal('guide'),
     },
+    {
+      id: 'dice',
+      title: t('discoverDiceCardTitle'),
+      subtitle: t('discoverDiceCardSub'),
+      gradient: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 55%, #3730A3 100%)',
+      icon: <Dices className="w-8 h-8 text-white" />,
+      onClick: () => setActiveModal('dice'),
+    },
+    {
+      id: 'quiz',
+      title: t('discoverQuizCardTitle'),
+      subtitle: t('discoverQuizCardSub'),
+      gradient: 'linear-gradient(135deg, #10B981 0%, #059669 55%, #047857 100%)',
+      icon: <Brain className="w-8 h-8 text-white" />,
+      onClick: () => setActiveModal('quiz'),
+    },
   ];
 
   return (
@@ -371,7 +405,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
         </p>
       </header>
 
-      {/* Uniform 2-Column × 3-Row Square Feature Grid */}
+      {/* Uniform 2-Column × 4-Row Square Feature Grid */}
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-24">
         <div className="grid grid-cols-2 gap-3.5 items-stretch">
           {squareFeatureCards.map((card) => (
@@ -849,6 +883,19 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           </div>
         </div>
       )}
+
+      {/* Interactive Mini-Games: Dice Challenge & Trivia/Puzzles */}
+      <DiscoverMiniGamesModal
+        mode={activeModal === 'dice' ? 'dice' : activeModal === 'quiz' ? 'quiz' : null}
+        currentUser={currentUser}
+        pointsBalance={pointsBalance}
+        users={users}
+        onApplyPointsDelta={async (delta) =>
+          onApplyMiniGamePointsDelta ? onApplyMiniGamePointsDelta(delta) : pointsBalance
+        }
+        onToast={onToast}
+        onClose={() => setActiveModal(null)}
+      />
     </div>
   );
 };

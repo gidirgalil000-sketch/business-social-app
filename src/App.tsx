@@ -90,6 +90,7 @@ import {
   adminReplyToSupportTicketInFirestore,
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
+  adjustPointsForMiniGameInFirestore,
   awardVideoAdRewardInFirestore,
   banGroupMemberInFirestore,
   bookSuperstarSeatInFirestore,
@@ -4921,6 +4922,37 @@ export default function App() {
               onOpenTempBanNotice={() => {
                 setTempBanNowMs(Date.now());
                 setTempBanModalOpen(true);
+              }}
+              onApplyMiniGamePointsDelta={async (delta: number) => {
+                const safeDelta = Math.round(delta);
+                if (!Number.isFinite(safeDelta) || safeDelta === 0) {
+                  return pointsBalance;
+                }
+                if (safeDelta < 0 && pointsBalance < Math.abs(safeDelta)) {
+                  throw new Error(
+                    `رصيدك غير كافٍ (تحتاج ${Math.abs(safeDelta)} نقطة ورصيدك الحالي ${pointsBalance} نقطة).`
+                  );
+                }
+                if (authMode === 'firebase') {
+                  const res = await adjustPointsForMiniGameInFirestore(
+                    effectiveCurrentUser.id,
+                    safeDelta
+                  );
+                  setPointsBalance(res.newBalance);
+                  setCurrentUser((prev) =>
+                    prev ? { ...prev, pointsBalance: res.newBalance } : prev
+                  );
+                  return res.newBalance;
+                }
+                const nextBalance = Math.min(
+                  10000000,
+                  Math.max(0, pointsBalance + safeDelta)
+                );
+                setPointsBalance(nextBalance);
+                setCurrentUser((prev) =>
+                  prev ? { ...prev, pointsBalance: nextBalance } : prev
+                );
+                return nextBalance;
               }}
               onUpdateBottleGenderPreference={async (pref: BottleGenderPreference) => {
                 if (authMode === 'firebase') {

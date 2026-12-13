@@ -231,7 +231,6 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
 
   // Compose screen state
   const [composeText, setComposeText] = useState('');
-  const [composeTheme, setComposeTheme] = useState<BottleThemeId>('ocean-teal');
   const [suggestionIdx, setSuggestionIdx] = useState(0);
   const [sendingBottle, setSendingBottle] = useState(false);
 
@@ -487,7 +486,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
     }
     setSendingBottle(true);
     try {
-      await onSendBottle(clean, composeTheme);
+      await onSendBottle(clean, 'ocean-teal');
       setComposeText('');
       setView('home');
     } catch (err) {
@@ -588,8 +587,6 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
     setSuggestionIdx(nextIdx);
     setComposeText(bottleSuggestions[nextIdx].slice(0, MAX_MESSAGE_LENGTH));
   };
-
-  const currentComposeTheme = getThemeConfig(composeTheme);
 
   return (
     <div
@@ -854,115 +851,68 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
 
             <form
               onSubmit={handleSubmitCompose}
-              className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4"
+              className="flex-1 overflow-y-auto px-4 py-5 flex flex-col justify-between gap-4"
             >
-              {/* Color Theme Selector */}
-              <div>
-                <div className="text-xs font-extrabold text-neutral-700 dark:text-neutral-200 mb-2">
-                  {t('wbPaperColorLabel')}
-                </div>
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                  {BOTTLE_THEMES.map((theme) => {
-                    const selected = composeTheme === theme.id;
-                    return (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        onClick={() => setComposeTheme(theme.id)}
-                        className={`min-h-[40px] px-3 py-1.5 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 transition-all ${
-                          selected
-                            ? 'bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-neutral-900 dark:border-white shadow-sm'
-                            : 'bg-white dark:bg-[#1E1E1E] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
-                        }`}
-                      >
-                        <span className={`w-3.5 h-3.5 rounded-full ${theme.swatchClass}`} />
-                        <span className="leading-snug">{t(theme.labelKey)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Colorful Eye-Friendly Stationery Card */}
-              <div
-                className={`rounded-3xl p-4 border shadow-xs transition-colors ${currentComposeTheme.cardBgClass} ${currentComposeTheme.borderClass}`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className={`text-xs font-extrabold ${currentComposeTheme.subTextClass}`}>
-                    {t('wbYourSeaMessage')}
-                  </span>
-                  <span
-                    className={`text-xs font-bold tabular-nums ${
-                      composeText.length >= MAX_MESSAGE_LENGTH
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : currentComposeTheme.subTextClass
-                    }`}
-                  >
-                    {composeText.length} / {MAX_MESSAGE_LENGTH}
-                  </span>
-                </div>
-
-                <textarea
-                  value={composeText}
-                  onChange={(e) =>
-                    setComposeText(e.target.value.slice(0, MAX_MESSAGE_LENGTH))
-                  }
-                  rows={6}
-                  disabled={remainingSendCount <= 0}
-                  placeholder={t('wbComposePlaceholder')}
-                  className={`w-full bg-transparent resize-none text-sm leading-relaxed focus:outline-none placeholder:opacity-55 ${currentComposeTheme.textClass}`}
-                />
-
-                <div className="mt-3 pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2 flex-wrap">
-                  <div className={`text-[11px] font-semibold ${currentComposeTheme.subTextClass}`}>
-                    {t('wbSenderPrefix')} {currentUser.name} {currentUser.countryFlag}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={cycleSuggestion}
-                    disabled={remainingSendCount <= 0}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/80 dark:bg-black/30 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center gap-1.5 shadow-2xs hover:bg-white transition-colors disabled:opacity-50 leading-snug"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
-                    <span>{t('wbSuggestReadyBtn')}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Daily Limit Warning if 10/10 reached */}
-              {remainingSendCount <= 0 && (
-                <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold leading-relaxed">
-                  {t('wbDailyLimitWarning', { max: MAX_BOTTLES_SENT_PER_DAY })}
-                </div>
-              )}
-
-              {/* Quick Suggestions List */}
-              <div className="space-y-2">
-                <div className="text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400">
-                  {t('wbQuickIdeasLabel')}
-                </div>
-                <div className="grid grid-cols-1 gap-2">
-                  {bottleSuggestions.slice(0, 3).map((sug, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={remainingSendCount <= 0}
-                      onClick={() => setComposeText(sug.slice(0, MAX_MESSAGE_LENGTH))}
-                      className="text-start p-3 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 text-xs text-neutral-700 dark:text-neutral-300 hover:border-[#FF6B8B]/50 transition-colors disabled:opacity-50 leading-relaxed"
+              <div className="flex-1 flex flex-col justify-center gap-3">
+                {/* Calm Unified Sky-Blue Stationery Card */}
+                <div className="rounded-3xl p-5 border border-sky-200/90 dark:border-sky-800/70 bg-gradient-to-br from-[#EAF6FF] via-[#F4FAFF] to-[#DCEFFF] dark:from-[#0E293D] dark:via-[#12334D] dark:to-[#0A1F2E] shadow-xs flex flex-col">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-xs font-extrabold text-sky-700 dark:text-sky-300">
+                      {t('wbYourSeaMessage')}
+                    </span>
+                    <span
+                      className={`text-xs font-bold tabular-nums ${
+                        composeText.length >= MAX_MESSAGE_LENGTH
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-sky-700 dark:text-sky-300'
+                      }`}
                     >
-                      {sug}
+                      {composeText.length} / {MAX_MESSAGE_LENGTH}
+                    </span>
+                  </div>
+
+                  <textarea
+                    value={composeText}
+                    onChange={(e) =>
+                      setComposeText(e.target.value.slice(0, MAX_MESSAGE_LENGTH))
+                    }
+                    rows={8}
+                    disabled={remainingSendCount <= 0}
+                    placeholder={t('wbComposePlaceholder')}
+                    className="w-full min-h-[190px] bg-transparent resize-none text-sm leading-relaxed focus:outline-none text-slate-800 dark:text-sky-50 placeholder:text-sky-700/45 dark:placeholder:text-sky-200/45"
+                  />
+
+                  <div className="mt-4 pt-3.5 border-t border-sky-200/80 dark:border-sky-800/60 flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                      {t('wbSenderPrefix')} {currentUser.name} {currentUser.countryFlag}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={cycleSuggestion}
+                      disabled={remainingSendCount <= 0}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/90 dark:bg-sky-950/60 text-slate-800 dark:text-sky-100 border border-sky-200/70 dark:border-sky-700/50 text-xs font-extrabold flex items-center gap-1.5 shadow-2xs hover:bg-white transition-colors disabled:opacity-50 leading-snug whitespace-nowrap shrink-0"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
+                      <span>{t('wbSuggestReadyBtn')}</span>
                     </button>
-                  ))}
+                  </div>
                 </div>
+
+                {/* Daily Limit Warning if 10/10 reached */}
+                {remainingSendCount <= 0 && (
+                  <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold leading-relaxed">
+                    {t('wbDailyLimitWarning', { max: MAX_BOTTLES_SENT_PER_DAY })}
+                  </div>
+                )}
               </div>
 
-              <div className="mt-auto pb-safe pt-2">
+              <div className="pb-safe pt-1 shrink-0">
                 <button
                   type="submit"
                   disabled={remainingSendCount <= 0 || !composeText.trim() || sendingBottle}
-                  className="w-full min-h-[50px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2 transition-colors"
+                  className="w-full min-h-[50px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] active:scale-[0.98] disabled:opacity-50 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2 transition-all whitespace-nowrap"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-4 h-4 shrink-0" />
                   <span>
                     {sendingBottle
                       ? t('wbSendingBottleBtn')

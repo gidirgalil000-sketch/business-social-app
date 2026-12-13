@@ -1100,6 +1100,20 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 (!seat.userId && seat.isSpeaking) ||
                 (seat.userName === currentUser.name && isUserSpeaking(currentUser.id)));
 
+            const seatProfile = seat.userId
+              ? seat.userId === currentUser.id
+                ? currentUser
+                : users.find((u) => u.id === seat.userId) || resolvedProfiles[seat.userId]
+              : seat.userName === currentUser.name
+              ? currentUser
+              : users.find((u) => u.name === seat.userName);
+            const hasSeatFrame =
+              !isLocked &&
+              Boolean(
+                (seatProfile?.frame && seatProfile.frame !== 'none') ||
+                  (seatProfile?.vipTier && seatProfile.vipTier !== 'none')
+              );
+
             return (
               <div key={seat.seatIndex} className="relative flex flex-col items-center">
                 {/* Host lock/unlock corner control on every seat */}
@@ -1110,7 +1124,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                       e.stopPropagation();
                       void onToggleSeatLock(room.id, seat.seatIndex);
                     }}
-                    className={`absolute -top-1 left-0 z-10 w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
+                    className={`absolute -top-1 left-0 z-20 w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
                       isLocked
                         ? 'bg-rose-500/90 text-white border-rose-300/40'
                         : 'bg-[#202534] text-neutral-400 hover:text-white border-white/15'
@@ -1132,28 +1146,36 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   className="flex flex-col items-center gap-1.5 w-full group"
                 >
                   <div
-                    className={`relative w-12 h-12 rounded-full flex items-center justify-center border transition-all overflow-hidden ${
+                    className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-all ${
                       isLocked
-                        ? 'border-rose-500/30 bg-rose-950/25'
+                        ? 'border border-rose-500/30 bg-rose-950/25'
                         : isSpeakingNow
-                        ? 'border-[#FF6B8B] ring-2 ring-[#FF6B8B]/30 shadow-[0_0_12px_rgba(255,107,139,0.28)]'
+                        ? 'ring-2 ring-[#FF6B8B]/45 shadow-[0_0_12px_rgba(255,107,139,0.32)]'
+                        : hasSeatFrame
+                        ? 'bg-transparent'
                         : isMine
-                        ? 'border-emerald-400/70 ring-1 ring-emerald-400/30 bg-[#1C202E]'
+                        ? 'border border-emerald-400/70 ring-1 ring-emerald-400/30 bg-[#1C202E]'
                         : isOccupied
-                        ? 'border-white/15 bg-[#1C202E]'
-                        : 'border-white/[0.08] bg-white/[0.03] group-hover:border-[#FF6B8B]/45 group-hover:bg-[#FF6B8B]/[0.05]'
+                        ? 'border border-white/15 bg-[#1C202E]'
+                        : 'border border-white/[0.08] bg-white/[0.03] group-hover:border-[#FF6B8B]/45 group-hover:bg-[#FF6B8B]/[0.05]'
                     }`}
                   >
                     {isLocked ? (
                       <Lock className="w-3.5 h-3.5 text-rose-400/80" />
                     ) : seat.userName && seat.avatar ? (
-                      <AvatarWithFrame src={seat.avatar} name={seat.userName} size="sm" />
+                      <AvatarWithFrame
+                        src={seat.avatar}
+                        name={seat.userName}
+                        frame={seatProfile?.frame || 'none'}
+                        vipTier={seatProfile?.vipTier || 'none'}
+                        size="sm"
+                      />
                     ) : (
                       <Mic className="w-4 h-4 text-neutral-500 group-hover:text-[#FF8CA4] transition-colors" />
                     )}
 
                     {isOccupied && seat.isMuted && (
-                      <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#12151E] border border-white/15 flex items-center justify-center">
+                      <span className="absolute -bottom-0.5 -right-0.5 z-20 w-4 h-4 rounded-full bg-[#12151E] border border-white/15 flex items-center justify-center">
                         <MicOff className="w-2.5 h-2.5 text-rose-400" />
                       </span>
                     )}
@@ -1706,11 +1728,20 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             className="w-full max-w-xs rounded-3xl bg-[#1F2330] border border-white/15 p-4 shadow-2xl space-y-3 text-center"
           >
             <div className="flex flex-col items-center gap-2">
-              <AvatarWithFrame
-                src={hostTargetSeatUser.avatar || room.avatar}
-                name={hostTargetSeatUser.userName}
-                size="md"
-              />
+              {(() => {
+                const targetProfile =
+                  users.find((u) => u.id === hostTargetSeatUser.userId) ||
+                  resolvedProfiles[hostTargetSeatUser.userId];
+                return (
+                  <AvatarWithFrame
+                    src={hostTargetSeatUser.avatar || room.avatar}
+                    name={hostTargetSeatUser.userName}
+                    frame={targetProfile?.frame || 'none'}
+                    vipTier={targetProfile?.vipTier || 'none'}
+                    size="md"
+                  />
+                );
+              })()}
               <h4 className="text-sm font-extrabold text-white truncate max-w-full">
                 {hostTargetSeatUser.userName}
               </h4>

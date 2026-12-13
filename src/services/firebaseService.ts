@@ -292,6 +292,7 @@ const ALLOWED_FRAMES: FrameId[] = [
   'royal-diamond',
   'emerald-glow',
   'flame-vip',
+  'royal-galaxy',
 ];
 
 const ALLOWED_VIPS: VipTierId[] = ['none', 'vip', 'svip', 'ultimate'];
@@ -976,6 +977,56 @@ export async function deductPointsForAdvancedSearchInFirestore(
       }
 
       const nextBalance = currentBalance - safeCost;
+      tx.update(userRef, {
+        pointsBalance: nextBalance,
+        updatedAt: serverTimestamp(),
+      });
+      return nextBalance;
+    });
+
+    return { newBalance };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('رصيدك غير كافٍ')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adjustPointsForMiniGameInFirestore(
+  uid: string,
+  delta: number
+): Promise<{ newBalance: number }> {
+  const safeDelta = Math.round(delta);
+  if (!uid || !Number.isFinite(safeDelta)) {
+    throw new Error('تعذّر تحديث رصيد النقاط.');
+  }
+  const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+
+  try {
+    const newBalance = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        throw new Error('تعذّر العثور على حسابك في قاعدة البيانات.');
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const currentBalance =
+        typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
+          ? Math.max(0, Math.round(data.pointsBalance))
+          : 0;
+
+      if (safeDelta === 0) {
+        return currentBalance;
+      }
+
+      if (safeDelta < 0 && currentBalance < Math.abs(safeDelta)) {
+        throw new Error(
+          `رصيدك غير كافٍ (تحتاج ${Math.abs(safeDelta)} نقطة ورصيدك الحالي ${currentBalance} نقطة).`
+        );
+      }
+
+      const nextBalance = Math.min(10000000, Math.max(0, currentBalance + safeDelta));
       tx.update(userRef, {
         pointsBalance: nextBalance,
         updatedAt: serverTimestamp(),

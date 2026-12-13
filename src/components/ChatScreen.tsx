@@ -1142,6 +1142,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   src={partner.avatar}
                   name={partner.name}
                   frame={partner.frame}
+                  vipTier={partner.vipTier}
                   size="xs"
                   online={partnerVisibleOnline}
                   showOfflineDot={!partner.isOfficialSupport}
@@ -2854,6 +2855,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       <AvatarWithFrame
                         src={u.avatar}
                         name={u.name}
+                        frame={u.frame}
+                        vipTier={u.vipTier}
                         size="sm"
                         online={isUserActivelyOnline(u, presenceNowMs)}
                       />

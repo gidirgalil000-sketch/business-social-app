@@ -82,36 +82,66 @@ const FRAME_CATALOG: {
   titleKey: TranslationKey;
   descKey: TranslationKey;
   cost: number;
+  cardSurfaceClass: string;
+  buyBtnClass: string;
 }[] = [
   {
     id: 'pink-rose',
     titleKey: 'framePinkTitle',
     descKey: 'framePinkDesc',
     cost: 400,
+    cardSurfaceClass:
+      'bg-gradient-to-b from-rose-50/60 via-white to-white dark:from-rose-950/20 dark:via-[#1E1E1E] dark:to-[#1E1E1E] border-rose-100/80 dark:border-rose-900/30',
+    buyBtnClass: 'bg-[#FF6B8B] hover:bg-[#F55579] text-white',
   },
   {
     id: 'emerald-glow',
     titleKey: 'frameEmeraldTitle',
     descKey: 'frameEmeraldDesc',
     cost: 800,
+    cardSurfaceClass:
+      'bg-gradient-to-b from-emerald-50/60 via-white to-white dark:from-emerald-950/20 dark:via-[#1E1E1E] dark:to-[#1E1E1E] border-emerald-100/80 dark:border-emerald-900/30',
+    buyBtnClass: 'bg-emerald-600 hover:bg-emerald-700 text-white',
   },
   {
     id: 'flame-vip',
     titleKey: 'frameFlameTitle',
     descKey: 'frameFlameDesc',
     cost: 1200,
+    cardSurfaceClass:
+      'bg-gradient-to-b from-orange-50/70 via-white to-white dark:from-orange-950/25 dark:via-[#1E1E1E] dark:to-[#1E1E1E] border-orange-200/70 dark:border-orange-900/35',
+    buyBtnClass:
+      'bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-600 hover:to-rose-700 text-white',
   },
   {
     id: 'gold-crown',
     titleKey: 'frameGoldTitle',
     descKey: 'frameGoldDesc',
     cost: 2000,
+    cardSurfaceClass:
+      'bg-gradient-to-b from-amber-50/75 via-white to-white dark:from-amber-950/25 dark:via-[#1E1E1E] dark:to-[#1E1E1E] border-amber-200/75 dark:border-amber-900/40',
+    buyBtnClass:
+      'bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-white',
+  },
+  {
+    id: 'royal-galaxy',
+    titleKey: 'frameGalaxyTitle',
+    descKey: 'frameGalaxyDesc',
+    cost: 3000,
+    cardSurfaceClass:
+      'bg-gradient-to-b from-violet-50/80 via-white to-white dark:from-violet-950/30 dark:via-[#1E1E1E] dark:to-[#1E1E1E] border-violet-200/75 dark:border-violet-800/45',
+    buyBtnClass:
+      'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white',
   },
   {
     id: 'royal-diamond',
     titleKey: 'frameDiamondTitle',
     descKey: 'frameDiamondDesc',
     cost: 4500,
+    cardSurfaceClass:
+      'bg-gradient-to-b from-sky-50/80 via-white to-white dark:from-sky-950/30 dark:via-[#1E1E1E] dark:to-[#1E1E1E] border-sky-200/80 dark:border-sky-800/45',
+    buyBtnClass:
+      'bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white',
   },
 ];
 
@@ -651,19 +681,21 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 
         {activeTab === 'frames' && (
           <div className="space-y-3">
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-3 min-w-0">
-                <AvatarWithFrame
-                  src={currentUser.avatar}
-                  name={currentUser.name}
-                  frame={currentUser.frame}
-                  size="sm"
-                />
+                <div className="pt-1 shrink-0">
+                  <AvatarWithFrame
+                    src={currentUser.avatar}
+                    name={currentUser.name}
+                    frame={currentUser.frame}
+                    size="sm"
+                  />
+                </div>
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
                     {t('storeCurrentFrame')}
                   </div>
-                  <div className="text-[11px] text-neutral-500 leading-snug">
+                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug truncate">
                     {(() => {
                       const active = FRAME_CATALOG.find((f) => f.id === currentUser.frame);
                       return active ? t(active.titleKey) : t('storeNoFrame');
@@ -673,8 +705,9 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
               </div>
               {currentUser.frame !== 'none' && (
                 <button
+                  type="button"
                   onClick={() => onBuyOrEquipFrame('none', 0, t('storeNoFrame'))}
-                  className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-neutral-700 dark:text-neutral-200 shrink-0 leading-snug"
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-rose-50 dark:hover:bg-rose-950/35 border border-neutral-200/80 dark:border-neutral-700 text-[11px] font-bold text-neutral-700 dark:text-neutral-200 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0 whitespace-nowrap leading-snug"
                 >
                   {t('storeRemoveFrame')}
                 </button>
@@ -692,33 +725,38 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                 return (
                   <div
                     key={frm.id}
-                    className={`p-4 rounded-3xl bg-white dark:bg-[#1E1E1E] border flex flex-col items-center text-center transition-all ${
+                    className={`p-4 rounded-3xl border flex flex-col items-center text-center transition-all ${
+                      frm.cardSurfaceClass
+                    } ${
                       isEquipped
-                        ? 'border-[#FF6B8B] ring-2 ring-[#FF6B8B]/20'
-                        : 'border-neutral-100 dark:border-neutral-800'
+                        ? 'border-[#FF6B8B] ring-2 ring-[#FF6B8B]/25'
+                        : ''
                     }`}
                   >
-                    <AvatarWithFrame
-                      src={currentUser.avatar}
-                      name={currentUser.name}
-                      frame={frm.id}
-                      size="md"
-                    />
+                    <div className="pt-1.5 pb-0.5">
+                      <AvatarWithFrame
+                        src={currentUser.avatar}
+                        name={currentUser.name}
+                        frame={frm.id}
+                        size="md"
+                      />
+                    </div>
                     <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white mt-3 leading-snug">
                       {frameTitle}
                     </h4>
-                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-1 line-clamp-2 min-h-[28px] leading-relaxed">
+                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-1 line-clamp-2 min-h-[30px] leading-relaxed">
                       {frameDesc}
                     </p>
 
                     <button
+                      type="button"
                       onClick={() => onBuyOrEquipFrame(frm.id, frm.cost, frameTitle)}
-                      className={`mt-3 w-full py-2 px-2 rounded-xl text-xs font-extrabold tabular-nums transition-colors leading-snug ${
+                      className={`mt-3 w-full min-h-[40px] py-2 px-2 rounded-xl text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap leading-snug ${
                         isEquipped
                           ? 'bg-emerald-500 text-white'
                           : isOwned
-                          ? 'bg-neutral-100 dark:bg-neutral-800 text-[#FF6B8B]'
-                          : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
+                          ? 'bg-neutral-100 dark:bg-neutral-800 text-[#FF6B8B] hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70'
+                          : frm.buyBtnClass
                       }`}
                     >
                       {isEquipped

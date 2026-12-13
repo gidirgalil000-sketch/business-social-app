@@ -202,7 +202,9 @@ const GIFT_KEY_BY_ID_OR_NAME: Record<string, TranslationKey> = {
   'song-vip': 'songVip',
   'frame-pink': 'framePink',
   'frame-emerald': 'frameEmerald',
+  'frame-flame': 'frameFlame',
   'frame-gold': 'frameGold',
+  'frame-galaxy': 'frameGalaxy',
   'frame-diamond': 'frameDiamond',
 
   // Canonical Arabic names stored in Firestore/state
@@ -224,7 +226,9 @@ const GIFT_KEY_BY_ID_OR_NAME: Record<string, TranslationKey> = {
   'سيمفونية الملوك': 'songVip',
   'إطار الورد الوردي': 'framePink',
   'إطار الزمرد': 'frameEmerald',
+  'إطار اللهب المميز': 'frameFlame',
   'إطار التاج الذهبي': 'frameGold',
+  'إطار المجرة الملكي': 'frameGalaxy',
   'إطار الماس الملكي': 'frameDiamond',
 };
 
