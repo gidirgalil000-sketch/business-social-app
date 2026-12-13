@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BottleChatMessage,
   BottleChatThread,
@@ -177,6 +177,7 @@ export interface WishBottleExperienceProps {
   onDeleteMySentBottle: (bottleId: string) => Promise<void>;
   onSendBottleChatMessage: (chatId: string, text: string) => Promise<void>;
   onRemoveBottleChat: (chatId: string, bottleId: string) => Promise<void>;
+  onMarkBottleChatsRead?: (chatIds: string[]) => Promise<void> | void;
   onReportBottleUser: (targetUser: UserProfile, reason: string) => void;
   onSelectUser: (user: UserProfile) => void;
   onOpenVipCarousel: () => void;
@@ -203,6 +204,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
   onDeleteMySentBottle,
   onSendBottleChatMessage,
   onRemoveBottleChat,
+  onMarkBottleChatsRead,
   onReportBottleUser,
   onSelectUser,
   onOpenVipCarousel,
@@ -273,6 +275,64 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
     fromReadScreen?: boolean;
   } | null>(null);
   const [selectedReportReasonIdx, setSelectedReportReasonIdx] = useState(0);
+
+  const [locallyReadBottleMap, setLocallyReadBottleMap] = useState<Record<string, number>>({});
+
+  const isBottleChatUnread = useCallback(
+    (chat: BottleChatThread): boolean => {
+      if (chat.lastSenderId === currentUser.id) return false;
+      if (chat.isRead === true) return false;
+      if (Array.isArray(chat.readByIds) && chat.readByIds.includes(currentUser.id)) return false;
+      if ((locallyReadBottleMap[chat.id] || 0) >= chat.updatedAtMs) return false;
+      return true;
+    },
+    [currentUser.id, locallyReadBottleMap]
+  );
+
+  const unreadBottleChats = useMemo(
+    () => bottleChats.filter(isBottleChatUnread),
+    [bottleChats, isBottleChatUnread]
+  );
+
+  const markBottleChatsRead = useCallback(
+    (chatIds: string[]) => {
+      const cleanIds = Array.from(new Set(chatIds.filter(Boolean)));
+      if (cleanIds.length === 0) return;
+      const updates: Record<string, number> = {};
+      cleanIds.forEach((id) => {
+        const matched = bottleChats.find((c) => c.id === id);
+        updates[id] = Math.max(Date.now(), matched?.updatedAtMs || 0);
+      });
+      setLocallyReadBottleMap((prev) => ({ ...prev, ...updates }));
+      void onMarkBottleChatsRead?.(cleanIds);
+    },
+    [bottleChats, onMarkBottleChatsRead]
+  );
+
+  // Automatically mark unread bottle conversations as read when opening Mailbox or a Bottle Chat
+  useEffect(() => {
+    if (!open) return;
+    if (view === 'mailbox' && mailboxTab === 'messages') {
+      const unreadIds = unreadBottleChats.map((c) => c.id);
+      if (unreadIds.length > 0) {
+        markBottleChatsRead(unreadIds);
+      }
+    } else if (view === 'chat' && activeChatId) {
+      const currentThread = bottleChats.find((c) => c.id === activeChatId);
+      if (currentThread && isBottleChatUnread(currentThread)) {
+        markBottleChatsRead([activeChatId]);
+      }
+    }
+  }, [
+    open,
+    view,
+    mailboxTab,
+    activeChatId,
+    bottleChats,
+    unreadBottleChats,
+    isBottleChatUnread,
+    markBottleChatsRead,
+  ]);
 
   const activeChat = useMemo(
     () =>
@@ -630,6 +690,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (unreadBottleChats.length > 0) {
+                    markBottleChatsRead(unreadBottleChats.map((c) => c.id));
+                  }
                   setMailboxTab('messages');
                   setView('mailbox');
                 }}
@@ -638,9 +701,9 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               >
                 <Mail className="w-4 h-4 shrink-0" />
                 <span className="text-xs font-extrabold leading-snug">{t('chatMessagesTab')}</span>
-                {bottleChats.length > 0 && (
+                {unreadBottleChats.length > 0 && (
                   <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6B8B] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
-                    {bottleChats.length}
+                    {unreadBottleChats.length}
                   </span>
                 )}
               </button>
@@ -1140,6 +1203,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                       key={thread.id}
                       type="button"
                       onClick={() => {
+                        markBottleChatsRead([thread.id]);
                         setActiveChatId(thread.id);
                         setFallbackActiveChat(thread);
                         setChatMenuOpen(false);
@@ -1236,6 +1300,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  markBottleChatsRead([relatedChat.id]);
                                   setActiveChatId(relatedChat.id);
                                   setFallbackActiveChat(relatedChat);
                                   setView('chat');

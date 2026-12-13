@@ -275,6 +275,9 @@
         "lastAdminReplyText": { "type": "string", "maxLength": 300 },
         "lastAdminReplyAt": { "type": "string", "format": "date-time" },
         "status": { "type": "string", "enum": ["waiting_admin", "replied"] },
+        "unreadCount": { "type": "number" },
+        "isRead": { "type": "boolean" },
+        "userLastReadAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "userName", "userAvatar", "lastUserMessageText", "lastUserMessageAt", "status", "updatedAt"]
@@ -521,6 +524,8 @@
         "participantIds": { "type": "array" },
         "lastMessagePreview": { "type": "string", "maxLength": 300 },
         "lastSenderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isRead": { "type": "boolean" },
+        "readByIds": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

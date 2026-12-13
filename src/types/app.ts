@@ -284,6 +284,8 @@ export interface BottleChatThread {
   lastSenderId: string;
   lastTimestamp: string;
   updatedAtMs: number;
+  isRead?: boolean;
+  readByIds?: string[];
 }
 
 export interface ProfileVisitor {
@@ -382,6 +384,9 @@ export interface SupportThreadState {
   lastUserMessageAtMs: number;
   lastAdminReplyText?: string;
   lastAdminReplyAtMs?: number;
+  unreadCount?: number;
+  isRead?: boolean;
+  userLastReadAtMs?: number;
   updatedAtMs: number;
 }
 

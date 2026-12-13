@@ -90,7 +90,6 @@ import {
   adminReplyToSupportTicketInFirestore,
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
-  adjustPointsForMiniGameInFirestore,
   awardVideoAdRewardInFirestore,
   banGroupMemberInFirestore,
   bookSuperstarSeatInFirestore,
@@ -138,8 +137,10 @@ import {
   kickUserFromVoiceRoomInFirestore,
   leaveGroupInFirestore,
   leaveVoiceRoomSeatsInFirestore,
+  markBottleChatsReadInFirestore,
   markChatMessagesDeliveredFirestore,
   markChatMessagesReadFirestore,
+  markSupportThreadReadFirestore,
   MAX_BOTTLES_CAUGHT_PER_DAY,
   MAX_BOTTLES_SENT_PER_DAY,
   ONLINE_ACTIVE_WINDOW_MS,
@@ -1172,7 +1173,8 @@ export default function App() {
                 icon: partnerProfile.avatar,
                 tag: `chat-${c.chatId}`,
                 onClick: () => {
-                  setSeenChatTimestamps((prev) => ({ ...prev, [c.chatId]: Date.now() }));
+                  const targetTs = Math.max(Date.now() + 1000, c.updatedAtMs + 1000);
+                  setSeenChatTimestamps((prev) => ({ ...prev, [c.chatId]: targetTs }));
                   setActiveThreadId(c.chatId);
                   setActiveTab('chat');
                 },
@@ -1488,6 +1490,12 @@ export default function App() {
     const syncRead = () => {
       if (document.visibilityState !== 'visible') return;
       const summary = realChatSummariesRef.current.find((c) => c.chatId === activeThreadId);
+      const summaryTs = summary?.updatedAtMs || 0;
+      const targetTs = Math.max(Date.now() + 1000, summaryTs + 1000);
+      setSeenChatTimestamps((prev) => {
+        if ((prev[activeThreadId] || 0) >= targetTs) return prev;
+        return { ...prev, [activeThreadId]: targetTs };
+      });
       const hasUnreadSummary =
         Boolean(summary) &&
         summary!.lastSenderId !== firebaseUid &&
@@ -1502,7 +1510,7 @@ export default function App() {
     syncRead();
     document.addEventListener('visibilitychange', syncRead);
     return () => document.removeEventListener('visibilitychange', syncRead);
-  }, [isActiveRealChat, activeThreadId, firebaseUid, activeRealMessages]);
+  }, [isActiveRealChat, activeThreadId, firebaseUid, activeRealMessages, realChatSummaries]);
 
   // Keep ForYou deck synced strictly with real Firestore users (including live online status)
   useEffect(() => {
@@ -2088,6 +2096,136 @@ export default function App() {
     [activeGroupId, groups]
   );
 
+  const latestSupportIncomingMs = useMemo(() => {
+    const activeAnnouncements =
+      authMode === 'firebase' ? realSupportAnnouncements : demoSupportAnnouncements;
+    const latestAnnMs =
+      activeAnnouncements.length > 0
+        ? activeAnnouncements[activeAnnouncements.length - 1].createdAtMs
+        : 0;
+    const latestAdminMsgMs =
+      authMode === 'firebase'
+        ? Math.max(
+            realSupportThreadState?.lastAdminReplyAtMs || 0,
+            realSupportMessages
+              .filter((m) => m.senderRole === 'admin')
+              .reduce((maxMs, m) => Math.max(maxMs, m.createdAtMs), 0)
+          )
+        : Math.max(
+            demoSupportThreadState?.lastAdminReplyAtMs || 0,
+            (demoSupportThreadState?.isRead === false || (demoSupportThreadState?.unreadCount ?? 0) > 0)
+              ? demoSupportThreadState?.updatedAtMs || 0
+              : 0
+          );
+    return Math.max(latestAnnMs, latestAdminMsgMs);
+  }, [
+    authMode,
+    realSupportAnnouncements,
+    demoSupportAnnouncements,
+    realSupportMessages,
+    realSupportThreadState?.lastAdminReplyAtMs,
+    demoSupportThreadState?.lastAdminReplyAtMs,
+    demoSupportThreadState?.isRead,
+    demoSupportThreadState?.unreadCount,
+    demoSupportThreadState?.updatedAtMs,
+  ]);
+  const latestSupportIncomingMsRef = useRef(latestSupportIncomingMs);
+  latestSupportIncomingMsRef.current = latestSupportIncomingMs;
+
+  const markThreadSeenNow = useCallback((threadId: string) => {
+    if (!threadId) return;
+    const summary = realChatSummariesRef.current.find((c) => c.chatId === threadId);
+    const referenceMs =
+      threadId === 'c-support'
+        ? latestSupportIncomingMsRef.current
+        : summary?.updatedAtMs || 0;
+    const seenAtMs = Math.max(Date.now() + 1000, referenceMs + 1000);
+
+    setSeenChatTimestamps((prev) => {
+      if ((prev[threadId] || 0) >= seenAtMs) return prev;
+      return { ...prev, [threadId]: seenAtMs };
+    });
+
+    setLocalThreads((prev) =>
+      prev.map((th) => (th.id === threadId && th.unreadCount > 0 ? { ...th, unreadCount: 0 } : th))
+    );
+
+    if (threadId === 'c-support') {
+      try {
+        localStorage.setItem('linda_seen_support_ms', String(seenAtMs));
+      } catch {
+        // Ignore storage failure
+      }
+
+      if (authModeRef.current === 'firebase') {
+        setRealSupportThreadState((prev) =>
+          prev
+            ? {
+                ...prev,
+                unreadCount: 0,
+                isRead: true,
+                userLastReadAtMs: Math.max(prev.userLastReadAtMs || 0, seenAtMs),
+              }
+            : prev
+        );
+        setRealSupportMessages((prev) =>
+          prev.some((m) => m.senderRole === 'admin' && m.status !== 'read')
+            ? prev.map((m) => (m.senderRole === 'admin' ? { ...m, status: 'read' } : m))
+            : prev
+        );
+        const uid = currentUserRef.current?.id;
+        if (uid) {
+          void markSupportThreadReadFirestore(uid);
+        }
+      } else {
+        setDemoSupportThreadState((prev) =>
+          prev
+            ? {
+                ...prev,
+                unreadCount: 0,
+                isRead: true,
+                userLastReadAtMs: Math.max(prev.userLastReadAtMs || 0, seenAtMs),
+              }
+            : prev
+        );
+      }
+    }
+  }, []);
+
+  // Automatically clear Support unread state & persist read status whenever Support chat is open
+  useEffect(() => {
+    if (activeTab !== 'chat' || activeThreadId !== 'c-support') return;
+    const hasUnreadThreadDoc =
+      authMode === 'firebase'
+        ? Boolean(
+            realSupportThreadState &&
+              (realSupportThreadState.isRead === false || (realSupportThreadState.unreadCount ?? 0) > 0)
+          )
+        : Boolean(
+            demoSupportThreadState &&
+              (demoSupportThreadState.isRead === false || (demoSupportThreadState.unreadCount ?? 0) > 0)
+          );
+    const hasUnreadAdminMessages =
+      authMode === 'firebase' &&
+      realSupportMessages.some((m) => m.senderRole === 'admin' && m.status !== 'read');
+    const needsLocalSeenBump =
+      latestSupportIncomingMs > 0 && (seenChatTimestamps['c-support'] || 0) <= latestSupportIncomingMs;
+
+    if (hasUnreadThreadDoc || hasUnreadAdminMessages || needsLocalSeenBump) {
+      markThreadSeenNow('c-support');
+    }
+  }, [
+    activeTab,
+    activeThreadId,
+    authMode,
+    latestSupportIncomingMs,
+    realSupportThreadState,
+    demoSupportThreadState,
+    realSupportMessages,
+    seenChatTimestamps,
+    markThreadSeenNow,
+  ]);
+
   // Merge Official Support thread + Support broadcast announcements + 1-on-1 Support tickets + Real Firestore chat threads
   const threads = useMemo(() => {
     const supportBase =
@@ -2140,17 +2278,28 @@ export default function App() {
       ...timelineEntries.map((entry) => entry.message),
     ];
 
-    const latestAdminMsgMs =
+    const persistedSupportSeenMs = Math.max(
+      seenChatTimestamps['c-support'] || 0,
       authMode === 'firebase'
-        ? realSupportMessages
-            .filter((m) => m.senderRole === 'admin')
-            .reduce((maxMs, m) => Math.max(maxMs, m.createdAtMs), 0)
-        : demoSupportThreadState?.lastAdminReplyAtMs || 0;
-    const latestSupportIncomingMs = Math.max(latestAnnMs, latestAdminMsgMs);
+        ? realSupportThreadState?.userLastReadAtMs || 0
+        : demoSupportThreadState?.userLastReadAtMs || 0
+    );
+    const hasUnseenAnnouncement = latestAnnMs > 0 && persistedSupportSeenMs < latestAnnMs;
+    const hasUnreadAdminMsg =
+      authMode === 'firebase' &&
+      realSupportMessages.some(
+        (m) => m.senderRole === 'admin' && m.status !== 'read' && persistedSupportSeenMs < m.createdAtMs
+      );
+    const activeSuppState =
+      authMode === 'firebase' ? realSupportThreadState : demoSupportThreadState;
+    const hasUnreadSupportDoc =
+      Boolean(activeSuppState) &&
+      (activeSuppState!.isRead === false || (activeSuppState!.unreadCount ?? 0) > 0) &&
+      persistedSupportSeenMs <
+        Math.max(activeSuppState!.lastAdminReplyAtMs || 0, activeSuppState!.updatedAtMs);
     const hasUnseenSupport =
-      latestSupportIncomingMs > 0 &&
-      (seenChatTimestamps['c-support'] || 0) < latestSupportIncomingMs &&
-      activeThreadId !== 'c-support';
+      activeThreadId !== 'c-support' &&
+      (hasUnseenAnnouncement || hasUnreadAdminMsg || hasUnreadSupportDoc);
 
     const latestMessageObj = mergedSupportMessages[mergedSupportMessages.length - 1];
     const latestSupportPreview =
@@ -2234,8 +2383,9 @@ export default function App() {
     realChatSummaries,
     realSupportAnnouncements,
     realSupportMessages,
+    realSupportThreadState,
     demoSupportAnnouncements,
-    demoSupportThreadState?.lastAdminReplyAtMs,
+    demoSupportThreadState,
     seenChatTimestamps,
     activeThreadId,
     activeRealMessages,
@@ -2575,7 +2725,7 @@ export default function App() {
 
     if (authMode === 'firebase' && realUserIds.has(user.id)) {
       const chatId = getChatDocId(currentUser.id, user.id);
-      setSeenChatTimestamps((prev) => ({ ...prev, [chatId]: Date.now() }));
+      markThreadSeenNow(chatId);
       setActiveThreadId(chatId);
       setActiveTab('chat');
       void ensureFirestoreChatThread(currentUser.id, user.id);
@@ -2584,9 +2734,7 @@ export default function App() {
 
     const existing = localThreads.find((t) => t.userId === user.id);
     if (existing) {
-      setLocalThreads((prev) =>
-        prev.map((t) => (t.id === existing.id ? { ...t, unreadCount: 0 } : t))
-      );
+      markThreadSeenNow(existing.id);
       setActiveThreadId(existing.id);
     } else {
       const newThread: ChatThread = {
@@ -2607,24 +2755,13 @@ export default function App() {
 
   const handleSelectThread = (threadId: string | null) => {
     if (threadId) {
-      const nowMs = Date.now();
-      setSeenChatTimestamps((prev) => ({ ...prev, [threadId]: nowMs }));
-      if (threadId === 'c-support') {
-        try {
-          localStorage.setItem('linda_seen_support_ms', String(nowMs));
-        } catch {
-          // Ignore storage failure
-        }
-      }
-      setLocalThreads((prev) =>
-        prev.map((t) => (t.id === threadId ? { ...t, unreadCount: 0 } : t))
-      );
+      markThreadSeenNow(threadId);
     }
     setActiveThreadId(threadId);
   };
 
   const handleDismissAllUnread = useCallback(async () => {
-    const readAtMs = Date.now() + 5000;
+    const readAtMs = Math.max(Date.now() + 5000, latestSupportIncomingMsRef.current + 1000);
     const updates: Record<string, number> = {
       'c-support': readAtMs,
     };
@@ -2640,12 +2777,23 @@ export default function App() {
     });
 
     realChatSummariesRef.current.forEach((c) => {
-      updates[c.chatId] = Math.max(readAtMs, (c.updatedAtMs || 0) + 1);
+      updates[c.chatId] = Math.max(readAtMs, (c.updatedAtMs || 0) + 1000);
     });
 
     setSeenChatTimestamps((prev) => ({ ...prev, ...updates }));
     setLocalThreads((prev) =>
       prev.map((t) => (t.unreadCount > 0 ? { ...t, unreadCount: 0 } : t))
+    );
+    setRealSupportThreadState((prev) =>
+      prev ? { ...prev, unreadCount: 0, isRead: true, userLastReadAtMs: readAtMs } : prev
+    );
+    setRealSupportMessages((prev) =>
+      prev.some((m) => m.senderRole === 'admin' && m.status !== 'read')
+        ? prev.map((m) => (m.senderRole === 'admin' ? { ...m, status: 'read' } : m))
+        : prev
+    );
+    setDemoSupportThreadState((prev) =>
+      prev ? { ...prev, unreadCount: 0, isRead: true, userLastReadAtMs: readAtMs } : prev
     );
 
     const uid = currentUserRef.current?.id;
@@ -2653,9 +2801,10 @@ export default function App() {
       const unreadChats = realChatSummariesRef.current.filter(
         (c) => c.lastSenderId !== uid && c.lastMessageStatus !== 'read'
       );
-      await Promise.allSettled(
-        unreadChats.map((c) => markChatMessagesReadFirestore(c.chatId, uid))
-      );
+      await Promise.allSettled([
+        ...unreadChats.map((c) => markChatMessagesReadFirestore(c.chatId, uid)),
+        markSupportThreadReadFirestore(uid),
+      ]);
     }
 
     showToast('تم تجاهل الرسائل غير المقروءة');
@@ -2760,6 +2909,9 @@ export default function App() {
         status: 'waiting_admin',
         lastUserMessageText: preview,
         lastUserMessageAtMs: nowMs,
+        unreadCount: 0,
+        isRead: true,
+        userLastReadAtMs: nowMs,
         updatedAtMs: nowMs,
       });
       const ticketReason =
@@ -4923,37 +5075,6 @@ export default function App() {
                 setTempBanNowMs(Date.now());
                 setTempBanModalOpen(true);
               }}
-              onApplyMiniGamePointsDelta={async (delta: number) => {
-                const safeDelta = Math.round(delta);
-                if (!Number.isFinite(safeDelta) || safeDelta === 0) {
-                  return pointsBalance;
-                }
-                if (safeDelta < 0 && pointsBalance < Math.abs(safeDelta)) {
-                  throw new Error(
-                    `رصيدك غير كافٍ (تحتاج ${Math.abs(safeDelta)} نقطة ورصيدك الحالي ${pointsBalance} نقطة).`
-                  );
-                }
-                if (authMode === 'firebase') {
-                  const res = await adjustPointsForMiniGameInFirestore(
-                    effectiveCurrentUser.id,
-                    safeDelta
-                  );
-                  setPointsBalance(res.newBalance);
-                  setCurrentUser((prev) =>
-                    prev ? { ...prev, pointsBalance: res.newBalance } : prev
-                  );
-                  return res.newBalance;
-                }
-                const nextBalance = Math.min(
-                  10000000,
-                  Math.max(0, pointsBalance + safeDelta)
-                );
-                setPointsBalance(nextBalance);
-                setCurrentUser((prev) =>
-                  prev ? { ...prev, pointsBalance: nextBalance } : prev
-                );
-                return nextBalance;
-              }}
               onUpdateBottleGenderPreference={async (pref: BottleGenderPreference) => {
                 if (authMode === 'firebase') {
                   await updateBottleGenderPreferenceInFirestore(
@@ -5180,6 +5301,27 @@ export default function App() {
                 setDemoFloatingBottles((prev) =>
                   prev.map((b) => (b.id === bottleId ? { ...b, status: 'lost' } : b))
                 );
+              }}
+              onMarkBottleChatsRead={async (chatIds: string[]) => {
+                if (chatIds.length === 0) return;
+                const uid = effectiveCurrentUser.id;
+                const idSet = new Set(chatIds);
+                const applyLocalRead = (chats: BottleChatThread[]) =>
+                  chats.map((c) =>
+                    idSet.has(c.id)
+                      ? {
+                          ...c,
+                          isRead: true,
+                          readByIds: Array.from(new Set([...(c.readByIds || []), uid])),
+                        }
+                      : c
+                  );
+                if (authMode === 'firebase') {
+                  setRealBottleChats(applyLocalRead);
+                  await markBottleChatsReadInFirestore(uid, chatIds);
+                  return;
+                }
+                setDemoBottleChats(applyLocalRead);
               }}
               onReportBottleUser={(u, reason) => {
                 handleReportSubmission(u, reason);
@@ -5850,6 +5992,8 @@ export default function App() {
                         status: 'replied',
                         lastAdminReplyText: cleanReply,
                         lastAdminReplyAtMs: nowMs,
+                        unreadCount: 1,
+                        isRead: false,
                         updatedAtMs: nowMs,
                       }
                     : {
@@ -5858,6 +6002,8 @@ export default function App() {
                         lastUserMessageAtMs: rep.createdAtMs,
                         lastAdminReplyText: cleanReply,
                         lastAdminReplyAtMs: nowMs,
+                        unreadCount: 1,
+                        isRead: false,
                         updatedAtMs: nowMs,
                       }
                 );
@@ -5963,6 +6109,7 @@ export default function App() {
                     setActiveGroupId(null);
                     setActiveTab('chat');
                     setChatSubTab('messages');
+                    markThreadSeenNow('c-support');
                     setActiveThreadId('c-support');
                   }}
                   className="w-full py-2 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 text-xs font-bold transition-colors"
@@ -5986,7 +6133,7 @@ export default function App() {
                 onClick={() => {
                   const targetChatId = inAppNotifBanner.chatId;
                   setInAppNotifBanner(null);
-                  setSeenChatTimestamps((prev) => ({ ...prev, [targetChatId]: Date.now() }));
+                  markThreadSeenNow(targetChatId);
                   setActiveThreadId(targetChatId);
                   setActiveTab('chat');
                 }}

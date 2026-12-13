@@ -36,6 +36,7 @@ import {
   increment,
   serverTimestamp,
   deleteField,
+  arrayUnion,
   Timestamp,
   Unsubscribe,
 } from 'firebase/firestore';
@@ -977,56 +978,6 @@ export async function deductPointsForAdvancedSearchInFirestore(
       }
 
       const nextBalance = currentBalance - safeCost;
-      tx.update(userRef, {
-        pointsBalance: nextBalance,
-        updatedAt: serverTimestamp(),
-      });
-      return nextBalance;
-    });
-
-    return { newBalance };
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('رصيدك غير كافٍ')) {
-      throw error;
-    }
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
-export async function adjustPointsForMiniGameInFirestore(
-  uid: string,
-  delta: number
-): Promise<{ newBalance: number }> {
-  const safeDelta = Math.round(delta);
-  if (!uid || !Number.isFinite(safeDelta)) {
-    throw new Error('تعذّر تحديث رصيد النقاط.');
-  }
-  const path = `users/${uid}`;
-  const userRef = doc(db, 'users', uid);
-
-  try {
-    const newBalance = await runTransaction(db, async (tx) => {
-      const snap = await tx.get(userRef);
-      if (!snap.exists()) {
-        throw new Error('تعذّر العثور على حسابك في قاعدة البيانات.');
-      }
-      const data = snap.data() as Record<string, unknown>;
-      const currentBalance =
-        typeof data.pointsBalance === 'number' && !isNaN(data.pointsBalance)
-          ? Math.max(0, Math.round(data.pointsBalance))
-          : 0;
-
-      if (safeDelta === 0) {
-        return currentBalance;
-      }
-
-      if (safeDelta < 0 && currentBalance < Math.abs(safeDelta)) {
-        throw new Error(
-          `رصيدك غير كافٍ (تحتاج ${Math.abs(safeDelta)} نقطة ورصيدك الحالي ${currentBalance} نقطة).`
-        );
-      }
-
-      const nextBalance = Math.min(10000000, Math.max(0, currentBalance + safeDelta));
       tx.update(userRef, {
         pointsBalance: nextBalance,
         updatedAt: serverTimestamp(),
@@ -5388,6 +5339,13 @@ export function subscribeToMySupportThread(
         data.lastAdminReplyAt instanceof Timestamp
           ? data.lastAdminReplyAt.toMillis()
           : undefined;
+      const userLastReadAtMs =
+        data.userLastReadAt instanceof Timestamp
+          ? data.userLastReadAt.toMillis()
+          : undefined;
+      const unreadCount =
+        typeof data.unreadCount === 'number' ? Math.max(0, data.unreadCount) : undefined;
+      const isRead = typeof data.isRead === 'boolean' ? data.isRead : undefined;
       const updatedAtMs =
         data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : Date.now();
 
@@ -5400,6 +5358,9 @@ export function subscribeToMySupportThread(
         lastAdminReplyText:
           typeof data.lastAdminReplyText === 'string' ? data.lastAdminReplyText : undefined,
         lastAdminReplyAtMs,
+        unreadCount,
+        isRead,
+        userLastReadAtMs,
         updatedAtMs,
       });
     },
@@ -5551,6 +5512,9 @@ export async function sendSupportMessageFirestore(
         lastUserMessageText: clampString(preview, 300, 'رسالة دعم فني'),
         lastUserMessageAt: serverTimestamp(),
         status: 'waiting_admin',
+        unreadCount: 0,
+        isRead: true,
+        userLastReadAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -5560,6 +5524,9 @@ export async function sendSupportMessageFirestore(
         lastUserMessageText: clampString(preview, 300, 'رسالة دعم فني'),
         lastUserMessageAt: serverTimestamp(),
         status: 'waiting_admin',
+        unreadCount: 0,
+        isRead: true,
+        userLastReadAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     }
@@ -5622,6 +5589,8 @@ export async function adminReplyToSupportTicketInFirestore(params: {
         lastAdminReplyText: clampString(cleanReply, 300, ''),
         lastAdminReplyAt: serverTimestamp(),
         status: 'replied',
+        unreadCount: 1,
+        isRead: false,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -5634,6 +5603,8 @@ export async function adminReplyToSupportTicketInFirestore(params: {
         lastAdminReplyText: clampString(cleanReply, 300, ''),
         lastAdminReplyAt: serverTimestamp(),
         status: 'replied',
+        unreadCount: 1,
+        isRead: false,
         updatedAt: serverTimestamp(),
       });
     }
@@ -5647,6 +5618,48 @@ export async function adminReplyToSupportTicketInFirestore(params: {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `supportThreads/${params.targetUid}`);
+  }
+}
+
+export async function markSupportThreadReadFirestore(uid: string): Promise<void> {
+  if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) return;
+  const threadRef = doc(db, 'supportThreads', uid);
+  try {
+    const snap = await getDoc(threadRef);
+    if (snap.exists()) {
+      const data = snap.data() as Record<string, unknown>;
+      const needsThreadUpdate = data.unreadCount !== 0 || data.isRead !== true;
+      if (needsThreadUpdate) {
+        await updateDoc(threadRef, {
+          unreadCount: 0,
+          isRead: true,
+          userLastReadAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+  } catch (error) {
+    console.warn('markSupportThreadReadFirestore thread update warning:', error);
+  }
+
+  try {
+    const msgsSnap = await getDocs(
+      query(
+        collection(db, 'supportThreads', uid, 'messages'),
+        where('senderRole', '==', 'admin'),
+        limit(100)
+      )
+    );
+    const unreadMsgs = msgsSnap.docs.filter((d) => d.data()?.status !== 'read');
+    if (unreadMsgs.length > 0) {
+      const batch = writeBatch(db);
+      unreadMsgs.forEach((d) => {
+        batch.update(d.ref, { status: 'read' });
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    console.warn('markSupportThreadReadFirestore messages update warning:', error);
   }
 }
 
@@ -7651,6 +7664,8 @@ export async function keepBottleAndStartChatInFirestore(
     participantIds: [bottle.authorId, catcher.id],
     lastMessagePreview: preview,
     lastSenderId: catcher.id,
+    isRead: false,
+    readByIds: [catcher.id],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -7710,6 +7725,8 @@ export async function keepBottleAndStartChatInFirestore(
     lastSenderId: catcher.id,
     lastTimestamp: 'الآن',
     updatedAtMs: nowMs,
+    isRead: true,
+    readByIds: [catcher.id],
   };
 }
 
@@ -7782,6 +7799,15 @@ export function subscribeToBottleChats(
           const updatedAtMs =
             data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : Date.now();
 
+          const lastSenderId = String(data.lastSenderId || '');
+          const readByIds = Array.isArray(data.readByIds)
+            ? data.readByIds.filter((id): id is string => typeof id === 'string')
+            : [];
+          const isRead =
+            lastSenderId === uid ||
+            readByIds.includes(uid) ||
+            (data.isRead === true && readByIds.length === 0);
+
           return {
             id: d.id,
             bottleId: String(data.bottleId || d.id),
@@ -7818,9 +7844,11 @@ export function subscribeToBottleChats(
               interests: [],
             },
             lastMessagePreview: clampString(data.lastMessagePreview, 300, ''),
-            lastSenderId: String(data.lastSenderId || ''),
+            lastSenderId,
             lastTimestamp: formatVisitTimeArabic(updatedAtMs),
             updatedAtMs,
+            isRead,
+            readByIds,
           };
         })
         .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
@@ -7898,6 +7926,8 @@ export async function sendBottleChatMessageInFirestore(
   batch.update(chatRef, {
     lastMessagePreview: preview,
     lastSenderId: sender.id,
+    isRead: false,
+    readByIds: [sender.id],
     updatedAt: serverTimestamp(),
   });
 
@@ -7908,6 +7938,28 @@ export async function sendBottleChatMessageInFirestore(
     const reason = formatFirestoreErrorReason(error);
     console.error('sendBottleChatMessageInFirestore failed:', reason, error);
     throw new Error(reason);
+  }
+}
+
+export async function markBottleChatsReadInFirestore(
+  uid: string,
+  chatIds: string[]
+): Promise<void> {
+  if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) return;
+  const uniqueIds = Array.from(new Set(chatIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  try {
+    const batch = writeBatch(db);
+    uniqueIds.forEach((chatId) => {
+      batch.update(doc(db, 'bottleChats', chatId), {
+        isRead: true,
+        readByIds: arrayUnion(uid),
+      });
+    });
+    await batch.commit();
+  } catch (error) {
+    console.warn('markBottleChatsReadInFirestore warning:', error);
   }
 }
 

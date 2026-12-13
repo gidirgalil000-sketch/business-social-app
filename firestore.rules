@@ -542,7 +542,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'uid', 'userName', 'userAvatar', 'lastUserMessageText',
         'lastUserMessageAt', 'lastAdminReplyText', 'lastAdminReplyAt',
-        'status', 'updatedAt'
+        'status', 'unreadCount', 'isRead', 'userLastReadAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       isValidString(data.userName, 1, 60) &&
@@ -552,6 +552,9 @@ service cloud.firestore {
       isValidOptString(data, 'lastAdminReplyText', 300) &&
       (!('lastAdminReplyAt' in data) || data.lastAdminReplyAt is timestamp) &&
       data.status in ['waiting_admin', 'replied'] &&
+      (!('unreadCount' in data) || (data.unreadCount is int && data.unreadCount >= 0 && data.unreadCount <= 999)) &&
+      isValidOptBool(data, 'isRead') &&
+      (!('userLastReadAt' in data) || data.userLastReadAt is timestamp) &&
       data.updatedAt is timestamp;
     }
 
@@ -829,7 +832,8 @@ service cloud.firestore {
         'authorAge', 'authorCountryCode', 'authorCountryFlag', 'authorVipTier',
         'catcherId', 'catcherName', 'catcherAvatar', 'catcherFrame', 'catcherGender',
         'catcherAge', 'catcherCountryCode', 'catcherCountryFlag', 'catcherVipTier',
-        'participantIds', 'lastMessagePreview', 'lastSenderId', 'createdAt', 'updatedAt'
+        'participantIds', 'lastMessagePreview', 'lastSenderId', 'isRead', 'readByIds',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.chatId) &&
       isValidId(data.bottleId) &&
@@ -864,6 +868,8 @@ service cloud.firestore {
       data.catcherId in data.participantIds &&
       isValidString(data.lastMessagePreview, 0, 300) &&
       isValidId(data.lastSenderId) &&
+      isValidOptBool(data, 'isRead') &&
+      isValidOptStringList(data, 'readByIds', 2) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -1539,6 +1545,12 @@ service cloud.firestore {
         request.auth.uid in incoming().participantIds &&
         incoming().catcherId == request.auth.uid &&
         incoming().lastSenderId == request.auth.uid &&
+        (!('isRead' in incoming()) || incoming().isRead == false) &&
+        (!('readByIds' in incoming()) || (
+          incoming().readByIds is list &&
+          incoming().readByIds.size() <= 1 &&
+          request.auth.uid in incoming().readByIds
+        )) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         existsAfter(/databases/$(database)/documents/driftBottles/$(incoming().bottleId));
@@ -1552,11 +1564,35 @@ service cloud.firestore {
         incoming().authorId == existing().authorId &&
         incoming().catcherId == existing().catcherId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().lastSenderId == request.auth.uid &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'lastMessagePreview', 'lastSenderId', 'updatedAt'
-        ]);
+        (
+          (
+            incoming().lastSenderId == request.auth.uid &&
+            incoming().updatedAt == request.time &&
+            (!('isRead' in incoming()) || incoming().isRead == false) &&
+            (!('readByIds' in incoming()) || (
+              incoming().readByIds is list &&
+              incoming().readByIds.size() <= 1 &&
+              request.auth.uid in incoming().readByIds
+            )) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessagePreview', 'lastSenderId', 'isRead', 'readByIds', 'updatedAt'
+            ])
+          ) ||
+          (
+            incoming().lastSenderId == existing().lastSenderId &&
+            incoming().lastMessagePreview == existing().lastMessagePreview &&
+            incoming().updatedAt == existing().updatedAt &&
+            (!('isRead' in incoming()) || incoming().isRead == true) &&
+            (!('readByIds' in incoming()) || (
+              incoming().readByIds is list &&
+              incoming().readByIds.size() <= 2 &&
+              request.auth.uid in incoming().readByIds
+            )) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'isRead', 'readByIds'
+            ])
+          )
+        );
       allow delete: if isSignedIn() &&
         isValidId(chatId) &&
         request.auth.uid in existing().participantIds;
@@ -1625,6 +1661,23 @@ service cloud.firestore {
             )
           ) ||
           (
+            isOwner(userId) &&
+            incoming().status == existing().status &&
+            incoming().lastUserMessageText == existing().lastUserMessageText &&
+            incoming().lastUserMessageAt == existing().lastUserMessageAt &&
+            incoming().get('lastAdminReplyText', '') == existing().get('lastAdminReplyText', '') &&
+            (
+              (!('lastAdminReplyAt' in incoming()) && !('lastAdminReplyAt' in existing())) ||
+              (('lastAdminReplyAt' in incoming()) && ('lastAdminReplyAt' in existing()) && incoming().lastAdminReplyAt == existing().lastAdminReplyAt)
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'unreadCount', 'isRead', 'userLastReadAt', 'updatedAt'
+            ]) &&
+            (!('unreadCount' in incoming()) || incoming().unreadCount == 0) &&
+            (!('isRead' in incoming()) || incoming().isRead == true) &&
+            incoming().userLastReadAt == request.time
+          ) ||
+          (
             isAdmin() &&
             incoming().status == 'replied' &&
             incoming().lastUserMessageAt == existing().lastUserMessageAt &&
@@ -1652,6 +1705,17 @@ service cloud.firestore {
               incoming().senderId == 'support-official'
             )
           );
+        allow update: if isValidId(userId) &&
+          isValidId(messageId) &&
+          isOwner(userId) &&
+          isValidSupportMessage(incoming()) &&
+          existing().senderRole == 'admin' &&
+          incoming().senderId == existing().senderId &&
+          incoming().senderRole == existing().senderRole &&
+          incoming().type == existing().type &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+          incoming().status == 'read';
       }
     }
   }

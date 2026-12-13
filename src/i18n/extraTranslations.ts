@@ -526,10 +526,6 @@ const en = {
   discoverSuperstarShortSub: 'Royal stage · Reserve 7 days',
   discoverLeaderboardShortSub: 'Global top gift senders',
   discoverGuideShortSub: 'Rooms, chat, points & VIP guide',
-  discoverDiceCardTitle: 'Dice Challenge',
-  discoverDiceCardSub: 'Beat AI or friends & win points',
-  discoverQuizCardTitle: 'Trivia & Puzzles',
-  discoverQuizCardSub: 'Daily quiz rewards & brain teasers',
 } as const;
 
 type ExtraKey = keyof typeof en;
@@ -1055,10 +1051,6 @@ const ar: Record<ExtraKey, string> = {
   discoverSuperstarShortSub: 'منصة العرش الملكي لمدة 7 أيام',
   discoverLeaderboardShortSub: 'قائمة متصدري إرسال الهدايا',
   discoverGuideShortSub: 'شرح الغرف والدردشة والعضويات',
-  discoverDiceCardTitle: 'تحدي النرد',
-  discoverDiceCardSub: 'نافس الذكاء أو الأصدقاء واربح نقاطاً',
-  discoverQuizCardTitle: 'مسابقة الألغاز',
-  discoverQuizCardSub: 'أسئلة ثقافية وترفيهية بمكافآت يومية',
 };
 
 const tr: Record<ExtraKey, string> = {
@@ -1582,10 +1574,6 @@ const tr: Record<ExtraKey, string> = {
   discoverSuperstarShortSub: '7 günlük kraliyet sahnesi',
   discoverLeaderboardShortSub: 'Küresel hediye sıralaması',
   discoverGuideShortSub: 'Odalar, sohbet ve VIP rehberi',
-  discoverDiceCardTitle: 'Zar Düellosu',
-  discoverDiceCardSub: 'Yapay zeka veya arkadaşlarla puan kazan',
-  discoverQuizCardTitle: 'Bilgi ve Bulmaca',
-  discoverQuizCardSub: 'Günlük ödüllü hızlı bilgi yarışması',
 };
 
 const fr: Record<ExtraKey, string> = {
@@ -2109,10 +2097,6 @@ const fr: Record<ExtraKey, string> = {
   discoverSuperstarShortSub: 'Scène royale · 7 jours',
   discoverLeaderboardShortSub: 'Top mondial des cadeaux',
   discoverGuideShortSub: 'Guide salons, chat et VIP',
-  discoverDiceCardTitle: 'Défi des Dés',
-  discoverDiceCardSub: 'Battez l’IA ou vos amis pour des points',
-  discoverQuizCardTitle: 'Quiz & Énigmes',
-  discoverQuizCardSub: 'Questions rapides et récompenses du jour',
 };
 
 const es: Record<ExtraKey, string> = {
@@ -2636,10 +2620,6 @@ const es: Record<ExtraKey, string> = {
   discoverSuperstarShortSub: 'Escenario real · 7 días',
   discoverLeaderboardShortSub: 'Top global de regalos',
   discoverGuideShortSub: 'Guía de salas, chat y VIP',
-  discoverDiceCardTitle: 'Reto de Dados',
-  discoverDiceCardSub: 'Vence a la IA o amigos y gana puntos',
-  discoverQuizCardTitle: 'Trivial y Acertijos',
-  discoverQuizCardSub: 'Preguntas rápidas con premios diarios',
 };
 
 const hi: Record<ExtraKey, string> = {
@@ -3163,10 +3143,6 @@ const hi: Record<ExtraKey, string> = {
   discoverSuperstarShortSub: '7 दिनों का रॉयल स्टेज',
   discoverLeaderboardShortSub: 'ग्लोबल गिफ्ट लीडरबोर्ड',
   discoverGuideShortSub: 'रूम, चैट और VIP गाइड',
-  discoverDiceCardTitle: 'पासा चुनौती',
-  discoverDiceCardSub: 'AI या दोस्तों से जीतें और पॉइंट्स पाएं',
-  discoverQuizCardTitle: 'पहेली और क्विज़',
-  discoverQuizCardSub: 'दैनिक इनाम के साथ तेज़ सवाल-जवाब',
 };
 
 const zh: Record<ExtraKey, string> = {
@@ -3690,10 +3666,6 @@ const zh: Record<ExtraKey, string> = {
   discoverSuperstarShortSub: '7 天荣耀皇室舞台',
   discoverLeaderboardShortSub: '全球送礼排行榜',
   discoverGuideShortSub: '语音房、聊天与 VIP 指南',
-  discoverDiceCardTitle: '骰子挑战赛',
-  discoverDiceCardSub: '对战 AI 或好友赢取积分奖励',
-  discoverQuizCardTitle: '趣味知识竞猜',
-  discoverQuizCardSub: '每日答题赢取激励积分',
 };
 
 const ru: Record<ExtraKey, string> = {
@@ -4217,10 +4189,6 @@ const ru: Record<ExtraKey, string> = {
   discoverSuperstarShortSub: 'Королевская сцена на 7 дней',
   discoverLeaderboardShortSub: 'Мировой рейтинг подарков',
   discoverGuideShortSub: 'Гид по комнатам, чату и VIP',
-  discoverDiceCardTitle: 'Дуэль в кости',
-  discoverDiceCardSub: 'Обыграй ИИ или друзей и получи баллы',
-  discoverQuizCardTitle: 'Викторина и загадки',
-  discoverQuizCardSub: 'Быстрые вопросы с наградами каждый день',
 };
 
 export const EXTRA_TRANSLATIONS = { en, ar, tr, fr, es, hi, zh, ru };
