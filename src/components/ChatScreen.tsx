@@ -180,6 +180,9 @@ interface ChatScreenProps {
   activeSubTab?: 'messages' | 'foryou';
   onSubTabChange?: (tab: 'messages' | 'foryou') => void;
   isSupportLocked?: boolean;
+  isTempBanned?: boolean;
+  onOpenTempBanNotice?: () => void;
+  onDismissAllUnread?: () => Promise<void> | void;
 }
 
 export const ChatScreen: React.FC<ChatScreenProps> = ({
@@ -218,6 +221,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   activeSubTab,
   onSubTabChange,
   isSupportLocked = false,
+  isTempBanned = false,
+  onOpenTempBanNotice,
+  onDismissAllUnread,
 }) => {
   const [internalSubTab, setInternalSubTab] = useState<'messages' | 'foryou'>('messages');
   const subTab = activeSubTab ?? internalSubTab;
@@ -305,6 +311,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   } | null>(null);
   const [docIsPartnerTyping, setDocIsPartnerTyping] = useState(false);
   const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
+  const unreadPullRef = useRef<{
+    startX: number;
+    startY: number;
+    locked: 'pull' | 'ignore' | null;
+  } | null>(null);
+  const [unreadPullDistancePx, setUnreadPullDistancePx] = useState(0);
+  const [dismissUnreadModalOpen, setDismissUnreadModalOpen] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setPresenceNowMs(Date.now()), 30000);
@@ -337,14 +351,23 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const isActivePartnerBlocked = Boolean(
     activeThread && !activeThread.user.isOfficialSupport && blockedIds.includes(activeThread.userId)
   );
+  const isTempBannedForActiveThread = Boolean(
+    isTempBanned && activeThread && !activeThread.user.isOfficialSupport
+  );
   const isComposerLocked = Boolean(
-    (activeThread?.user.isOfficialSupport && isSupportLocked) || isActivePartnerBlocked
+    (activeThread?.user.isOfficialSupport && isSupportLocked) ||
+      isActivePartnerBlocked ||
+      isTempBannedForActiveThread
   );
   const lockNoticeText = isActivePartnerBlocked
     ? t('chatBlockedNotice')
+    : isTempBannedForActiveThread
+    ? 'حسابك مقيد مؤقتاً من إرسال الرسائل في الدردشة الخاصة'
     : t('supportSpamLockNotice');
   const isComposerLockedRef = useRef(isComposerLocked);
   isComposerLockedRef.current = isComposerLocked;
+  const isTempBannedForActiveThreadRef = useRef(isTempBannedForActiveThread);
+  isTempBannedForActiveThreadRef.current = isTempBannedForActiveThread;
   const lockNoticeTextRef = useRef(lockNoticeText);
   lockNoticeTextRef.current = lockNoticeText;
 
@@ -371,6 +394,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     },
     70
   );
+  useRegisterBackHandler(dismissUnreadModalOpen, () => setDismissUnreadModalOpen(false), 71);
   useRegisterBackHandler(showMatchesModal, () => setShowMatchesModal(false), 69);
   useRegisterBackHandler(
     showChatMenu || showPlusMenu || actionMenuMsgId !== null,
@@ -537,7 +561,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     e.preventDefault();
     if (!activeThread) return;
     if (isComposerLockedRef.current) {
-      onToast?.(lockNoticeTextRef.current);
+      if (isTempBannedForActiveThreadRef.current) {
+        onOpenTempBanNotice?.();
+      } else {
+        onToast?.(lockNoticeTextRef.current);
+      }
       return;
     }
     if (!msgInput.trim()) return;
@@ -759,7 +787,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     const targetThread = activeThreadRef.current;
     if (!file || !targetThread) return;
     if (isComposerLockedRef.current) {
-      onToast?.(lockNoticeTextRef.current);
+      if (isTempBannedForActiveThreadRef.current) {
+        onOpenTempBanNotice?.();
+      } else {
+        onToast?.(lockNoticeTextRef.current);
+      }
       return;
     }
 
@@ -829,7 +861,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     const targetThread = activeThreadRef.current;
     if (!file || !targetThread) return;
     if (isComposerLockedRef.current) {
-      onToast?.(lockNoticeTextRef.current);
+      if (isTempBannedForActiveThreadRef.current) {
+        onOpenTempBanNotice?.();
+      } else {
+        onToast?.(lockNoticeTextRef.current);
+      }
       return;
     }
 
@@ -977,7 +1013,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const handleVoiceToggle = () => {
     if (!activeThread) return;
     if (isComposerLockedRef.current) {
-      onToast?.(lockNoticeTextRef.current);
+      if (isTempBannedForActiveThreadRef.current) {
+        onOpenTempBanNotice?.();
+      } else {
+        onToast?.(lockNoticeTextRef.current);
+      }
       return;
     }
     if (!isRecording) {
@@ -1023,6 +1063,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   const handleTriggerCall = (mode: 'voice' | 'video') => {
     if (!activeThread) return;
+    if (isTempBannedForActiveThreadRef.current) {
+      onOpenTempBanNotice?.();
+      return;
+    }
     const targetUser = activeThread.user;
     onRequestCameraMic(() => {
       if (onStartCall) {
@@ -1833,7 +1877,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               )}
               <span className="leading-relaxed">{lockNoticeText}</span>
             </div>
-            {isActivePartnerBlocked && onUnblockUser && (
+            {isActivePartnerBlocked && onUnblockUser ? (
               <button
                 type="button"
                 onClick={() => onUnblockUser(partner.id)}
@@ -1841,7 +1885,15 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               >
                 {t('chatUnblockUser')}
               </button>
-            )}
+            ) : isTempBannedForActiveThread && onOpenTempBanNotice ? (
+              <button
+                type="button"
+                onClick={onOpenTempBanNotice}
+                className="px-2.5 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold shrink-0 transition-colors"
+              >
+                عرض التفاصيل
+              </button>
+            ) : null}
           </div>
         )}
 
@@ -1850,7 +1902,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           onSubmit={(e) => {
             if (isComposerLocked) {
               e.preventDefault();
-              onToast?.(lockNoticeText);
+              if (isTempBannedForActiveThread) {
+                onOpenTempBanNotice?.();
+              } else {
+                onToast?.(lockNoticeText);
+              }
               return;
             }
             if (isRecording) {
@@ -2368,7 +2424,93 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             : -50;
 
           const messagesPane = (
-            <div key="messages-pane" dir={dir} className="w-1/2 h-full overflow-y-auto overscroll-y-contain pb-20">
+            <div
+              key="messages-pane"
+              ref={messagesScrollRef}
+              dir={dir}
+              className="w-1/2 h-full overflow-y-auto overscroll-y-contain pb-20"
+              onTouchStart={(e) => {
+                if (e.touches.length !== 1 || dismissUnreadModalOpen || confirmDialog) {
+                  unreadPullRef.current = null;
+                  return;
+                }
+                const scrollEl = messagesScrollRef.current;
+                if (!scrollEl || scrollEl.scrollTop > 2) {
+                  unreadPullRef.current = null;
+                  return;
+                }
+                const touch = e.touches[0];
+                unreadPullRef.current = {
+                  startX: touch.clientX,
+                  startY: touch.clientY,
+                  locked: null,
+                };
+              }}
+              onTouchMove={(e) => {
+                const pull = unreadPullRef.current;
+                if (!pull || e.touches.length !== 1) return;
+                const scrollEl = messagesScrollRef.current;
+                if (!scrollEl || scrollEl.scrollTop > 2) {
+                  pull.locked = 'ignore';
+                  setUnreadPullDistancePx(0);
+                  return;
+                }
+                const touch = e.touches[0];
+                const dx = touch.clientX - pull.startX;
+                const dy = touch.clientY - pull.startY;
+                if (!pull.locked) {
+                  if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+                  if (dy > 8 && dy > Math.abs(dx) * 1.15) {
+                    pull.locked = 'pull';
+                    if (threadLongPressTimerRef.current) {
+                      clearTimeout(threadLongPressTimerRef.current);
+                      threadLongPressTimerRef.current = null;
+                    }
+                  } else {
+                    pull.locked = 'ignore';
+                    return;
+                  }
+                }
+                if (pull.locked !== 'pull') return;
+                if (dy <= 0) {
+                  setUnreadPullDistancePx(0);
+                  return;
+                }
+                setUnreadPullDistancePx(Math.min(82, Math.round(dy * 0.48)));
+              }}
+              onTouchEnd={() => {
+                const pull = unreadPullRef.current;
+                unreadPullRef.current = null;
+                if (pull?.locked === 'pull' && unreadPullDistancePx >= 48) {
+                  setUnreadPullDistancePx(0);
+                  setDismissUnreadModalOpen(true);
+                  return;
+                }
+                setUnreadPullDistancePx(0);
+              }}
+              onTouchCancel={() => {
+                unreadPullRef.current = null;
+                setUnreadPullDistancePx(0);
+              }}
+            >
+              {unreadPullDistancePx > 0 && (
+                <div
+                  className="flex items-center justify-center overflow-hidden bg-[#FAFAFA] dark:bg-[#121212] transition-[height,opacity] duration-150"
+                  style={{
+                    height: `${unreadPullDistancePx}px`,
+                    opacity: Math.min(1, unreadPullDistancePx / 34),
+                  }}
+                >
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-[#FF6B8B]">
+                    <CheckCheck className="w-4 h-4 shrink-0" />
+                    <span>
+                      {unreadPullDistancePx >= 48
+                        ? 'اتركه لتجاهل الرسائل غير المقروءة'
+                        : 'اسحب للأسفل لتجاهل الرسائل غير المقروءة'}
+                    </span>
+                  </div>
+                </div>
+              )}
               <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
                 {visibleThreads.map((thread) => {
                   const clearThreadLongPress = () => {
@@ -2785,6 +2927,51 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 className="flex-1 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-bold leading-snug"
               >
                 {t('cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pull-to-Dismiss Unread Messages Confirmation Modal */}
+      {dismissUnreadModalOpen && (
+        <div
+          dir={dir}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setDismissUnreadModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-[340px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 text-center shadow-2xl border border-neutral-100 dark:border-neutral-800 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center">
+              <CheckCheck className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-extrabold text-neutral-900 dark:text-white">
+                تجاهل الرسائل غير المقروءة
+              </h3>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                هل تريد تعيين جميع الرسائل كمقروءة وإخفاء إشعارات الرسائل غير المقروءة؟
+              </p>
+            </div>
+            <div className="pt-1 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDismissUnreadModalOpen(false);
+                  void onDismissAllUnread?.();
+                }}
+                className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold transition-colors"
+              >
+                نعم
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissUnreadModalOpen(false)}
+                className="flex-1 py-2.5 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 text-xs font-bold transition-colors"
+              >
+                لا
               </button>
             </div>
           </div>

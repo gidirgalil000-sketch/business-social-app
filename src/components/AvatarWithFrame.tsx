@@ -11,6 +11,7 @@ interface AvatarWithFrameProps {
   online?: boolean;
   showOfflineDot?: boolean;
   isOfficialSupport?: boolean;
+  animatedVipFrame?: boolean;
   className?: string;
 }
 
@@ -45,6 +46,7 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   online = false,
   showOfflineDot = false,
   isOfficialSupport = false,
+  animatedVipFrame = true,
   className = '',
 }) => {
   const [imgError, setImgError] = useState(false);
@@ -60,13 +62,13 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   const frameRingClass = (() => {
     if (!isOfficialSupport) {
       if (vipTier === 'ultimate') {
-        return 'p-[2.5px] bg-gradient-to-tr from-amber-500 via-yellow-200 to-amber-600 ring-2 ring-amber-400/55 shadow-[0_0_10px_rgba(245,158,11,0.35)]';
+        return 'p-[3px] shadow-[0_0_14px_rgba(245,158,11,0.45)]';
       }
       if (vipTier === 'svip') {
-        return 'p-[2.5px] bg-gradient-to-tr from-orange-500 via-rose-400 to-red-600 ring-2 ring-rose-500/40 shadow-[0_0_8px_rgba(244,63,94,0.28)]';
+        return 'p-[3px] shadow-[0_0_12px_rgba(244,63,94,0.35)]';
       }
       if (vipTier === 'vip') {
-        return 'p-[2.5px] bg-gradient-to-tr from-emerald-500 via-lime-300 to-teal-500 ring-1 ring-emerald-400/50 shadow-xs';
+        return 'p-[2.5px] shadow-[0_0_8px_rgba(16,185,129,0.28)]';
       }
     }
 
@@ -86,8 +88,16 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
     }
   })();
 
+  const vipGradientClass =
+    vipTier === 'ultimate'
+      ? 'bg-[conic-gradient(from_0deg,#f59e0b,#fef08a,#d97706,#fbbf24,#f59e0b)]'
+      : vipTier === 'svip'
+      ? 'bg-[conic-gradient(from_0deg,#f97316,#fb7185,#e11d48,#f43f5e,#f97316)]'
+      : 'bg-[conic-gradient(from_0deg,#10b981,#bef264,#14b8a6,#34d399,#10b981)]';
+
   const showGoldCrownAccent =
     !isOfficialSupport && (vipTier === 'ultimate' || (vipTier === 'none' && frame === 'gold-crown'));
+  const showSvipSparkAccent = !isOfficialSupport && vipTier === 'svip';
   const showDiamondAccent =
     !isOfficialSupport && vipTier === 'none' && frame === 'royal-diamond';
 
@@ -96,8 +106,13 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   return (
     <div className={`relative inline-flex shrink-0 items-center justify-center ${className}`}>
       {showGoldCrownAccent && (
-        <span className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-amber-400 drop-shadow">
+        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 text-amber-400 drop-shadow">
           <Crown className="w-3.5 h-3.5 fill-amber-400 stroke-amber-700" strokeWidth={1.8} />
+        </span>
+      )}
+      {showSvipSparkAccent && (
+        <span className="absolute -top-1.5 -left-1 z-10 text-rose-500 drop-shadow animate-vip-frame-pulse">
+          <Sparkles className="w-3 h-3 fill-amber-300 text-rose-500" />
         </span>
       )}
       {showDiamondAccent && (
@@ -106,9 +121,30 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
         </span>
       )}
 
-      <div className={`rounded-full ${frameRingClass}`}>
+      {hasVipTierFrame && animatedVipFrame && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-[2px] rounded-full opacity-45 blur-[2px] animate-vip-frame-pulse ${
+            vipTier === 'ultimate'
+              ? 'bg-amber-400/50'
+              : vipTier === 'svip'
+              ? 'bg-rose-500/45'
+              : 'bg-emerald-400/40'
+          }`}
+        />
+      )}
+
+      <div className={`relative rounded-full overflow-hidden ${frameRingClass}`}>
+        {hasVipTierFrame && (
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 rounded-full ${vipGradientClass} ${
+              animatedVipFrame ? 'animate-vip-frame-spin' : ''
+            }`}
+          />
+        )}
         <div
-          className={`rounded-full ${
+          className={`relative z-[1] rounded-full ${
             hasVipTierFrame ? 'p-[1.5px] bg-white dark:bg-[#1E1E1E]' : ''
           }`}
         >
@@ -142,12 +178,12 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
 
       {online === true ? (
         <span
-          className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#1E1E1E]"
+          className="absolute bottom-0.5 right-0.5 z-10 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#1E1E1E]"
           title="متصل الآن"
         />
       ) : showOfflineDot ? (
         <span
-          className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-neutral-400 border-2 border-white dark:border-[#1E1E1E]"
+          className="absolute bottom-0.5 right-0.5 z-10 w-3 h-3 rounded-full bg-neutral-400 border-2 border-white dark:border-[#1E1E1E]"
           title="غير متصل"
         />
       ) : null}

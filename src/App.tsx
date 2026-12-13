@@ -114,6 +114,8 @@ import {
   deleteSentBottleInFirestore,
   emptySuperstarStage,
   ensureFirestoreChatThread,
+  fetchDiscoverableUsersOnce,
+  fetchPublicGroupsOnce,
   fetchUserProfile,
   formatBottleDateTimeArabic,
   formatVisitTimeArabic,
@@ -227,6 +229,11 @@ import {
   unlockAudioContext,
 } from './utils/soundAndNotifications';
 import {
+  DEFAULT_TEMP_BAN_REASON,
+  formatRemainingHoursMinutes,
+  isUserTempChatBanned,
+} from './utils/tempBan';
+import {
   MapPin,
   MessageCircle,
   LayoutGrid,
@@ -236,6 +243,8 @@ import {
   Ban,
   LogOut,
   X,
+  Clock,
+  ShieldAlert,
 } from 'lucide-react';
 
 interface GlobalBackHandlersProps {
@@ -245,6 +254,8 @@ interface GlobalBackHandlersProps {
   onDismissIncomingCall: () => void;
   hasActiveCall: boolean;
   onDismissActiveCall: () => void;
+  hasTempBanModal: boolean;
+  onDismissTempBanModal: () => void;
   adminOpen: boolean;
   onCloseAdmin: () => void;
   leaderboardOpen: boolean;
@@ -258,6 +269,8 @@ const GlobalBackHandlers: React.FC<GlobalBackHandlersProps> = ({
   onDismissIncomingCall,
   hasActiveCall,
   onDismissActiveCall,
+  hasTempBanModal,
+  onDismissTempBanModal,
   adminOpen,
   onCloseAdmin,
   leaderboardOpen,
@@ -266,6 +279,7 @@ const GlobalBackHandlers: React.FC<GlobalBackHandlersProps> = ({
   useRegisterBackHandler(hasPermissionModal, onDismissPermissionModal, 100);
   useRegisterBackHandler(hasIncomingCall, onDismissIncomingCall, 99);
   useRegisterBackHandler(hasActiveCall, onDismissActiveCall, 98);
+  useRegisterBackHandler(hasTempBanModal, onDismissTempBanModal, 96);
   useRegisterBackHandler(adminOpen, onCloseAdmin, 76);
   useRegisterBackHandler(leaderboardOpen, onCloseLeaderboard, 75);
   return null;
@@ -444,7 +458,15 @@ export default function App() {
   const realUsersRef = useRef(realUsers);
   realUsersRef.current = realUsers;
   const [activeRealMessages, setActiveRealMessages] = useState<ChatMessage[]>([]);
-  const [seenChatTimestamps, setSeenChatTimestamps] = useState<Record<string, number>>({});
+  const [nearbyRefreshTick, setNearbyRefreshTick] = useState(0);
+  const [seenChatTimestamps, setSeenChatTimestamps] = useState<Record<string, number>>((): Record<string, number> => {
+    try {
+      const savedSupportMs = Number(localStorage.getItem('linda_seen_support_ms') || '0');
+      return savedSupportMs > 0 ? { 'c-support': savedSupportMs } : {};
+    } catch {
+      return {};
+    }
+  });
   const [realLikedIds, setRealLikedIds] = useState<string[]>([]);
   const [giftTxs, setGiftTxs] = useState<GiftTxRecord[]>([]);
   const [demoGiftTxs, setDemoGiftTxs] = useState<GiftTxRecord[]>([]);
@@ -560,6 +582,9 @@ export default function App() {
   const [demoSupportAnnouncements, setDemoSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
   const [demoSupportThreadState, setDemoSupportThreadState] = useState<SupportThreadState | null>(null);
   const [supportLockTick, setSupportLockTick] = useState(0);
+  const [tempBanNowMs, setTempBanNowMs] = useState(() => Date.now());
+  const [tempBanModalOpen, setTempBanModalOpen] = useState(false);
+  const shownTempBanUntilRef = useRef<number | null>(null);
 
   // Superstar 3-tier stage seats (loaded live from Firestore)
   const [superstarStage, setSuperstarStage] = useState<SuperstarStageState>(() =>
@@ -894,7 +919,13 @@ export default function App() {
   const isRealAdmin = Boolean(
     authMode === 'firebase' && isFirebaseAdminEmail(auth.currentUser?.email)
   );
-  const canAccessAdmin = isRealAdmin || authMode === 'demo';
+  const canAccessAdmin = isRealAdmin;
+
+  useEffect(() => {
+    if (!canAccessAdmin && adminOpen) {
+      setAdminOpen(false);
+    }
+  }, [canAccessAdmin, adminOpen]);
   const activeSupportThreadState =
     authMode === 'firebase' ? realSupportThreadState : demoSupportThreadState;
   const isSupportLocked = useMemo(() => {
@@ -1654,6 +1685,45 @@ export default function App() {
     }
   }, [activeTab, currentUser?.id, currentUser?.isCustomLocation, permissions.location, syncCurrentUserLocation]);
 
+  const handleRefreshNearby = useCallback(async () => {
+    const activeUser = currentUserRef.current;
+    const nowMs = Date.now();
+
+    if (authModeRef.current === 'firebase' && activeUser?.id) {
+      void setUserPresenceInFirestore(activeUser.id, true).catch(() => {});
+
+      if (!activeUser.isCustomLocation && permissions.location === 'granted') {
+        lastLocationSyncMsRef.current = 0;
+        syncCurrentUserLocation({ interactive: false });
+      }
+
+      const [freshUsers, freshGroups] = await Promise.all([
+        fetchDiscoverableUsersOnce(activeUser.id).catch(() => null),
+        fetchPublicGroupsOnce(activeUser.id).catch(() => null),
+      ]);
+
+      if (freshUsers) {
+        setRealUsers(freshUsers);
+      }
+      if (freshGroups) {
+        setRealGroups(freshGroups);
+      }
+    }
+
+    setCurrentUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            online: true,
+            isOnline: true,
+            lastSeenMs: nowMs,
+            lastActiveMs: nowMs,
+          }
+        : prev
+    );
+    setNearbyRefreshTick((n) => n + 1);
+  }, [permissions.location, syncCurrentUserLocation]);
+
   const handleConfirmCustomMapLocation = useCallback(
     async (coords: {
       latitude: number;
@@ -2000,6 +2070,7 @@ export default function App() {
       currentUser?.countryCode,
       currentUser?.countryNameAr,
       currentUser?.isCustomLocation,
+      nearbyRefreshTick,
     ]
   );
 
@@ -2135,6 +2206,7 @@ export default function App() {
       };
       const isUnread =
         c.lastSenderId !== currentUser.id &&
+        c.lastMessageStatus !== 'read' &&
         (seenChatTimestamps[c.chatId] || 0) < c.updatedAtMs &&
         activeThreadId !== c.chatId;
 
@@ -2212,6 +2284,12 @@ export default function App() {
       receivedGiftsCount: stats.receivedGiftsCount,
     };
   }, [currentUser, activeGiftTxs]);
+
+  const isTempBanned = isUserTempChatBanned(effectiveCurrentUser, tempBanNowMs, isRealAdmin);
+  const isTempBannedNow = useCallback(
+    () => isUserTempChatBanned(currentUserRef.current, Date.now(), isRealAdmin),
+    [isRealAdmin]
+  );
 
   // Total unread badge across visible threads
   const totalUnreadCount = useMemo(() => {
@@ -2528,13 +2606,59 @@ export default function App() {
 
   const handleSelectThread = (threadId: string | null) => {
     if (threadId) {
-      setSeenChatTimestamps((prev) => ({ ...prev, [threadId]: Date.now() }));
+      const nowMs = Date.now();
+      setSeenChatTimestamps((prev) => ({ ...prev, [threadId]: nowMs }));
+      if (threadId === 'c-support') {
+        try {
+          localStorage.setItem('linda_seen_support_ms', String(nowMs));
+        } catch {
+          // Ignore storage failure
+        }
+      }
       setLocalThreads((prev) =>
         prev.map((t) => (t.id === threadId ? { ...t, unreadCount: 0 } : t))
       );
     }
     setActiveThreadId(threadId);
   };
+
+  const handleDismissAllUnread = useCallback(async () => {
+    const readAtMs = Date.now() + 5000;
+    const updates: Record<string, number> = {
+      'c-support': readAtMs,
+    };
+
+    try {
+      localStorage.setItem('linda_seen_support_ms', String(readAtMs));
+    } catch {
+      // Ignore storage failure
+    }
+
+    threads.forEach((th) => {
+      updates[th.id] = readAtMs;
+    });
+
+    realChatSummariesRef.current.forEach((c) => {
+      updates[c.chatId] = Math.max(readAtMs, (c.updatedAtMs || 0) + 1);
+    });
+
+    setSeenChatTimestamps((prev) => ({ ...prev, ...updates }));
+    setLocalThreads((prev) =>
+      prev.map((t) => (t.unreadCount > 0 ? { ...t, unreadCount: 0 } : t))
+    );
+
+    const uid = currentUserRef.current?.id;
+    if (authModeRef.current === 'firebase' && uid) {
+      const unreadChats = realChatSummariesRef.current.filter(
+        (c) => c.lastSenderId !== uid && c.lastMessageStatus !== 'read'
+      );
+      await Promise.allSettled(
+        unreadChats.map((c) => markChatMessagesReadFirestore(c.chatId, uid))
+      );
+    }
+
+    showToast('تم تجاهل الرسائل غير المقروءة');
+  }, [showToast, threads]);
 
   const handleTypingChange = useCallback((threadId: string, isTyping: boolean) => {
     const uid = currentUserRef.current?.id;
@@ -2564,6 +2688,12 @@ export default function App() {
     const isSupportTarget = Boolean(
       targetThread?.user.isOfficialSupport || threadId === 'c-support'
     );
+
+    if (!isSupportTarget && isTempBannedNow()) {
+      setTempBanNowMs(Date.now());
+      setTempBanModalOpen(true);
+      return;
+    }
 
     if (isSupportTarget) {
       if (isSupportLocked) {
@@ -2856,6 +2986,11 @@ export default function App() {
     topicTag: string
   ): Promise<VoiceChatRoom | null> => {
     if (!effectiveCurrentUser) return null;
+    if (isTempBannedNow()) {
+      setTempBanNowMs(Date.now());
+      setTempBanModalOpen(true);
+      return null;
+    }
     if (authMode === 'firebase') {
       try {
         const created = await createVoiceRoomInFirestore(effectiveCurrentUser, { name, topicTag });
@@ -3001,6 +3136,19 @@ export default function App() {
     options?: VoiceRoomSeatToggleOptions
   ): Promise<boolean> => {
     if (!effectiveCurrentUser) return false;
+    const activeRoomsList = authMode === 'firebase' ? realVoiceRooms : demoVoiceRooms;
+    const matchedRoom = activeRoomsList.find((r) => r.id === roomId);
+    const matchedSeat = matchedRoom?.seats.find((s) => s.seatIndex === seatIndex);
+    const isLeavingOwnSeat = Boolean(
+      matchedSeat &&
+        ((matchedSeat.userId && matchedSeat.userId === effectiveCurrentUser.id) ||
+          matchedSeat.userName === effectiveCurrentUser.name)
+    );
+    if (!isLeavingOwnSeat && isTempBannedNow()) {
+      setTempBanNowMs(Date.now());
+      setTempBanModalOpen(true);
+      return false;
+    }
     if (authMode === 'firebase') {
       const res = await toggleVoiceRoomSeatInFirestore(
         roomId,
@@ -3207,6 +3355,11 @@ export default function App() {
 
   const handleToggleVoiceMute = (roomId: string) => {
     if (!effectiveCurrentUser) return;
+    if (isTempBannedNow()) {
+      setTempBanNowMs(Date.now());
+      setTempBanModalOpen(true);
+      return;
+    }
     if (authMode === 'firebase') {
       void toggleVoiceRoomSeatMuteInFirestore(roomId, effectiveCurrentUser);
       return;
@@ -3268,6 +3421,11 @@ export default function App() {
     giftMeta?: VoiceRoomGiftMeta
   ): Promise<void> => {
     if (!effectiveCurrentUser || !text.trim()) return;
+    if (isTempBannedNow()) {
+      setTempBanNowMs(Date.now());
+      setTempBanModalOpen(true);
+      return;
+    }
     if (authMode === 'firebase') {
       await sendVoiceRoomMessageFirestore(roomId, effectiveCurrentUser, text, replyTo, giftMeta);
       return;
@@ -3326,6 +3484,11 @@ export default function App() {
     if (!currentUser) return;
     if (targetUser.isOfficialSupport) {
       showToast('حساب الدعم الرسمي متاح للرسائل النصية والصوتية فقط');
+      return;
+    }
+    if (isTempBannedNow()) {
+      setTempBanNowMs(Date.now());
+      setTempBanModalOpen(true);
       return;
     }
     if (blockedIds.includes(targetUser.id)) {
@@ -4087,6 +4250,63 @@ export default function App() {
     Boolean(effectiveCurrentUser) &&
     !(effectiveCurrentUser?.isBanned && !isRealAdmin);
 
+  // Automatic expiration timer & live countdown refresh for temporary chat/voice ban
+  const activeTempBanUntilMs = effectiveCurrentUser?.chatBanUntilMs ?? null;
+  useEffect(() => {
+    if (isRealAdmin || !activeTempBanUntilMs || activeTempBanUntilMs <= Date.now()) {
+      return;
+    }
+    const remainingMs = activeTempBanUntilMs - Date.now();
+    const expireTimer = window.setTimeout(() => {
+      setTempBanNowMs(Date.now());
+    }, Math.min(remainingMs + 50, 2147483647));
+
+    const tickInterval = window.setInterval(() => {
+      setTempBanNowMs(Date.now());
+    }, 30000);
+
+    return () => {
+      window.clearTimeout(expireTimer);
+      window.clearInterval(tickInterval);
+    };
+  }, [activeTempBanUntilMs, isRealAdmin]);
+
+  // Auto-open official notice when restriction starts, and auto-lift cleanly when expired or removed
+  useEffect(() => {
+    if (!isInMainShell || !effectiveCurrentUser) {
+      setTempBanModalOpen(false);
+      return;
+    }
+    if (isTempBanned && typeof effectiveCurrentUser.chatBanUntilMs === 'number') {
+      if (shownTempBanUntilRef.current !== effectiveCurrentUser.chatBanUntilMs) {
+        shownTempBanUntilRef.current = effectiveCurrentUser.chatBanUntilMs;
+        setTempBanNowMs(Date.now());
+        setTempBanModalOpen(true);
+      }
+      return;
+    }
+    if (shownTempBanUntilRef.current !== null) {
+      shownTempBanUntilRef.current = null;
+      setTempBanModalOpen(false);
+      showToast('انتهت مدة التقييد المؤقت، يمكنك الآن الدردشة والمشاركة في الغرف الصوتية');
+    }
+  }, [isInMainShell, isTempBanned, effectiveCurrentUser, showToast]);
+
+  // Automatically remove restricted user from any occupied voice room mic seat
+  useEffect(() => {
+    if (authMode !== 'firebase' || !isTempBanned || !effectiveCurrentUser) return;
+    realVoiceRooms.forEach((room) => {
+      const seated = room.seats.some(
+        (s) =>
+          (s.userId && s.userId === effectiveCurrentUser.id) ||
+          s.userName === effectiveCurrentUser.name
+      );
+      if (seated) {
+        void leaveVoiceRoomSeatsInFirestore(room.id, effectiveCurrentUser);
+      }
+    });
+  }, [authMode, isTempBanned, effectiveCurrentUser, realVoiceRooms]);
+
   return (
     <BackNavigationProvider
       activeTab={isInMainShell ? activeTab : 'nearby'}
@@ -4436,6 +4656,8 @@ export default function App() {
         }}
         hasActiveCall={activeCall !== null}
         onDismissActiveCall={handleEndActiveCall}
+        hasTempBanModal={tempBanModalOpen}
+        onDismissTempBanModal={() => setTempBanModalOpen(false)}
         adminOpen={adminOpen}
         onCloseAdmin={() => setAdminOpen(false)}
         leaderboardOpen={leaderboardOpen}
@@ -4455,6 +4677,7 @@ export default function App() {
               giftModalUser ||
               leaderboardOpen ||
               adminOpen ||
+              tempBanModalOpen ||
               activeCall ||
               incomingCall ||
               pendingPermissionModal
@@ -4552,6 +4775,7 @@ export default function App() {
               onRequestLocationPermission={() => syncCurrentUserLocation({ interactive: true })}
               onConfirmCustomLocation={handleConfirmCustomMapLocation}
               onResetToRealGps={handleResetToRealGpsLocation}
+              onRefreshNearby={handleRefreshNearby}
               onSelectUser={handleSelectProfileUser}
               onCreateGroup={handleCreateGroup}
               onJoinGroup={handleJoinGroup}
@@ -4655,6 +4879,12 @@ export default function App() {
               friendIds={friendIds}
               onToggleFriend={handleToggleFriend}
               isSupportLocked={isSupportLocked}
+              isTempBanned={isTempBanned}
+              onDismissAllUnread={handleDismissAllUnread}
+              onOpenTempBanNotice={() => {
+                setTempBanNowMs(Date.now());
+                setTempBanModalOpen(true);
+              }}
             />
           )}
 
@@ -4687,6 +4917,11 @@ export default function App() {
               onSendVoiceRoomMessage={handleSendVoiceRoomMessage}
               onSendVoiceRoomGift={handleSendGift}
               onIncomingGiftCelebration={triggerGiftCelebration}
+              isTempVoiceBanned={isTempBanned}
+              onOpenTempBanNotice={() => {
+                setTempBanNowMs(Date.now());
+                setTempBanModalOpen(true);
+              }}
               onUpdateBottleGenderPreference={async (pref: BottleGenderPreference) => {
                 if (authMode === 'firebase') {
                   await updateBottleGenderPreferenceInFirestore(
@@ -5146,7 +5381,7 @@ export default function App() {
               onToast={showToast}
               canAccessAdmin={canAccessAdmin}
               isDemoMode={authMode === 'demo'}
-              onOpenAdminDashboard={() => setAdminOpen(true)}
+              onOpenAdminDashboard={canAccessAdmin ? () => setAdminOpen(true) : undefined}
               soundEnabled={soundEnabled}
               onToggleSound={handleToggleSound}
               browserNotifPermission={browserNotifPermission}
@@ -5455,6 +5690,44 @@ export default function App() {
                   : `تم فك الحظر عن ${user.name}`
               );
             }}
+            onSetTempChatBan={(user, durationHours) => {
+              const untilMs =
+                durationHours === null
+                  ? null
+                  : Date.now() + durationHours * 60 * 60 * 1000;
+              const reason = durationHours === null ? null : DEFAULT_TEMP_BAN_REASON;
+              if (authMode === 'firebase') {
+                void adminUpdateUserInFirestore(user.id, {
+                  chatBanUntilMs: untilMs,
+                  chatBanReason: reason,
+                }).catch(() => {
+                  showToast('تعذّر تحديث حالة الحظر المؤقت في قاعدة البيانات');
+                });
+              } else {
+                setDemoUsersState((prev) =>
+                  prev.map((x) =>
+                    x.id === user.id
+                      ? {
+                          ...x,
+                          chatBanUntilMs: untilMs,
+                          chatBanReason: reason || undefined,
+                        }
+                      : x
+                  )
+                );
+              }
+              if (durationHours === null) {
+                showToast(`تم فك تقييد الدردشة والصوت عن ${user.name} فوراً`);
+              } else {
+                const durationLabel =
+                  durationHours === 24
+                    ? '24 ساعة'
+                    : durationHours === 72
+                    ? '3 أيام'
+                    : '7 أيام';
+                showToast(`تم تقييد ${user.name} من الدردشة والصوت لمدة ${durationLabel}`);
+              }
+            }}
             onBanFromReport={(rep) => {
               if (authMode === 'firebase') {
                 const target = adminRealUsers.find((u) => u.id === rep.reportedUserId);
@@ -5609,6 +5882,65 @@ export default function App() {
           onAllow={handlePermissionAllow}
           onSkip={handlePermissionSkip}
         />
+
+        {/* Official Temporary Chat & Voice Restriction Alert Modal */}
+        {tempBanModalOpen && isTempBanned && effectiveCurrentUser.chatBanUntilMs && (
+          <div
+            dir={dir}
+            className="fixed inset-0 z-[88] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          >
+            <div className="w-full max-w-[355px] bg-white dark:bg-[#1E1E1E] rounded-3xl shadow-2xl border border-amber-200 dark:border-amber-900/50 p-5 text-center space-y-3.5">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-500 flex items-center justify-center border border-amber-200 dark:border-amber-800/50">
+                <ShieldAlert className="w-7 h-7" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-extrabold text-neutral-900 dark:text-white">
+                  حسابك مقيد مؤقتاً
+                </h3>
+                <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                  {effectiveCurrentUser.chatBanReason || DEFAULT_TEMP_BAN_REASON}
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 px-3.5 py-2.5 flex items-center justify-center gap-2 text-amber-800 dark:text-amber-300">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span className="text-xs font-extrabold tabular-nums">
+                  الوقت المتبقي لفك التقييد:{' '}
+                  {formatRemainingHoursMinutes(effectiveCurrentUser.chatBanUntilMs, tempBanNowMs).label}
+                </span>
+              </div>
+
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                يمكنك الاستمرار في تصفح التطبيق بحرية، وسيتم فك القيود عن الدردشة الخاصة والغرف الصوتية تلقائياً فور انتهاء المدة.
+              </p>
+
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setTempBanModalOpen(false)}
+                  className="w-full py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold transition-colors"
+                >
+                  حسناً، فهمت
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTempBanModalOpen(false);
+                    setSelectedProfileUser(null);
+                    setActiveGroupId(null);
+                    setActiveTab('chat');
+                    setChatSubTab('messages');
+                    setActiveThreadId('c-support');
+                  }}
+                  className="w-full py-2 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 text-xs font-bold transition-colors"
+                >
+                  التواصل مع الدعم (Support)
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Clickable In-App Top Message Notification Banner */}
         {inAppNotifBanner && (

@@ -44,7 +44,38 @@ import {
   Lock,
   MapPin,
   Loader2,
+  RefreshCw,
 } from 'lucide-react';
+
+const SocialPlatformIcon: React.FC<{ platform: 'instagram' | 'snapchat' | 'tiktok' | 'x' }> = ({
+  platform,
+}) => {
+  if (platform === 'instagram') {
+    return <Instagram className="w-3.5 h-3.5 text-pink-500 shrink-0" />;
+  }
+  if (platform === 'snapchat') {
+    return (
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-amber-500 shrink-0" fill="currentColor">
+        <path d="M12 2.5c-3.1 0-5.4 2.2-5.4 5.4v1.7c-.6.2-1.3.1-1.7.5-.3.4-.1 1 .4 1.3.7.4 1.2.8.8 1.7-.5 1.1-1.9 2.2-3.4 2.6-.4.1-.6.5-.5.9.2.6.9.9 1.9 1.1.4.1.6.4.7.8.2.5.7.6 1.3.5.9-.2 1.7.2 2.7.9 1 .7 2 1.4 3.2 1.4s2.2-.7 3.2-1.4c1-.7 1.8-1.1 2.7-.9.6.1 1.1 0 1.3-.5.1-.4.3-.7.7-.8 1-.2 1.7-.5 1.9-1.1.1-.4-.1-.8-.5-.9-1.5-.4-2.9-1.5-3.4-2.6-.4-.9.1-1.3.8-1.7.5-.3.7-.9.4-1.3-.4-.4-1.1-.3-1.7-.5V7.9c0-3.2-2.3-5.4-5.4-5.4z" />
+      </svg>
+    );
+  }
+  if (platform === 'tiktok') {
+    return (
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-neutral-800 dark:text-neutral-200 shrink-0" fill="currentColor">
+        <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.29 0 .58.04.86.12V9.4a6.33 6.33 0 0 0-.86-.06A6.34 6.34 0 0 0 3.14 15.7 6.34 6.34 0 0 0 9.48 22a6.34 6.34 0 0 0 6.34-6.34V8.81a8.26 8.26 0 0 0 4.77 1.5V6.86c-.34 0-.67-.06-1-.17z" />
+      </svg>
+    );
+  }
+  if (platform === 'x') {
+    return (
+      <svg viewBox="0 0 24 24" className="w-3 h-3 text-neutral-700 dark:text-neutral-300 shrink-0" fill="currentColor">
+        <path d="M18.24 2H21l-6.56 7.5L22 22h-6.06l-4.74-6.2L5.77 22H3l7.02-8.02L2 2h6.21l4.29 5.66L18.24 2zm-1.06 18h1.52L7.1 3.9H5.47L17.18 20z" />
+      </svg>
+    );
+  }
+  return <Share2 className="w-3 h-3 text-amber-500 shrink-0" />;
+};
 
 interface NearbyScreenProps {
   currentUser: UserProfile;
@@ -56,6 +87,7 @@ interface NearbyScreenProps {
   locationPermission?: PermissionState['location'];
   isSyncingLocation?: boolean;
   onRequestLocationPermission?: () => void;
+  onRefreshNearby?: () => Promise<void> | void;
   onConfirmCustomLocation?: (coords: {
     latitude: number;
     longitude: number;
@@ -115,6 +147,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   locationPermission = 'prompt',
   isSyncingLocation = false,
   onRequestLocationPermission,
+  onRefreshNearby,
   onConfirmCustomLocation,
   onResetToRealGps,
   onSelectUser,
@@ -161,6 +194,35 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   const [nearbyLocationPickerOpen, setNearbyLocationPickerOpen] = useState(false);
   const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
   const hasActiveBackHandlers = useHasActiveBackHandlers();
+
+  // Pull-to-refresh state across (قريبون، مجموعات، VIP)
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const pullTouchRef = useRef<{
+    startX: number;
+    startY: number;
+    locked: 'pull' | 'ignore' | null;
+  } | null>(null);
+  const [pullDistancePx, setPullDistancePx] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const triggerPullRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    setPullDistancePx(58);
+    setPresenceNowMs(Date.now());
+    try {
+      await Promise.all([
+        Promise.resolve(onRefreshNearby?.()),
+        new Promise((resolve) => window.setTimeout(resolve, 650)),
+      ]);
+    } catch {
+      // ignore refresh failures
+    } finally {
+      setPresenceNowMs(Date.now());
+      setIsRefreshing(false);
+      setPullDistancePx(0);
+    }
+  };
 
   useEffect(() => {
     const id = window.setInterval(() => setPresenceNowMs(Date.now()), 30000);
@@ -336,13 +398,25 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   }, [users, blockedIds]);
 
   const groupedByRegion = useMemo(() => {
-    const map: Record<string, NearbyGroup[]> = {};
+    const map: Record<string, { minDistanceKm: number; items: NearbyGroup[] }> = {};
     groups.forEach((g) => {
-      if (!map[g.regionHeader]) map[g.regionHeader] = [];
-      map[g.regionHeader].push(g);
+      const key = g.regionHeader || t('nearbyGroupsTab');
+      const dist = Number.isFinite(g.distanceKm) ? Math.max(0, g.distanceKm) : 0;
+      if (!map[key]) {
+        map[key] = { minDistanceKm: dist, items: [] };
+      } else {
+        map[key].minDistanceKm = Math.min(map[key].minDistanceKm, dist);
+      }
+      map[key].items.push(g);
     });
-    return Object.entries(map);
-  }, [groups]);
+    return Object.entries(map)
+      .map(([region, bucket]) => ({
+        region,
+        minDistanceKm: bucket.minDistanceKm,
+        items: [...bucket.items].sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0)),
+      }))
+      .sort((a, b) => a.minDistanceKm - b.minDistanceKm);
+  }, [groups, t]);
 
   const handleApplyBasicFilters = () => {
     setAppliedFilters(filters);
@@ -563,8 +637,101 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden pb-20">
+      {/* Main Content with Pull-to-Refresh */}
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-y-auto overflow-x-hidden pb-20"
+        onTouchStart={(e) => {
+          if (e.touches.length !== 1 || isRefreshing) {
+            pullTouchRef.current = null;
+            return;
+          }
+          const scrollEl = scrollContainerRef.current;
+          if (!scrollEl || scrollEl.scrollTop > 2) {
+            pullTouchRef.current = null;
+            return;
+          }
+          const touch = e.touches[0];
+          pullTouchRef.current = {
+            startX: touch.clientX,
+            startY: touch.clientY,
+            locked: null,
+          };
+        }}
+        onTouchMove={(e) => {
+          const pull = pullTouchRef.current;
+          if (!pull || isRefreshing || e.touches.length !== 1) return;
+          const scrollEl = scrollContainerRef.current;
+          if (!scrollEl || scrollEl.scrollTop > 2) {
+            pull.locked = 'ignore';
+            setPullDistancePx(0);
+            return;
+          }
+          const touch = e.touches[0];
+          const dx = touch.clientX - pull.startX;
+          const dy = touch.clientY - pull.startY;
+          if (!pull.locked) {
+            if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+            if (dy > 8 && dy > Math.abs(dx) * 1.15) {
+              pull.locked = 'pull';
+            } else {
+              pull.locked = 'ignore';
+              return;
+            }
+          }
+          if (pull.locked !== 'pull') return;
+          if (dy <= 0) {
+            setPullDistancePx(0);
+            return;
+          }
+          const damped = Math.min(84, Math.round(dy * 0.48));
+          setPullDistancePx(damped);
+        }}
+        onTouchEnd={() => {
+          const pull = pullTouchRef.current;
+          pullTouchRef.current = null;
+          if (isRefreshing) return;
+          if (pull?.locked === 'pull' && pullDistancePx >= 52) {
+            void triggerPullRefresh();
+          } else {
+            setPullDistancePx(0);
+          }
+        }}
+        onTouchCancel={() => {
+          pullTouchRef.current = null;
+          if (!isRefreshing) setPullDistancePx(0);
+        }}
+      >
+        {(pullDistancePx > 0 || isRefreshing) && (
+          <div
+            className="flex flex-col items-center justify-center overflow-hidden bg-[#FAFAFA] dark:bg-[#121212] transition-[height,opacity] duration-200 ease-out"
+            style={{
+              height: `${isRefreshing ? 58 : pullDistancePx}px`,
+              opacity: isRefreshing ? 1 : Math.min(1, pullDistancePx / 36),
+            }}
+          >
+            <div className="flex items-center gap-2 py-2">
+              {isRefreshing ? (
+                <span
+                  aria-label="جاري التحديث"
+                  className="w-5 h-5 rounded-full border-2 border-[#FF6B8B]/25 border-t-[#FF6B8B] animate-spin"
+                />
+              ) : (
+                <RefreshCw
+                  className="w-4 h-4 text-[#FF6B8B] transition-transform duration-100"
+                  style={{ transform: `rotate(${Math.min(320, pullDistancePx * 4)}deg)` }}
+                />
+              )}
+              <span className="text-[11px] font-bold text-[#FF6B8B]">
+                {isRefreshing
+                  ? 'جاري تحديث القائمة...'
+                  : pullDistancePx >= 52
+                  ? 'اتركه للتحديث'
+                  : 'اسحب للأسفل للتحديث'}
+              </span>
+            </div>
+          </div>
+        )}
         <div
           key={subTab}
           className={`min-h-full ${
@@ -746,23 +913,32 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         <AgeGenderBadge gender={user.gender} age={user.age} />
                       </div>
 
-                      {user.socialLinks.length > 0 && (
-                        <div className="mt-1 flex items-center gap-2 text-neutral-400">
-                          {user.socialLinks.map((s) => (
-                            <span
-                              key={s.platform}
-                              className="inline-flex items-center gap-0.5 text-[10px] text-neutral-500 dark:text-neutral-400"
-                            >
-                              {s.platform === 'instagram' ? (
-                                <Instagram className="w-3 h-3 text-pink-500" />
-                              ) : (
-                                <Share2 className="w-3 h-3 text-amber-500" />
-                              )}
-                              <span>{s.handle}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      {(() => {
+                        const socialItems = [...(user.socialLinks || [])];
+                        if (
+                          user.linkedAccounts?.tiktokHandle &&
+                          !socialItems.some((s) => s.platform === 'tiktok')
+                        ) {
+                          socialItems.push({
+                            platform: 'tiktok',
+                            handle: user.linkedAccounts.tiktokHandle,
+                          });
+                        }
+                        if (socialItems.length === 0) return null;
+                        return (
+                          <div className="mt-1.5 flex items-center gap-2.5 flex-wrap text-neutral-500 dark:text-neutral-400">
+                            {socialItems.map((s) => (
+                              <span
+                                key={`${s.platform}-${s.handle}`}
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold"
+                              >
+                                <SocialPlatformIcon platform={s.platform} />
+                                <span className="truncate max-w-[95px]">{s.handle}</span>
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
 
                       <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-300 line-clamp-1">
                         {user.isOfficialSupport ? t('supportBioOfficial') : user.bio}
@@ -825,10 +1001,21 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 </p>
               </div>
             ) : (
-              groupedByRegion.map(([region, items]) => (
+              groupedByRegion.map(({ region, minDistanceKm, items }) => {
+                const distanceLabel =
+                  minDistanceKm < 1
+                    ? '< 1 km'
+                    : `${Math.round(minDistanceKm * 10) / 10} km`;
+                return (
                 <div key={region}>
-                  <div className="px-4 py-2 bg-neutral-100 dark:bg-[#161616] text-xs font-bold text-neutral-600 dark:text-neutral-300">
-                    {translateLocationLabel(region, t, language)}
+                  <div className="px-4 py-2 bg-neutral-100/95 dark:bg-[#171717] border-y border-neutral-200/70 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs font-bold text-neutral-700 dark:text-neutral-200">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <MapPin className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
+                      <span className="truncate">{translateLocationLabel(region, t, language)}</span>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-[#FF6B8B] tabular-nums whitespace-nowrap shrink-0">
+                      {distanceLabel}
+                    </span>
                   </div>
                   <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
                     {items.map((grp) => {
@@ -870,9 +1057,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <span className="px-2 py-0.5 rounded-full bg-[#FF6B8B]/10 text-[#FF6B8B] text-[11px] font-bold tabular-nums shrink-0 flex items-center gap-1">
-                                <Users className="w-3 h-3" />
-                                {grp.memberCount}/{grp.maxMembers}
+                              <span className="text-[#FF6B8B] text-xs font-extrabold tabular-nums shrink-0 flex items-center gap-1">
+                                <Users className="w-3.5 h-3.5" />
+                                <span>{grp.memberCount}/{grp.maxMembers}</span>
                               </span>
                             </div>
                             <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400 line-clamp-1">
@@ -884,7 +1071,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     })}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
@@ -914,15 +1102,36 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl overflow-hidden divide-y divide-neutral-100 dark:divide-neutral-800 border border-neutral-100 dark:border-neutral-800">
               {vipUsers.map((user, index) => {
                 const rank = index + 1;
+                const isTopThree = rank <= 3;
+                const topRankTint =
+                  rank === 1
+                    ? 'bg-gradient-to-l from-amber-50/90 via-amber-50/35 to-transparent dark:from-amber-950/30 dark:via-amber-950/10 dark:to-transparent'
+                    : rank === 2
+                    ? 'bg-gradient-to-l from-slate-100/90 via-slate-50/40 to-transparent dark:from-slate-800/35 dark:via-slate-900/15 dark:to-transparent'
+                    : rank === 3
+                    ? 'bg-gradient-to-l from-orange-50/85 via-orange-50/30 to-transparent dark:from-orange-950/25 dark:via-orange-950/10 dark:to-transparent'
+                    : '';
+                const rankNumColor =
+                  rank === 1
+                    ? 'text-amber-500 dark:text-amber-400'
+                    : rank === 2
+                    ? 'text-slate-500 dark:text-slate-300'
+                    : 'text-amber-700 dark:text-orange-400';
+
                 return (
                   <button
                     key={user.id}
                     onClick={() => onSelectUser(user)}
-                    className={`w-full px-3.5 py-3 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors ${isRtl ? 'text-right' : 'text-left'}`}
+                    className={`w-full px-3.5 ${isTopThree ? 'py-3.5' : 'py-3'} flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors ${topRankTint} ${isRtl ? 'text-right' : 'text-left'}`}
                   >
-                    <div className="w-7 flex items-center justify-center shrink-0">
-                      {rank <= 3 ? (
-                        <RankCrown rank={rank as 1 | 2 | 3} className="w-6 h-6" />
+                    <div className="w-11 flex flex-col items-center justify-center shrink-0">
+                      {isTopThree ? (
+                        <div className="flex flex-col items-center leading-none">
+                          <RankCrown rank={rank as 1 | 2 | 3} className="w-7 h-7 drop-shadow-xs" />
+                          <span className={`text-xl font-black tabular-nums -mt-1 ${rankNumColor}`}>
+                            {rank}
+                          </span>
+                        </div>
                       ) : (
                         <span className="text-sm font-extrabold text-neutral-400 tabular-nums">
                           {rank}
@@ -935,7 +1144,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       name={user.name}
                       frame={user.frame}
                       vipTier={user.vipTier}
-                      size="sm"
+                      animatedVipFrame
+                      size={isTopThree ? 'md' : 'sm'}
                       online={isUserActivelyOnline(user, presenceNowMs)}
                       showOfflineDot
                     />
@@ -943,7 +1153,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span
-                          className={`text-sm font-bold truncate ${
+                          className={`${isTopThree ? 'text-base' : 'text-sm'} font-extrabold truncate ${
                             user.vipTier === 'ultimate'
                               ? 'text-amber-600 dark:text-amber-400'
                               : 'text-[#FF6B8B]'
@@ -954,7 +1164,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         <VipBadge
                           tier={user.vipTier}
                           subscriptionCount={user.subscriptionCount}
-                          compact
+                          compact={!isTopThree}
                         />
                       </div>
                       <div className="mt-1 flex items-center gap-1.5 flex-wrap">

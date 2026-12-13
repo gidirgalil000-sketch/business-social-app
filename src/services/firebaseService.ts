@@ -35,6 +35,7 @@ import {
   runTransaction,
   increment,
   serverTimestamp,
+  deleteField,
   Timestamp,
   Unsubscribe,
 } from 'firebase/firestore';
@@ -613,6 +614,13 @@ export function mapFirestoreDocToUserProfile(
             tiktokHandle: '',
           },
     isBanned: Boolean(data.isBanned),
+    chatBanUntilMs:
+      data.chatBanUntil instanceof Timestamp
+        ? data.chatBanUntil.toMillis()
+        : typeof data.chatBanUntil === 'number' && Number.isFinite(data.chatBanUntil)
+        ? data.chatBanUntil
+        : null,
+    chatBanReason: typeof data.chatBanReason === 'string' ? data.chatBanReason : '',
     pointsBalance,
     rankScore: 100 + Math.round(pointsBalance / 10),
   };
@@ -707,7 +715,7 @@ const REQUIRED_USER_DOC_KEYS = [
 
 const ALLOWED_USER_DOC_KEYS = new Set([
   ...REQUIRED_USER_DOC_KEYS,
-  'isOnline', 'lastActive', 'lastSeen', 'isBanned', 'zodiac', 'heightCm', 'relationship',
+  'isOnline', 'lastActive', 'lastSeen', 'isBanned', 'chatBanUntil', 'chatBanReason', 'zodiac', 'heightCm', 'relationship',
   'interests', 'photos', 'lastActiveLabel', 'interestedIn', 'statusText',
   'school', 'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
   'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor',
@@ -837,6 +845,12 @@ export async function updateUserProfileInFirestore(
     }
     if (typeof existingData.isBanned === 'boolean') {
       normalizedDoc.isBanned = existingData.isBanned;
+    }
+    if (existingData.chatBanUntil instanceof Timestamp) {
+      normalizedDoc.chatBanUntil = existingData.chatBanUntil;
+    }
+    if (typeof existingData.chatBanReason === 'string') {
+      normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
     }
     if (existingData.lastDailySpinAt instanceof Timestamp) {
       normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
@@ -1284,6 +1298,12 @@ export async function awardVideoAdRewardInFirestore(
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
       }
+      if (existingData.chatBanUntil instanceof Timestamp) {
+        normalizedDoc.chatBanUntil = existingData.chatBanUntil;
+      }
+      if (typeof existingData.chatBanReason === 'string') {
+        normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+      }
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
       }
@@ -1444,6 +1464,12 @@ export async function claimDailySpinRewardInFirestore(
       if ('isBanned' in existingData) {
         normalizedDoc.isBanned = existingData.isBanned;
       }
+      if (existingData.chatBanUntil instanceof Timestamp) {
+        normalizedDoc.chatBanUntil = existingData.chatBanUntil;
+      }
+      if (typeof existingData.chatBanReason === 'string') {
+        normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+      }
       if (existingData.locationUpdatedAt instanceof Timestamp) {
         normalizedDoc.locationUpdatedAt = existingData.locationUpdatedAt;
       }
@@ -1554,6 +1580,12 @@ export async function setUserPresenceInFirestore(
       }
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
+      }
+      if (existingData.chatBanUntil instanceof Timestamp) {
+        normalizedDoc.chatBanUntil = existingData.chatBanUntil;
+      }
+      if (typeof existingData.chatBanReason === 'string') {
+        normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
       }
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
@@ -1734,6 +1766,12 @@ export async function updateUserLocationInFirestore(
       }
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
+      }
+      if (existingData.chatBanUntil instanceof Timestamp) {
+        normalizedDoc.chatBanUntil = existingData.chatBanUntil;
+      }
+      if (typeof existingData.chatBanReason === 'string') {
+        normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
       }
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
@@ -1974,6 +2012,12 @@ export async function setCustomMapLocationInFirestore(
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
       }
+      if (existingData.chatBanUntil instanceof Timestamp) {
+        normalizedDoc.chatBanUntil = existingData.chatBanUntil;
+      }
+      if (typeof existingData.chatBanReason === 'string') {
+        normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+      }
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
       }
@@ -2117,6 +2161,28 @@ export function subscribeToDiscoverableUsers(
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
+}
+
+export async function fetchDiscoverableUsersOnce(currentUid: string): Promise<UserProfile[]> {
+  const path = 'users';
+  try {
+    const q = query(collection(db, 'users'), where('isDiscoverable', '==', true), limit(100));
+    const snap = await getDocs(q);
+    const list: UserProfile[] = [];
+    snap.forEach((docSnap) => {
+      if (docSnap.id === currentUid) return;
+      const { user } = mapFirestoreDocToUserProfile(
+        docSnap.id,
+        docSnap.data() as Record<string, unknown>,
+        false
+      );
+      list.push(user);
+    });
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+    return [];
+  }
 }
 
 export const ONLINE_ACTIVE_WINDOW_MS = 2 * 60 * 1000; // 2 minutes active window
@@ -3859,6 +3925,36 @@ export function subscribeToPublicGroups(
   };
 }
 
+export async function fetchPublicGroupsOnce(currentUid: string): Promise<NearbyGroup[]> {
+  try {
+    const [pubSnap, mineSnap, memberSnap] = await Promise.all([
+      getDocs(query(collection(db, 'groups'), where('isPublic', '==', true), limit(100))),
+      getDocs(query(collection(db, 'groups'), where('creatorId', '==', currentUid), limit(30))).catch(
+        () => null
+      ),
+      getDocs(
+        query(collection(db, 'groups'), where('memberIds', 'array-contains', currentUid), limit(50))
+      ).catch(() => null),
+    ]);
+    const merged = new Map<string, NearbyGroup>();
+    pubSnap.docs.forEach((d) => {
+      merged.set(d.id, mapFirestoreGroupDoc(d.id, d.data() as Record<string, unknown>, currentUid));
+    });
+    mineSnap?.docs.forEach((d) => {
+      const g = mapFirestoreGroupDoc(d.id, d.data() as Record<string, unknown>, currentUid, true);
+      merged.set(d.id, { ...g, joined: true });
+    });
+    memberSnap?.docs.forEach((d) => {
+      const g = mapFirestoreGroupDoc(d.id, d.data() as Record<string, unknown>, currentUid, true);
+      merged.set(d.id, { ...g, joined: true });
+    });
+    return Array.from(merged.values());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'groups');
+    return [];
+  }
+}
+
 export async function fetchGroupMemberIdsFromFirestore(groupId: string): Promise<string[]> {
   try {
     const snap = await getDocs(query(collection(db, 'groups', groupId, 'members'), limit(60)));
@@ -4903,6 +4999,8 @@ export async function adminUpdateUserInFirestore(
     frame: FrameId;
     photoVerified: boolean;
     isBanned: boolean;
+    chatBanUntilMs: number | null;
+    chatBanReason: string | null;
   }>
 ): Promise<void> {
   const path = `users/${targetUid}`;
@@ -4923,6 +5021,23 @@ export async function adminUpdateUserInFirestore(
   }
   if (typeof patch.isBanned === 'boolean') {
     cleanPatch.isBanned = patch.isBanned;
+  }
+  if ('chatBanUntilMs' in patch) {
+    if (
+      typeof patch.chatBanUntilMs === 'number' &&
+      Number.isFinite(patch.chatBanUntilMs) &&
+      patch.chatBanUntilMs > 0
+    ) {
+      cleanPatch.chatBanUntil = Timestamp.fromMillis(Math.round(patch.chatBanUntilMs));
+      cleanPatch.chatBanReason = clampString(
+        patch.chatBanReason || 'مخالفة قواعد الدردشة الخاصة أو الغرف الصوتية',
+        300,
+        'مخالفة قواعد الدردشة الخاصة أو الغرف الصوتية'
+      );
+    } else {
+      cleanPatch.chatBanUntil = deleteField();
+      cleanPatch.chatBanReason = deleteField();
+    }
   }
 
   try {

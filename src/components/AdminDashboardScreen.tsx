@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   FrameId,
   SupportAnnouncement,
@@ -11,6 +11,10 @@ import { CountryFlag } from './CountryFlag';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
 import { useI18n } from '../i18n';
 import {
+  formatRemainingHoursMinutes,
+  isUserTempChatBanned,
+} from '../utils/tempBan';
+import {
   ArrowRight,
   Search,
   Users,
@@ -19,6 +23,7 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  Clock,
   Send,
   Shield,
   Plus,
@@ -40,6 +45,7 @@ interface AdminDashboardScreenProps {
   onAdjustUserPoints: (user: UserProfile, delta: number) => void;
   onSetUserVip: (user: UserProfile, tier: VipTierId) => void;
   onToggleUserBan: (user: UserProfile) => void;
+  onSetTempChatBan: (user: UserProfile, durationHours: 24 | 72 | 168 | null) => void;
   onBanFromReport: (report: UserReport) => void;
   onDismissReport: (report: UserReport) => void;
   onReplyToSupportTicket: (report: UserReport, replyText: string) => void | Promise<void>;
@@ -57,6 +63,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   onAdjustUserPoints,
   onSetUserVip,
   onToggleUserBan,
+  onSetTempChatBan,
   onBanFromReport,
   onDismissReport,
   onReplyToSupportTicket,
@@ -72,6 +79,14 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replySendingId, setReplySendingId] = useState<string | null>(null);
   const [evidenceOpenId, setEvidenceOpenId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const stats = useMemo(() => {
     const totalUsers = users.length;
@@ -296,7 +311,13 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                             />
                             {u.isBanned && (
                               <span className="px-1.5 py-0.5 rounded bg-[#FF4D4F] text-white text-[10px] font-bold">
-                                محظور
+                                محظور نهائياً
+                              </span>
+                            )}
+                            {isUserTempChatBanned(u, nowMs) && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold inline-flex items-center gap-1">
+                                <Clock className="w-2.5 h-2.5" />
+                                <span>مقيد دردشة وصوت</span>
                               </span>
                             )}
                           </div>
@@ -376,30 +397,84 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                       })}
                     </div>
 
-                    {/* Ban Action */}
-                    <div className="grid grid-cols-1 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onToggleUserBan(u)}
-                        className={`py-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors ${
-                          u.isBanned
-                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                            : 'bg-rose-50 dark:bg-rose-950/40 hover:bg-[#FF4D4F] hover:text-white text-[#FF4D4F] border border-rose-200 dark:border-rose-800'
-                        }`}
-                      >
-                        {u.isBanned ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>فك الحظر</span>
-                          </>
-                        ) : (
-                          <>
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>حظر نهائي</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
+                    {/* Ban Actions: Permanent + Quick Temporary Chat & Voice Bans */}
+                    {(() => {
+                      const hasActiveTempBan = isUserTempChatBanned(u, nowMs);
+                      const remaining =
+                        hasActiveTempBan && u.chatBanUntilMs
+                          ? formatRemainingHoursMinutes(u.chatBanUntilMs, nowMs)
+                          : null;
+
+                      return (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-4 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onToggleUserBan(u)}
+                              className={`py-2 px-1 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1 transition-colors leading-tight ${
+                                u.isBanned
+                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                  : 'bg-rose-50 dark:bg-rose-950/40 hover:bg-[#FF4D4F] hover:text-white text-[#FF4D4F] border border-rose-200 dark:border-rose-800'
+                              }`}
+                            >
+                              {u.isBanned ? (
+                                <>
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  <span>فك الحظر</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="w-3 h-3 shrink-0" />
+                                  <span>حظر نهائي</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onSetTempChatBan(u, 24)}
+                              className="py-2 px-1 rounded-xl bg-amber-50 dark:bg-amber-950/35 hover:bg-amber-500 hover:text-white text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-extrabold flex items-center justify-center transition-colors leading-tight"
+                            >
+                              حظر 24 ساعة
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onSetTempChatBan(u, 72)}
+                              className="py-2 px-1 rounded-xl bg-orange-50 dark:bg-orange-950/35 hover:bg-orange-500 hover:text-white text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 text-[10px] font-extrabold flex items-center justify-center transition-colors leading-tight"
+                            >
+                              حظر 3 أيام
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onSetTempChatBan(u, 168)}
+                              className="py-2 px-1 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-600 hover:text-white text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-extrabold flex items-center justify-center transition-colors leading-tight"
+                            >
+                              حظر 7 أيام
+                            </button>
+                          </div>
+
+                          {hasActiveTempBan && remaining && (
+                            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                                <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                <span className="truncate tabular-nums">
+                                  المتبقي لفك الحظر: {remaining.label}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onSetTempChatBan(u, null)}
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold shrink-0 transition-colors"
+                              >
+                                فك الحظر فوراً
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })

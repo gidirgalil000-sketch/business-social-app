@@ -33,6 +33,8 @@
         "lastSeen": { "type": "string", "format": "date-time" },
         "isDiscoverable": { "type": "boolean" },
         "isBanned": { "type": "boolean" },
+        "chatBanUntil": { "type": "string", "format": "date-time" },
+        "chatBanReason": { "type": "string", "maxLength": 300 },
         "zodiac": { "type": "string", "maxLength": 30 },
         "heightCm": { "type": "number" },
         "relationship": { "type": "string", "maxLength": 50 },

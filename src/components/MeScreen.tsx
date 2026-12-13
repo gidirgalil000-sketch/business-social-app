@@ -1221,7 +1221,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 <span>{t('settingsAdminDashboard')}</span>
               </span>
               <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] shrink-0">
-                {isDemoMode ? 'Demo' : 'Admin'}
+                Admin
               </span>
             </button>
           )}

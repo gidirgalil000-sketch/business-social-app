@@ -31,6 +31,16 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email == 'gidirgalil000@gmail.com';
     }
 
+    function isNotTempChatBanned() {
+      return isAdmin() || (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        !('chatBanUntil' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil == null ||
+        !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil is timestamp) ||
+        request.time >= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil
+      );
+    }
+
     function isValidString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
@@ -62,7 +72,7 @@ service cloud.firestore {
         'uid', 'numericId', 'name', 'avatar', 'frame', 'gender', 'age',
         'countryCode', 'countryFlag', 'countryNameAr', 'city', 'bio',
         'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
-        'isDiscoverable', 'isBanned', 'zodiac', 'heightCm', 'relationship', 'interests',
+        'isDiscoverable', 'isBanned', 'chatBanUntil', 'chatBanReason', 'zodiac', 'heightCm', 'relationship', 'interests',
         'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
         'schoolVerified', 'birthDate', 'heightRange', 'annualIncome', 'jobTitle',
         'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor', 'bloodType',
@@ -97,6 +107,8 @@ service cloud.firestore {
       (!('lastSeen' in data) || data.lastSeen is timestamp) &&
       data.isDiscoverable is bool &&
       isValidOptBool(data, 'isBanned') &&
+      (!('chatBanUntil' in data) || data.chatBanUntil == null || data.chatBanUntil is timestamp) &&
+      (!('chatBanReason' in data) || data.chatBanReason == null || (data.chatBanReason is string && data.chatBanReason.size() <= 300)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp &&
       isValidOptString(data, 'zodiac', 30) &&
@@ -278,6 +290,7 @@ service cloud.firestore {
     function isValidSubscriptionUpdate(inc, ext) {
       return (
         (
+          inc.vipTier == ext.vipTier &&
           (!('subscriptionCount' in inc) ? !('subscriptionCount' in ext) : (('subscriptionCount' in ext) && inc.subscriptionCount == ext.subscriptionCount)) &&
           (!('lastSubscribedAt' in inc) ? !('lastSubscribedAt' in ext) : (('lastSubscribedAt' in ext) && inc.lastSubscribedAt == ext.lastSubscribedAt))
         ) ||
@@ -882,6 +895,8 @@ service cloud.firestore {
         !('lastCustomLocationAt' in incoming()) &&
         (!('isCustomLocation' in incoming()) || incoming().isCustomLocation == false) &&
         (!('isBanned' in incoming()) || incoming().isBanned == false) &&
+        (!('chatBanUntil' in incoming()) || incoming().chatBanUntil == null) &&
+        (!('chatBanReason' in incoming()) || incoming().chatBanReason == null) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isSignedIn() &&
@@ -931,6 +946,14 @@ service cloud.firestore {
                 (
                   (!('isBanned' in existing()) && !('isBanned' in incoming())) ||
                   (('isBanned' in existing()) && ('isBanned' in incoming()) && incoming().isBanned == existing().isBanned)
+                ) &&
+                (
+                  (!('chatBanUntil' in existing()) && !('chatBanUntil' in incoming())) ||
+                  (('chatBanUntil' in existing()) && ('chatBanUntil' in incoming()) && incoming().chatBanUntil == existing().chatBanUntil)
+                ) &&
+                (
+                  (!('chatBanReason' in existing()) && !('chatBanReason' in incoming())) ||
+                  (('chatBanReason' in existing()) && ('chatBanReason' in incoming()) && incoming().chatBanReason == existing().chatBanReason)
                 ) &&
                 (
                   !('inviteCode' in existing()) ||
@@ -996,7 +1019,7 @@ service cloud.firestore {
                 incoming().numericId == existing().numericId &&
                 incoming().createdAt == existing().createdAt &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
-                  'pointsBalance', 'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'frame', 'photoVerified', 'isBanned', 'updatedAt'
+                  'pointsBalance', 'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'frame', 'photoVerified', 'isBanned', 'chatBanUntil', 'chatBanReason', 'updatedAt'
                 ])
               ) ||
               (
@@ -1004,18 +1027,12 @@ service cloud.firestore {
                 incoming().uid == existing().uid &&
                 incoming().numericId == existing().numericId &&
                 incoming().createdAt == existing().createdAt &&
-                (
-                  (
-                    incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'updatedAt']) &&
-                    incoming().pointsBalance > existing().pointsBalance &&
-                    incoming().pointsBalance <= existing().pointsBalance + 100000
-                  ) ||
-                  (
-                    incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'invitesCount', 'updatedAt']) &&
-                    incoming().pointsBalance == existing().pointsBalance + 200 &&
-                    incoming().invitesCount == (('invitesCount' in existing() && existing().invitesCount is number) ? existing().invitesCount : 0) + 1
-                  )
-                )
+                incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'invitesCount', 'updatedAt']) &&
+                incoming().pointsBalance == existing().pointsBalance + 200 &&
+                incoming().invitesCount == (('invitesCount' in existing() && existing().invitesCount is number) ? existing().invitesCount : 0) + 1 &&
+                exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                !('invitedBy' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
+                getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.invitedBy == userId
               )
             )
           )
@@ -1134,6 +1151,7 @@ service cloud.firestore {
           isValidId(chatId) &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
         allow create: if isSignedIn() &&
+          isNotTempChatBanned() &&
           isValidId(chatId) &&
           isValidId(messageId) &&
           isValidChatMessage(incoming()) &&
@@ -1376,6 +1394,7 @@ service cloud.firestore {
         resource.data.receiverId == request.auth.uid
       );
       allow create: if isSignedIn() &&
+        isNotTempChatBanned() &&
         isValidId(callId) &&
         isValidCall(incoming()) &&
         incoming().callerId == request.auth.uid &&
@@ -1401,6 +1420,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(roomId);
       allow list: if isSignedIn() && resource.data.isPublic == true;
       allow create: if isSignedIn() &&
+        isNotTempChatBanned() &&
         isValidId(roomId) &&
         isValidVoiceRoom(incoming()) &&
         incoming().hostId == request.auth.uid &&
@@ -1440,6 +1460,7 @@ service cloud.firestore {
           isValidId(roomId) &&
           exists(/databases/$(database)/documents/voiceRooms/$(roomId));
         allow create: if isSignedIn() &&
+          isNotTempChatBanned() &&
           isValidId(roomId) &&
           isValidId(messageId) &&
           isValidVoiceRoomMessage(incoming()) &&

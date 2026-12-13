@@ -439,6 +439,34 @@
   animation: tab-slide-from-right 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@keyframes vip-frame-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vip-frame-pulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.animate-vip-frame-spin {
+  animation: vip-frame-spin 7s linear infinite;
+}
+
+.animate-vip-frame-pulse {
+  animation: vip-frame-pulse 2.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-bottle-bob,
   .animate-bottle-bob-slow,
@@ -458,7 +486,9 @@
   .animate-royal-sparkle,
   .animate-tier2-halo,
   .animate-tab-from-left,
-  .animate-tab-from-right {
+  .animate-tab-from-right,
+  .animate-vip-frame-spin,
+  .animate-vip-frame-pulse {
     animation: none;
   }
 }

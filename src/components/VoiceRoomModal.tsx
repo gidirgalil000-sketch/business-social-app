@@ -103,6 +103,8 @@ interface VoiceRoomModalProps {
   onRequestCameraMic: (onAllowed?: () => void) => boolean;
   onOpenStore: () => void;
   onToast: (msg: string) => void;
+  isTempVoiceBanned?: boolean;
+  onOpenTempBanNotice?: () => void;
 }
 
 const EMPTY_ROOM_MIC_COST = 50;
@@ -160,6 +162,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   onRequestCameraMic,
   onOpenStore,
   onToast,
+  isTempVoiceBanned = false,
+  onOpenTempBanNotice,
 }) => {
   const { t, dir } = useI18n();
   const [firestoreMessages, setFirestoreMessages] = useState<VoiceRoomMessage[]>([]);
@@ -595,6 +599,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const requiresPaidMicConfirmation = !isHost && !isHostPresent && !isSubscriber;
 
   const attemptTakeEmptySeat = (seatIdx: number) => {
+    if (isTempVoiceBanned) {
+      onOpenTempBanNotice?.();
+      return;
+    }
     const seat = seats.find((s) => s.seatIndex === seatIdx);
     if (!seat) return;
     if (seat.isLocked) {
@@ -647,6 +655,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   };
 
   const handleQuickMicPress = () => {
+    if (isTempVoiceBanned) {
+      onOpenTempBanNotice?.();
+      return;
+    }
     if (mySeatedSeat) {
       onToggleMute(room.id);
       return;
@@ -992,6 +1004,10 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
   const handleSendRoomText = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isTempVoiceBanned) {
+      onOpenTempBanNotice?.();
+      return;
+    }
     const trimmed = roomInput.trim();
     if (!trimmed) return;
     const replySnapshot = roomReplyTarget || undefined;
@@ -1430,17 +1446,47 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
       {/* Bottom Input + Quiet 5-Action Bar */}
       <div className="bg-[#12151E] pb-safe shrink-0">
+        {isTempVoiceBanned && (
+          <button
+            type="button"
+            onClick={() => onOpenTempBanNotice?.()}
+            className="w-full px-4 py-2 bg-amber-500/15 border-t border-amber-400/30 flex items-center justify-between gap-2 text-[11px] font-bold text-amber-200 text-start"
+          >
+            <span className="truncate">
+              حسابك مقيد مؤقتاً من التحدث والدردشة في الغرف الصوتية
+            </span>
+            <span className="px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] font-extrabold shrink-0">
+              التفاصيل
+            </span>
+          </button>
+        )}
         <form onSubmit={handleSendRoomText} className="px-4 pt-3 pb-2 flex items-center gap-2.5">
           <input
             type="text"
             value={roomInput}
-            onChange={(e) => setRoomInput(e.target.value)}
-            placeholder={t('vrInputPlaceholder')}
+            readOnly={isTempVoiceBanned}
+            onClick={() => {
+              if (isTempVoiceBanned) {
+                onOpenTempBanNotice?.();
+              }
+            }}
+            onChange={(e) => {
+              if (isTempVoiceBanned) {
+                onOpenTempBanNotice?.();
+                return;
+              }
+              setRoomInput(e.target.value);
+            }}
+            placeholder={
+              isTempVoiceBanned
+                ? 'حسابك مقيد مؤقتاً من الدردشة والتحدث'
+                : t('vrInputPlaceholder')
+            }
             className="flex-1 px-4 py-2.5 rounded-2xl bg-white/[0.05] text-white placeholder-neutral-500 text-xs focus:outline-none focus:ring-1 focus:ring-[#FF6B8B]/50 transition-all"
           />
           <button
             type="submit"
-            disabled={!roomInput.trim()}
+            disabled={!isTempVoiceBanned && !roomInput.trim()}
             className="w-10 h-10 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-35 text-white flex items-center justify-center shrink-0 transition-colors"
             aria-label={t('send')}
           >

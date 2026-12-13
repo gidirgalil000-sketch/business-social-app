@@ -96,6 +96,8 @@ interface DiscoverScreenProps {
   onOpenStore: () => void;
   onOpenLeaderboard?: () => void;
   onToast: (msg: string) => void;
+  isTempVoiceBanned?: boolean;
+  onOpenTempBanNotice?: () => void;
 }
 
 type ActiveModal = null | 'superstar' | 'chat-room' | 'create-room' | 'bottle' | 'visitors' | 'guide';
@@ -152,6 +154,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   onOpenStore,
   onOpenLeaderboard,
   onToast,
+  isTempVoiceBanned = false,
+  onOpenTempBanNotice,
 }) => {
   const { t, dir, isRtl } = useI18n();
   const isVipSubscriber =
@@ -187,8 +191,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     roomId: activeRoom?.id,
     localUserId: currentUser.id,
     localUserName: currentUser.name,
-    isSeated: Boolean(mySeatedSeat),
-    isMuted: Boolean(mySeatedSeat?.isMuted),
+    isSeated: Boolean(mySeatedSeat) && !isTempVoiceBanned,
+    isMuted: Boolean(mySeatedSeat?.isMuted) || Boolean(isTempVoiceBanned),
   });
 
   const closeVoiceRoom = () => {
@@ -259,6 +263,10 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
   const handleCreateRoomSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isTempVoiceBanned) {
+      onOpenTempBanNotice?.();
+      return;
+    }
     if (!newRoomName.trim() || creatingRoom) return;
     setCreatingRoom(true);
     try {
@@ -436,6 +444,10 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
             <button
               type="button"
               onClick={() => {
+                if (isTempVoiceBanned) {
+                  onOpenTempBanNotice?.();
+                  return;
+                }
                 setNewRoomName('');
                 setNewRoomTopic(ROOM_TOPICS[0].value);
                 setActiveModal('create-room');
@@ -452,6 +464,10 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               rooms={voiceRooms}
               onJoinRoom={handleJoinVoiceRoom}
               onCreateRoom={() => {
+                if (isTempVoiceBanned) {
+                  onOpenTempBanNotice?.();
+                  return;
+                }
                 setNewRoomName('');
                 setNewRoomTopic(ROOM_TOPICS[0].value);
                 setActiveModal('create-room');
@@ -562,6 +578,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           onRequestCameraMic={onRequestCameraMic}
           onOpenStore={onOpenStore}
           onToast={onToast}
+          isTempVoiceBanned={isTempVoiceBanned}
+          onOpenTempBanNotice={onOpenTempBanNotice}
         />
       )}
 

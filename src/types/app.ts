@@ -59,6 +59,8 @@ export interface UserProfile {
   interests: string[];
   isOfficialSupport?: boolean;
   isBanned?: boolean;
+  chatBanUntilMs?: number | null;
+  chatBanReason?: string;
   pointsBalance?: number;
   inviteCode?: string;
   invitesCount?: number;
