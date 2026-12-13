@@ -674,7 +674,15 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                     <AvatarWithFrame
                       src={seat.avatar}
                       name={seat.name}
-                      frame={seat.userId === currentUser.id ? 'gold-crown' : seat.frame}
+                      frame={
+                        seat.userId === currentUser.id
+                          ? seat.frame === 'vip-wings' ||
+                            seat.frame === 'svip-wings' ||
+                            seat.frame === 'ultimate-wings'
+                            ? seat.frame
+                            : 'gold-crown'
+                          : seat.frame
+                      }
                       vipTier={seat.vipTier}
                       size="sm"
                     />

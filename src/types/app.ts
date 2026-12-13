@@ -4,7 +4,17 @@ export type Gender = 'male' | 'female';
 
 export type MainTab = 'nearby' | 'chat' | 'discover' | 'contacts' | 'me';
 
-export type FrameId = 'none' | 'gold-crown' | 'pink-rose' | 'royal-diamond' | 'emerald-glow' | 'flame-vip' | 'royal-galaxy';
+export type FrameId =
+  | 'none'
+  | 'gold-crown'
+  | 'pink-rose'
+  | 'royal-diamond'
+  | 'emerald-glow'
+  | 'flame-vip'
+  | 'royal-galaxy'
+  | 'vip-wings'
+  | 'svip-wings'
+  | 'ultimate-wings';
 
 export interface CountryItem {
   code: string;

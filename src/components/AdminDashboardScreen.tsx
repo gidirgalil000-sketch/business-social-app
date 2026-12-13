@@ -131,9 +131,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
 
   const vipOptions: { id: VipTierId; label: string; frame: FrameId }[] = [
     { id: 'none', label: 'عادي', frame: 'none' },
-    { id: 'vip', label: 'VIP', frame: 'pink-rose' },
-    { id: 'svip', label: 'SVIP', frame: 'flame-vip' },
-    { id: 'ultimate', label: 'Ultimate', frame: 'gold-crown' },
+    { id: 'vip', label: 'VIP', frame: 'vip-wings' },
+    { id: 'svip', label: 'SVIP', frame: 'svip-wings' },
+    { id: 'ultimate', label: 'Ultimate', frame: 'ultimate-wings' },
   ];
 
   return (

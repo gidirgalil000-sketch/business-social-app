@@ -294,6 +294,9 @@ const ALLOWED_FRAMES: FrameId[] = [
   'emerald-glow',
   'flame-vip',
   'royal-galaxy',
+  'vip-wings',
+  'svip-wings',
+  'ultimate-wings',
 ];
 
 const ALLOWED_VIPS: VipTierId[] = ['none', 'vip', 'svip', 'ultimate'];
@@ -6072,7 +6075,14 @@ export async function bookSuperstarSeatInFirestore(
         countryCode: safeCountryCode,
         countryFlag: safeCountryFlag,
         vipTier: ALLOWED_VIPS.includes(user.vipTier) ? user.vipTier : 'none',
-        frame: tier === 1 ? 'gold-crown' : ALLOWED_FRAMES.includes(user.frame) ? user.frame : 'none',
+        frame:
+          user.frame === 'vip-wings' || user.frame === 'svip-wings' || user.frame === 'ultimate-wings'
+            ? user.frame
+            : tier === 1
+            ? 'gold-crown'
+            : ALLOWED_FRAMES.includes(user.frame)
+            ? user.frame
+            : 'none',
         cost: roundedCost,
         bookedAt: serverTimestamp(),
         expiresAt: newExpiresAt,

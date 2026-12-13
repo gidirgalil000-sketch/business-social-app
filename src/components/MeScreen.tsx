@@ -19,6 +19,7 @@ import { useRegisterBackHandler } from '../utils/backNavigation';
 import { SUPPORTED_LANGUAGES, TranslationKey, useI18n } from '../i18n/index.tsx';
 import { getLocalizedCountryName } from '../data/countries';
 import { formatCooldownClock } from '../utils/geolocation';
+import { getExclusiveVipFrameId } from '../utils/vipPriority';
 import {
   Copy,
   Check,
@@ -539,9 +540,22 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             'bg-gradient-to-l from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600',
         };
 
+  const activeTierWingFrame = getExclusiveVipFrameId(activeTier.tierId);
+  const activeTierWingTitle =
+    activeVipSlide === 0
+      ? t('vipFeatureFrameVip')
+      : activeVipSlide === 1
+      ? t('vipFeatureFrameSvip')
+      : t('vipFeatureFrameUltimate');
+
   const localizedVipFeatureRows = VIP_FEATURE_ROWS.map((row, idx) => ({
     ...row,
-    label: VIP_FEATURE_KEYS[idx] ? t(VIP_FEATURE_KEYS[idx]) : row.label,
+    label:
+      VIP_FEATURE_KEYS[idx] === 'vipFeatureRoyalFrame'
+        ? activeTierWingTitle
+        : VIP_FEATURE_KEYS[idx]
+        ? t(VIP_FEATURE_KEYS[idx])
+        : row.label,
   }));
 
   const unlockedTierFeatures = localizedVipFeatureRows.filter((row) =>
@@ -609,7 +623,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
               {/* Active Tier Card */}
               <div className="px-4 pb-4 overflow-y-auto flex-1">
-                <div className={`rounded-3xl p-5 text-white shadow-lg ${tierTheme.cardGradient}`}>
+                <div className={`rounded-3xl p-4 text-white shadow-lg ${tierTheme.cardGradient}`}>
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <h3 className="text-2xl font-black tracking-tight">{activeTier.title}</h3>
@@ -618,13 +632,32 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       </p>
                     </div>
                     <div
-                      className={`w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 ${tierTheme.gemTint}`}
+                      className={`w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 ${tierTheme.gemTint}`}
                     >
-                      <Gem className="w-7 h-7 fill-current" />
+                      <Gem className="w-6 h-6 fill-current" />
                     </div>
                   </div>
-                  <div className="mt-3 text-[11px] text-white/80 leading-snug">
-                    {localizedActiveTierPeriod}
+
+                  {/* Live Animated Wing Frame Preview */}
+                  <div className="mt-3 rounded-2xl bg-black/25 backdrop-blur-xs border border-white/20 px-4 py-3 flex items-center gap-4">
+                    <div className="px-3 pt-2 pb-1 shrink-0 flex items-center justify-center">
+                      <AvatarWithFrame
+                        src={currentUser.avatar}
+                        name={currentUser.name}
+                        frame={activeTierWingFrame}
+                        vipTier={activeTier.tierId}
+                        size="md"
+                        animatedVipFrame
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 text-start">
+                      <div className="text-[10px] font-bold text-white/75 leading-snug">
+                        {localizedActiveTierPeriod}
+                      </div>
+                      <div className="text-xs font-extrabold text-white mt-0.5 leading-snug">
+                        {activeTierWingTitle}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -718,13 +751,18 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     <div>
                       <h4 className="text-xl font-black tracking-tight">{activeTier.title}</h4>
                       <p className="text-xs text-white/90 mt-0.5 leading-relaxed">
-                        {localizedActiveTierSubtitle}
+                        {activeTierWingTitle}
                       </p>
                     </div>
-                    <div
-                      className={`w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 ${tierTheme.gemTint}`}
-                    >
-                      <Gem className="w-6 h-6 fill-current" />
+                    <div className="px-3 pt-1.5 pb-0.5 shrink-0">
+                      <AvatarWithFrame
+                        src={currentUser.avatar}
+                        name={currentUser.name}
+                        frame={activeTierWingFrame}
+                        vipTier={activeTier.tierId}
+                        size="sm"
+                        animatedVipFrame
+                      />
                     </div>
                   </div>
                 </div>

@@ -688,6 +688,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                     src={currentUser.avatar}
                     name={currentUser.name}
                     frame={currentUser.frame}
+                    vipTier={currentUser.vipTier}
                     size="sm"
                   />
                 </div>
@@ -697,8 +698,15 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                   </div>
                   <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug truncate">
                     {(() => {
+                      if (currentUser.frame === 'vip-wings') return t('vipFeatureFrameVip');
+                      if (currentUser.frame === 'svip-wings') return t('vipFeatureFrameSvip');
+                      if (currentUser.frame === 'ultimate-wings') return t('vipFeatureFrameUltimate');
                       const active = FRAME_CATALOG.find((f) => f.id === currentUser.frame);
-                      return active ? t(active.titleKey) : t('storeNoFrame');
+                      if (active) return t(active.titleKey);
+                      if (currentUser.vipTier === 'vip') return t('vipFeatureFrameVip');
+                      if (currentUser.vipTier === 'svip') return t('vipFeatureFrameSvip');
+                      if (currentUser.vipTier === 'ultimate') return t('vipFeatureFrameUltimate');
+                      return t('storeNoFrame');
                     })()}
                   </div>
                 </div>

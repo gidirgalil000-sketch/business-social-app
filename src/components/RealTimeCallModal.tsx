@@ -302,6 +302,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                       src={remoteUser.avatar}
                       name={remoteUser.name}
                       frame={remoteUser.frame}
+                      vipTier={remoteUser.vipTier}
                       size="xl"
                       online
                     />

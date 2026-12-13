@@ -1,4 +1,4 @@
-import { UserProfile, VipTierId } from '../types/app';
+import { FrameId, UserProfile, VipTierId } from '../types/app';
 
 export const VIP_TIER_RANK: Record<VipTierId, number> = {
   ultimate: 3,
@@ -6,6 +6,23 @@ export const VIP_TIER_RANK: Record<VipTierId, number> = {
   vip: 1,
   none: 0,
 };
+
+export const EXCLUSIVE_VIP_WING_FRAMES: readonly FrameId[] = [
+  'vip-wings',
+  'svip-wings',
+  'ultimate-wings',
+];
+
+export function isExclusiveVipWingFrame(frame: FrameId | string | undefined | null): boolean {
+  return frame === 'vip-wings' || frame === 'svip-wings' || frame === 'ultimate-wings';
+}
+
+export function getExclusiveVipFrameId(tier: VipTierId | undefined | null): FrameId {
+  if (tier === 'ultimate') return 'ultimate-wings';
+  if (tier === 'svip') return 'svip-wings';
+  if (tier === 'vip') return 'vip-wings';
+  return 'none';
+}
 
 export function getVipTierRank(tier: VipTierId | undefined | null): number {
   if (!tier) return 0;

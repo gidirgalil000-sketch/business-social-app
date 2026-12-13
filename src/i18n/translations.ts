@@ -268,6 +268,9 @@ const en = {
   vipFeatureSearch100: '100% free advanced search',
   vipFeatureUnlimitedFriends: 'Unlimited friends & block list',
   vipFeatureRoyalFrame: 'Royal profile picture frame',
+  vipFeatureFrameVip: 'Exclusive VIP Wing Frame',
+  vipFeatureFrameSvip: 'Royal SVIP Wing Frame',
+  vipFeatureFrameUltimate: 'Mythic Ultimate Wing Frame',
 
   // Points & Store Screen
   storeTitle: 'Points & Store',
@@ -949,6 +952,9 @@ const ar: Record<TranslationKey, string> = {
   vipFeatureSearch100: 'بحث متقدم مجاني 100%',
   vipFeatureUnlimitedFriends: 'عدد أصدقاء وقائمة حظر غير محدودة',
   vipFeatureRoyalFrame: 'إطار ملكي للصورة الشخصية',
+  vipFeatureFrameVip: 'إطار أجنحة VIP',
+  vipFeatureFrameSvip: 'إطار أجنحة SVIP الملكي',
+  vipFeatureFrameUltimate: 'إطار أجنحة Ultimate الأسطوري',
 
   // Points & Store Screen
   storeTitle: 'النقاط والمتجر',
@@ -1614,6 +1620,9 @@ const tr: Partial<Record<TranslationKey, string>> = {
   vipFeatureSearch100: '%100 ücretsiz gelişmiş arama',
   vipFeatureUnlimitedFriends: 'Sınırsız arkadaş ve engelleme listesi',
   vipFeatureRoyalFrame: 'Kraliyet profil çerçevesi',
+  vipFeatureFrameVip: 'Özel VIP Kanat Çerçevesi',
+  vipFeatureFrameSvip: 'Kraliyet SVIP Kanat Çerçevesi',
+  vipFeatureFrameUltimate: 'Efsanevi Ultimate Kanat Çerçevesi',
 
   storeTitle: 'Puanlar ve Mağaza',
   storeTabStore: 'Mağaza',
@@ -2266,6 +2275,9 @@ const fr: Partial<Record<TranslationKey, string>> = {
   vipFeatureSearch100: 'Recherche avancée 100% gratuite',
   vipFeatureUnlimitedFriends: "Liste d'amis et blocages illimitée",
   vipFeatureRoyalFrame: 'Cadre royal pour photo de profil',
+  vipFeatureFrameVip: 'Cadre ailes exclusif VIP',
+  vipFeatureFrameSvip: 'Cadre royal ailes SVIP',
+  vipFeatureFrameUltimate: 'Cadre mythique ailes Ultimate',
 
   storeTitle: 'Points et Boutique',
   storeTabStore: 'Boutique',
@@ -2917,6 +2929,9 @@ const es: Partial<Record<TranslationKey, string>> = {
   vipFeatureSearch100: 'Búsqueda avanzada 100% gratis',
   vipFeatureUnlimitedFriends: 'Amigos y lista de bloqueos ilimitados',
   vipFeatureRoyalFrame: 'Marco real para foto de perfil',
+  vipFeatureFrameVip: 'Marco de alas exclusivo VIP',
+  vipFeatureFrameSvip: 'Marco real de alas SVIP',
+  vipFeatureFrameUltimate: 'Marco mítico de alas Ultimate',
 
   storeTitle: 'Puntos y Tienda',
   storeTabStore: 'Tienda',
@@ -3584,6 +3599,9 @@ const hi: Partial<Record<TranslationKey, string>> = {
   vipFeatureSearch100: '100% मुफ़्त उन्नत खोज',
   vipFeatureUnlimitedFriends: 'असीमित मित्र और ब्लॉक सूची',
   vipFeatureRoyalFrame: 'प्रोफ़ाइल चित्र के लिए रॉयल फ़्रेम',
+  vipFeatureFrameVip: 'विशेष VIP विंग फ़्रेम',
+  vipFeatureFrameSvip: 'रॉयल SVIP विंग फ़्रेम',
+  vipFeatureFrameUltimate: 'मिथिक Ultimate विंग फ़्रेम',
 
   storeTitle: 'पॉइंट्स और स्टोर',
   storeTabStore: 'स्टोर',
@@ -4248,6 +4266,9 @@ const zh: Partial<Record<TranslationKey, string>> = {
   vipFeatureSearch100: '100% 免费使用高级搜索',
   vipFeatureUnlimitedFriends: '无限好友与黑名单名额',
   vipFeatureRoyalFrame: '皇家专属头像框',
+  vipFeatureFrameVip: 'VIP 专属羽翼头像框',
+  vipFeatureFrameSvip: 'SVIP 皇家双翼头像框',
+  vipFeatureFrameUltimate: 'Ultimate 传说凤凰羽翼框',
 
   storeTitle: '积分与商店',
   storeTabStore: '商店',
@@ -4915,6 +4936,9 @@ const ru: Partial<Record<TranslationKey, string>> = {
   vipFeatureSearch100: '100% бесплатный расширенный поиск',
   vipFeatureUnlimitedFriends: 'Безлимитные друзья и чёрный список',
   vipFeatureRoyalFrame: 'Королевская рамка для фото профиля',
+  vipFeatureFrameVip: 'Эксклюзивная рамка с крыльями VIP',
+  vipFeatureFrameSvip: 'Королевская рамка с крыльями SVIP',
+  vipFeatureFrameUltimate: 'Легендарная рамка Феникса Ultimate',
 
   storeTitle: 'Баллы и Магазин',
   storeTabStore: 'Магазин',

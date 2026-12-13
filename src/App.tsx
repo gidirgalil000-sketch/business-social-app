@@ -215,7 +215,9 @@ import {
 } from './utils/geolocation';
 import {
   compareUsersByVipPriority,
+  getExclusiveVipFrameId,
   getNextSubscriptionCount,
+  isExclusiveVipWingFrame,
 } from './utils/vipPriority';
 import type {
   VoiceRoomGiftMeta,
@@ -4119,8 +4121,7 @@ export default function App() {
 
   const handlePurchaseVip = (tier: Exclude<VipTierId, 'none'>) => {
     if (!currentUser) return;
-    const nextFrame: FrameId =
-      tier === 'ultimate' ? 'gold-crown' : tier === 'svip' ? 'flame-vip' : 'emerald-glow';
+    const nextFrame: FrameId = getExclusiveVipFrameId(tier);
     const nextCount = getNextSubscriptionCount(currentUser.vipTier, currentUser.subscriptionCount);
     const nowMs = Date.now();
     setCurrentUser({
@@ -4213,7 +4214,11 @@ export default function App() {
       countryCode: currentUser.countryCode,
       countryFlag: currentUser.countryFlag,
       vipTier: currentUser.vipTier,
-      frame: tier === 1 ? 'gold-crown' : currentUser.frame,
+      frame: isExclusiveVipWingFrame(currentUser.frame)
+        ? currentUser.frame
+        : tier === 1
+        ? 'gold-crown'
+        : currentUser.frame,
       cost,
       bookedAtMs: nowMs,
       expiresAtMs: nowMs + SUPERSTAR_STAY_MS,
@@ -5798,14 +5803,7 @@ export default function App() {
               );
             }}
             onSetUserVip={(user, tier) => {
-              const nextFrame: FrameId =
-                tier === 'ultimate'
-                  ? 'gold-crown'
-                  : tier === 'svip'
-                  ? 'flame-vip'
-                  : tier === 'vip'
-                  ? 'emerald-glow'
-                  : 'none';
+              const nextFrame: FrameId = getExclusiveVipFrameId(tier);
               const nextCount =
                 tier !== 'none'
                   ? getNextSubscriptionCount(user.vipTier, user.subscriptionCount)
