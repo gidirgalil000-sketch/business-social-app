@@ -286,7 +286,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-40 max-w-[430px] mx-auto flex flex-col bg-gradient-to-b from-[#FF6B8B] via-[#FF7B99] to-[#E8436E] text-white overflow-hidden"
+      className="fixed inset-0 z-40 max-w-[430px] mx-auto flex flex-col bg-gradient-to-b from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white overflow-hidden"
     >
       {/* Subtle Ambient Stage Glows */}
       <div className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full bg-white/15 blur-3xl" />
@@ -485,7 +485,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                 </div>
 
                 <div className="p-[4px] rounded-full bg-gradient-to-tr from-amber-500 via-yellow-200 to-amber-500 shadow-[0_0_32px_rgba(253,224,71,0.78)] group-active:scale-95 transition-transform">
-                  <div className="p-[3px] rounded-full bg-[#FF6B8B]">
+                  <div className="p-[3px] rounded-full bg-[#FB176C]">
                     <div className="w-24 h-24 rounded-full overflow-hidden bg-white">
                       {renderSeatAvatarImg(topStar, 'w-full h-full')}
                     </div>
@@ -597,7 +597,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                             : 'bg-gradient-to-tr from-amber-500 via-amber-200 to-amber-600 shadow-[0_0_16px_rgba(253,224,71,0.45)]'
                         }`}
                       >
-                        <div className="p-[2px] rounded-full bg-[#FF6B8B]">
+                        <div className="p-[2px] rounded-full bg-[#FB4E36]">
                           <div className="w-16 h-16 rounded-full overflow-hidden bg-white">
                             {renderSeatAvatarImg(seat, 'w-full h-full')}
                           </div>
@@ -686,7 +686,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                       vipTier={seat.vipTier}
                       size="sm"
                     />
-                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white text-[#FF6B8B] text-[9px] font-black flex items-center justify-center shadow">
+                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white text-[#FB176C] text-[9px] font-black flex items-center justify-center shadow">
                       {idx + 4}
                     </span>
                   </div>
@@ -714,17 +714,17 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
       </div>
 
       {/* Bottom Sticky CTA Bar */}
-      <div className="relative z-20 px-4 pt-3 pb-4 pb-safe bg-gradient-to-t from-[#CC2E59] via-[#DC3965]/95 to-transparent shrink-0">
+      <div className="relative z-20 px-4 pt-3 pb-4 pb-safe bg-gradient-to-t from-[#E55B0A] via-[#F26A1B]/95 to-transparent shrink-0">
         <button
           onClick={() => {
             const emptyTier3 = findPreferredSlotForTier(3);
             openDetailsFor(3, emptyTier3);
           }}
-          className="w-full py-3.5 px-4 rounded-2xl bg-white text-[#FF6B8B] shadow-xl flex items-center justify-between gap-2 active:scale-[0.98] transition-transform"
+          className="w-full py-3.5 px-4 rounded-2xl bg-white text-[#FB176C] shadow-xl flex items-center justify-between gap-2 active:scale-[0.98] transition-transform"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#FF6B8B]/15 flex items-center justify-center shrink-0">
-              <Star className="w-4 h-4 text-[#FF6B8B] fill-[#FF6B8B]" />
+            <div className="w-8 h-8 rounded-xl bg-[#FB176C]/12 flex items-center justify-center shrink-0">
+              <Star className="w-4 h-4 text-[#FB176C] fill-[#FB176C]" />
             </div>
             <div className={`${isRtl ? 'text-right' : 'text-left'} min-w-0`}>
               <div className="text-sm font-black leading-snug">{t('superstarCtaTitle')}</div>
@@ -734,7 +734,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
             </div>
           </div>
 
-          <div className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center gap-1 tabular-nums shrink-0 leading-snug">
+          <div className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-xs font-extrabold flex items-center gap-1 tabular-nums shrink-0 leading-snug shadow-xs">
             <Coins className="w-3.5 h-3.5 text-amber-200 shrink-0" />
             <span>{t('superstarFromCost', { cost: SUPERSTAR_BASE_COST[3] })}</span>
           </div>
@@ -756,13 +756,13 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-base font-extrabold leading-snug">{t('superstarDetailsTitle')}</h3>
-                  <span className="px-2 py-0.5 rounded-lg bg-[#FF6B8B]/10 text-[#FF6B8B] text-[11px] font-extrabold leading-snug">
+                  <span className="px-2 py-0.5 rounded-lg bg-[#FB176C]/10 text-[#FB176C] text-[11px] font-extrabold leading-snug">
                     {t('superstarSeatRankLabel', { rank: selectedRank })}
                   </span>
                 </div>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums leading-snug">
                   {t('superstarBalanceLabel')}{' '}
-                  <span className="font-extrabold text-[#FF6B8B]">{pointsBalance}P</span>
+                  <span className="font-extrabold text-[#FB176C]">{pointsBalance}P</span>
                 </p>
               </div>
               <button
@@ -815,7 +815,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                         setDetailsModalOpen(false);
                         onSelectUserById(selectedSeat.userId);
                       }}
-                      className="px-3 py-2 rounded-xl bg-[#FF6B8B]/10 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors leading-snug"
+                      className="px-3 py-2 rounded-xl bg-[#FB176C]/10 hover:bg-[#FB176C]/20 text-[#FB176C] text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors leading-snug"
                     >
                       <UserIcon className="w-3.5 h-3.5 shrink-0" />
                       <span>{t('superstarViewProfile')}</span>
@@ -835,7 +835,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                     </div>
                     <div className="p-2.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 text-center">
                       <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-center gap-1 leading-snug">
-                        <CalendarDays className="w-3 h-3 text-[#FF6B8B] shrink-0" />
+                        <CalendarDays className="w-3 h-3 text-[#FB176C] shrink-0" />
                         <span>{t('superstarStayDuration')}</span>
                       </div>
                       <div className="text-xs font-black mt-1 leading-snug">
@@ -901,7 +901,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                       }}
                       className={`p-2.5 rounded-2xl border-2 text-center transition-all ${
                         isSelected
-                          ? 'border-[#FF6B8B] bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/15'
+                          ? 'border-[#FB176C] bg-[#FB176C]/8 dark:bg-[#FB176C]/15'
                           : 'border-neutral-100 dark:border-neutral-800 hover:border-neutral-200 dark:hover:border-neutral-700'
                       }`}
                     >
@@ -909,7 +909,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                         {tier === 1 ? (
                           <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                         ) : (
-                          <Star className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
+                          <Star className="w-3.5 h-3.5 text-[#FB176C] shrink-0" />
                         )}
                         <span>
                           {tier === 1
@@ -961,7 +961,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                     onClick={() => setExtraBid(boost)}
                     className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-extrabold border transition-all tabular-nums leading-snug ${
                       extraBid === boost
-                        ? 'bg-[#FF6B8B] text-white border-[#FF6B8B]'
+                        ? 'bg-gradient-to-r from-[#FB176C] to-[#FB4E36] text-white border-[#FB176C]'
                         : 'bg-white dark:bg-[#1E1E1E] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
                     }`}
                   >
@@ -977,7 +977,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                 <button
                   onClick={handleConfirmSeatAction}
                   disabled={isSubmitting}
-                  className="w-full py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-extrabold text-sm shadow-md transition-colors tabular-nums flex items-center justify-center gap-2 leading-snug"
+                  className="w-full py-3.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white font-extrabold text-sm shadow-md transition-all tabular-nums flex items-center justify-center gap-2 leading-snug"
                 >
                   {isSubmitting ? (
                     <>

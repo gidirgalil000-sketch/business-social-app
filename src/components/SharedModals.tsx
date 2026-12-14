@@ -142,7 +142,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative bg-gradient-to-b from-[#FF6B8B] to-[#FF8FA6] px-5 pt-4 pb-12 text-white">
+        <div className="relative bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] px-5 pt-4 pb-12 text-white">
           <div className="flex items-center justify-between">
             <button
               onClick={onClose}
@@ -243,14 +243,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div>
               <div className="text-[11px] text-neutral-400">{t('profileZodiacLabel')}</div>
               <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 flex items-center justify-center gap-1 leading-snug">
-                <Sparkles className="w-3 h-3 text-[#FF6B8B] shrink-0" />
+                <Sparkles className="w-3 h-3 text-[#FB176C] shrink-0" />
                 <span>{user.zodiac}</span>
               </div>
             </div>
             <div>
               <div className="text-[11px] text-neutral-400">{t('profileHeightLabel')}</div>
               <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 tabular-nums flex items-center justify-center gap-1 leading-snug">
-                <Ruler className="w-3 h-3 text-[#FF6B8B] shrink-0" />
+                <Ruler className="w-3 h-3 text-[#FB176C] shrink-0" />
                 <span>
                   {user.heightCm} {t('profileCmUnit')}
                 </span>
@@ -286,7 +286,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 onClose();
                 onStartChat(user);
               }}
-              className="col-span-2 py-3 px-2 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors leading-snug"
+              className="col-span-2 py-3 px-2 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-all leading-snug"
             >
               <MessageCircle className="w-4 h-4 shrink-0" />
               <span>{t('profileChatNowBtn')}</span>
@@ -345,19 +345,19 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({ kind, onAllow,
 
   const config = {
     location: {
-      icon: <MapPin className="w-8 h-8 text-[#FF6B8B]" />,
+      icon: <MapPin className="w-8 h-8 text-[#FB176C]" />,
       title: t('permLocationTitle'),
       body: t('permLocationBody'),
       cta: t('permLocationCta'),
     },
     cameraMic: {
-      icon: <Camera className="w-8 h-8 text-[#FF6B8B]" />,
+      icon: <Camera className="w-8 h-8 text-[#FB176C]" />,
       title: t('permCameraMicTitle'),
       body: t('permCameraMicBody'),
       cta: t('permCameraMicCta'),
     },
     contacts: {
-      icon: <Users className="w-8 h-8 text-[#FF6B8B]" />,
+      icon: <Users className="w-8 h-8 text-[#FB176C]" />,
       title: t('permContactsTitle'),
       body: t('permContactsBody'),
       cta: t('permContactsCta'),
@@ -367,7 +367,7 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({ kind, onAllow,
   return (
     <div dir={dir} className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-6 text-center shadow-2xl">
-        <div className="w-16 h-16 rounded-full bg-[#FF6B8B]/10 flex items-center justify-center mx-auto mb-4">
+        <div className="w-16 h-16 rounded-full bg-[#FB176C]/10 flex items-center justify-center mx-auto mb-4">
           {config.icon}
         </div>
         <h3 className="text-lg font-bold text-neutral-900 dark:text-white leading-snug">{config.title}</h3>
@@ -377,7 +377,7 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({ kind, onAllow,
         <div className="mt-6 flex flex-col gap-2.5">
           <button
             onClick={() => onAllow(kind)}
-            className="w-full py-3 px-4 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm transition-colors leading-snug"
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white font-bold text-sm transition-all leading-snug"
           >
             {config.cta}
           </button>
@@ -428,7 +428,7 @@ export const LegalDocModal: React.FC<{
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-neutral-100 dark:border-neutral-800">
-          <div className="flex items-center gap-2 text-[#FF6B8B] min-w-0">
+          <div className="flex items-center gap-2 text-[#FB176C] min-w-0">
             <ShieldAlert className="w-5 h-5 shrink-0" />
             <h3 className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">{docs.title}</h3>
           </div>
@@ -443,14 +443,14 @@ export const LegalDocModal: React.FC<{
         <div className="py-4 space-y-3 overflow-y-auto text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
           {docs.content.map((p, idx) => (
             <div key={idx} className="flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#FF6B8B] shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-[#FB176C] shrink-0 mt-0.5" />
               <p>{p}</p>
             </div>
           ))}
         </div>
         <button
           onClick={onClose}
-          className="w-full py-2.5 rounded-2xl bg-[#FF6B8B] text-white font-bold text-sm leading-snug"
+          className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white font-bold text-sm transition-all leading-snug"
         >
           {t('legalUnderstoodBtn')}
         </button>

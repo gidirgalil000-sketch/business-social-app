@@ -100,8 +100,8 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
-      {/* Pink Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe-2 sticky top-0 z-30 shadow-sm">
+      {/* Brand Gradient Header */}
+      <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 sticky top-0 z-30 shadow-sm">
         <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2 relative">
           {/* 2 Tabs */}
           <div className="flex items-center gap-1 flex-wrap">
@@ -109,7 +109,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
               onClick={() => setSubTab('friends')}
               className={`min-h-[40px] py-1.5 px-3.5 rounded-xl text-xs font-extrabold transition-all leading-snug text-center ${
                 subTab === 'friends'
-                  ? 'bg-white text-[#FF6B8B] shadow-xs'
+                  ? 'bg-white text-[#FB176C] shadow-xs'
                   : 'text-white/90 hover:bg-white/15'
               }`}
             >
@@ -119,7 +119,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
               onClick={() => setSubTab('groups')}
               className={`min-h-[40px] py-1.5 px-3.5 rounded-xl text-xs font-extrabold transition-all leading-snug text-center ${
                 subTab === 'groups'
-                  ? 'bg-white text-[#FF6B8B] shadow-xs'
+                  ? 'bg-white text-[#FB176C] shadow-xs'
                   : 'text-white/90 hover:bg-white/15'
               }`}
             >
@@ -145,7 +145,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                 }}
                 className={`w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 leading-snug ${isRtl ? 'text-right' : 'text-left'}`}
               >
-                <UserPlus className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                <UserPlus className="w-4 h-4 text-[#FB176C] shrink-0" />
                 <span>{t('contactsInviteFriends')}</span>
               </button>
               <button
@@ -290,7 +290,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                   </button>
                   <button
                     onClick={() => onStartChat(friend)}
-                    className="w-10 h-10 rounded-full bg-[#FF6B8B]/10 text-[#FF6B8B] flex items-center justify-center shrink-0 hover:bg-[#FF6B8B] hover:text-white transition-colors"
+                    className="w-10 h-10 rounded-full bg-[#FB176C]/10 text-[#FB176C] flex items-center justify-center shrink-0 hover:bg-gradient-to-r hover:from-[#FB176C] hover:to-[#FD7B13] hover:text-white transition-all"
                     aria-label={friend.name}
                   >
                     <MessageCircle className="w-4 h-4" />
@@ -339,7 +339,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                             <span>{isGrpPublic ? t('nearbyGroupPublic') : t('nearbyGroupPrivate')}</span>
                           </span>
                         </div>
-                        <span className="text-[11px] font-bold text-[#FF6B8B] flex items-center gap-1 tabular-nums">
+                        <span className="text-[11px] font-bold text-[#FB176C] flex items-center gap-1 tabular-nums">
                           <Users className="w-3.5 h-3.5" />
                           {grp.memberCount}/{grp.maxMembers}
                         </span>
@@ -401,7 +401,7 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
                     </div>
                     <button
                       onClick={() => onUnblockUser(u.id)}
-                      className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FF6B8B] leading-snug shrink-0"
+                      className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FB176C] leading-snug shrink-0"
                     >
                       {t('contactsUnblock')}
                     </button>

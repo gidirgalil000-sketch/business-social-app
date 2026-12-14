@@ -559,10 +559,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
   return (
     <div className="relative flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
-      {/* Top Pink Header (#FF6B8B) */}
+      {/* Brand Gradient Header */}
       <header
         data-nearby-header="true"
-        className="bg-[#FF6B8B] text-white pt-safe-2 sticky top-0 z-30 shadow-sm"
+        className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 sticky top-0 z-30 shadow-sm"
       >
         <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2">
           {/* 3 Navigation Tabs */}
@@ -571,7 +571,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               onClick={() => setSubTab('people')}
               className={`min-w-[44px] min-h-[40px] py-1.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all leading-snug text-center ${
                 subTab === 'people'
-                  ? 'bg-white text-[#FF6B8B] shadow-xs font-bold'
+                  ? 'bg-white text-[#FB176C] shadow-xs font-bold'
                   : 'text-white/85 hover:bg-white/15'
               }`}
               aria-label={t('nearbyPeopleTab')}
@@ -584,7 +584,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               onClick={() => setSubTab('groups')}
               className={`min-w-[44px] min-h-[40px] py-1.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all leading-snug text-center ${
                 subTab === 'groups'
-                  ? 'bg-white text-[#FF6B8B] shadow-xs font-bold'
+                  ? 'bg-white text-[#FB176C] shadow-xs font-bold'
                   : 'text-white/85 hover:bg-white/15'
               }`}
               aria-label={t('nearbyGroupsTab')}
@@ -600,7 +600,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               onClick={() => setSubTab('vip')}
               className={`min-w-[44px] min-h-[40px] py-1.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all leading-snug text-center ${
                 subTab === 'vip'
-                  ? 'bg-white text-[#FF6B8B] shadow-xs font-bold'
+                  ? 'bg-white text-[#FB176C] shadow-xs font-bold'
                   : 'text-white/85 hover:bg-white/15'
               }`}
               aria-label={t('nearbyVipTab')}
@@ -627,7 +627,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
       {/* Active filter indicator */}
       {hasActiveFilters && subTab === 'people' && (
         <div className="px-4 py-2 bg-rose-50 dark:bg-rose-950/30 border-b border-rose-100 dark:border-rose-900 flex items-center justify-between text-xs gap-2">
-          <span className="text-[#FF6B8B] font-bold">{t('nearbyFilterResults', { count: filteredUsers.length })}</span>
+          <span className="text-[#FB176C] font-bold">{t('nearbyFilterResults', { count: filteredUsers.length })}</span>
           <button
             onClick={handleResetFilters}
             className="text-neutral-600 dark:text-neutral-300 underline font-semibold shrink-0"
@@ -714,15 +714,15 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               {isRefreshing ? (
                 <span
                   aria-label="جاري التحديث"
-                  className="w-5 h-5 rounded-full border-2 border-[#FF6B8B]/25 border-t-[#FF6B8B] animate-spin"
+                  className="w-5 h-5 rounded-full border-2 border-[#FB176C]/25 border-t-[#FB176C] animate-spin"
                 />
               ) : (
                 <RefreshCw
-                  className="w-4 h-4 text-[#FF6B8B] transition-transform duration-100"
+                  className="w-4 h-4 text-[#FB176C] transition-transform duration-100"
                   style={{ transform: `rotate(${Math.min(320, pullDistancePx * 4)}deg)` }}
                 />
               )}
-              <span className="text-[11px] font-bold text-[#FF6B8B]">
+              <span className="text-[11px] font-bold text-[#FB176C]">
                 {isRefreshing
                   ? 'جاري تحديث القائمة...'
                   : pullDistancePx >= 52
@@ -745,9 +745,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
         {subTab === 'people' && (
           <div className="bg-white dark:bg-[#1E1E1E] divide-y divide-neutral-100 dark:divide-neutral-800">
             {currentUser.isCustomLocation && (
-              <div className="px-4 py-2.5 bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/14 border-b border-[#FF6B8B]/20 flex items-center justify-between gap-2 flex-wrap">
+              <div className="px-4 py-2.5 bg-[#FB176C]/8 dark:bg-[#FB176C]/14 border-b border-[#FB176C]/20 flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 min-w-0">
-                  <MapPin className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                  <MapPin className="w-4 h-4 text-[#FB176C] shrink-0" />
                   <span className="text-[11px] font-extrabold text-neutral-800 dark:text-neutral-100 truncate">
                     {t('nearbyCustomLocationActive')}{' '}
                     {[
@@ -767,7 +767,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setNearbyLocationPickerOpen(true)}
-                      className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/15 hover:bg-[#FF6B8B]/25 text-[#FF6B8B] text-[11px] font-extrabold transition-colors leading-snug"
+                      className="px-2.5 py-1 rounded-xl bg-[#FB176C]/15 hover:bg-[#FB176C]/25 text-[#FB176C] text-[11px] font-extrabold transition-colors leading-snug"
                     >
                       {t('change')}
                     </button>
@@ -789,9 +789,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               </div>
             )}
             {locationPermission !== 'granted' && !currentUser.isCustomLocation && !locationBannerDismissed && (
-              <div className="px-4 py-3 bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border-b border-[#FF6B8B]/20 flex items-center justify-between gap-2.5">
+              <div className="px-4 py-3 bg-[#FB176C]/8 dark:bg-[#FB176C]/12 border-b border-[#FB176C]/20 flex items-center justify-between gap-2.5">
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-[#FF6B8B]/15 text-[#FF6B8B] flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="w-8 h-8 rounded-xl bg-[#FB176C]/15 text-[#FB176C] flex items-center justify-center shrink-0 mt-0.5">
                     <MapPin className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
@@ -819,7 +819,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       type="button"
                       disabled={isSyncingLocation}
                       onClick={onRequestLocationPermission}
-                      className="px-2.5 py-1.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors"
+                      className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-all shadow-xs"
                     >
                       {isSyncingLocation && <Loader2 className="w-3 h-3 animate-spin" />}
                       <span>{t('confirm')}</span>
@@ -845,7 +845,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 {users.length > 0 && (
                   <button
                     onClick={handleResetFilters}
-                    className="mt-3 px-5 py-2 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold leading-snug"
+                    className="mt-3 px-5 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-xs font-bold leading-snug"
                   >
                     {t('nearbyResetFilters')}
                   </button>
@@ -967,7 +967,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             <div className="px-4 py-2.5 bg-white dark:bg-[#1E1E1E] border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 text-[11px]">
               <span className="font-bold text-neutral-600 dark:text-neutral-300 tabular-nums">
                 {t('nearbyCreatedGroupsLabel')}{' '}
-                <span className="text-[#FF6B8B] font-extrabold">{createdGroupsCount}</span> /{' '}
+                <span className="text-[#FB176C] font-extrabold">{createdGroupsCount}</span> /{' '}
                 {maxGroupsAllowed}
               </span>
               {isAtGroupLimit && canUpgradeGroupLimit ? (
@@ -994,7 +994,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
 
             {groupedByRegion.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center px-6 py-16 text-center">
-                <div className="w-14 h-14 rounded-2xl bg-[#FF6B8B]/10 text-[#FF6B8B] flex items-center justify-center mb-3">
+                <div className="w-14 h-14 rounded-2xl bg-[#FB176C]/10 text-[#FB176C] flex items-center justify-center mb-3">
                   <Users className="w-7 h-7" />
                 </div>
                 <p className="text-sm font-bold text-neutral-600 dark:text-neutral-300 leading-relaxed max-w-[260px]">
@@ -1011,10 +1011,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 <div key={region}>
                   <div className="px-4 py-2 bg-neutral-100/95 dark:bg-[#171717] border-y border-neutral-200/70 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs font-bold text-neutral-700 dark:text-neutral-200">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <MapPin className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
+                      <MapPin className="w-3.5 h-3.5 text-[#FB176C] shrink-0" />
                       <span className="truncate">{translateLocationLabel(region, t, language)}</span>
                     </div>
-                    <span className="text-[11px] font-extrabold text-[#FF6B8B] tabular-nums whitespace-nowrap shrink-0">
+                    <span className="text-[11px] font-extrabold text-[#FB176C] tabular-nums whitespace-nowrap shrink-0">
                       {distanceLabel}
                     </span>
                   </div>
@@ -1058,7 +1058,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[#FF6B8B] text-xs font-extrabold tabular-nums shrink-0 flex items-center gap-1">
+                              <span className="text-[#FB176C] text-xs font-extrabold tabular-nums shrink-0 flex items-center gap-1">
                                 <Users className="w-3.5 h-3.5" />
                                 <span>{grp.memberCount}/{grp.maxMembers}</span>
                               </span>
@@ -1083,7 +1083,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             {/* Top VIP Promo Banner */}
             <button
               onClick={onOpenVipCarousel}
-              className={`w-full p-4 rounded-2xl bg-gradient-to-l from-[#FF6B8B] via-[#FF85A1] to-amber-400 text-white shadow-md flex items-center justify-between gap-3 ${isRtl ? 'text-right' : 'text-left'}`}
+              className={`w-full p-4 rounded-2xl bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] text-white shadow-md flex items-center justify-between gap-3 ${isRtl ? 'text-right' : 'text-left'}`}
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-sm font-extrabold leading-snug">
@@ -1094,7 +1094,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   {t('meVipCardSubtitle')}
                 </p>
               </div>
-              <span className="px-3.5 py-1.5 rounded-xl bg-white text-[#FF6B8B] text-xs font-extrabold shrink-0 leading-snug">
+              <span className="px-3.5 py-1.5 rounded-xl bg-white text-[#FB176C] text-xs font-extrabold shrink-0 leading-snug">
                 VIP
               </span>
             </button>
@@ -1158,7 +1158,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                           className={`${isTopThree ? 'text-base' : 'text-sm'} font-extrabold truncate ${
                             user.vipTier === 'ultimate'
                               ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-[#FF6B8B]'
+                              : 'text-[#FB176C]'
                           }`}
                         >
                           {user.name}
@@ -1195,7 +1195,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             setCreateGroupError('');
             setShowCreateGroupModal(true);
           }}
-          className={`fixed bottom-[145px] ${isRtl ? 'left-5 sm:left-5' : 'right-5 sm:right-5'} sm:absolute sm:bottom-5 z-20 w-13 h-13 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white shadow-lg shadow-[#FF6B8B]/35 flex items-center justify-center transition-transform active:scale-95`}
+          className={`fixed bottom-[145px] ${isRtl ? 'left-5 sm:left-5' : 'right-5 sm:right-5'} sm:absolute sm:bottom-5 z-20 w-13 h-13 rounded-full bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] hover:brightness-105 text-white shadow-lg shadow-[#FB176C]/35 flex items-center justify-center transition-all active:scale-95`}
           aria-label={t('nearbyCreateGroupBtn')}
         >
           <Plus className="w-6 h-6" strokeWidth={2.5} />
@@ -1212,8 +1212,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             className="w-full max-w-[390px] bg-white dark:bg-[#1E1E1E] rounded-3xl overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Pink Modal Header with 3 Tabs */}
-            <div className="bg-[#FF6B8B] text-white px-4 pt-3 pb-2">
+            {/* Brand Gradient Modal Header with 3 Tabs */}
+            <div className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white px-4 pt-3 pb-2">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-extrabold leading-snug">{t('nearbySearchTitle')}</h3>
                 <button
@@ -1228,7 +1228,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 <button
                   onClick={() => setSearchTab('basic')}
                   className={`py-1.5 px-1 text-xs font-bold rounded-lg transition-colors leading-snug text-center ${
-                    searchTab === 'basic' ? 'bg-white text-[#FF6B8B]' : 'text-white'
+                    searchTab === 'basic' ? 'bg-white text-[#FB176C]' : 'text-white'
                   }`}
                 >
                   {t('search')}
@@ -1236,7 +1236,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 <button
                   onClick={() => setSearchTab('advanced')}
                   className={`py-1.5 px-1 text-xs font-bold rounded-lg transition-colors leading-snug text-center ${
-                    searchTab === 'advanced' ? 'bg-white text-[#FF6B8B]' : 'text-white'
+                    searchTab === 'advanced' ? 'bg-white text-[#FB176C]' : 'text-white'
                   }`}
                 >
                   VIP / {t('apply')}
@@ -1244,7 +1244,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 <button
                   onClick={() => setSearchTab('id')}
                   className={`py-1.5 px-1 text-xs font-bold rounded-lg transition-colors leading-snug text-center ${
-                    searchTab === 'id' ? 'bg-white text-[#FF6B8B]' : 'text-white'
+                    searchTab === 'id' ? 'bg-white text-[#FB176C]' : 'text-white'
                   }`}
                 >
                   ID
@@ -1276,7 +1276,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                           }
                           className={`py-2 px-1 rounded-xl text-xs font-bold border transition-colors leading-snug text-center ${
                             filters.gender === opt.id
-                              ? 'border-[#FF6B8B] bg-[#FF6B8B]/10 text-[#FF6B8B]'
+                              ? 'border-[#FB176C] bg-[#FB176C]/10 text-[#FB176C]'
                               : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
                           }`}
                         >
@@ -1335,7 +1335,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     <button
                       type="button"
                       onClick={handleApplyBasicFilters}
-                      className="flex-1 py-2.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-bold transition-colors leading-snug"
+                      className="flex-1 py-2.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-bold transition-all leading-snug"
                     >
                       {t('nearbyApplyFilters')}
                     </button>
@@ -1353,12 +1353,12 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               {searchTab === 'advanced' && (
                 <div className="space-y-4">
                   {/* 1. Membership Pricing & Upgrade Banner */}
-                  <div className="p-3 rounded-2xl bg-[#FF6B8B]/10 dark:bg-[#FF6B8B]/15 border border-[#FF6B8B]/30 flex items-center justify-between gap-2.5">
+                  <div className="p-3 rounded-2xl bg-[#FB176C]/10 dark:bg-[#FB176C]/15 border border-[#FB176C]/30 flex items-center justify-between gap-2.5">
                     <div className="min-w-0 space-y-0.5">
                       <p className="text-[11px] font-extrabold text-neutral-900 dark:text-white leading-relaxed">
                         {t('nearbySearchPricingBanner')}
                       </p>
-                      <p className="text-[11px] font-bold text-[#FF6B8B] tabular-nums">
+                      <p className="text-[11px] font-bold text-[#FB176C] tabular-nums">
                         {t('nearbySearchBalanceCost', { balance: pointsBalance })}{' '}
                         {advancedSearchCost === 0
                           ? t('nearbyFreeLabel')
@@ -1371,7 +1371,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         setShowSearchModal(false);
                         onOpenVipCarousel();
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shrink-0 transition-colors"
+                      className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold shrink-0 transition-all"
                     >
                       {t('nearbyUpgradeBtn')}
                     </button>
@@ -1406,7 +1406,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                           }
                           className={`py-2 px-1 rounded-xl text-xs font-bold border transition-colors leading-snug ${
                             filters.gender === opt.id
-                              ? 'border-[#FF6B8B] bg-[#FF6B8B]/10 text-[#FF6B8B]'
+                              ? 'border-[#FB176C] bg-[#FB176C]/10 text-[#FB176C]'
                               : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
                           }`}
                         >
@@ -1423,7 +1423,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         {t('nearbyAgeLabel')}
                       </span>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
+                        <span className="text-xs font-extrabold text-[#FB176C] tabular-nums">
                           {filters.minAge === null && filters.maxAge === null
                             ? t('nearbyNoPreference')
                             : t('nearbyAgeRangeValue', {
@@ -1464,7 +1464,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                               maxAge: Math.max(val, f.maxAge ?? 65),
                             }));
                           }}
-                          className="w-full accent-[#FF6B8B] cursor-pointer"
+                          className="w-full accent-[#FB176C] cursor-pointer"
                         />
                       </div>
                       <div>
@@ -1485,7 +1485,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                               maxAge: val,
                             }));
                           }}
-                          className="w-full accent-[#FF6B8B] cursor-pointer"
+                          className="w-full accent-[#FB176C] cursor-pointer"
                         />
                       </div>
                     </div>
@@ -1533,7 +1533,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                             }}
                             className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-colors leading-snug ${
                               active
-                                ? 'border-[#FF6B8B] bg-[#FF6B8B]/10 text-[#FF6B8B]'
+                                ? 'border-[#FB176C] bg-[#FB176C]/10 text-[#FB176C]'
                                 : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
                             }`}
                           >
@@ -1618,7 +1618,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         {t('nearbyMinHeightLabel')}
                       </span>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
+                        <span className="text-xs font-extrabold text-[#FB176C] tabular-nums">
                           {filters.minHeight === null
                             ? t('nearbyNoPreference')
                             : `${filters.minHeight}+ ${t('profileCmUnit')}`}
@@ -1646,7 +1646,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                           minHeight: Number(e.target.value),
                         }))
                       }
-                      className="w-full accent-[#FF6B8B] cursor-pointer"
+                      className="w-full accent-[#FB176C] cursor-pointer"
                     />
                   </div>
 
@@ -1725,7 +1725,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         }
                         placeholder={t('nearbyNoPreference')}
                         maxLength={60}
-                        className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-none focus:border-[#FF6B8B]"
+                        className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-none focus:border-[#FB176C]"
                       />
                     </div>
                   </div>
@@ -1736,7 +1736,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       type="button"
                       disabled={applyingAdvanced}
                       onClick={() => void handleApplyAdvancedFilters()}
-                      className="flex-1 py-2.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold transition-colors leading-snug"
+                      className="flex-1 py-2.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-50 text-white text-xs font-extrabold transition-all leading-snug"
                     >
                       {applyingAdvanced
                         ? t('loading')
@@ -1780,7 +1780,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         onClick={() => handleKeypadPress(key)}
                         className={`h-14 rounded-full font-extrabold text-base flex items-center justify-center transition-transform active:scale-95 ${
                           key === 'OK'
-                            ? 'bg-[#FF6B8B] text-white shadow-sm'
+                            ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-sm'
                             : key === '<'
                             ? 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-200'
                             : 'bg-neutral-100 dark:bg-[#121212] text-neutral-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-neutral-800'
@@ -1822,8 +1822,8 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             </div>
 
             {/* Short Guideline & Group Quota Info */}
-            <div className="mb-3 p-3 rounded-2xl bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border border-[#FF6B8B]/20 text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-200 space-y-1">
-              <div className="flex items-center justify-between gap-2 font-extrabold text-[#FF6B8B]">
+            <div className="mb-3 p-3 rounded-2xl bg-[#FB176C]/8 dark:bg-[#FB176C]/12 border border-[#FB176C]/20 text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-200 space-y-1">
+              <div className="flex items-center justify-between gap-2 font-extrabold text-[#FB176C]">
                 <span>{t('nearbyGroupsTab')}</span>
                 <span className="tabular-nums">
                   {createdGroupsCount} / {maxGroupsAllowed}
@@ -1852,7 +1852,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       setShowCreateGroupModal(false);
                       onOpenVipCarousel();
                     }}
-                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity leading-snug"
+                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:brightness-105 transition-all leading-snug"
                   >
                     <Crown className="w-4 h-4 fill-amber-200 text-amber-100 shrink-0" />
                     <span>{t('subscribeVipNow')}</span>
@@ -1907,7 +1907,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     onClick={() => setNewGroupIsPublic(true)}
                     className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors leading-snug ${
                       newGroupIsPublic
-                        ? 'bg-[#FF6B8B] text-white border-[#FF6B8B] shadow-xs'
+                        ? 'bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white border-[#FB176C] shadow-xs'
                         : 'bg-neutral-50 dark:bg-[#121212] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
                     }`}
                   >
@@ -1920,7 +1920,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                     onClick={() => setNewGroupIsPublic(false)}
                     className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors leading-snug ${
                       !newGroupIsPublic
-                        ? 'bg-[#FF6B8B] text-white border-[#FF6B8B] shadow-xs'
+                        ? 'bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white border-[#FB176C] shadow-xs'
                         : 'bg-neutral-50 dark:bg-[#121212] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
                     }`}
                   >
@@ -1932,10 +1932,10 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
               <button
                 type="submit"
                 disabled={creatingGroup}
-                className={`w-full py-3 px-3 rounded-2xl font-bold text-sm transition-colors leading-snug ${
+                className={`w-full py-3 px-3 rounded-2xl font-bold text-sm transition-all leading-snug ${
                   isAtGroupLimit
                     ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
-                    : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
+                    : 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white shadow-md shadow-[#FB176C]/25'
                 } disabled:opacity-60`}
               >
                 {creatingGroup ? t('saving') : t('nearbyCreateGroupBtn')}

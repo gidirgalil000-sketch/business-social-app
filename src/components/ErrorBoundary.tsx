@@ -82,7 +82,7 @@ export class ErrorBoundary extends React.Component<
                   window.location.reload();
                 }
               }}
-              className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-md"
             >
               <RotateCcw className="w-4 h-4" />
               <span>{this.props.dismissLabel || 'إعادة تحميل التطبيق'}</span>

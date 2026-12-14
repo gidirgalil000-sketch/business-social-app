@@ -702,7 +702,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 <Mail className="w-4 h-4 shrink-0" />
                 <span className="text-xs font-extrabold leading-snug">{t('chatMessagesTab')}</span>
                 {unreadBottleChats.length > 0 && (
-                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6B8B] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
                     {unreadBottleChats.length}
                   </span>
                 )}
@@ -843,7 +843,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 <button
                   type="button"
                   onClick={() => setView('compose')}
-                  className="min-h-[58px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white px-3 py-2.5 shadow-lg flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform"
+                  className="min-h-[58px] rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white px-3 py-2.5 shadow-lg flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all"
                 >
                   <Edit3 className="w-5 h-5 text-white shrink-0" />
                   <div className={isRtl ? 'text-right' : 'text-left'}>
@@ -955,7 +955,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                       disabled={remainingSendCount <= 0}
                       className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/90 dark:bg-sky-950/60 text-slate-800 dark:text-sky-100 border border-sky-200/70 dark:border-sky-700/50 text-xs font-extrabold flex items-center gap-1.5 shadow-2xs hover:bg-white transition-colors disabled:opacity-50 leading-snug whitespace-nowrap shrink-0"
                     >
-                      <RefreshCw className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
+                      <RefreshCw className="w-3.5 h-3.5 text-[#FB176C] shrink-0" />
                       <span>{t('wbSuggestReadyBtn')}</span>
                     </button>
                   </div>
@@ -973,7 +973,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 <button
                   type="submit"
                   disabled={remainingSendCount <= 0 || !composeText.trim() || sendingBottle}
-                  className="w-full min-h-[50px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] active:scale-[0.98] disabled:opacity-50 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+                  className="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 active:scale-[0.98] disabled:opacity-50 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2 transition-all whitespace-nowrap"
                 >
                   <Send className="w-4 h-4 shrink-0" />
                   <span>
@@ -1118,7 +1118,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   type="button"
                   onClick={handleKeepCaughtBottle}
                   disabled={keepingBottle || throwingBack}
-                  className="min-h-[50px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shadow-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                  className="min-h-[50px] rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold shadow-lg flex items-center justify-center gap-2 transition-all disabled:opacity-50"
                 >
                   <MessageCircle className="w-4 h-4" />
                   <span>{keepingBottle ? t('wbKeeping') : t('wbKeepBtn')}</span>
@@ -1148,7 +1148,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               <button
                 type="button"
                 onClick={() => setView('compose')}
-                className="min-h-[44px] px-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center gap-1"
+                className="min-h-[44px] px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold flex items-center gap-1 transition-all"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>{t('wbNewBtn')}</span>
@@ -1163,7 +1163,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   onClick={() => setMailboxTab('messages')}
                   className={`min-h-[40px] rounded-xl text-xs font-extrabold transition-all ${
                     mailboxTab === 'messages'
-                      ? 'bg-white dark:bg-[#242424] text-[#FF6B8B] shadow-xs'
+                      ? 'bg-white dark:bg-[#242424] text-[#FB176C] shadow-xs'
                       : 'text-neutral-600 dark:text-neutral-400'
                   }`}
                 >
@@ -1209,7 +1209,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                         setChatMenuOpen(false);
                         setView('chat');
                       }}
-                      className="w-full p-3.5 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 flex items-center gap-3 text-start hover:border-[#FF6B8B]/40 transition-colors"
+                      className="w-full p-3.5 rounded-2xl bg-white dark:bg-[#1B1B1B] border border-neutral-100 dark:border-neutral-800 flex items-center gap-3 text-start hover:border-[#FB176C]/40 transition-colors"
                     >
                       <AvatarWithFrame
                         src={thread.partner.avatar}
@@ -1248,7 +1248,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
               ) : mySentBottles.length === 0 ? (
                 <div className="py-16 text-center space-y-3">
                   <div className="w-16 h-16 rounded-full bg-rose-50 dark:bg-rose-950/30 mx-auto flex items-center justify-center">
-                    <BottleArtSvg color="#FF6B8B" className="w-10 h-10" />
+                    <BottleArtSvg color="#FB176C" className="w-10 h-10" />
                   </div>
                   <p className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
                     {t('wbEmptySentTitle')}
@@ -1256,7 +1256,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                   <button
                     type="button"
                     onClick={() => setView('compose')}
-                    className="px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold"
+                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold transition-all"
                   >
                     {t('wbWriteFirstBtn')}
                   </button>
@@ -1307,7 +1307,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                                   setFallbackActiveChat(relatedChat);
                                   setView('chat');
                                 }}
-                                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-extrabold flex items-center gap-1"
+                                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-xs font-extrabold flex items-center gap-1"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
                                 <span>{t('wbOpenChatBtn')}</span>
@@ -1477,7 +1477,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                         <div
                           className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                             isMine
-                              ? 'bg-[#FF6B8B] text-white rounded-tr-xs'
+                              ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white rounded-tr-xs'
                               : 'bg-white dark:bg-[#222] text-neutral-900 dark:text-neutral-100 border border-neutral-100 dark:border-neutral-800 rounded-tl-xs'
                           }`}
                         >
@@ -1508,7 +1508,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                 <button
                   type="submit"
                   disabled={!chatInput.trim() || sendingChatMsg}
-                  className="min-h-[44px] min-w-[44px] rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white flex items-center justify-center shrink-0 transition-colors"
+                  className="min-h-[44px] min-w-[44px] rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-50 text-white flex items-center justify-center shrink-0 transition-all"
                   aria-label={t('send')}
                 >
                   <Send className="w-4 h-4" />
@@ -1565,7 +1565,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                     onClick={() => void handleSelectPreference(option.id)}
                     className={`w-full min-h-[52px] px-4 rounded-2xl border flex items-center justify-between transition-colors ${
                       selected
-                        ? 'bg-rose-50 dark:bg-rose-950/30 border-[#FF6B8B] text-[#FF6B8B]'
+                        ? 'bg-rose-50 dark:bg-rose-950/30 border-[#FB176C] text-[#FB176C]'
                         : 'bg-neutral-50 dark:bg-[#141414] border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-100'
                     }`}
                   >

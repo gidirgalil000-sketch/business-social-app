@@ -141,8 +141,8 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
       dir={dir}
       className="fixed inset-0 z-50 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
     >
-      {/* Top Pink Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe-3 px-4 pb-3 flex items-center justify-between shrink-0 shadow-sm">
+      {/* Top Brand Gradient Header */}
+      <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-3 px-4 pb-3 flex items-center justify-between shrink-0 shadow-sm">
         <button
           type="button"
           onClick={onBack}
@@ -169,7 +169,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
           <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800 shadow-2xs">
             <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400">
               <span className="text-[11px] font-bold">إجمالي المستخدمين</span>
-              <Users className="w-4 h-4 text-[#FF6B8B]" />
+              <Users className="w-4 h-4 text-[#FB176C]" />
             </div>
             <div className="mt-1.5 text-xl font-black text-neutral-900 dark:text-white tabular-nums">
               {stats.totalUsers.toLocaleString('en-US')}
@@ -215,7 +215,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
               onClick={() => setActiveTab('users')}
               className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
                 activeTab === 'users'
-                  ? 'bg-[#FF6B8B] text-white shadow-xs'
+                  ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
@@ -226,7 +226,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
               onClick={() => setActiveTab('reports')}
               className={`py-2 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'reports'
-                  ? 'bg-[#FF6B8B] text-white shadow-xs'
+                  ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
@@ -235,7 +235,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                 <span
                   className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
                     activeTab === 'reports'
-                      ? 'bg-white text-[#FF6B8B]'
+                      ? 'bg-white text-[#FB176C]'
                       : 'bg-[#FF4D4F] text-white'
                   }`}
                 >
@@ -248,7 +248,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
               onClick={() => setActiveTab('broadcast')}
               className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
                 activeTab === 'broadcast'
-                  ? 'bg-[#FF6B8B] text-white shadow-xs'
+                  ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
@@ -267,7 +267,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="ابحث بالاسم أو رقم الـ ID..."
-                className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
               />
             </div>
 
@@ -355,7 +355,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                           }))
                         }
                         placeholder="النقاط"
-                        className="w-24 px-2.5 py-1.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-900 dark:text-white tabular-nums focus:outline-none focus:border-[#FF6B8B]"
+                        className="w-24 px-2.5 py-1.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-900 dark:text-white tabular-nums focus:outline-none focus:border-[#FB176C]"
                       />
                       <button
                         type="button"
@@ -388,7 +388,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                             onClick={() => onSetUserVip(u, opt.id)}
                             className={`py-1.5 rounded-xl text-[10px] font-extrabold border transition-colors ${
                               active
-                                ? 'bg-[#FF6B8B] border-[#FF6B8B] text-white'
+                                ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] border-[#FB176C] text-white'
                                 : 'bg-neutral-50 dark:bg-[#121212] border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
                             }`}
                           >
@@ -504,7 +504,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                     key={rep.id}
                     className={`bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 border space-y-2.5 ${
                       isSupportTicket && rep.status === 'new'
-                        ? 'border-[#FF6B8B]/40 dark:border-[#FF6B8B]/30'
+                        ? 'border-[#FB176C]/40 dark:border-[#FB176C]/30'
                         : 'border-neutral-100 dark:border-neutral-800'
                     }`}
                   >
@@ -513,7 +513,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
                           isSupportTicket
                             ? rep.status === 'new'
-                              ? 'bg-[#FF6B8B]/15 text-[#FF6B8B]'
+                              ? 'bg-[#FB176C]/15 text-[#FB176C]'
                               : rep.status === 'resolved'
                               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400'
                               : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
@@ -558,7 +558,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                               </span>
                             )}
                           </div>
-                          <span className="text-[10px] font-bold text-[#FF6B8B]">
+                          <span className="text-[10px] font-bold text-[#FB176C]">
                             محادثة Support
                           </span>
                         </div>
@@ -605,13 +605,13 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                                 }))
                               }
                               placeholder="اكتب ردك المباشر ليصل إلى محادثة Support لدى المستخدم..."
-                              className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] resize-none"
+                              className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C] resize-none"
                             />
                             <div className="flex items-center gap-2">
                               <button
                                 type="submit"
                                 disabled={!draft.trim() || isSending}
-                                className="flex-1 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                                className="flex-1 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
                               >
                                 {isSending ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -637,7 +637,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                               onClick={() => {
                                 setReplyOpenId(rep.id);
                               }}
-                              className="flex-1 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                              className="flex-1 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
                             >
                               <MessageSquareReply className="w-3.5 h-3.5" />
                               <span>
@@ -729,11 +729,11 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                                 className="w-full py-2 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800/90 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors border border-neutral-200/70 dark:border-neutral-700/70"
                               >
                                 <span className="flex items-center gap-1.5">
-                                  <FileText className="w-3.5 h-3.5 text-[#FF6B8B]" />
+                                  <FileText className="w-3.5 h-3.5 text-[#FB176C]" />
                                   <span>عرض سجل المحادثة / الأدلة</span>
                                   {typeof rep.chatEvidenceCount === 'number' &&
                                     rep.chatEvidenceCount > 0 && (
-                                      <span className="px-1.5 py-0.5 rounded-full bg-[#FF6B8B]/15 text-[#FF6B8B] text-[10px] font-extrabold tabular-nums">
+                                      <span className="px-1.5 py-0.5 rounded-full bg-[#FB176C]/15 text-[#FB176C] text-[10px] font-extrabold tabular-nums">
                                         {rep.chatEvidenceCount} رسائل
                                       </span>
                                     )}
@@ -908,7 +908,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                   value={broadcastTitle}
                   onChange={(e) => setBroadcastTitle(e.target.value)}
                   placeholder="مثال: تحديث مهم أو رسالة ترحيب"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
                 />
               </div>
 
@@ -922,14 +922,14 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                   value={broadcastMsg}
                   onChange={(e) => setBroadcastMsg(e.target.value)}
                   placeholder="اكتب رسالة ترحيبية أو تنبيهاً عاماً يصل لجميع المستخدمين..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C] resize-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={!broadcastMsg.trim()}
-                className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-md shadow-[#FF6B8B]/20 transition-colors"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-md shadow-[#FB176C]/20 transition-all"
               >
                 <Send className="w-4 h-4" />
                 <span>إرسال الرسالة الجماعية للجميع</span>
@@ -961,7 +961,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                       </span>
                     </div>
                     {ann.title && (
-                      <div className="text-xs font-bold text-[#FF6B8B]">{ann.title}</div>
+                      <div className="text-xs font-bold text-[#FB176C]">{ann.title}</div>
                     )}
                     <p className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
                       {ann.message}

@@ -348,7 +348,7 @@ export const NativeFeedAdCard: React.FC<NativeFeedAdCardProps> = ({
         {/* Header row: Advertiser Logo + Short Title + Required Ad Disclosure Badge */}
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#FF6B8B] to-amber-400 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] text-white flex items-center justify-center shrink-0 shadow-xs">
               <Crown className="w-5 h-5 fill-amber-100/40" />
             </div>
             <div className="min-w-0">
@@ -380,7 +380,7 @@ export const NativeFeedAdCard: React.FC<NativeFeedAdCardProps> = ({
 
         {/* Video / Image / Guaranteed Internal VIP Creative */}
         {!showExternalScriptSlot && (
-          <div className="relative w-full h-36 rounded-xl overflow-hidden bg-gradient-to-l from-[#FF6B8B] via-[#FF85A1] to-amber-400">
+          <div className="relative w-full h-36 rounded-xl overflow-hidden bg-gradient-to-l from-[#FB176C] via-[#FB4E36] to-[#FEA804]">
             {showExternalVideo ? (
               <>
                 <video
@@ -444,7 +444,7 @@ export const NativeFeedAdCard: React.FC<NativeFeedAdCardProps> = ({
               href={feedAdLinkUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors leading-snug"
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all leading-snug shadow-xs"
             >
               <span>{t('nativeAdDiscoverMore')}</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -453,7 +453,7 @@ export const NativeFeedAdCard: React.FC<NativeFeedAdCardProps> = ({
             <button
               type="button"
               onClick={onInternalCtaClick}
-              className="px-4 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shrink-0 transition-colors active:scale-95 leading-snug"
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold shrink-0 transition-all active:scale-95 leading-snug shadow-xs"
             >
               {t('nativeAdDiscoverMore')}
             </button>

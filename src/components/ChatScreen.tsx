@@ -1127,8 +1127,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     ];
     return (
       <div dir={dir} className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
-        {/* Pink Chat Top Bar */}
-        <header className="bg-[#FF6B8B] text-white pt-safe-2 shadow-sm shrink-0">
+        {/* Brand Gradient Chat Top Bar */}
+        <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 shadow-sm shrink-0">
           <div className="h-[56px] px-3 flex items-center justify-between relative">
             <div className="flex items-center gap-2 min-w-0">
               <button
@@ -1343,7 +1343,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 onPointerMove={clearMsgLongPress}
                 className={`relative flex flex-col transition-colors duration-500 rounded-2xl ${
                   isMine ? 'items-start' : 'items-end'
-                } ${isHighlighted ? 'bg-[#FF6B8B]/15 p-1.5 -mx-1.5' : ''}`}
+                } ${isHighlighted ? 'bg-[#FB176C]/15 p-1.5 -mx-1.5' : ''}`}
               >
                 {/* Quick Action Bar Popup (Emojis + Reply + Copy + Delete) */}
                 {isMenuOpen && (
@@ -1366,7 +1366,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             }}
                             className={`w-8 h-8 rounded-xl text-base flex items-center justify-center transition-transform hover:scale-110 active:scale-95 ${
                               already
-                                ? 'bg-[#FF6B8B]/20 ring-1 ring-[#FF6B8B]'
+                                ? 'bg-[#FB176C]/20 ring-1 ring-[#FB176C]'
                                 : 'hover:bg-neutral-100 dark:hover:bg-neutral-700'
                             }`}
                           >
@@ -1384,7 +1384,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         }}
                         className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1"
                       >
-                        <Reply className="w-3.5 h-3.5 text-[#FF6B8B]" />
+                        <Reply className="w-3.5 h-3.5 text-[#FB176C]" />
                         <span>{t('chatReplyBtn')}</span>
                       </button>
                       {getMessageSnippet(m) && (
@@ -1424,10 +1424,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 >
                   <div className="min-w-0">
                     {m.type === 'gift' ? (
-                      <div className="p-3 rounded-2xl bg-gradient-to-l from-[#FF6B8B]/15 to-amber-500/15 border border-[#FF6B8B]/30 flex items-center gap-3">
+                      <div className="p-3 rounded-2xl bg-gradient-to-l from-[#FB176C]/15 to-amber-500/15 border border-[#FB176C]/30 flex items-center gap-3">
                         <GiftIllustration giftId={m.giftId || 'gift-heart'} className="w-11 h-11 shrink-0" />
                         <div>
-                          <div className="text-xs font-extrabold text-[#FF6B8B]">
+                          <div className="text-xs font-extrabold text-[#FB176C]">
                             {isMine ? t('chatSentGiftTitle') : t('chatReceivedGiftTitle')}
                           </div>
                           <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
@@ -1464,7 +1464,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           <div
                             className={`rounded-2xl shadow-xs overflow-hidden ${
                               isMine
-                                ? 'bg-[#FF6B8B] text-white rounded-br-xs'
+                                ? 'bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white rounded-br-xs'
                                 : 'bg-white dark:bg-[#1E1E1E] text-neutral-800 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
                             }`}
                           >
@@ -1475,7 +1475,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                                 className={`w-full px-3 pt-2 pb-1 text-right border-r-2 text-[11px] block ${
                                   isMine
                                     ? 'bg-black/15 border-white/80 text-white/95'
-                                    : 'bg-neutral-100 dark:bg-neutral-800 border-[#FF6B8B] text-neutral-700 dark:text-neutral-200'
+                                    : 'bg-neutral-100 dark:bg-neutral-800 border-[#FB176C] text-neutral-700 dark:text-neutral-200'
                                 }`}
                               >
                                 <div className="font-extrabold truncate">{m.replyTo.senderName}</div>
@@ -1489,7 +1489,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             >
                               <span
                                 className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                                  isMine ? 'bg-white/25' : 'bg-[#FF6B8B]/15 text-[#FF6B8B]'
+                                  isMine ? 'bg-white/25' : 'bg-[#FB176C]/15 text-[#FB176C]'
                                 }`}
                               >
                                 {isPlayingThis ? (
@@ -1517,8 +1517,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                                             ? 'bg-white'
                                             : 'bg-white/45'
                                           : isActiveBar
-                                          ? 'bg-[#FF6B8B]'
-                                          : 'bg-[#FF6B8B]/30'
+                                          ? 'bg-[#FB176C]'
+                                          : 'bg-[#FB176C]/30'
                                       }`}
                                     />
                                   );
@@ -1537,7 +1537,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => scrollToOriginalMessage(m.replyTo!.id)}
-                            className="w-full px-2.5 py-1.5 text-right border-r-2 border-[#FF6B8B] bg-neutral-50 dark:bg-neutral-800 text-[11px] text-neutral-700 dark:text-neutral-200 block"
+                            className="w-full px-2.5 py-1.5 text-right border-r-2 border-[#FB176C] bg-neutral-50 dark:bg-neutral-800 text-[11px] text-neutral-700 dark:text-neutral-200 block"
                           >
                             <div className="font-extrabold truncate">{m.replyTo.senderName}</div>
                             <div className="truncate opacity-80">{m.replyTo.text}</div>
@@ -1556,7 +1556,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => scrollToOriginalMessage(m.replyTo!.id)}
-                            className="w-full px-2.5 py-1.5 text-right border-r-2 border-[#FF6B8B] bg-neutral-50 dark:bg-neutral-800 text-[11px] text-neutral-700 dark:text-neutral-200 block"
+                            className="w-full px-2.5 py-1.5 text-right border-r-2 border-[#FB176C] bg-neutral-50 dark:bg-neutral-800 text-[11px] text-neutral-700 dark:text-neutral-200 block"
                           >
                             <div className="font-extrabold truncate">{m.replyTo.senderName}</div>
                             <div className="truncate opacity-80">{m.replyTo.text}</div>
@@ -1587,7 +1587,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                               className="w-full h-full object-cover pointer-events-none block"
                             />
                             <span className="absolute inset-0 bg-black/20 group-hover:bg-black/30 flex items-center justify-center transition-colors">
-                              <span className="w-10 h-10 rounded-full bg-white/90 text-[#FF6B8B] flex items-center justify-center shadow-md">
+                              <span className="w-10 h-10 rounded-full bg-white/90 text-[#FB176C] flex items-center justify-center shadow-md">
                                 <Play className="w-5 h-5 fill-current" />
                               </span>
                             </span>
@@ -1612,7 +1612,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                               </span>
                               <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40">
                                 <div
-                                  className="h-full bg-[#FF6B8B] transition-all duration-200"
+                                  className="h-full bg-gradient-to-r from-[#FB176C] to-[#FEA804] transition-all duration-200"
                                   style={{
                                     width: `${Math.min(100, Math.max(4, uploadProgress ?? 0))}%`,
                                   }}
@@ -1626,7 +1626,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       <div
                         className={`px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed shadow-xs ${
                           isMine
-                            ? 'bg-[#FF6B8B] text-white rounded-br-xs'
+                            ? 'bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white rounded-br-xs'
                             : 'bg-white dark:bg-[#1E1E1E] text-neutral-800 dark:text-neutral-100 border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
                         }`}
                       >
@@ -1637,7 +1637,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             className={`w-full mb-1.5 px-2.5 py-1.5 rounded-xl text-right border-r-2 text-[11px] block ${
                               isMine
                                 ? 'bg-black/15 border-white/85 text-white/95'
-                                : 'bg-neutral-100 dark:bg-neutral-800 border-[#FF6B8B] text-neutral-700 dark:text-neutral-200'
+                                : 'bg-neutral-100 dark:bg-neutral-800 border-[#FB176C] text-neutral-700 dark:text-neutral-200'
                             }`}
                           >
                             <div className="font-extrabold truncate">{m.replyTo.senderName}</div>
@@ -1656,7 +1656,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       e.stopPropagation();
                       setActionMenuMsgId((curr) => (curr === m.id ? null : m.id));
                     }}
-                    className="w-6 h-6 rounded-full text-neutral-400 hover:text-[#FF6B8B] hover:bg-neutral-200/60 dark:hover:bg-neutral-800 flex items-center justify-center shrink-0 opacity-75 group-hover:opacity-100 transition-opacity"
+                    className="w-6 h-6 rounded-full text-neutral-400 hover:text-[#FB176C] hover:bg-neutral-200/60 dark:hover:bg-neutral-800 flex items-center justify-center shrink-0 opacity-75 group-hover:opacity-100 transition-opacity"
                     aria-label={t('chatMsgOptionsAria')}
                   >
                     <MoreHorizontal className="w-3.5 h-3.5" />
@@ -1678,7 +1678,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           }}
                           className={`px-2 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 border shadow-2xs transition-transform active:scale-95 ${
                             reactedByMe
-                              ? 'bg-[#FF6B8B]/15 border-[#FF6B8B] text-[#FF6B8B]'
+                              ? 'bg-[#FB176C]/15 border-[#FB176C] text-[#FB176C]'
                               : 'bg-white dark:bg-[#1E1E1E] border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200'
                           }`}
                         >
@@ -1693,11 +1693,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 <div className="flex items-center gap-1 mt-1 px-1">
                   {isSendingVoice ? (
                     m.type === 'video' ? (
-                      <span className="text-[10px] font-semibold text-[#FF6B8B] tabular-nums">
+                      <span className="text-[10px] font-semibold text-[#FB176C] tabular-nums">
                         {t('chatSendingPct', { pct: Math.min(99, Math.max(1, uploadProgress ?? 0)) })}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#FF6B8B]">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#FB176C]">
                         <Loader2 className="w-2.5 h-2.5 animate-spin" />
                         <span>{t('chatSending')}</span>
                       </span>
@@ -1718,9 +1718,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <div className="flex flex-col items-end">
               <div className="px-3.5 py-2 rounded-2xl rounded-bl-xs bg-white/90 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 shadow-2xs flex items-center gap-2">
                 <span className="flex items-center gap-1" aria-hidden="true">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF6B8B] animate-bounce [animation-delay:-0.2s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF6B8B] animate-bounce [animation-delay:-0.1s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF6B8B] animate-bounce" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FB176C] animate-bounce [animation-delay:-0.2s]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FB4E36] animate-bounce [animation-delay:-0.1s]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FEA804] animate-bounce" />
                 </span>
                 <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                   {t('chatTypingIndicator')}
@@ -1759,7 +1759,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         {(uploadingImage || imageUploadError) && (
           <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2">
             {uploadingImage ? (
-              <div className="flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#FB176C]">
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span>{t('chatSendingImage')}</span>
               </div>
@@ -1846,8 +1846,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         {/* Quoted Reply Bar above Input */}
         {replyTarget && (
           <div className="px-4 py-2 bg-neutral-50 dark:bg-[#191919] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1 border-r-3 border-[#FF6B8B] pr-2.5">
-              <div className="text-[11px] font-extrabold text-[#FF6B8B] truncate">
+            <div className="min-w-0 flex-1 border-r-3 border-[#FB176C] pr-2.5">
+              <div className="text-[11px] font-extrabold text-[#FB176C] truncate">
                 {t('chatReplyingTo', { name: replyTarget.senderName })}
               </div>
               <div className="text-xs text-neutral-600 dark:text-neutral-300 truncate">
@@ -1927,7 +1927,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           <button
             type="submit"
             disabled={isComposerLocked || (!isRecording && !msgInput.trim())}
-            className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors"
+            className="w-10 h-10 rounded-full bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-all shadow-sm"
             aria-label={isRecording ? t('chatSendVoiceAria') : t('send')}
           >
             <Send className="w-4 h-4" />
@@ -1974,7 +1974,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               isRecording
                 ? 'bg-[#FF4D4F] text-white animate-pulse'
-                : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:text-[#FF6B8B]'
+                : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:text-[#FB176C]'
             }`}
             aria-label={t('chatSendVoiceAria')}
           >
@@ -1999,7 +1999,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   className={`w-full px-4 py-2.5 min-h-[44px] text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 ${isRtl ? 'text-right' : 'text-left'}`}
                   role="menuitem"
                 >
-                  <span className="w-7 h-7 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-xl bg-[#FB176C]/12 text-[#FB176C] flex items-center justify-center shrink-0">
                     <Camera className="w-4 h-4" />
                   </span>
                   <span>{t('chatSendImageAria')}</span>
@@ -2101,14 +2101,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               }}
               className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                 showPlusMenu
-                  ? 'bg-[#FF6B8B] text-white shadow-sm shadow-[#FF6B8B]/30'
-                  : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-[#FF6B8B]/12 hover:text-[#FF6B8B]'
+                  ? 'bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-sm shadow-[#FB176C]/30'
+                  : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-[#FB176C]/12 hover:text-[#FB176C]'
               }`}
               aria-label={t('chatMoreOptionsAria')}
               aria-expanded={showPlusMenu}
             >
               {uploadingImage ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#FB176C]" />
               ) : (
                 <Plus
                   className={`w-5 h-5 transition-transform duration-200 ${
@@ -2223,8 +2223,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
-      {/* Pink Top Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe-2 sticky top-0 z-30 shadow-sm">
+      {/* Brand Gradient Top Header */}
+      <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 sticky top-0 z-30 shadow-sm">
         <div className="min-h-[54px] py-1.5 px-3 flex items-center justify-between gap-2">
           {/* Messages & For You Tabs */}
           <div className="flex items-center gap-1 flex-wrap">
@@ -2232,7 +2232,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               onClick={() => setSubTab('messages')}
               className={`min-h-[40px] py-1.5 px-4 rounded-xl text-xs font-extrabold transition-all leading-snug text-center ${
                 subTab === 'messages'
-                  ? 'bg-white text-[#FF6B8B] shadow-xs'
+                  ? 'bg-white text-[#FB176C] shadow-xs'
                   : 'text-white/90 hover:bg-white/15'
               }`}
             >
@@ -2242,7 +2242,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               onClick={() => setSubTab('foryou')}
               className={`relative min-h-[40px] py-1.5 px-4 rounded-xl text-xs font-extrabold transition-all leading-snug text-center ${
                 subTab === 'foryou'
-                  ? 'bg-white text-[#FF6B8B] shadow-xs'
+                  ? 'bg-white text-[#FB176C] shadow-xs'
                   : 'text-white/90 hover:bg-white/15'
               }`}
             >
@@ -2507,7 +2507,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     opacity: Math.min(1, unreadPullDistancePx / 34),
                   }}
                 >
-                  <div className="flex items-center gap-2 text-[11px] font-bold text-[#FF6B8B]">
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-[#FB176C]">
                     <CheckCheck className="w-4 h-4 shrink-0" />
                     <span>
                       {unreadPullDistancePx >= 48
@@ -2682,7 +2682,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             <p
                               className={`text-xs truncate ${
                                 thread.isPartnerTyping
-                                  ? 'font-bold text-[#FF6B8B]'
+                                  ? 'font-bold text-[#FB176C]'
                                   : thread.unreadCount > 0
                                   ? 'font-bold text-neutral-800 dark:text-neutral-200'
                                   : 'text-neutral-500 dark:text-neutral-400'
@@ -2750,7 +2750,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       </button>
 
                       {/* I ❤️ U Badge */}
-                      <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#FF6B8B] text-white text-xs font-extrabold shadow-md">
+                      <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white text-xs font-extrabold shadow-md">
                         I ❤️ U
                       </div>
 
@@ -2794,7 +2794,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                       </button>
                       <button
                         onClick={() => onLikeFromDeck(currentCard)}
-                        className="w-16 h-16 rounded-full bg-[#FF6B8B] shadow-lg shadow-[#FF6B8B]/35 text-white flex items-center justify-center active:scale-95 transition-transform"
+                        className="w-16 h-16 rounded-full bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] shadow-lg shadow-[#FB176C]/35 text-white flex items-center justify-center active:scale-95 transition-transform"
                         aria-label={t('chatLikeAria')}
                       >
                         <Heart className="w-7 h-7 fill-white" />
@@ -2810,14 +2810,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   </div>
                 ) : (
                   <div className="text-center py-12 px-6">
-                    <Sparkles className="w-12 h-12 text-[#FF6B8B] mx-auto mb-3" />
+                    <Sparkles className="w-12 h-12 text-[#FB176C] mx-auto mb-3" />
                     <h3 className="text-base font-extrabold text-neutral-900 dark:text-white leading-snug">
                       {t('chatEmptyForYou')}
                     </h3>
                     {canUndoDeck && (
                       <button
                         onClick={onUndoDeck}
-                        className="mt-4 px-5 py-2.5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold leading-snug"
+                        className="mt-4 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-xs font-bold leading-snug shadow-sm"
                       >
                         {t('chatUndo')}
                       </button>
@@ -2906,7 +2906,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-[#FF6B8B]">{t('chatOpenProfileBtn')}</span>
+                    <span className="text-xs font-bold text-[#FB176C]">{t('chatOpenProfileBtn')}</span>
                   </button>
                 ))
               )}
@@ -2980,7 +2980,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             className="w-full max-w-[340px] bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 text-center shadow-2xl border border-neutral-100 dark:border-neutral-800 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FB176C]/12 text-[#FB176C] flex items-center justify-center">
               <CheckCheck className="w-6 h-6" />
             </div>
             <div className="space-y-1">
@@ -2998,7 +2998,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   setDismissUnreadModalOpen(false);
                   void onDismissAllUnread?.();
                 }}
-                className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold transition-colors"
+                className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold transition-all"
               >
                 نعم
               </button>
@@ -3045,8 +3045,8 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
         className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Pink Top Bar with Gift Tab */}
-        <div className="bg-[#FF6B8B] text-white px-4 pt-3.5 pb-2.5">
+        {/* Brand Gradient Top Bar with Gift Tab */}
+        <div className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white px-4 pt-3.5 pb-2.5">
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <h3 className="text-sm font-extrabold leading-snug">
               {t('giftModalTitle', { name: targetUser.name })}
@@ -3060,7 +3060,7 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
             </button>
           </div>
           <div className="grid grid-cols-1 gap-1 bg-white/15 p-1 rounded-xl">
-            <div className="py-1.5 text-xs font-bold rounded-lg bg-white text-[#FF6B8B] text-center leading-snug">
+            <div className="py-1.5 text-xs font-bold rounded-lg bg-white text-[#FB176C] text-center leading-snug">
               {t('giftTabLabel')}
             </div>
           </div>
@@ -3073,13 +3073,13 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
               <button
                 key={gift.id}
                 onClick={() => onSelectGift(gift)}
-                className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
+                className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FB176C] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
               >
                 <GiftIllustration giftId={gift.id} className="w-11 h-11" />
                 <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-2 leading-snug">
                   {translateGiftName(gift.id, t, gift.nameAr)}
                 </span>
-                <span className="text-[10px] font-extrabold text-[#FF6B8B] mt-0.5 tabular-nums">
+                <span className="text-[10px] font-extrabold text-[#FB176C] mt-0.5 tabular-nums">
                   {gift.cost} P
                 </span>
               </button>
@@ -3091,11 +3091,11 @@ const SendGiftModal: React.FC<SendGiftModalProps> = ({
         <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 bg-neutral-50 dark:bg-[#161616]">
           <div className="text-xs font-bold text-neutral-700 dark:text-neutral-200 tabular-nums leading-snug">
             {t('giftCurrentBalance')}{' '}
-            <span className="text-[#FF6B8B] font-extrabold">{pointsBalance} P</span>
+            <span className="text-[#FB176C] font-extrabold">{pointsBalance} P</span>
           </div>
           <button
             onClick={onOpenWalletTopUp}
-            className="px-4 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold leading-snug"
+            className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-xs font-bold leading-snug shadow-xs"
           >
             {t('giftTopUpBtn')}
           </button>

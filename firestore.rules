@@ -28,7 +28,9 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && request.auth.token.email == 'gidirgalil000@gmail.com';
+      return isSignedIn() &&
+        request.auth.token.email == 'gidirgalil000@gmail.com' &&
+        request.auth.token.email_verified == true;
     }
 
     function isNotTempChatBanned() {
@@ -172,9 +174,9 @@ service cloud.firestore {
 
     function isValidDailySpinUpdate(inc, ext) {
       return !('lastDailySpinAt' in inc)
-        ? !('lastDailySpinAt' in ext)
+        ? (!('lastDailySpinAt' in ext) || !(ext.lastDailySpinAt is timestamp))
         : (
-            (('lastDailySpinAt' in ext) && inc.lastDailySpinAt == ext.lastDailySpinAt) ||
+            (('lastDailySpinAt' in ext) && ext.lastDailySpinAt is timestamp && inc.lastDailySpinAt == ext.lastDailySpinAt) ||
             (
               inc.lastDailySpinAt == request.time &&
               (!('lastDailySpinAt' in ext) || !(ext.lastDailySpinAt is timestamp) || request.time >= ext.lastDailySpinAt + duration.value(24, 'h'))
@@ -259,10 +261,11 @@ service cloud.firestore {
 
     function isValidCustomLocationUpdate(inc, ext) {
       return !('lastCustomLocationAt' in inc)
-        ? (!('lastCustomLocationAt' in ext) && (!('isCustomLocation' in inc) || inc.isCustomLocation == false))
+        ? ((!('lastCustomLocationAt' in ext) || !(ext.lastCustomLocationAt is timestamp)) && (!('isCustomLocation' in inc) || inc.isCustomLocation == false))
         : (
             (
               ('lastCustomLocationAt' in ext) &&
+              ext.lastCustomLocationAt is timestamp &&
               inc.lastCustomLocationAt == ext.lastCustomLocationAt &&
               (
                 !('isCustomLocation' in inc) ||
@@ -292,8 +295,8 @@ service cloud.firestore {
       return (
         (
           inc.vipTier == ext.vipTier &&
-          (!('subscriptionCount' in inc) ? !('subscriptionCount' in ext) : (('subscriptionCount' in ext) && inc.subscriptionCount == ext.subscriptionCount)) &&
-          (!('lastSubscribedAt' in inc) ? !('lastSubscribedAt' in ext) : (('lastSubscribedAt' in ext) && inc.lastSubscribedAt == ext.lastSubscribedAt))
+          (!('subscriptionCount' in inc) ? (!('subscriptionCount' in ext) || !(ext.subscriptionCount is number) || ext.subscriptionCount < 0 || ext.subscriptionCount > 10000) : (('subscriptionCount' in ext) && inc.subscriptionCount == ext.subscriptionCount)) &&
+          (!('lastSubscribedAt' in inc) ? (!('lastSubscribedAt' in ext) || !(ext.lastSubscribedAt is timestamp)) : (('lastSubscribedAt' in ext) && inc.lastSubscribedAt == ext.lastSubscribedAt))
         ) ||
         (
           inc.vipTier in ['vip', 'svip', 'ultimate'] &&
@@ -952,14 +955,17 @@ service cloud.firestore {
                 ) &&
                 (
                   (!('isBanned' in existing()) && !('isBanned' in incoming())) ||
+                  (!('isBanned' in incoming()) && !(existing().isBanned is bool)) ||
                   (('isBanned' in existing()) && ('isBanned' in incoming()) && incoming().isBanned == existing().isBanned)
                 ) &&
                 (
                   (!('chatBanUntil' in existing()) && !('chatBanUntil' in incoming())) ||
+                  (!('chatBanUntil' in incoming()) && existing().chatBanUntil != null && !(existing().chatBanUntil is timestamp)) ||
                   (('chatBanUntil' in existing()) && ('chatBanUntil' in incoming()) && incoming().chatBanUntil == existing().chatBanUntil)
                 ) &&
                 (
                   (!('chatBanReason' in existing()) && !('chatBanReason' in incoming())) ||
+                  (!('chatBanReason' in incoming()) && existing().chatBanReason != null && (!(existing().chatBanReason is string) || existing().chatBanReason.size() > 300)) ||
                   (('chatBanReason' in existing()) && ('chatBanReason' in incoming()) && incoming().chatBanReason == existing().chatBanReason)
                 ) &&
                 (
@@ -969,17 +975,17 @@ service cloud.firestore {
                   incoming().inviteCode == existing().inviteCode
                 ) &&
                 (
-                  !('invitesCount' in existing())
+                  (!('invitesCount' in existing()) || !(existing().invitesCount is number) || existing().invitesCount < 0 || existing().invitesCount > 1000000)
                     ? (!('invitesCount' in incoming()) || incoming().invitesCount == 0)
                     : (('invitesCount' in incoming()) && incoming().invitesCount == existing().invitesCount)
                 ) &&
                 (
-                  !('invitedBy' in existing())
+                  (!('invitedBy' in existing()) || !isValidId(existing().invitedBy))
                     ? (!('invitedBy' in incoming()) || (incoming().invitedBy != request.auth.uid && isValidId(incoming().invitedBy)))
                     : (('invitedBy' in incoming()) && incoming().invitedBy == existing().invitedBy)
                 ) &&
                 (
-                  !('usedInviteCode' in existing())
+                  (!('usedInviteCode' in existing()) || !(existing().usedInviteCode is string) || existing().usedInviteCode.size() > 32)
                     ? true
                     : (('usedInviteCode' in incoming()) && incoming().usedInviteCode == existing().usedInviteCode)
                 ) &&
@@ -1004,7 +1010,7 @@ service cloud.firestore {
                   'isCustomLocation', 'lastCustomLocationAt', 'updatedAt'
                 ]) &&
                 incoming().diff(existing()).changedKeys().hasOnly([
-                  'numericId', 'inviteCode',
+                  'numericId', 'inviteCode', 'invitesCount', 'createdAt',
                   'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
                   'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
                   'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt',

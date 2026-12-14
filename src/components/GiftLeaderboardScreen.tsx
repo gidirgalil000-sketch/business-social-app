@@ -65,7 +65,7 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
       dir={dir}
       className="fixed inset-0 z-[60] bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
     >
-      <header className="bg-[#FF6B8B] text-white pt-safe-2 shrink-0 shadow-sm">
+      <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 shrink-0 shadow-sm">
         <div className="px-4 py-3 flex items-center justify-between">
           <button
             onClick={onBack}
@@ -91,7 +91,7 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
               key={tabItem.id}
               onClick={() => setLbTimeframe(tabItem.id as typeof lbTimeframe)}
               className={`py-1.5 px-2 rounded-xl text-xs font-extrabold transition-colors leading-snug text-center ${
-                lbTimeframe === tabItem.id ? 'bg-white text-[#FF6B8B]' : 'bg-white/15 text-white'
+                lbTimeframe === tabItem.id ? 'bg-white text-[#FB176C]' : 'bg-white/15 text-white'
               }`}
             >
               {tabItem.label}
@@ -147,7 +147,7 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
                       className={`text-sm font-bold truncate max-w-[140px] ${
                         entry.vipTier === 'ultimate'
                           ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-[#FF6B8B]'
+                          : 'text-[#FB176C]'
                       }`}
                     >
                       {entry.name}
@@ -174,7 +174,7 @@ export const GiftLeaderboardScreen: React.FC<GiftLeaderboardScreenProps> = ({
 
       {/* Bottom Scope Bar: Global Only */}
       <div className="p-3 pb-safe bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-center shrink-0">
-        <div className="w-full max-w-[220px] py-2.5 px-5 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold text-center shadow-xs leading-snug">
+        <div className="w-full max-w-[220px] py-2.5 px-5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-xs font-extrabold text-center shadow-xs leading-snug">
           {t('leaderboardGlobalScope')}
         </div>
       </div>

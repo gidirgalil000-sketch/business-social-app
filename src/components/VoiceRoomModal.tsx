@@ -132,7 +132,7 @@ const SmallChatAvatar: React.FC<{ src?: string | null; name: string }> = ({ src,
   }
 
   return (
-    <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF6B8B]/65 to-rose-500/65 border border-white/10 text-[10px] font-bold text-white flex items-center justify-center shrink-0">
+    <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FB176C]/70 to-[#FB4E36]/70 border border-white/10 text-[10px] font-bold text-white flex items-center justify-center shrink-0">
       {name.trim().slice(0, 2) || '?'}
     </span>
   );
@@ -1049,17 +1049,17 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           </div>
           <div className="mt-1 flex items-center gap-2 text-[11px] text-neutral-400 min-w-0">
             <span className="inline-flex items-center gap-1 truncate min-w-0">
-              <MapPin className="w-3 h-3 text-[#FF6B8B]/80 shrink-0" />
+              <MapPin className="w-3 h-3 text-[#FB176C]/85 shrink-0" />
               <span className="truncate">{room.regionTitle || room.topicTag}</span>
             </span>
             <span aria-hidden="true" className="text-neutral-600">·</span>
             <button
               type="button"
               onClick={() => setShowParticipantsModal(true)}
-              className="inline-flex items-center gap-1 tabular-nums text-neutral-300 hover:text-[#FF8CA4] font-semibold shrink-0 transition-colors"
+              className="inline-flex items-center gap-1 tabular-nums text-neutral-300 hover:text-[#FB4E36] font-semibold shrink-0 transition-colors"
               title={isHost ? t('vrParticipantsTooltipHost') : t('vrParticipantsTooltipMember')}
             >
-              <Users className="w-3 h-3 text-[#FF6B8B]/85" />
+              <Users className="w-3 h-3 text-[#FB176C]/85" />
               <span>{t('vrAttendeesCount', { count: displayActiveCount })}</span>
             </button>
             {voiceAudioState === 'connected' && (
@@ -1080,7 +1080,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-rose-500/15 text-neutral-200 hover:text-rose-200 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
           aria-label={t('vrExitRoomAria')}
         >
-          <LogOut className="w-3.5 h-3.5 text-[#FF6B8B]" />
+          <LogOut className="w-3.5 h-3.5 text-[#FB176C]" />
           <span>{t('vrExitBtn')}</span>
         </button>
       </div>
@@ -1152,14 +1152,14 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                       isLocked
                         ? 'border border-rose-500/30 bg-rose-950/25'
                         : isSpeakingNow
-                        ? 'ring-2 ring-[#FF6B8B]/45 shadow-[0_0_12px_rgba(255,107,139,0.32)]'
+                        ? 'ring-2 ring-[#FB176C]/50 shadow-[0_0_12px_rgba(251,23,108,0.34)]'
                         : hasSeatFrame
                         ? 'bg-transparent'
                         : isMine
                         ? 'border border-emerald-400/70 ring-1 ring-emerald-400/30 bg-[#1C202E]'
                         : isOccupied
                         ? 'border border-white/15 bg-[#1C202E]'
-                        : 'border border-white/[0.08] bg-white/[0.03] group-hover:border-[#FF6B8B]/45 group-hover:bg-[#FF6B8B]/[0.05]'
+                        : 'border border-white/[0.08] bg-white/[0.03] group-hover:border-[#FB176C]/45 group-hover:bg-[#FB176C]/[0.05]'
                     }`}
                   >
                     {isLocked ? (
@@ -1257,8 +1257,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             className="flex items-center gap-2.5 min-w-0 flex-1 text-start"
           >
             <span
-              className={`w-7 h-7 rounded-full bg-[#FF6B8B]/20 text-[#FF8CA4] flex items-center justify-center shrink-0 ${
-                musicState.isPlaying ? 'ring-1 ring-[#FF6B8B]/40' : 'opacity-75'
+              className={`w-7 h-7 rounded-full bg-[#FB176C]/20 text-[#FB4E36] flex items-center justify-center shrink-0 ${
+                musicState.isPlaying ? 'ring-1 ring-[#FB176C]/45' : 'opacity-75'
               }`}
             >
               <Music className="w-3.5 h-3.5" />
@@ -1305,7 +1305,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         {/* Temporary Compact Welcome Banner (auto-hides after a few seconds) */}
         {showWelcomeBanner && (
           <div className="mb-3 px-3 py-1.5 rounded-xl bg-white/[0.03] flex items-center gap-2 shrink-0">
-            <ShieldAlert className="w-3 h-3 text-[#FF6B8B]/75 shrink-0" />
+            <ShieldAlert className="w-3 h-3 text-[#FB4E36]/85 shrink-0" />
             <p className="text-[10.5px] text-neutral-400 leading-snug">
               {t('vrWelcomeBanner', { room: room.name })}
             </p>
@@ -1355,7 +1355,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               return (
                 <div
                   key={msg.id}
-                  className="flex items-center gap-2.5 py-1.5 px-2.5 rounded-xl bg-[#FF6B8B]/[0.06]"
+                  className="flex items-center gap-2.5 py-1.5 px-2.5 rounded-xl bg-[#FB176C]/[0.08]"
                 >
                   <GiftIllustration giftId={msg.giftId || 'rose'} className="w-5 h-5 shrink-0" />
                   <div className="min-w-0 flex-1 text-[11px] leading-snug">
@@ -1507,12 +1507,12 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 ? 'حسابك مقيد مؤقتاً من الدردشة والتحدث'
                 : t('vrInputPlaceholder')
             }
-            className="flex-1 px-4 py-2.5 rounded-2xl bg-white/[0.05] text-white placeholder-neutral-500 text-xs focus:outline-none focus:ring-1 focus:ring-[#FF6B8B]/50 transition-all"
+            className="flex-1 px-4 py-2.5 rounded-2xl bg-white/[0.05] text-white placeholder-neutral-500 text-xs focus:outline-none focus:ring-1 focus:ring-[#FB176C]/55 transition-all"
           />
           <button
             type="submit"
             disabled={!isTempVoiceBanned && !roomInput.trim()}
-            className="w-10 h-10 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-35 text-white flex items-center justify-center shrink-0 transition-colors"
+            className="w-10 h-10 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-35 text-white flex items-center justify-center shrink-0 transition-all shadow-sm"
             aria-label={t('send')}
           >
             <Send className="w-4 h-4" />
@@ -1526,7 +1526,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             onClick={handleOpenGiftPicker}
             className="py-1.5 rounded-xl hover:bg-white/[0.05] flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-neutral-300 transition-colors leading-snug"
           >
-            <Gift className="w-4 h-4 text-[#FF6B8B]" />
+            <Gift className="w-4 h-4 text-[#FB4E36]" />
             <span>{t('vrActionGifts')}</span>
           </button>
 
@@ -1562,7 +1562,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             onClick={handleOpenMusicPicker}
             className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors leading-snug ${
               musicState.hasTrack
-                ? 'bg-[#FF6B8B]/12 text-[#FF8CA4]'
+                ? 'bg-[#FB176C]/15 text-[#FB4E36]'
                 : !mySeatedSeat
                 ? 'opacity-60 hover:bg-white/[0.04] text-neutral-400'
                 : 'hover:bg-white/[0.05] text-neutral-300'
@@ -1587,12 +1587,12 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
             type="button"
             onClick={() => void onToggleFollow(room.id)}
             className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors leading-snug ${
-              isFollowing ? 'bg-[#FF6B8B]/12 text-[#FF8CA4]' : 'hover:bg-white/[0.05] text-neutral-300'
+              isFollowing ? 'bg-[#FB176C]/15 text-[#FB4E36]' : 'hover:bg-white/[0.05] text-neutral-300'
             }`}
           >
             <Heart
               className={`w-4 h-4 ${
-                isFollowing ? 'text-[#FF6B8B] fill-[#FF6B8B]' : 'text-neutral-300'
+                isFollowing ? 'text-[#FB176C] fill-[#FB176C]' : 'text-neutral-300'
               }`}
             />
             <span>
@@ -1617,7 +1617,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           >
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-extrabold text-white flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-[#FF6B8B]" />
+                <Pencil className="w-4 h-4 text-[#FB176C]" />
                 <span>{t('vrEditNameModalTitle')}</span>
               </h4>
               <button
@@ -1636,7 +1636,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               required
               autoFocus
               placeholder={t('vrEditNamePlaceholder')}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/15 text-sm text-white focus:outline-none focus:border-[#FF6B8B]"
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-black/35 border border-white/15 text-sm text-white focus:outline-none focus:border-[#FB176C]"
             />
             <div className="flex items-center gap-2">
               <button
@@ -1649,7 +1649,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               <button
                 type="submit"
                 disabled={!editNameValue.trim() || savingName}
-                className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-xs font-extrabold text-white"
+                className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-50 text-xs font-extrabold text-white transition-all"
               >
                 {savingName ? t('saving') : t('vrSaveNameBtn')}
               </button>
@@ -1666,7 +1666,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-[#1F2330] border border-[#FF6B8B]/40 p-5 shadow-2xl space-y-4 text-center"
+            className="w-full max-w-sm rounded-3xl bg-[#1F2330] border border-[#FB176C]/40 p-5 shadow-2xl space-y-4 text-center"
           >
             <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center">
               <Coins className="w-6 h-6 text-amber-300" />
@@ -1698,7 +1698,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                   type="button"
                   disabled={payingSeatCost}
                   onClick={() => void handleConfirmEmptyRoomSeatCost()}
-                  className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-xs font-extrabold text-white"
+                  className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-xs font-extrabold text-white transition-all"
                 >
                   {payingSeatCost ? t('vrActivating') : t('vrConfirmPayMic')}
                 </button>
@@ -1760,7 +1760,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 }}
                 className="w-full py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-xs font-extrabold text-white flex items-center justify-center gap-1.5"
               >
-                <User className="w-3.5 h-3.5 text-[#FF6B8B]" />
+                <User className="w-3.5 h-3.5 text-[#FB176C]" />
                 <span>{t('vrViewProfileBtn')}</span>
               </button>
               <button
@@ -1800,7 +1800,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#FF6B8B]" />
+                <Users className="w-4 h-4 text-[#FB176C]" />
                 <h4 className="text-sm font-extrabold text-white">
                   {t('vrAttendeesModalTitle', { count: roomParticipants.length })}
                 </h4>
@@ -1855,7 +1855,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                             compact
                           />
                           {member.isHost && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-[#FF6B8B]/25 text-[#FF6B8B] text-[9px] font-extrabold inline-flex items-center gap-0.5 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#FB176C]/25 text-[#FB4E36] text-[9px] font-extrabold inline-flex items-center gap-0.5 shrink-0">
                               <Crown className="w-2.5 h-2.5" />
                               <span>{t('vrRoomHostBadge')}</span>
                             </span>
@@ -1903,7 +1903,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <Gift className="w-5 h-5 text-[#FF6B8B]" />
+                <Gift className="w-5 h-5 text-[#FB176C]" />
                 <h4 className="text-sm font-extrabold text-white">
                   {giftRecipientUser
                     ? t('vrChooseGiftFor', { name: giftRecipientUser.name })
@@ -1964,7 +1964,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         </div>
                       </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full bg-[#FF6B8B] text-white text-[11px] font-extrabold shrink-0">
+                    <span className="px-2.5 py-1 rounded-full bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white text-[11px] font-extrabold shrink-0">
                       {t('vrSelectBtn')}
                     </span>
                   </button>
@@ -1977,7 +1977,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     key={gift.id}
                     type="button"
                     onClick={() => void handleSelectGiftToSend(gift)}
-                    className="rounded-2xl bg-white/6 hover:bg-[#FF6B8B]/20 border border-white/10 hover:border-[#FF6B8B]/60 p-2.5 flex flex-col items-center gap-1.5 transition-all"
+                    className="rounded-2xl bg-white/6 hover:bg-[#FB176C]/20 border border-white/10 hover:border-[#FB176C]/60 p-2.5 flex flex-col items-center gap-1.5 transition-all"
                   >
                     <GiftIllustration giftId={gift.id} className="w-11 h-11" />
                     <span className="text-[11px] font-extrabold text-white leading-snug line-clamp-2 max-w-full">
@@ -2006,7 +2006,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-[#FF6B8B]/20 text-[#FF6B8B] flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-[#FB176C]/20 text-[#FB4E36] flex items-center justify-center">
                   <Music className="w-4 h-4" />
                 </div>
                 <h4 className="text-sm font-extrabold text-white">{t('vrMusicModalTitle')}</h4>
@@ -2038,7 +2038,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     }}
                     className={`py-2 px-1 rounded-xl text-xs font-extrabold transition-colors leading-snug ${
                       active
-                        ? 'bg-[#FF6B8B] text-white shadow-xs'
+                        ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
                         : 'text-neutral-300 hover:bg-white/5'
                     }`}
                   >
@@ -2062,7 +2062,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     }}
                     className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-start transition-all ${
                       selected
-                        ? 'bg-[#FF6B8B]/20 border-[#FF6B8B] text-white'
+                        ? 'bg-[#FB176C]/20 border-[#FB176C] text-white'
                         : 'bg-white/5 border-white/10 text-neutral-200 hover:bg-white/10'
                     }`}
                   >
@@ -2078,7 +2078,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                       </span>
                       <div
                         className={`w-6 h-6 rounded-full flex items-center justify-center ${
-                          selected ? 'bg-[#FF6B8B] text-white' : 'bg-white/10 text-neutral-400'
+                          selected ? 'bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white' : 'bg-white/10 text-neutral-400'
                         }`}
                       >
                         {selected ? <Check className="w-3.5 h-3.5" /> : <Music className="w-3 h-3" />}
@@ -2093,17 +2093,17 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 onClick={() => setDraftSourceType('url')}
                 className={`p-3 rounded-2xl border transition-all space-y-2 ${
                   draftSourceType === 'url'
-                    ? 'bg-[#FF6B8B]/15 border-[#FF6B8B]'
+                    ? 'bg-[#FB176C]/15 border-[#FB176C]'
                     : 'bg-white/5 border-white/10'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-extrabold text-white">
-                    <Link2 className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                    <Link2 className="w-4 h-4 text-[#FB176C] shrink-0" />
                     <span>{t('vrMusicAddUrlTitle')}</span>
                   </div>
                   {draftSourceType === 'url' && (
-                    <span className="w-5 h-5 rounded-full bg-[#FF6B8B] text-white flex items-center justify-center shrink-0">
+                    <span className="w-5 h-5 rounded-full bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white flex items-center justify-center shrink-0">
                       <Check className="w-3 h-3" />
                     </span>
                   )}
@@ -2119,7 +2119,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                       setDraftSourceType('url');
                     }}
                     placeholder="https://example.com/song.mp3"
-                    className="w-full px-3 py-2 pl-8 rounded-xl bg-black/35 border border-white/15 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF6B8B]"
+                    className="w-full px-3 py-2 pl-8 rounded-xl bg-black/35 border border-white/15 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#FB176C]"
                   />
                   {draftCustomUrl && (
                     <button
@@ -2225,7 +2225,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 type="button"
                 disabled={loadingAudio}
                 onClick={() => void handleConfirmMusicOk()}
-                className="flex-1 py-2.5 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-1.5 transition-colors"
+                className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-1.5 transition-all"
               >
                 {loadingAudio ? (
                   <>

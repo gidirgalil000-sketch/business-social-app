@@ -50,21 +50,21 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
       title: t('adSlide1Title'),
       subtitle: t('adSlide1Sub'),
       badge: t('adSlide1Badge'),
-      gradient: 'from-[#FF6B8B] via-[#E63962] to-amber-500',
+      gradient: 'from-[#FB176C] via-[#FB4E36] to-[#FEA804]',
       icon: <Crown className="w-14 h-14 text-amber-200 fill-amber-300/30" />,
     },
     {
       title: t('adSlide2Title'),
       subtitle: t('adSlide2Sub'),
       badge: t('adSlide2Badge'),
-      gradient: 'from-violet-600 via-[#FF6B8B] to-rose-500',
+      gradient: 'from-violet-600 via-[#FB176C] to-[#FB4E36]',
       icon: <Radio className="w-14 h-14 text-white" />,
     },
     {
       title: t('adSlide3Title'),
       subtitle: t('adSlide3Sub'),
       badge: t('adSlide3Badge'),
-      gradient: 'from-emerald-600 via-teal-500 to-[#FF6B8B]',
+      gradient: 'from-emerald-600 via-teal-500 to-[#FB4E36]',
       icon: <Gift className="w-14 h-14 text-amber-200" />,
     },
   ];
@@ -320,7 +320,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
           {/* Smooth 15-second compositor progress bar */}
           <div className="absolute bottom-0 inset-x-0 h-1.5 bg-white/20">
             <div
-              className="h-full bg-[#FF6B8B] origin-right transition-transform duration-1000 ease-linear"
+              className="h-full bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FEA804] origin-right transition-transform duration-1000 ease-linear"
               style={{ transform: `scaleX(${progressRatio})` }}
             />
           </div>
@@ -343,7 +343,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
               <div className="text-[11px] text-neutral-300 leading-relaxed">
                 {t('adWaitHint', { points: rewardPoints })}
               </div>
-              <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-black text-sm text-[#FF6B8B] tabular-nums shrink-0">
+              <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-black text-sm text-[#FB4E36] tabular-nums shrink-0">
                 {secondsLeft}
               </div>
             </div>
@@ -355,7 +355,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
                 onClick={() => void triggerClaim()}
                 className={`flex-1 py-2.5 px-4 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-70 leading-snug ${
                   claimError
-                    ? 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
+                    ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white'
                     : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/20'
                 }`}
               >

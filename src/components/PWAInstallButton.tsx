@@ -18,7 +18,7 @@ export const PWAInstallButton: React.FC<{ onInstalledToast?: (msg: string) => vo
     return (
       <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/30 text-[#FB176C] flex items-center justify-center shrink-0">
             <Smartphone className="w-5 h-5" />
           </div>
           <div className="min-w-0">
@@ -38,7 +38,7 @@ export const PWAInstallButton: React.FC<{ onInstalledToast?: (msg: string) => vo
               onInstalledToast?.('تم تثبيت تطبيق بزنس على جهازك بنجاح!');
             }
           }}
-          className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors"
+          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all shadow-xs"
         >
           <Download className="w-3.5 h-3.5" />
           <span>تثبيت</span>
@@ -52,7 +52,7 @@ export const PWAInstallButton: React.FC<{ onInstalledToast?: (msg: string) => vo
       <>
         <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/30 text-[#FB176C] flex items-center justify-center shrink-0">
               <Smartphone className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -67,7 +67,7 @@ export const PWAInstallButton: React.FC<{ onInstalledToast?: (msg: string) => vo
           <button
             type="button"
             onClick={() => setShowIOSGuide(true)}
-            className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold shrink-0 transition-colors"
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold shrink-0 transition-all shadow-xs"
           >
             الطريقة
           </button>
@@ -103,7 +103,7 @@ export const PWAInstallButton: React.FC<{ onInstalledToast?: (msg: string) => vo
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-4 w-full py-2.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
+                className="mt-4 w-full py-2.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-bold transition-all shadow-sm"
               >
                 فهمت
               </button>

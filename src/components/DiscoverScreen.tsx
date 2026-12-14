@@ -310,7 +310,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
       id: 'superstar',
       title: t('superstarCardTitle'),
       subtitle: t('discoverSuperstarShortSub'),
-      gradient: 'linear-gradient(135deg, #FF6B8B 0%, #E8436E 55%, #F59E0B 100%)',
+      gradient: 'linear-gradient(135deg, #FB176C 0%, #FB4E36 52%, #FEA804 100%)',
       icon: <Trophy className="w-8 h-8 text-amber-200" />,
       onClick: () => setActiveModal('superstar'),
     },
@@ -365,10 +365,10 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] dark:bg-[#121212]">
-      {/* Direct Clean Header */}
-      <header className="pt-safe-4 px-5 pb-2.5 bg-white dark:bg-[#121212] border-b border-neutral-100 dark:border-neutral-800/70">
-        <h1 className="text-xl font-extrabold text-neutral-900 dark:text-white leading-snug">{t('discoverTitle')}</h1>
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
+      {/* Brand Gradient Header */}
+      <header className="pt-safe-3 px-5 pb-3 bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-sm sticky top-0 z-30">
+        <h1 className="text-xl font-extrabold text-white leading-snug">{t('discoverTitle')}</h1>
+        <p className="text-xs text-white/90 mt-0.5 leading-relaxed">
           {t('discoverSubtitle')}
         </p>
       </header>
@@ -429,7 +429,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           dir={dir}
           className="fixed inset-0 z-40 max-w-[430px] mx-auto bg-[#FAFAFA] dark:bg-[#121212] flex flex-col"
         >
-          <header className="bg-[#FF6B8B] text-white pt-safe-2 px-4 py-3 flex items-center justify-between gap-2 shadow-sm shrink-0">
+          <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 px-4 py-3 flex items-center justify-between gap-2 shadow-sm shrink-0">
             <button
               type="button"
               onClick={() => setVoiceRoomsModalOpen(false)}
@@ -454,7 +454,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                 setNewRoomTopic(ROOM_TOPICS[0].value);
                 setActiveModal('create-room');
               }}
-              className="px-3 py-2 rounded-xl bg-white text-[#FF6B8B] text-xs font-extrabold shadow-xs active:scale-95 transition-transform shrink-0 flex items-center gap-1 leading-snug"
+              className="px-3 py-2 rounded-xl bg-white text-[#FB176C] text-xs font-extrabold shadow-xs active:scale-95 transition-transform shrink-0 flex items-center gap-1 leading-snug"
             >
               <Mic className="w-3.5 h-3.5 shrink-0" />
               <span>{t('createRoomShortBtn')}</span>
@@ -492,7 +492,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
               <h3 className="text-base font-extrabold text-neutral-900 dark:text-white flex items-center gap-2">
-                <Mic className="w-5 h-5 text-[#FF6B8B]" />
+                <Mic className="w-5 h-5 text-[#FB176C]" />
                 <span>{t('createVoiceRoomTitle')}</span>
               </h3>
               <button
@@ -517,7 +517,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                   placeholder={t('voiceRoomNamePlaceholder')}
                   maxLength={70}
                   required
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
                 />
               </div>
 
@@ -533,7 +533,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                       onClick={() => setNewRoomTopic(topic.value)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors leading-snug ${
                         newRoomTopic === topic.value
-                          ? 'bg-[#FF6B8B] text-white border-[#FF6B8B]'
+                          ? 'bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white border-[#FB176C]'
                           : 'bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
                       }`}
                     >
@@ -546,7 +546,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               <button
                 type="submit"
                 disabled={!newRoomName.trim() || creatingRoom}
-                className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-colors leading-snug"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-50 text-white text-sm font-extrabold shadow-md shadow-[#FB176C]/25 transition-all leading-snug"
               >
                 {creatingRoom ? t('creatingRoom') : t('createVoiceRoomBtn')}
               </button>
@@ -665,7 +665,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
             <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 mt-2">
               {!isVipSubscriber ? (
                 <div className="py-6 px-3 text-center space-y-4">
-                  <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-amber-400 via-orange-400 to-[#FF6B8B] text-white flex items-center justify-center shadow-lg">
+                  <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] text-white flex items-center justify-center shadow-lg">
                     <Crown className="w-8 h-8 fill-white/25" />
                   </div>
                   <div className="space-y-1.5">
@@ -683,7 +683,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         setActiveModal(null);
                         onOpenVipCarousel?.();
                       }}
-                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FF6B8B] to-amber-500 hover:brightness-105 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] leading-snug"
+                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] leading-snug"
                     >
                       <Crown className="w-4 h-4 fill-white/20 shrink-0" />
                       <span>{t('subscribeVipNow')}</span>
@@ -743,7 +743,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-[#FF6B8B]">{t('viewBtn')}</span>
+                    <span className="text-xs font-bold text-[#FB176C]">{t('viewBtn')}</span>
                   </button>
                 ))
               )}
@@ -830,7 +830,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
               </div>
 
               <div className="rounded-2xl p-3.5 bg-rose-50/70 dark:bg-rose-950/25 border border-rose-100 dark:border-rose-900/40 flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#FF6B8B]/15 text-[#FF6B8B] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FB176C]/15 text-[#FB176C] flex items-center justify-center shrink-0">
                   <Crown className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -847,7 +847,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
             <button
               type="button"
               onClick={() => setActiveModal(null)}
-              className="mt-4 w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-sm font-extrabold shadow-sm transition-colors leading-snug"
+              className="mt-4 w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-sm font-extrabold shadow-sm transition-all leading-snug"
             >
               {t('legalUnderstoodBtn')}
             </button>

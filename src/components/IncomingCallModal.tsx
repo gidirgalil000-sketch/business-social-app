@@ -108,7 +108,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
       <div className="flex justify-center">
         <span className="px-4 py-1.5 rounded-full bg-white/15 text-xs font-extrabold flex items-center gap-2 animate-pulse">
           {call.type === 'video' ? (
-            <Video className="w-4 h-4 text-[#FF6B8B]" />
+            <Video className="w-4 h-4 text-[#FB176C]" />
           ) : (
             <Phone className="w-4 h-4 text-emerald-400" />
           )}
@@ -119,8 +119,8 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
       {/* Caller details with ringing halo */}
       <div className="flex flex-col items-center text-center my-auto">
         <div className="relative flex items-center justify-center">
-          <span className="absolute w-36 h-36 rounded-full bg-[#FF6B8B]/25 animate-ping" />
-          <span className="absolute w-32 h-32 rounded-full bg-[#FF6B8B]/30" />
+          <span className="absolute w-36 h-36 rounded-full bg-[#FB176C]/25 animate-ping" />
+          <span className="absolute w-32 h-32 rounded-full bg-[#FB4E36]/30" />
           <AvatarWithFrame
             src={call.callerAvatar}
             name={call.callerName}

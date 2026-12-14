@@ -63,8 +63,8 @@ function getGiftMotionTheme(giftId: string): GiftMotionTheme {
         auraBgClass: 'bg-pink-500/25 dark:bg-pink-500/30',
         haloBorderClass: 'border-pink-300/65 dark:border-pink-400/40',
         cardBorderClass: 'border-pink-200/85 dark:border-pink-500/35',
-        kickerTextClass: 'text-[#FF6B8B] dark:text-pink-300',
-        particleColorPrimary: 'text-[#FF6B8B]',
+        kickerTextClass: 'text-[#FB176C] dark:text-pink-300',
+        particleColorPrimary: 'text-[#FB176C]',
         particleColorSecondary: 'text-rose-400',
       };
     case 'gift-coffee':
@@ -152,9 +152,9 @@ function getGiftMotionTheme(giftId: string): GiftMotionTheme {
         auraBgClass: 'bg-rose-400/25 dark:bg-rose-500/25',
         haloBorderClass: 'border-amber-300/70 dark:border-amber-400/40',
         cardBorderClass: 'border-rose-200/85 dark:border-rose-500/35',
-        kickerTextClass: 'text-[#FF6B8B] dark:text-pink-300',
+        kickerTextClass: 'text-[#FB176C] dark:text-pink-300',
         particleColorPrimary: 'text-amber-400',
-        particleColorSecondary: 'text-[#FF6B8B]',
+        particleColorSecondary: 'text-[#FB176C]',
       };
     default:
       return {
@@ -163,8 +163,8 @@ function getGiftMotionTheme(giftId: string): GiftMotionTheme {
         auraBgClass: 'bg-pink-400/25 dark:bg-pink-500/25',
         haloBorderClass: 'border-pink-300/65 dark:border-pink-400/40',
         cardBorderClass: 'border-pink-200/85 dark:border-pink-500/35',
-        kickerTextClass: 'text-[#FF6B8B] dark:text-pink-300',
-        particleColorPrimary: 'text-[#FF6B8B]',
+        kickerTextClass: 'text-[#FB176C] dark:text-pink-300',
+        particleColorPrimary: 'text-[#FB176C]',
         particleColorSecondary: 'text-amber-400',
       };
   }
@@ -376,7 +376,7 @@ export const GiftCelebrationOverlay: React.FC<GiftCelebrationOverlayProps> = ({
             <div className="text-[10px] font-semibold text-neutral-400 dark:text-neutral-500 leading-tight">
               {t('giftAnimToLabel')}
             </div>
-            <div className="text-xs font-extrabold text-[#FF6B8B] truncate mt-0.5">
+            <div className="text-xs font-extrabold text-[#FB176C] truncate mt-0.5">
               {receiverName}
             </div>
           </div>

@@ -33,17 +33,17 @@ export const DAILY_SPIN_SEGMENTS: SpinWheelSegment[] = [
     weight: 18,
     fill: '#FFF0F4',
     textColor: '#9D174D',
-    coinBg: '#FF6B8B',
+    coinBg: '#FB176C',
     coinText: '#FFFFFF',
   },
   {
     index: 1,
     points: 10,
     weight: 15,
-    fill: '#FF6B8B',
+    fill: '#FB4E36',
     textColor: '#FFFFFF',
     coinBg: '#FFFFFF',
-    coinText: '#E8436E',
+    coinText: '#FB176C',
   },
   {
     index: 2,
@@ -51,14 +51,14 @@ export const DAILY_SPIN_SEGMENTS: SpinWheelSegment[] = [
     weight: 18,
     fill: '#FFE1E9',
     textColor: '#881337',
-    coinBg: '#FF6B8B',
+    coinBg: '#FB176C',
     coinText: '#FFFFFF',
   },
   {
     index: 3,
     points: 15,
     weight: 10,
-    fill: '#E8436E',
+    fill: '#FB176C',
     textColor: '#FFFFFF',
     coinBg: '#FEF08A',
     coinText: '#854D0E',
@@ -69,7 +69,7 @@ export const DAILY_SPIN_SEGMENTS: SpinWheelSegment[] = [
     weight: 15,
     fill: '#FFF0F4',
     textColor: '#9D174D',
-    coinBg: '#FF6B8B',
+    coinBg: '#FB176C',
     coinText: '#FFFFFF',
   },
   {
@@ -87,7 +87,7 @@ export const DAILY_SPIN_SEGMENTS: SpinWheelSegment[] = [
     weight: 18,
     fill: '#FFE1E9',
     textColor: '#881337',
-    coinBg: '#FF6B8B',
+    coinBg: '#FB176C',
     coinText: '#FFFFFF',
   },
   {
@@ -267,7 +267,7 @@ export const DailySpinWheelModal: React.FC<DailySpinWheelModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-[390px] rounded-[32px] overflow-hidden bg-gradient-to-b from-[#FF6B8B] via-[#F24B74] to-[#C92A56] text-white shadow-2xl border border-white/25 relative"
+        className="w-full max-w-[390px] rounded-[32px] overflow-hidden bg-gradient-to-b from-[#FB176C] via-[#FB4E36] to-[#E85D04] text-white shadow-2xl border border-white/25 relative"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Ambient Glows */}

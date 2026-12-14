@@ -1086,8 +1086,8 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
         }}
       />
 
-      {/* Unified Pink Group Top Bar (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe-2 shadow-sm shrink-0 relative z-30">
+      {/* Unified Brand Gradient Group Top Bar */}
+      <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 shadow-sm shrink-0 relative z-30">
         <div className="px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
@@ -1163,7 +1163,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                   }}
                   className="w-full px-4 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-right"
                 >
-                  <Users className="w-4 h-4 text-[#FF6B8B]" />
+                  <Users className="w-4 h-4 text-[#FB176C]" />
                   <span>أعضاء المجموعة ({combinedMemberIds.length})</span>
                 </button>
 
@@ -1240,7 +1240,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3">
         {!isMember ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 py-10">
-            <div className="w-14 h-14 rounded-2xl bg-[#FF6B8B]/10 text-[#FF6B8B] flex items-center justify-center mb-3">
+            <div className="w-14 h-14 rounded-2xl bg-[#FB176C]/10 text-[#FB176C] flex items-center justify-center mb-3">
               <Users className="w-7 h-7" />
             </div>
             <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
@@ -1253,7 +1253,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
           </div>
         ) : displayedMessages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 py-10">
-            <div className="w-12 h-12 rounded-2xl bg-[#FF6B8B]/10 text-[#FF6B8B] flex items-center justify-center mb-3">
+            <div className="w-12 h-12 rounded-2xl bg-[#FB176C]/10 text-[#FB176C] flex items-center justify-center mb-3">
               <Users className="w-6 h-6" />
             </div>
             <p className="text-xs font-bold text-neutral-600 dark:text-neutral-300 max-w-[250px] leading-relaxed">
@@ -1356,13 +1356,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       isMediaBubble
                         ? 'bg-transparent p-0'
                         : msg.type === 'gift'
-                        ? 'rounded-2xl px-3.5 py-2 shadow-xs bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white'
+                        ? 'rounded-2xl px-3.5 py-2 shadow-xs bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FEA804] text-white'
                         : msg.type === 'voice'
                         ? isMine
-                          ? 'rounded-2xl px-2.5 py-1.5 shadow-xs bg-[#FF6B8B] text-white rounded-br-xs'
+                          ? 'rounded-2xl px-2.5 py-1.5 shadow-xs bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white rounded-br-xs'
                           : 'rounded-2xl px-2.5 py-1.5 shadow-xs bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
                         : isMine
-                        ? 'rounded-2xl px-3.5 py-2 shadow-xs bg-[#FF6B8B] text-white rounded-br-xs'
+                        ? 'rounded-2xl px-3.5 py-2 shadow-xs bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white rounded-br-xs'
                         : 'rounded-2xl px-3.5 py-2 shadow-xs bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white border border-neutral-100 dark:border-neutral-800 rounded-bl-xs'
                     }`}
                   >
@@ -1370,7 +1370,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                       <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                         <span
                           className={`text-[10px] font-extrabold ${
-                            msg.type === 'gift' ? 'text-white' : 'text-[#FF6B8B]'
+                            msg.type === 'gift' ? 'text-white' : 'text-[#FB176C]'
                           }`}
                         >
                           {msg.senderName}
@@ -1388,7 +1388,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                           </span>
                         )}
                         {!isMsgCreator && isMsgAdmin && (
-                          <span className="px-1 py-0.2 rounded bg-[#FF6B8B]/12 text-[#FF6B8B] text-[9px] font-bold">
+                          <span className="px-1 py-0.2 rounded bg-[#FB176C]/12 text-[#FB176C] text-[9px] font-bold">
                             مشرف
                           </span>
                         )}
@@ -1401,7 +1401,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         className={`mb-1.5 px-2.5 py-1.5 rounded-xl border-r-2 text-[11px] ${
                           !isMediaBubble && (isMine || msg.type === 'gift')
                             ? 'bg-black/15 border-white/80 text-white'
-                            : 'bg-neutral-100 dark:bg-[#1E1E1E] border-[#FF6B8B] text-neutral-700 dark:text-neutral-200'
+                            : 'bg-neutral-100 dark:bg-[#1E1E1E] border-[#FB176C] text-neutral-700 dark:text-neutral-200'
                         }`}
                       >
                         <div className="font-extrabold truncate">{msg.replyTo.senderName}</div>
@@ -1453,7 +1453,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                             className="w-full h-full object-cover pointer-events-none block"
                           />
                           <span className="absolute inset-0 bg-black/20 group-hover:bg-black/30 flex items-center justify-center transition-colors">
-                            <span className="w-7 h-7 rounded-full bg-white/90 text-[#FF6B8B] flex items-center justify-center shadow-sm">
+                            <span className="w-7 h-7 rounded-full bg-white/90 text-[#FB176C] flex items-center justify-center shadow-sm">
                               <Play className="w-3.5 h-3.5 fill-current" />
                             </span>
                           </span>
@@ -1477,7 +1477,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                             </span>
                             <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40">
                               <div
-                                className="h-full bg-[#FF6B8B] transition-all duration-200"
+                                className="h-full bg-[#FB176C] transition-all duration-200"
                                 style={{
                                   width: `${Math.min(100, Math.max(4, uploadProgress ?? 0))}%`,
                                 }}
@@ -1495,7 +1495,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                           className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                             isMine
                               ? 'bg-white/25 hover:bg-white/35 text-white'
-                              : 'bg-[#FF6B8B]/15 hover:bg-[#FF6B8B]/25 text-[#FF6B8B]'
+                              : 'bg-[#FB176C]/15 hover:bg-[#FB176C]/25 text-[#FB176C]'
                           }`}
                           aria-label={isPlayingThis ? 'إيقاف مؤقت' : 'تشغيل الرسالة الصوتية'}
                         >
@@ -1520,7 +1520,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                                         ? 'bg-white'
                                         : 'bg-white/45'
                                       : filled
-                                      ? 'bg-[#FF6B8B]'
+                                      ? 'bg-[#FB176C]'
                                       : 'bg-neutral-300 dark:bg-neutral-600'
                                   }`}
                                 />
@@ -1583,7 +1583,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     <div
                       className={`text-[10px] mt-1 tabular-nums ${
                         isSendingVideo
-                          ? `text-[#FF6B8B] font-semibold ${isMine ? 'text-left' : 'text-right'}`
+                          ? `text-[#FB176C] font-semibold ${isMine ? 'text-left' : 'text-right'}`
                           : isMediaBubble
                           ? `text-neutral-400 dark:text-neutral-500 ${
                               isMine ? 'text-left' : 'text-right'
@@ -1620,7 +1620,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       {(uploadingImage || videoUploadError) && (
         <div className="px-4 py-2 bg-white dark:bg-[#1E1E1E] border-t border-neutral-200 dark:border-neutral-800 space-y-1.5 shrink-0">
           {uploadingImage ? (
-            <div className="flex items-center gap-2 text-xs font-bold text-[#FF6B8B]">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#FB176C]">
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               <span>جاري رفع الصورة...</span>
             </div>
@@ -1649,8 +1649,8 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
       {/* Quoted Reply Banner above Input */}
       {isMember && replyTarget && (
         <div className="px-4 py-2 bg-neutral-50 dark:bg-[#191919] border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0 flex-1 border-r-3 border-[#FF6B8B] pr-2.5">
-            <div className="text-[11px] font-extrabold text-[#FF6B8B] truncate">
+          <div className="min-w-0 flex-1 border-r-3 border-[#FB176C] pr-2.5">
+            <div className="text-[11px] font-extrabold text-[#FB176C] truncate">
               الرد على {replyTarget.senderName}
             </div>
             <div className="text-xs text-neutral-600 dark:text-neutral-300 truncate">
@@ -1729,13 +1729,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                 type="button"
                 disabled={isRecording || uploadingImage}
                 onClick={() => setShowPlusMenu((v) => !v)}
-                className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-[#FF6B8B]/15 text-neutral-600 dark:text-neutral-300 hover:text-[#FF6B8B] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
+                className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-[#FB176C]/15 text-neutral-600 dark:text-neutral-300 hover:text-[#FB176C] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
                 aria-label="المرفقات والهدايا"
               >
                 {uploadingImage ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#FF6B8B]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FB176C]" />
                 ) : (
-                  <Plus className={`w-5 h-5 transition-transform ${showPlusMenu ? 'rotate-45 text-[#FF6B8B]' : ''}`} />
+                  <Plus className={`w-5 h-5 transition-transform ${showPlusMenu ? 'rotate-45 text-[#FB176C]' : ''}`} />
                 )}
               </button>
             </div>
@@ -1761,7 +1761,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                 <button
                   type="button"
                   onClick={() => finishVoiceRecording(false)}
-                  className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] text-white flex items-center justify-center shrink-0 transition-colors"
+                  className="w-10 h-10 rounded-full bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white flex items-center justify-center shrink-0 transition-all"
                   aria-label="إرسال المقطع الصوتي"
                 >
                   <Send className="w-4 h-4" />
@@ -1775,14 +1775,14 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                   onChange={(e) => setMessageInput(e.target.value)}
                   placeholder="اكتب رسالة للمجموعة..."
                   maxLength={500}
-                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/30"
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FB176C]/30"
                 />
 
                 {messageInput.trim().length > 0 ? (
                   <button
                     type="submit"
                     disabled={sending}
-                    className="w-10 h-10 rounded-full bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-45 text-white flex items-center justify-center shrink-0 transition-colors"
+                    className="w-10 h-10 rounded-full bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-45 text-white flex items-center justify-center shrink-0 transition-all"
                     aria-label="إرسال رسالة"
                   >
                     <Send className="w-4 h-4" />
@@ -1792,7 +1792,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     type="button"
                     disabled={sending}
                     onClick={handleVoicePress}
-                    className="w-10 h-10 rounded-full bg-[#FF6B8B]/12 hover:bg-[#FF6B8B] text-[#FF6B8B] hover:text-white disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
+                    className="w-10 h-10 rounded-full bg-[#FB176C]/12 hover:bg-gradient-to-r hover:from-[#FB176C] hover:via-[#FB4E36] hover:to-[#FD7B13] text-[#FB176C] hover:text-white disabled:opacity-45 flex items-center justify-center shrink-0 transition-all"
                     aria-label="تسجيل رسالة صوتية"
                   >
                     {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mic className="w-4 h-4" />}
@@ -1806,7 +1806,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             type="button"
             disabled={joining || group.memberCount >= group.maxMembers}
             onClick={() => void handleJoinClick()}
-            className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold transition-colors"
+            className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-50 text-white text-xs font-extrabold transition-all"
           >
             {group.memberCount >= group.maxMembers
               ? 'المجموعة ممتلئة'
@@ -1827,7 +1827,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             className="w-full max-w-[410px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white px-4 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4" />
                 <h3 className="text-sm font-extrabold">
@@ -1886,7 +1886,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                             </span>
                           )}
                           {memberIsAdmin && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#FF6B8B]/15 text-[#FF6B8B] text-[10px] font-bold shrink-0">
+                            <span className="px-1.5 py-0.5 rounded bg-[#FB176C]/15 text-[#FB176C] text-[10px] font-bold shrink-0">
                               مشرف
                             </span>
                           )}
@@ -1965,7 +1965,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             className="w-full max-w-[410px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white px-4 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Shield className="w-4 h-4" />
                 <h3 className="text-sm font-extrabold">قائمة المشرفين</h3>
@@ -2013,7 +2013,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                                 compact
                               />
                             </div>
-                            <span className="text-[10px] font-bold text-[#FF6B8B]">
+                            <span className="text-[10px] font-bold text-[#FB176C]">
                               {modIsCreator ? 'منشئ المجموعة' : 'مشرف المجموعة'}
                             </span>
                           </div>
@@ -2076,7 +2076,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                           <button
                             type="button"
                             onClick={() => void onToggleModerator(group.id, mem.id, true)}
-                            className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-[11px] font-bold"
+                            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-[11px] font-bold"
                           >
                             تعيين مشرف
                           </button>
@@ -2100,7 +2100,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             className="w-full max-w-[410px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[75dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white px-4 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Gift className="w-4 h-4" />
                 <h3 className="text-sm font-extrabold">اختر مستلم الهدية</h3>
@@ -2156,7 +2156,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         </div>
                       </div>
                     </div>
-                    <span className="px-3 py-1 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] text-[11px] font-extrabold shrink-0">
+                    <span className="px-3 py-1 rounded-xl bg-[#FB176C]/12 text-[#FB176C] text-[11px] font-extrabold shrink-0">
                       اختيار
                     </span>
                   </button>
@@ -2177,7 +2177,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             className="w-full max-w-[430px] bg-white dark:bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[82dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#FF6B8B] text-white px-4 pt-3.5 pb-2.5">
+            <div className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white px-4 pt-3.5 pb-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-extrabold truncate">
                   {t('giftModalTitle', { name: giftTargetUser.name })}
@@ -2200,13 +2200,13 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     key={gift.id}
                     type="button"
                     onClick={() => void handleSelectGiftForRecipient(gift)}
-                    className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FF6B8B] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
+                    className="p-2 rounded-2xl border border-neutral-100 dark:border-neutral-800 hover:border-[#FB176C] bg-neutral-50/70 dark:bg-[#121212] flex flex-col items-center text-center transition-all active:scale-95"
                   >
                     <GiftIllustration giftId={gift.id} className="w-11 h-11" />
                     <span className="text-[11px] font-bold text-neutral-800 dark:text-neutral-100 mt-1.5 line-clamp-2 leading-snug">
                       {translateGiftName(gift.id, t, gift.nameAr)}
                     </span>
-                    <span className="text-[10px] font-extrabold text-[#FF6B8B] mt-0.5 tabular-nums">
+                    <span className="text-[10px] font-extrabold text-[#FB176C] mt-0.5 tabular-nums">
                       {gift.cost} P
                     </span>
                   </button>
@@ -2217,7 +2217,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             <div className="px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between bg-neutral-50 dark:bg-[#161616]">
               <div className="text-xs font-bold text-neutral-700 dark:text-neutral-200 tabular-nums">
                 {t('giftCurrentBalance')}{' '}
-                <span className="text-[#FF6B8B] font-extrabold">{pointsBalance} P</span>
+                <span className="text-[#FB176C] font-extrabold">{pointsBalance} P</span>
               </div>
               {onOpenWalletTopUp && (
                 <button
@@ -2228,7 +2228,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                     onClose();
                     onOpenWalletTopUp();
                   }}
-                  className="px-4 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
+                  className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-bold"
                 >
                   شحن النقاط
                 </button>

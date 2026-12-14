@@ -12,7 +12,7 @@ if (Capacitor.isNativePlatform()) {
   void CapacitorUpdater.getLatest().catch(() => {});
   void (async () => {
     try {
-      await StatusBar.setBackgroundColor({ color: '#FF6B8B' });
+      await StatusBar.setBackgroundColor({ color: '#FB176C' });
     } catch {
       // Ignored on Android 15+ where edge-to-edge is enforced
     }

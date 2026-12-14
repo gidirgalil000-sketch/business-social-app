@@ -5,6 +5,7 @@ import { LegalDocKind, LegalDocModal } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import appBrandIcon from '../../assets/icon-only.png';
 import {
   captureReferralFromUrl,
   createUserProfileInFirestore,
@@ -435,19 +436,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   };
 
   return (
-    <div className="min-h-dvh w-full bg-gradient-to-b from-[#FF6B8B] via-[#FF8DA6] to-white dark:to-[#121212] flex flex-col justify-between pt-safe pb-safe overflow-y-auto">
+    <div className="min-h-dvh w-full bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] flex flex-col justify-between pt-safe pb-safe overflow-y-auto">
       {/* Top Brand Header */}
       <div className="px-6 pt-10 pb-6 text-center text-white">
-        <div className="w-20 h-20 mx-auto rounded-3xl bg-white shadow-lg flex items-center justify-center mb-3">
-          <svg viewBox="0 0 64 64" className="w-12 h-12" fill="none">
-            <path
-              d="M14 20C14 14.477 18.477 10 24 10H40C45.523 10 50 14.477 50 20V34C50 39.523 45.523 44 40 44H29L18 53V44C15.791 42.343 14 38.4 14 34V20Z"
-              fill="#FF6B8B"
-            />
-            <circle cx="25" cy="27" r="3" fill="#FFFFFF" />
-            <circle cx="32" cy="27" r="3" fill="#FFFFFF" />
-            <circle cx="39" cy="27" r="3" fill="#FFFFFF" />
-          </svg>
+        <div className="w-[84px] h-[84px] mx-auto rounded-3xl overflow-hidden border-2 border-white/85 ring-4 ring-white/20 shadow-[0_14px_34px_rgba(0,0,0,0.22),0_0_24px_rgba(255,255,255,0.24)] mb-3.5">
+          <img
+            src={appBrandIcon}
+            alt={t('appName')}
+            className="w-full h-full object-cover select-none"
+            draggable={false}
+          />
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight">{t('appName')}</h1>
         <p className="text-xs font-semibold text-white/90 tracking-widest mt-0.5">BUSINESS</p>
@@ -469,7 +467,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 }}
                 className={`flex-1 py-2.5 px-2 text-sm font-bold rounded-xl transition-all leading-snug ${
                   authMode === 'login'
-                    ? 'bg-[#FF6B8B] text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-sm'
                     : 'text-neutral-500 dark:text-neutral-400'
                 }`}
               >
@@ -484,7 +482,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 }}
                 className={`flex-1 py-2.5 px-2 text-sm font-bold rounded-xl transition-all leading-snug ${
                   authMode === 'register'
-                    ? 'bg-[#FF6B8B] text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-sm'
                     : 'text-neutral-500 dark:text-neutral-400'
                 }`}
               >
@@ -504,7 +502,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder={t('displayNamePlaceholder')}
                     disabled={isLoading}
-                    className="w-full px-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                    className="w-full px-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
                   />
                 </div>
               )}
@@ -521,7 +519,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@example.com"
                     disabled={isLoading}
-                    className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                    className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
                   />
                 </div>
               </div>
@@ -536,7 +534,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       type="button"
                       disabled={isLoading}
                       onClick={openForgotModal}
-                      className="text-xs font-extrabold text-[#FF6B8B] hover:text-[#F55579] underline underline-offset-2 transition-colors"
+                      className="text-xs font-extrabold text-[#FB176C] hover:text-[#FB4E36] underline underline-offset-2 transition-colors"
                     >
                       {t('forgotPassword')}
                     </button>
@@ -550,7 +548,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
                     disabled={isLoading}
-                    className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                    className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
                   />
                 </div>
               </div>
@@ -571,7 +569,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                           setRememberMePreference(true, email.trim());
                         }
                       }}
-                      className="w-4 h-4 rounded accent-[#FF6B8B] cursor-pointer"
+                      className="w-4 h-4 rounded accent-[#FB176C] cursor-pointer"
                     />
                     <span>{t('rememberMe')}</span>
                   </span>
@@ -619,7 +617,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-bold text-sm shadow-md shadow-[#FF6B8B]/25 transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white font-bold text-sm shadow-md shadow-[#FB176C]/25 transition-all flex items-center justify-center gap-2"
               >
                 {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>
@@ -700,7 +698,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder={t('onboardingStep2NamePlaceholder')}
                 disabled={isLoading}
-                className="w-full px-4 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                className="w-full px-4 py-2.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
               />
             </div>
 
@@ -768,7 +766,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     setErrorMsg('');
                   }}
                   max={new Date().toISOString().split('T')[0]}
-                  className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] tabular-nums"
+                  className="w-full pr-10 pl-4 py-3 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C] tabular-nums"
                 />
               </div>
               {dob && (
@@ -840,7 +838,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   onClick={() => setAcceptedTerms((v) => !v)}
                   className={`w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
                     acceptedTerms
-                      ? 'bg-[#FF6B8B] border-[#FF6B8B] text-white'
+                      ? 'bg-gradient-to-br from-[#FB176C] to-[#FD7B13] border-[#FB176C] text-white'
                       : 'border-neutral-300 dark:border-neutral-600 bg-white dark:bg-[#1E1E1E]'
                   }`}
                 >
@@ -851,7 +849,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveLegalDoc('eula')}
-                    className="text-[#FF6B8B] font-bold underline"
+                    className="text-[#FB176C] font-bold underline"
                   >
                     {t('termsEula')}
                   </button>
@@ -859,7 +857,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveLegalDoc('privacy')}
-                    className="text-[#FF6B8B] font-bold underline"
+                    className="text-[#FB176C] font-bold underline"
                   >
                     {t('privacyPolicy')}
                   </button>
@@ -867,7 +865,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveLegalDoc('csae')}
-                    className="text-[#FF6B8B] font-bold underline"
+                    className="text-[#FB176C] font-bold underline"
                   >
                     {t('csaePolicy')}
                   </button>
@@ -887,7 +885,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               type="button"
               disabled={isLoading}
               onClick={handleCompleteGate}
-              className="w-full py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#FF6B8B]/25 transition-colors"
+              className="w-full py-3.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#FB176C]/25 transition-all"
             >
               {isLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -942,7 +940,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     </span>
                   </span>
                   {selectedCountry.code === c.code && (
-                    <Check className="w-4 h-4 text-[#FF6B8B]" />
+                    <Check className="w-4 h-4 text-[#FB176C]" />
                   )}
                 </button>
               ))}
@@ -966,7 +964,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center">
+                <span className="w-8 h-8 rounded-xl bg-[#FB176C]/12 text-[#FB176C] flex items-center justify-center">
                   <KeyRound className="w-4 h-4" />
                 </span>
                 <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
@@ -1005,7 +1003,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     }}
                     placeholder="name@example.com"
                     autoComplete="email"
-                    className="w-full pr-9 pl-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-start text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                    className="w-full pr-9 pl-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-start text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FB176C]/35"
                   />
                 </div>
               </div>
@@ -1028,7 +1026,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <button
                   type="submit"
                   disabled={sendingReset}
-                  className="py-2.5 px-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors leading-snug"
+                  className="py-2.5 px-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all leading-snug"
                 >
                   {sendingReset && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{sendingReset ? t('sending') : t('sendResetLink')}</span>

@@ -722,6 +722,7 @@ const REQUIRED_USER_DOC_KEYS = [
 
 const ALLOWED_USER_DOC_KEYS = new Set([
   ...REQUIRED_USER_DOC_KEYS,
+  'hasCustomStoreFrame',
   'isOnline', 'lastActive', 'lastSeen', 'isBanned', 'chatBanUntil', 'chatBanReason', 'zodiac', 'heightCm', 'relationship',
   'interests', 'photos', 'lastActiveLabel', 'interestedIn', 'statusText',
   'school', 'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
@@ -776,16 +777,70 @@ export async function updateUserProfileInFirestore(
       typeof existingData.numericId === 'string' &&
       /^[0-9]{4,16}$/.test(existingData.numericId);
     const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+    const hasValidInviteCode =
+      !('inviteCode' in existingData) ||
+      (typeof existingData.inviteCode === 'string' &&
+        existingData.inviteCode.length >= 4 &&
+        existingData.inviteCode.length <= 32);
+    const hasValidInvitesCount =
+      !('invitesCount' in existingData) ||
+      (typeof existingData.invitesCount === 'number' &&
+        Number.isFinite(existingData.invitesCount) &&
+        existingData.invitesCount >= 0 &&
+        existingData.invitesCount <= 1000000);
+    const hasValidInvitedBy =
+      !('invitedBy' in existingData) ||
+      (typeof existingData.invitedBy === 'string' &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(existingData.invitedBy));
+    const hasValidUsedInviteCode =
+      !('usedInviteCode' in existingData) ||
+      (typeof existingData.usedInviteCode === 'string' &&
+        existingData.usedInviteCode.length <= 32);
+    const hasValidVipTier = ALLOWED_VIPS.includes(existingData.vipTier as VipTierId);
+    const hasValidPointsBalance =
+      typeof existingData.pointsBalance === 'number' &&
+      Number.isFinite(existingData.pointsBalance) &&
+      existingData.pointsBalance >= 0 &&
+      existingData.pointsBalance <= 10000000;
+    const hasValidPhotoVerified = typeof existingData.photoVerified === 'boolean';
+    const hasValidHasCustomStoreFrame =
+      !('hasCustomStoreFrame' in existingData) ||
+      typeof existingData.hasCustomStoreFrame === 'boolean';
+    const hasValidSubscriptionCount =
+      !('subscriptionCount' in existingData) ||
+      (typeof existingData.subscriptionCount === 'number' &&
+        Number.isFinite(existingData.subscriptionCount) &&
+        existingData.subscriptionCount >= 0 &&
+        existingData.subscriptionCount <= 10000);
     const hasValidLastActive =
       !('lastActive' in existingData) || existingData.lastActive instanceof Timestamp;
     const hasValidLastSeen =
       !('lastSeen' in existingData) || existingData.lastSeen instanceof Timestamp;
+    const hasValidLastDailySpinAt =
+      !('lastDailySpinAt' in existingData) || existingData.lastDailySpinAt instanceof Timestamp;
     const hasValidLocationUpdatedAt =
       !('locationUpdatedAt' in existingData) || existingData.locationUpdatedAt instanceof Timestamp;
     const hasValidLastCustomLocationAt =
       !('lastCustomLocationAt' in existingData) || existingData.lastCustomLocationAt instanceof Timestamp;
+    const hasValidIsCustomLocation =
+      !('isCustomLocation' in existingData) || typeof existingData.isCustomLocation === 'boolean';
+    const hasValidCustomLocationPair =
+      existingData.isCustomLocation !== true ||
+      (existingData.lastCustomLocationAt instanceof Timestamp &&
+        typeof existingData.latitude === 'number' &&
+        typeof existingData.longitude === 'number');
     const hasValidLastSubscribedAt =
       !('lastSubscribedAt' in existingData) || existingData.lastSubscribedAt instanceof Timestamp;
+    const hasValidIsBanned =
+      !('isBanned' in existingData) || typeof existingData.isBanned === 'boolean';
+    const hasValidChatBanUntil =
+      !('chatBanUntil' in existingData) ||
+      existingData.chatBanUntil === null ||
+      existingData.chatBanUntil instanceof Timestamp;
+    const hasValidChatBanReason =
+      !('chatBanReason' in existingData) ||
+      existingData.chatBanReason === null ||
+      (typeof existingData.chatBanReason === 'string' && existingData.chatBanReason.length <= 300);
 
     if (
       hasAllRequired &&
@@ -793,16 +848,37 @@ export async function updateUserProfileInFirestore(
       hasValidUid &&
       hasValidNumericId &&
       hasValidCreatedAt &&
+      hasValidInviteCode &&
+      hasValidInvitesCount &&
+      hasValidInvitedBy &&
+      hasValidUsedInviteCode &&
+      hasValidVipTier &&
+      hasValidPointsBalance &&
+      hasValidPhotoVerified &&
+      hasValidHasCustomStoreFrame &&
+      hasValidSubscriptionCount &&
       hasValidLastActive &&
       hasValidLastSeen &&
+      hasValidLastDailySpinAt &&
       hasValidLocationUpdatedAt &&
       hasValidLastCustomLocationAt &&
-      hasValidLastSubscribedAt
+      hasValidIsCustomLocation &&
+      hasValidCustomLocationPair &&
+      hasValidLastSubscribedAt &&
+      hasValidIsBanned &&
+      hasValidChatBanUntil &&
+      hasValidChatBanReason
     ) {
       const updatePayload = { ...payload };
       delete updatePayload.uid;
       delete updatePayload.numericId;
       delete updatePayload.inviteCode;
+      delete updatePayload.vipTier;
+      delete updatePayload.pointsBalance;
+      delete updatePayload.photoVerified;
+      if ('hasCustomStoreFrame' in existingData) {
+        delete updatePayload.hasCustomStoreFrame;
+      }
       if (existingData.isCustomLocation === true) {
         if (typeof existingData.latitude === 'number' && typeof existingData.longitude === 'number') {
           updatePayload.latitude = existingData.latitude;
@@ -824,40 +900,76 @@ export async function updateUserProfileInFirestore(
       uid,
       numericId: hasValidNumericId ? existingData.numericId : payload.numericId,
       inviteCode:
-        typeof existingData.inviteCode === 'string' && existingData.inviteCode.trim().length >= 4
-          ? existingData.inviteCode.trim()
+        typeof existingData.inviteCode === 'string' &&
+        existingData.inviteCode.length >= 4 &&
+        existingData.inviteCode.length <= 32
+          ? existingData.inviteCode
           : hasValidNumericId
           ? existingData.numericId
           : payload.numericId,
       invitesCount:
-        typeof existingData.invitesCount === 'number' && existingData.invitesCount >= 0
+        typeof existingData.invitesCount === 'number' &&
+        Number.isFinite(existingData.invitesCount) &&
+        existingData.invitesCount >= 0 &&
+        existingData.invitesCount <= 1000000
           ? existingData.invitesCount
           : 0,
+      vipTier: ALLOWED_VIPS.includes(existingData.vipTier as VipTierId)
+        ? existingData.vipTier
+        : payload.vipTier,
+      pointsBalance:
+        typeof existingData.pointsBalance === 'number' &&
+        Number.isFinite(existingData.pointsBalance) &&
+        existingData.pointsBalance >= 0
+          ? Math.min(10000000, Math.round(existingData.pointsBalance))
+          : payload.pointsBalance,
+      photoVerified:
+        typeof existingData.photoVerified === 'boolean'
+          ? existingData.photoVerified
+          : payload.photoVerified,
+      hasCustomStoreFrame:
+        typeof existingData.hasCustomStoreFrame === 'boolean'
+          ? existingData.hasCustomStoreFrame
+          : payload.hasCustomStoreFrame,
       lastActive: serverTimestamp(),
       lastSeen: serverTimestamp(),
       createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
-    if (typeof existingData.subscriptionCount === 'number' && existingData.subscriptionCount >= 0) {
-      normalizedDoc.subscriptionCount = Math.round(existingData.subscriptionCount);
+    if (
+      typeof existingData.subscriptionCount === 'number' &&
+      Number.isFinite(existingData.subscriptionCount) &&
+      existingData.subscriptionCount >= 0 &&
+      existingData.subscriptionCount <= 10000
+    ) {
+      normalizedDoc.subscriptionCount = existingData.subscriptionCount;
     }
     if (existingData.lastSubscribedAt instanceof Timestamp) {
       normalizedDoc.lastSubscribedAt = existingData.lastSubscribedAt;
     }
-    if (typeof existingData.invitedBy === 'string' && existingData.invitedBy.trim().length > 0) {
-      normalizedDoc.invitedBy = existingData.invitedBy.trim();
+    if (
+      typeof existingData.invitedBy === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(existingData.invitedBy)
+    ) {
+      normalizedDoc.invitedBy = existingData.invitedBy;
     }
-    if (typeof existingData.usedInviteCode === 'string' && existingData.usedInviteCode.trim().length > 0) {
-      normalizedDoc.usedInviteCode = existingData.usedInviteCode.trim();
+    if (
+      typeof existingData.usedInviteCode === 'string' &&
+      existingData.usedInviteCode.length <= 32
+    ) {
+      normalizedDoc.usedInviteCode = existingData.usedInviteCode;
     }
     if (typeof existingData.isBanned === 'boolean') {
       normalizedDoc.isBanned = existingData.isBanned;
     }
-    if (existingData.chatBanUntil instanceof Timestamp) {
+    if (existingData.chatBanUntil instanceof Timestamp || existingData.chatBanUntil === null) {
       normalizedDoc.chatBanUntil = existingData.chatBanUntil;
     }
-    if (typeof existingData.chatBanReason === 'string') {
-      normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+    if (
+      (typeof existingData.chatBanReason === 'string' && existingData.chatBanReason.length <= 300) ||
+      existingData.chatBanReason === null
+    ) {
+      normalizedDoc.chatBanReason = existingData.chatBanReason;
     }
     if (existingData.lastDailySpinAt instanceof Timestamp) {
       normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
@@ -870,6 +982,18 @@ export async function updateUserProfileInFirestore(
       if (typeof existingData.isCustomLocation === 'boolean') {
         normalizedDoc.isCustomLocation = existingData.isCustomLocation;
       }
+      if (
+        existingData.isCustomLocation === true &&
+        typeof existingData.latitude === 'number' &&
+        typeof existingData.longitude === 'number'
+      ) {
+        normalizedDoc.latitude = existingData.latitude;
+        normalizedDoc.longitude = existingData.longitude;
+      } else if (existingData.isCustomLocation === true) {
+        normalizedDoc.isCustomLocation = false;
+      }
+    } else if ('isCustomLocation' in existingData) {
+      normalizedDoc.isCustomLocation = false;
     }
     await setDoc(userRef, normalizedDoc);
   } catch (error) {
@@ -1310,11 +1434,13 @@ export async function awardVideoAdRewardInFirestore(
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
       }
-      if (existingData.chatBanUntil instanceof Timestamp) {
+      if (existingData.chatBanUntil instanceof Timestamp || existingData.chatBanUntil === null) {
         normalizedDoc.chatBanUntil = existingData.chatBanUntil;
       }
       if (typeof existingData.chatBanReason === 'string') {
         normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+      } else if (existingData.chatBanReason === null) {
+        normalizedDoc.chatBanReason = null;
       }
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
@@ -1476,11 +1602,13 @@ export async function claimDailySpinRewardInFirestore(
       if ('isBanned' in existingData) {
         normalizedDoc.isBanned = existingData.isBanned;
       }
-      if (existingData.chatBanUntil instanceof Timestamp) {
+      if (existingData.chatBanUntil instanceof Timestamp || existingData.chatBanUntil === null) {
         normalizedDoc.chatBanUntil = existingData.chatBanUntil;
       }
       if (typeof existingData.chatBanReason === 'string') {
         normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+      } else if (existingData.chatBanReason === null) {
+        normalizedDoc.chatBanReason = null;
       }
       if (existingData.locationUpdatedAt instanceof Timestamp) {
         normalizedDoc.locationUpdatedAt = existingData.locationUpdatedAt;
@@ -1593,11 +1721,13 @@ export async function setUserPresenceInFirestore(
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
       }
-      if (existingData.chatBanUntil instanceof Timestamp) {
+      if (existingData.chatBanUntil instanceof Timestamp || existingData.chatBanUntil === null) {
         normalizedDoc.chatBanUntil = existingData.chatBanUntil;
       }
       if (typeof existingData.chatBanReason === 'string') {
         normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+      } else if (existingData.chatBanReason === null) {
+        normalizedDoc.chatBanReason = null;
       }
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
@@ -1779,11 +1909,13 @@ export async function updateUserLocationInFirestore(
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
       }
-      if (existingData.chatBanUntil instanceof Timestamp) {
+      if (existingData.chatBanUntil instanceof Timestamp || existingData.chatBanUntil === null) {
         normalizedDoc.chatBanUntil = existingData.chatBanUntil;
       }
       if (typeof existingData.chatBanReason === 'string') {
         normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+      } else if (existingData.chatBanReason === null) {
+        normalizedDoc.chatBanReason = null;
       }
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;
@@ -2024,11 +2156,13 @@ export async function setCustomMapLocationInFirestore(
       if (typeof existingData.isBanned === 'boolean') {
         normalizedDoc.isBanned = existingData.isBanned;
       }
-      if (existingData.chatBanUntil instanceof Timestamp) {
+      if (existingData.chatBanUntil instanceof Timestamp || existingData.chatBanUntil === null) {
         normalizedDoc.chatBanUntil = existingData.chatBanUntil;
       }
       if (typeof existingData.chatBanReason === 'string') {
         normalizedDoc.chatBanReason = existingData.chatBanReason.slice(0, 300);
+      } else if (existingData.chatBanReason === null) {
+        normalizedDoc.chatBanReason = null;
       }
       if (existingData.lastDailySpinAt instanceof Timestamp) {
         normalizedDoc.lastDailySpinAt = existingData.lastDailySpinAt;

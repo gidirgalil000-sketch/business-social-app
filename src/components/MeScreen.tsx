@@ -591,7 +591,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
                       className={`h-2 rounded-full transition-all ${
                         activeVipSlide === idx
-                          ? 'w-6 bg-[#FF6B8B]'
+                          ? 'w-6 bg-gradient-to-r from-[#FB176C] to-[#FD7B13]'
                           : 'w-2 bg-neutral-300 dark:bg-neutral-700'
                       }`}
                       aria-label={`الباقة ${idx + 1}`}
@@ -617,7 +617,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     onClick={() => setActiveVipSlide(idx as 0 | 1 | 2)}
                     className={`py-1.5 px-1 rounded-xl text-[11px] font-extrabold transition-colors leading-snug ${
                       activeVipSlide === idx
-                        ? 'bg-[#FF6B8B] text-white'
+                        ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
                         : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
                     }`}
                   >
@@ -699,7 +699,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   })}
                 </div>
 
-                <div className="mt-3 p-2.5 rounded-xl bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/12 border border-[#FF6B8B]/15 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 leading-relaxed">
+                <div className="mt-3 p-2.5 rounded-xl bg-[#FB176C]/8 dark:bg-[#FB176C]/12 border border-[#FB176C]/15 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 leading-relaxed">
                   {activeVipSlide === 0
                     ? t('vipGroupLimitVip')
                     : activeVipSlide === 1
@@ -716,7 +716,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     setSelectedBillingDuration('yearly');
                     setVipModalStep('plan');
                   }}
-                  className="w-full py-3.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white font-extrabold text-sm shadow-md transition-colors tabular-nums leading-snug"
+                  className="w-full py-3.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white font-extrabold text-sm shadow-md shadow-[#FB176C]/25 transition-all tabular-nums leading-snug"
                 >
                   {currentUser.vipTier === activeTier.tierId
                     ? t('vipRenewAction', { price: startingPriceRaw })
@@ -925,7 +925,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       SUPPORTED_LANGUAGES.find((item) => item.code === detectedLanguage) ?? SUPPORTED_LANGUAGES[1];
     return (
       <div className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
-        <header className="bg-[#FF6B8B] text-white pt-safe-3 px-4 pb-3 flex items-center justify-between shrink-0">
+        <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-3 px-4 pb-3 flex items-center justify-between shrink-0 shadow-sm">
           <button
             onClick={() => setSubScreen(null)}
             className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center"
@@ -942,7 +942,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               {darkMode ? (
-                <Moon className="w-5 h-5 text-[#FF6B8B] shrink-0" />
+                <Moon className="w-5 h-5 text-[#FB176C] shrink-0" />
               ) : (
                 <Sun className="w-5 h-5 text-amber-500 shrink-0" />
               )}
@@ -958,7 +958,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             <button
               onClick={onToggleDarkMode}
               className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center shrink-0 ${
-                darkMode ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
+                darkMode ? 'bg-gradient-to-r from-[#FB176C] to-[#FD7B13] justify-start' : 'bg-neutral-300 justify-end'
               }`}
               aria-label={t('settingsDarkMode')}
             >
@@ -973,7 +973,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             className="w-full bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:scale-[0.99] transition-all text-start"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <Globe className="w-5 h-5 text-[#FF6B8B] shrink-0" />
+              <Globe className="w-5 h-5 text-[#FB176C] shrink-0" />
               <div className="min-w-0">
                 <div className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
                   {t('settingsLanguageTitle')}
@@ -986,7 +986,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="px-2.5 py-0.5 rounded-full bg-[#FF6B8B]/12 text-[#FF6B8B] text-[11px] font-extrabold">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#FB176C]/12 text-[#FB176C] text-[11px] font-extrabold">
                 {activeLangMeta.nativeName}
               </span>
               {isRtl ? (
@@ -1002,7 +1002,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {soundEnabled ? (
-                  <Volume2 className="w-5 h-5 text-[#FF6B8B] shrink-0" />
+                  <Volume2 className="w-5 h-5 text-[#FB176C] shrink-0" />
                 ) : (
                   <VolumeX className="w-5 h-5 text-neutral-400 shrink-0" />
                 )}
@@ -1019,7 +1019,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 type="button"
                 onClick={onToggleSound}
                 className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center shrink-0 ${
-                  soundEnabled ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
+                  soundEnabled ? 'bg-gradient-to-r from-[#FB176C] to-[#FD7B13] justify-start' : 'bg-neutral-300 justify-end'
                 }`}
                 aria-label={t('settingsSoundTitle')}
               >
@@ -1030,7 +1030,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             {browserNotifPermission !== 'unsupported' && (
               <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <BellRing className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                  <BellRing className="w-4 h-4 text-[#FB176C] shrink-0" />
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200 leading-snug">
                       {t('settingsBrowserNotifTitle')}
@@ -1048,7 +1048,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   <button
                     type="button"
                     onClick={onRequestBrowserNotif}
-                    className="px-3 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-[11px] font-bold shrink-0"
+                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white text-[11px] font-bold shrink-0"
                   >
                     {t('settingsEnabled')}
                   </button>
@@ -1090,7 +1090,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 className="w-full bg-white dark:bg-[#1E1E1E] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:scale-[0.99] transition-all text-start"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Lock className="w-5 h-5 text-[#FF6B8B] shrink-0" />
+                  <Lock className="w-5 h-5 text-[#FB176C] shrink-0" />
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
                       {t('settingsPrivacyTitle')}
@@ -1101,7 +1101,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#FF6B8B]/12 text-[#FF6B8B] text-[11px] font-extrabold tabular-nums">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#FB176C]/12 text-[#FB176C] text-[11px] font-extrabold tabular-nums">
                     {activePrivacyCount}/3
                   </span>
                   {isRtl ? (
@@ -1164,7 +1164,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   {t('settingsLocation')}
                 </div>
                 {currentUser.isCustomLocation ? (
-                  <div className="text-[11px] font-bold text-[#FF6B8B] mt-0.5 leading-snug">
+                  <div className="text-[11px] font-bold text-[#FB176C] mt-0.5 leading-snug">
                     {[
                       currentUser.city,
                       getLocalizedCountryName(currentUser.countryCode, currentUser.countryNameAr, isRtl),
@@ -1173,7 +1173,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       .join(', ') || t('settingsLocation')}
                   </div>
                 ) : (
-                  <div className="text-[11px] font-bold text-[#FF6B8B] mt-0.5">
+                  <div className="text-[11px] font-bold text-[#FB176C] mt-0.5">
                     {permissions.location === 'granted' ? t('settingsAllowed') : t('settingsOnRequest')}
                   </div>
                 )}
@@ -1200,7 +1200,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenMapFromSettings}
-                  className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/12 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-extrabold transition-colors leading-snug"
+                  className="px-2.5 py-1 rounded-xl bg-[#FB176C]/12 hover:bg-[#FB176C]/20 text-[#FB176C] text-[11px] font-extrabold transition-colors leading-snug"
                 >
                   {t('settingsChangeOnMap')}
                 </button>
@@ -1210,7 +1210,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               <span className="text-neutral-800 dark:text-neutral-200 font-semibold">
                 {t('settingsCameraMic')}
               </span>
-              <span className="font-bold text-[#FF6B8B]">
+              <span className="font-bold text-[#FB176C]">
                 {permissions.cameraMic === 'granted' ? t('settingsAllowed') : t('settingsOnRequest')}
               </span>
             </div>
@@ -1218,7 +1218,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               <span className="text-neutral-800 dark:text-neutral-200 font-semibold">
                 {t('settingsContacts')}
               </span>
-              <span className="font-bold text-[#FF6B8B]">
+              <span className="font-bold text-[#FB176C]">
                 {permissions.contacts === 'granted' ? t('settingsSynced') : t('settingsNotSynced')}
               </span>
             </div>
@@ -1231,21 +1231,21 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               className="w-full px-4 py-3.5 text-start text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between gap-2"
             >
               <span>{t('termsEula')}</span>
-              <ShieldCheck className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[#FB176C] shrink-0" />
             </button>
             <button
               onClick={() => setLegalDoc('privacy')}
               className="w-full px-4 py-3.5 text-start text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between gap-2"
             >
               <span>{t('privacyPolicy')}</span>
-              <ShieldCheck className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[#FB176C] shrink-0" />
             </button>
             <button
               onClick={() => setLegalDoc('csae')}
               className="w-full px-4 py-3.5 text-start text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center justify-between gap-2"
             >
               <span>{t('csaePolicy')}</span>
-              <ShieldCheck className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[#FB176C] shrink-0" />
             </button>
           </div>
 
@@ -1257,7 +1257,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 setSubScreen(null);
                 onOpenAdminDashboard();
               }}
-              className="w-full px-4 py-3.5 rounded-2xl bg-gradient-to-l from-[#FF6B8B] to-[#FF8DA6] text-white text-xs font-extrabold flex items-center justify-between shadow-sm gap-2"
+              className="w-full px-4 py-3.5 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-xs font-extrabold flex items-center justify-between shadow-sm gap-2"
             >
               <span className="flex items-center gap-2">
                 <Shield className="w-4 h-4 shrink-0" />
@@ -1274,18 +1274,18 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             <button
               type="button"
               onClick={openChangePasswordModal}
-              className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-[#FF6B8B]/30 hover:border-[#FF6B8B] text-neutral-800 dark:text-white text-xs font-bold flex items-center justify-between transition-colors gap-2"
+              className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-[#FB176C]/30 hover:border-[#FB176C] text-neutral-800 dark:text-white text-xs font-bold flex items-center justify-between transition-colors gap-2"
             >
               <span className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-xl bg-[#FB176C]/12 text-[#FB176C] flex items-center justify-center shrink-0">
                   <KeyRound className="w-4 h-4" />
                 </span>
                 <span>{t('settingsChangePassword')}</span>
               </span>
               {isRtl ? (
-                <ChevronLeft className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                <ChevronLeft className="w-4 h-4 text-[#FB176C] shrink-0" />
               ) : (
-                <ChevronRight className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                <ChevronRight className="w-4 h-4 text-[#FB176C] shrink-0" />
               )}
             </button>
 
@@ -1346,12 +1346,12 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   }}
                   className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-3 text-start transition-colors ${
                     languagePreference === 'auto'
-                      ? 'border-[#FF6B8B] bg-[#FF6B8B]/10'
+                      ? 'border-[#FB176C] bg-[#FB176C]/10'
                       : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Globe className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                    <Globe className="w-4 h-4 text-[#FB176C] shrink-0" />
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
                         {t('settingsLanguageAuto')}
@@ -1362,7 +1362,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     </div>
                   </div>
                   {languagePreference === 'auto' && (
-                    <Check className="w-4 h-4 text-[#FF6B8B] shrink-0" strokeWidth={3} />
+                    <Check className="w-4 h-4 text-[#FB176C] shrink-0" strokeWidth={3} />
                   )}
                 </button>
 
@@ -1379,7 +1379,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       }}
                       className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-3 text-start transition-colors ${
                         selected
-                          ? 'border-[#FF6B8B] bg-[#FF6B8B]/10'
+                          ? 'border-[#FB176C] bg-[#FB176C]/10'
                           : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
                       }`}
                     >
@@ -1392,7 +1392,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         </div>
                       </div>
                       {selected && (
-                        <Check className="w-4 h-4 text-[#FF6B8B] shrink-0" strokeWidth={3} />
+                        <Check className="w-4 h-4 text-[#FB176C] shrink-0" strokeWidth={3} />
                       )}
                     </button>
                   );
@@ -1512,7 +1512,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                           }));
                         }}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                          active ? 'bg-[#FF6B8B] justify-start' : 'bg-neutral-300 justify-end'
+                          active ? 'bg-gradient-to-r from-[#FB176C] to-[#FD7B13] justify-start' : 'bg-neutral-300 justify-end'
                         }`}
                         aria-label={item.label}
                       >
@@ -1544,7 +1544,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       setSavingPrivacy(false);
                     }
                   }}
-                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold mt-2 transition-colors"
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white text-xs font-extrabold mt-2 transition-all shadow-md shadow-[#FB176C]/25"
                 >
                   {savingPrivacy ? t('saving') : t('settingsSavePrivacy')}
                 </button>
@@ -1640,7 +1640,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                               setUnblockingUserId((prev) => (prev === u.id ? null : prev));
                             }
                           }}
-                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-[#FF6B8B]/40 hover:bg-[#FF6B8B] hover:text-white text-[#FF6B8B] text-xs font-extrabold leading-snug shrink-0 transition-colors disabled:opacity-50 flex items-center gap-1"
+                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-[#FB176C]/40 hover:bg-gradient-to-r hover:from-[#FB176C] hover:to-[#FD7B13] hover:text-white text-[#FB176C] text-xs font-extrabold leading-snug shrink-0 transition-all disabled:opacity-50 flex items-center gap-1"
                         >
                           {isUnblocking && <Loader2 className="w-3 h-3 animate-spin" />}
                           <span>{t('chatUnblockUser')}</span>
@@ -1668,7 +1668,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             >
               <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                 <div className="flex items-center gap-2">
-                  <span className="w-8 h-8 rounded-xl bg-[#FF6B8B]/12 text-[#FF6B8B] flex items-center justify-center shrink-0">
+                  <span className="w-8 h-8 rounded-xl bg-[#FB176C]/12 text-[#FB176C] flex items-center justify-center shrink-0">
                     {passwordModalView === 'forgot' ? (
                       <Mail className="w-4 h-4" />
                     ) : (
@@ -1703,7 +1703,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         type="button"
                         disabled={savingPassword}
                         onClick={openForgotPasswordStep}
-                        className="text-[11px] font-extrabold text-[#FF6B8B] hover:text-[#F55579] underline underline-offset-2 transition-colors leading-snug"
+                        className="text-[11px] font-extrabold text-[#FB176C] hover:text-[#FB4E36] underline underline-offset-2 transition-colors leading-snug"
                       >
                         {t('passwordForgotLink')}
                       </button>
@@ -1718,7 +1718,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         }}
                         placeholder={t('passwordCurrentPlaceholder')}
                         autoComplete="current-password"
-                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FB176C]/35"
                       />
                       <button
                         type="button"
@@ -1747,7 +1747,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         }}
                         placeholder={t('passwordNewPlaceholder')}
                         autoComplete="new-password"
-                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FB176C]/35"
                       />
                       <button
                         type="button"
@@ -1776,7 +1776,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         }}
                         placeholder={t('passwordConfirmPlaceholder')}
                         autoComplete="new-password"
-                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                        className="w-full pe-10 ps-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FB176C]/35"
                       />
                       <button
                         type="button"
@@ -1809,7 +1809,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     <button
                       type="submit"
                       disabled={savingPassword}
-                      className="py-2.5 px-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors leading-snug"
+                      className="py-2.5 px-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all leading-snug"
                     >
                       {savingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
                       <span>{savingPassword ? t('saving') : t('save')}</span>
@@ -1846,7 +1846,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                         }}
                         placeholder="name@example.com"
                         autoComplete="email"
-                        className="w-full ps-9 pe-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-start text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B8B]/35"
+                        className="w-full ps-9 pe-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-[#121212] text-xs text-start text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FB176C]/35"
                       />
                     </div>
                   </div>
@@ -1869,7 +1869,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                     <button
                       type="submit"
                       disabled={sendingResetLink}
-                      className="py-2.5 px-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors leading-snug"
+                      className="py-2.5 px-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all leading-snug"
                     >
                       {sendingResetLink && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
                       <span>{sendingResetLink ? t('sending') : t('sendResetLink')}</span>
@@ -1903,7 +1903,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               className="w-full max-w-[360px] bg-white dark:bg-[#1E1E1E] rounded-3xl overflow-hidden shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between gap-2">
+              <div className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white px-4 py-3.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                     <Clock className="w-4 h-4" />
@@ -1927,11 +1927,11 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                   {t('locationCooldownExhaustedDesc')}
                 </p>
 
-                <div className="p-3 rounded-2xl bg-[#FF6B8B]/10 dark:bg-[#FF6B8B]/15 border border-[#FF6B8B]/25 flex items-center justify-between gap-2">
+                <div className="p-3 rounded-2xl bg-[#FB176C]/10 dark:bg-[#FB176C]/15 border border-[#FB176C]/25 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200 leading-snug">
                     {t('locationCooldownRemaining')}
                   </span>
-                  <span className="text-xs font-extrabold text-[#FF6B8B] tabular-nums">
+                  <span className="text-xs font-extrabold text-[#FB176C] tabular-nums">
                     {remainingMapCooldownMs > 0
                       ? `${formatCooldownDurationText(remainingMapCooldownMs)} (${formatCooldownClock(remainingMapCooldownMs)})`
                       : t('locationAvailableNow')}
@@ -1946,7 +1946,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                       setActiveVipSlide(0);
                       setVipModalOpen(true);
                     }}
-                    className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm leading-snug"
+                    className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm leading-snug transition-all"
                   >
                     <Crown className="w-4 h-4 shrink-0" />
                     <span>{t('locationGoToSubs')}</span>
@@ -2039,8 +2039,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-[#121212] overflow-y-auto pb-24">
-      {/* Curved Pink Top Header (#FF6B8B) */}
-      <div className="relative bg-[#FF6B8B] text-white pt-safe-2 pb-16 px-4 rounded-b-[40px]">
+      {/* Curved Brand Gradient Top Header */}
+      <div className="relative bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] text-white pt-safe-2 pb-16 px-4 rounded-b-[40px] shadow-sm">
         <div className="h-[52px] flex items-center justify-between">
           <button
             onClick={handleCopyId}
@@ -2135,7 +2135,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         <button
           type="button"
           onClick={() => onSelectUserById(currentUser.id)}
-          className="mt-2.5 px-3.5 py-1.5 rounded-full bg-pink-50 dark:bg-pink-950/30 text-[#FF6B8B] text-[11px] font-extrabold hover:bg-pink-100 dark:hover:bg-pink-950/50 transition-colors leading-snug"
+          className="mt-2.5 px-3.5 py-1.5 rounded-full bg-rose-50 dark:bg-rose-950/30 text-[#FB176C] text-[11px] font-extrabold hover:bg-rose-100 dark:hover:bg-rose-950/50 transition-colors leading-snug"
         >
           {t('mePreviewProfileBtn')}
         </button>
@@ -2147,7 +2147,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           <button
             key={act.label}
             onClick={act.onClick}
-            className="py-2.5 px-1.5 rounded-2xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex flex-col items-center justify-center gap-1.5 hover:border-[#FF6B8B]/40 active:scale-95 transition-all"
+            className="py-2.5 px-1.5 rounded-2xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex flex-col items-center justify-center gap-1.5 hover:border-[#FB176C]/40 active:scale-95 transition-all"
           >
             {act.icon}
             <span className="text-[10px] font-extrabold text-neutral-700 dark:text-neutral-200 tabular-nums text-center leading-tight">
@@ -2162,16 +2162,16 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         <button
           type="button"
           onClick={() => onSelectUserById(currentUser.id)}
-          className="w-full p-3.5 rounded-3xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-3 hover:border-[#FF6B8B]/40 transition-colors text-start"
+          className="w-full p-3.5 rounded-3xl bg-neutral-50 dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-3 hover:border-[#FB176C]/40 transition-colors text-start"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#FF6B8B] to-amber-500 text-white flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] text-white flex items-center justify-center shrink-0">
               <Flame className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="text-xs font-extrabold text-neutral-900 dark:text-white flex items-center gap-1.5 flex-wrap leading-snug">
                 <span>{t('meCharismaTitle')}</span>
-                <span className="text-[#FF6B8B] tabular-nums">
+                <span className="text-[#FB176C] tabular-nums">
                   {(currentUser.charismaScore ?? 0).toLocaleString('en-US')}
                 </span>
               </div>
@@ -2187,7 +2187,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               </div>
             </div>
           </div>
-          <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-[11px] font-bold text-[#FF6B8B] shrink-0 text-center leading-snug">
+          <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-[11px] font-bold text-[#FB176C] shrink-0 text-center leading-snug">
             {t('meViewGallery')}
           </span>
         </button>
@@ -2195,7 +2195,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
       {/* VIP Upgrade Card */}
       <div className="px-4 mt-4">
-        <div className="rounded-3xl p-4 bg-gradient-to-l from-[#FF6B8B] via-[#FF8DA6] to-amber-300 text-white shadow-md flex items-center justify-between gap-3">
+        <div className="rounded-3xl p-4 bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] text-white shadow-md flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 font-extrabold text-sm leading-snug">
               <Crown className="w-5 h-5 fill-amber-200 text-amber-100 shrink-0" />
@@ -2211,7 +2211,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
           </div>
           <button
             onClick={() => setVipModalOpen(true)}
-            className="px-4 py-2 rounded-2xl bg-white text-[#FF6B8B] text-xs font-extrabold shadow-xs shrink-0 leading-snug"
+            className="px-4 py-2 rounded-2xl bg-white text-[#FB176C] text-xs font-extrabold shadow-xs shrink-0 leading-snug"
           >
             {t('apply')}
           </button>

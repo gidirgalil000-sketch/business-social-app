@@ -276,8 +276,8 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
       dir={dir}
       className="fixed inset-0 z-40 bg-white dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto"
     >
-      {/* Top Pink Header (#FF6B8B) with Title & Close (×) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe-2 px-4 min-h-[calc(54px+var(--safe-top))] pb-2 flex items-center justify-between gap-2 shrink-0 shadow-xs">
+      {/* Top Brand Gradient Header with Title & Close (×) */}
+      <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 px-4 min-h-[calc(54px+var(--safe-top))] pb-2 flex items-center justify-between gap-2 shrink-0 shadow-xs">
         <button
           onClick={() => onSaveAndClose(form)}
           className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors shrink-0"
@@ -316,7 +316,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   className={`relative aspect-square rounded-2xl overflow-hidden border transition-all flex items-center justify-center ${
                     imgUrl
                       ? 'border-neutral-200 dark:border-neutral-700'
-                      : 'border-dashed border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#1E1E1E] hover:border-[#FF6B8B]'
+                      : 'border-dashed border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#1E1E1E] hover:border-[#FB176C]'
                   }`}
                 >
                   {imgUrl ? (
@@ -328,7 +328,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         className="w-full h-full object-cover"
                       />
                       {idx === 0 && (
-                        <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-[#FF6B8B] text-white text-[9px] font-extrabold leading-snug">
+                        <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-[#FB176C] to-[#FB4E36] text-white text-[9px] font-extrabold leading-snug">
                           {t('profilePrimaryBadge')}
                         </span>
                       )}
@@ -416,7 +416,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
             label={t('editFieldVoice')}
             value={
               form.voiceIntroSec ? (
-                <span className="text-[#FF6B8B] font-bold tabular-nums">
+                <span className="text-[#FB176C] font-bold tabular-nums">
                   {t('editFieldVoiceRecorded', {
                     sec: String(form.voiceIntroSec).padStart(2, '0'),
                   })}
@@ -862,7 +862,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                           className="w-full h-full object-cover"
                         />
                         {editor.index === 0 && (
-                          <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-[#FF6B8B] text-white text-[9px] font-extrabold leading-snug">
+                          <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-[#FB176C] to-[#FB4E36] text-white text-[9px] font-extrabold leading-snug">
                             {t('profilePrimaryBadge')}
                           </span>
                         )}
@@ -888,7 +888,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     type="button"
                     disabled={uploadingPhoto}
                     onClick={() => galleryInputRef.current?.click()}
-                    className="w-full py-3 px-4 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.98] leading-snug"
+                    className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-all active:scale-[0.98] leading-snug"
                   >
                     {uploadingPhoto ? (
                       <>
@@ -909,7 +909,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     onClick={() => cameraInputRef.current?.click()}
                     className="w-full py-3 px-4 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-60 text-neutral-800 dark:text-neutral-100 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.98] leading-snug"
                   >
-                    <Camera className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                    <Camera className="w-4 h-4 text-[#FB176C] shrink-0" />
                     <span>{t('editTakeCameraPhoto')}</span>
                   </button>
 
@@ -956,7 +956,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       value={tempText}
                       onChange={(e) => setTempText(e.target.value)}
                       placeholder={editor.placeholder}
-                      className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                      className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
                     />
                   ) : (
                     <input
@@ -964,7 +964,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       value={tempText}
                       onChange={(e) => setTempText(e.target.value)}
                       placeholder={editor.placeholder}
-                      className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                      className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
                     />
                   )}
                   <button
@@ -973,7 +973,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       setForm((f) => ({ ...f, [editor.key]: tempText.trim() }));
                       setEditor(null);
                     }}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-sm font-extrabold leading-snug"
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-sm font-extrabold transition-all leading-snug"
                   >
                     {t('confirm')}
                   </button>
@@ -1007,7 +1007,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       >
                         <span
                           className={`text-sm font-bold leading-snug ${
-                            selected ? 'text-[#FF6B8B]' : 'text-neutral-800 dark:text-neutral-200'
+                            selected ? 'text-[#FB176C]' : 'text-neutral-800 dark:text-neutral-200'
                           }`}
                         >
                           {translateProfileValue(
@@ -1020,7 +1020,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                               : undefined
                           )}
                         </span>
-                        {selected && <Check className="w-4 h-4 text-[#FF6B8B] shrink-0" />}
+                        {selected && <Check className="w-4 h-4 text-[#FB176C] shrink-0" />}
                       </button>
                     );
                   })}
@@ -1074,7 +1074,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         </span>
                       </span>
                       {form.countryCode === c.code && (
-                        <Check className="w-4 h-4 text-[#FF6B8B]" />
+                        <Check className="w-4 h-4 text-[#FB176C]" />
                       )}
                     </button>
                   ))}
@@ -1099,7 +1099,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     value={tempText}
                     onChange={(e) => setTempText(e.target.value)}
                     placeholder={t('editFieldCityPlaceholder')}
-                    className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]"
+                    className="w-full p-3.5 rounded-2xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
                   />
                   <button
                     type="button"
@@ -1107,7 +1107,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       setForm((f) => ({ ...f, city: tempText.trim() }));
                       setEditor(null);
                     }}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-sm font-extrabold leading-snug"
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-sm font-extrabold transition-all leading-snug"
                   >
                     {t('save')}
                   </button>
@@ -1147,7 +1147,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       }
                     }}
                     className={`w-20 h-20 rounded-full flex items-center justify-center text-white shadow-lg transition-transform active:scale-95 ${
-                      isRecordingVoice ? 'bg-[#FF4D4F]' : 'bg-[#FF6B8B]'
+                      isRecordingVoice ? 'bg-[#FF4D4F]' : 'bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804]'
                     }`}
                   >
                     {isRecordingVoice ? (
@@ -1171,7 +1171,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                           })
                         )
                       }
-                      className="mt-4 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FF6B8B] flex items-center gap-1.5 leading-snug"
+                      className="mt-4 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FB176C] flex items-center gap-1.5 leading-snug"
                     >
                       <Play className="w-3.5 h-3.5 shrink-0" />
                       <span>{t('editVoicePlayCurrent')}</span>
@@ -1210,7 +1210,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                       }));
                       setEditor(null);
                     }}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold leading-snug"
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold transition-all leading-snug"
                   >
                     {t('save')}
                   </button>
@@ -1260,7 +1260,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditor(null)}
-                    className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold leading-snug"
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold transition-all leading-snug"
                   >
                     {t('save')}
                   </button>
@@ -1310,7 +1310,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         }}
                         className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors leading-snug ${
                           active
-                            ? 'bg-[#FF6B8B] text-white'
+                            ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white'
                             : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
                         }`}
                       >
@@ -1322,7 +1322,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditor(null)}
-                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold leading-snug"
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold transition-all leading-snug"
                 >
                   {t('save')}
                 </button>
@@ -1366,7 +1366,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         }}
                         className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors leading-snug ${
                           active
-                            ? 'bg-[#FF6B8B] text-white'
+                            ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white'
                             : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
                         }`}
                       >
@@ -1378,7 +1378,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditor(null)}
-                  className="w-full py-3 rounded-2xl bg-[#FF6B8B] text-white text-xs font-extrabold leading-snug"
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold transition-all leading-snug"
                 >
                   {t('editSaveHobbiesBtn')}
                 </button>
@@ -1413,7 +1413,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                           </div>
                         </div>
                       </div>
-                      <span className="text-xs font-black text-[#FF6B8B] tabular-nums">
+                      <span className="text-xs font-black text-[#FB176C] tabular-nums">
                         ×{g.count}
                       </span>
                     </div>

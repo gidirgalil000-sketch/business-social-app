@@ -3,8 +3,9 @@
 
 @layer base {
   :root {
-    --brand-pink: #FF6B8B;
-    --brand-pink-hover: #F55579;
+    --brand-pink: #FB176C;
+    --brand-pink-hover: #FB4E36;
+    --brand-orange: #FEA804;
     --brand-red: #FF4D4F;
     --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--status-bar-height, 0px));
     --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));

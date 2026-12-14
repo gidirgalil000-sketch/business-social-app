@@ -57,7 +57,7 @@ const FREE_EARN_TASKS = [
     title: 'مكافأة يومية',
     subtitle: 'أدر عجلة الحظ كل 24 ساعة واربح حتى 100P',
     points: 100,
-    icon: <Gift className="w-5 h-5 text-[#FF6B8B]" />,
+    icon: <Gift className="w-5 h-5 text-[#FB176C]" />,
     repeatable: true,
   },
   {
@@ -93,7 +93,7 @@ const FRAME_CATALOG: {
     cost: 400,
     cardSurfaceClass:
       'bg-gradient-to-b from-rose-50/60 via-white to-white dark:from-rose-950/20 dark:via-[#1E1E1E] dark:to-[#1E1E1E] border-rose-100/80 dark:border-rose-900/30',
-    buyBtnClass: 'bg-[#FF6B8B] hover:bg-[#F55579] text-white',
+    buyBtnClass: 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white',
   },
   {
     id: 'emerald-glow',
@@ -317,8 +317,8 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 
   return (
     <div dir={dir} className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
-      {/* Top Pink Header (#FF6B8B) */}
-      <header className="bg-[#FF6B8B] text-white pt-safe-2 shrink-0 shadow-sm">
+      {/* Top Brand Gradient Header */}
+      <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 shrink-0 shadow-sm">
         <div className="px-4 py-3 flex items-center justify-between">
           <button
             onClick={onBack}
@@ -345,7 +345,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
             onClick={() => setActiveTab('store')}
             className={`py-2 px-1.5 rounded-xl text-xs font-extrabold transition-colors text-center leading-snug ${
               activeTab === 'store'
-                ? 'bg-white text-[#FF6B8B] shadow-xs'
+                ? 'bg-white text-[#FB176C] shadow-xs'
                 : 'bg-white/15 text-white hover:bg-white/20'
             }`}
           >
@@ -355,7 +355,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
             onClick={() => setActiveTab('earn')}
             className={`py-2 px-1.5 rounded-xl text-xs font-extrabold transition-colors text-center leading-snug ${
               activeTab === 'earn'
-                ? 'bg-white text-[#FF6B8B] shadow-xs'
+                ? 'bg-white text-[#FB176C] shadow-xs'
                 : 'bg-white/15 text-white hover:bg-white/20'
             }`}
           >
@@ -365,7 +365,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
             onClick={() => setActiveTab('frames')}
             className={`py-2 px-1.5 rounded-xl text-xs font-extrabold transition-colors text-center leading-snug ${
               activeTab === 'frames'
-                ? 'bg-white text-[#FF6B8B] shadow-xs'
+                ? 'bg-white text-[#FB176C] shadow-xs'
                 : 'bg-white/15 text-white hover:bg-white/20'
             }`}
           >
@@ -391,7 +391,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                 VIP
               </span>
               <div className="flex items-center justify-center">
-                <Gem className="w-6 h-6 text-[#FF6B8B] fill-[#FF6B8B]/20" />
+                <Gem className="w-6 h-6 text-[#FB176C] fill-[#FB176C]/20" />
               </div>
             </button>
 
@@ -403,7 +403,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                 onClick={() => onTopUpPoints(pack.points)}
                 className={`w-full px-5 py-4 flex items-center justify-between transition-colors ${
                   pack.bestValue
-                    ? 'bg-gradient-to-l from-[#FF6B8B]/12 via-[#FF6B8B]/5 to-transparent dark:from-[#FF6B8B]/18 dark:via-[#FF6B8B]/8 ring-1 ring-inset ring-[#FF6B8B]/30 hover:bg-[#FF6B8B]/15 active:bg-[#FF6B8B]/20'
+                    ? 'bg-gradient-to-l from-[#FB176C]/10 via-[#FB4E36]/5 to-transparent dark:from-[#FB176C]/18 dark:via-[#FB4E36]/8 ring-1 ring-inset ring-[#FB176C]/30 hover:bg-[#FB176C]/15 active:bg-[#FB176C]/20'
                     : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40 active:bg-neutral-100 dark:active:bg-neutral-800'
                 }`}
               >
@@ -412,7 +412,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                     {pack.points} {t('storePointsUnit')}
                   </span>
                   {pack.bestValue && (
-                    <span className="px-2 py-0.5 rounded-lg bg-[#FF6B8B] text-white text-[10px] font-extrabold leading-tight">
+                    <span className="px-2 py-0.5 rounded-lg bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-[10px] font-extrabold leading-tight">
                       {t('storeBestValue')}
                     </span>
                   )}
@@ -426,7 +426,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                   )}
                   <span
                     dir="ltr"
-                    className="text-sm font-extrabold text-[#FF6B8B] tabular-nums"
+                    className="text-sm font-extrabold text-[#FB176C] tabular-nums"
                   >
                     {pack.priceDisplay}
                   </span>
@@ -438,9 +438,9 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 
         {activeTab === 'earn' && (
           <div className="space-y-2.5">
-            <div className="p-3.5 rounded-2xl bg-gradient-to-l from-[#FF6B8B]/12 to-amber-500/10 border border-[#FF6B8B]/20 flex items-center justify-between">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-l from-[#FB176C]/10 to-[#FEA804]/10 border border-[#FB176C]/20 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <Sparkles className="w-5 h-5 text-[#FF6B8B] shrink-0" />
+                <Sparkles className="w-5 h-5 text-[#FB176C] shrink-0" />
                 <div>
                   <div className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
                     {t('storeEarnBannerTitle')}
@@ -495,7 +495,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                               className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all active:scale-95 ${
                                 isDailyCooldown
                                   ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-900/40'
-                                  : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white'
+                                  : 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white'
                               }`}
                             >
                               {isDailyCooldown ? t('storeTaskDailyDone') : t('storeTaskDailyBtn')}
@@ -509,7 +509,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                             void handleWatchVideoAdClick();
                           }}
                           disabled={rewardedAdOpen || isRewardedAdBusy}
-                          className="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white active:scale-95"
+                          className="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white active:scale-95"
                         >
                           {rewardedAdOpen || isRewardedAdBusy ? t('storeLoadingAd') : `+${task.points}P`}
                         </button>
@@ -524,7 +524,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 tabular-nums transition-all ${
                             isClaimed
                               ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-[#FF6B8B] hover:bg-[#F55579] text-white active:scale-95'
+                              : 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white active:scale-95'
                           }`}
                         >
                           {isClaimed ? (
@@ -578,7 +578,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleShareInviteLink()}
-                            className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 leading-snug"
+                            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 leading-snug"
                           >
                             <Share2 className="w-3.5 h-3.5 shrink-0" />
                             <span>{t('storeShareLink')}</span>
@@ -614,7 +614,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-2xl bg-pink-50 dark:bg-pink-950/30 flex items-center justify-center shrink-0">
-                      <Gift className="w-5 h-5 text-[#FF6B8B]" />
+                      <Gift className="w-5 h-5 text-[#FB176C]" />
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-xs font-extrabold text-neutral-900 dark:text-white leading-snug">
@@ -625,7 +625,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span className="px-3 py-1.5 rounded-xl bg-[#FF6B8B]/10 text-[#FF6B8B] text-xs font-extrabold shrink-0 leading-snug">
+                  <span className="px-3 py-1.5 rounded-xl bg-[#FB176C]/10 text-[#FB176C] text-xs font-extrabold shrink-0 leading-snug">
                     {redeemOpen ? t('close') : '+50P'}
                   </span>
                 </button>
@@ -646,12 +646,12 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                         }}
                         placeholder={t('inviteCodePlaceholder')}
                         disabled={redeemLoading}
-                        className={`flex-1 px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B] tabular-nums ${isRtl ? 'text-right' : 'text-left'}`}
+                        className={`flex-1 px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-sm text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C] tabular-nums ${isRtl ? 'text-right' : 'text-left'}`}
                       />
                       <button
                         type="submit"
                         disabled={redeemLoading}
-                        className="px-4 py-2.5 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-60 text-white text-xs font-extrabold shrink-0 flex items-center gap-1.5 leading-snug"
+                        className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white text-xs font-extrabold shrink-0 flex items-center gap-1.5 leading-snug"
                       >
                         {redeemLoading && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
                         <span>{t('storeActivateBtn')}</span>
@@ -746,7 +746,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                       frm.cardSurfaceClass
                     } ${
                       isEquipped
-                        ? 'border-[#FF6B8B] ring-2 ring-[#FF6B8B]/25'
+                        ? 'border-[#FB176C] ring-2 ring-[#FB176C]/25'
                         : ''
                     }`}
                   >
@@ -772,7 +772,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                         isEquipped
                           ? 'bg-emerald-500 text-white'
                           : isOwned
-                          ? 'bg-neutral-100 dark:bg-neutral-800 text-[#FF6B8B] hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70'
+                          ? 'bg-neutral-100 dark:bg-neutral-800 text-[#FB176C] hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70'
                           : frm.buyBtnClass
                       }`}
                     >

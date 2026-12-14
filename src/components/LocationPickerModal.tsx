@@ -68,7 +68,7 @@ const QUICK_POPULAR_CITY_NAMES = [
 function createPinkPinIcon(): L.DivIcon {
   return L.divIcon({
     className: 'business-leaflet-pink-pin',
-    html: `<div style="width:36px;height:36px;border-radius:9999px;background:#FF6B8B;border:3px solid #ffffff;box-shadow:0 6px 16px rgba(255,107,139,0.52);display:flex;align-items:center;justify-content:center;color:#ffffff;">
+    html: `<div style="width:36px;height:36px;border-radius:9999px;background:linear-gradient(135deg,#FB176C,#FB4E36,#FEA804);border:3px solid #ffffff;box-shadow:0 6px 16px rgba(251,23,108,0.45);display:flex;align-items:center;justify-content:center;color:#ffffff;">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="rgba(255,255,255,0.28)" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
     </div>`,
     iconSize: [36, 36],
@@ -616,8 +616,8 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
         className="w-full max-w-[400px] bg-white dark:bg-[#1E1E1E] rounded-3xl overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Pink Header */}
-        <div className="bg-[#FF6B8B] text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
+        {/* Brand Gradient Header */}
+        <div className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
               <MapPin className="w-4 h-4" />
@@ -640,7 +640,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
         <div className="p-3.5 overflow-y-auto space-y-3 flex-1">
           {/* Quota / Subscription Status Banner */}
           {isPaidVip ? (
-            <div className="p-2.5 rounded-2xl bg-gradient-to-l from-amber-500/15 to-[#FF6B8B]/15 border border-amber-400/35 flex items-center justify-between gap-2">
+            <div className="p-2.5 rounded-2xl bg-gradient-to-l from-[#FEA804]/15 to-[#FB176C]/15 border border-amber-400/35 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Crown className="w-4 h-4 text-amber-500 shrink-0" />
                 <span className="text-[11px] font-extrabold text-neutral-800 dark:text-neutral-100 leading-relaxed">
@@ -652,14 +652,14 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               </span>
             </div>
           ) : isCooldownLocked ? (
-            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-[#FF6B8B]/35 space-y-2">
+            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-[#FB176C]/35 space-y-2">
               <div className="flex items-start gap-2 min-w-0">
-                <Clock className="w-4 h-4 text-[#FF6B8B] shrink-0 mt-0.5" />
+                <Clock className="w-4 h-4 text-[#FB176C] shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-xs font-extrabold text-neutral-900 dark:text-white">
                     تم استهلاك المحاولة المجانية اليوم (مرة واحدة كل 24 ساعة)
                   </p>
-                  <p className="text-[11px] font-bold text-[#FF6B8B] mt-0.5 tabular-nums">
+                  <p className="text-[11px] font-bold text-[#FB176C] mt-0.5 tabular-nums">
                     الوقت المتبقي للمحاولة المجانية القادمة:{' '}
                     {formatCooldownRemainingArabic(remainingCooldownMs)} (
                     {formatCooldownClock(remainingCooldownMs)})
@@ -676,7 +676,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                     onClose();
                     onOpenVipCarousel();
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-gradient-to-l from-[#FF6B8B] to-amber-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 shadow-xs shrink-0"
+                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white text-[11px] font-extrabold inline-flex items-center gap-1 shadow-xs shrink-0"
                 >
                   <Crown className="w-3.5 h-3.5" />
                   <span>صفحة الاشتراكات</span>
@@ -684,9 +684,9 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="p-2.5 rounded-2xl bg-[#FF6B8B]/8 dark:bg-[#FF6B8B]/14 border border-[#FF6B8B]/25 flex items-center justify-between gap-2">
+            <div className="p-2.5 rounded-2xl bg-[#FB176C]/8 dark:bg-[#FB176C]/14 border border-[#FB176C]/25 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Compass className="w-4 h-4 text-[#FF6B8B] shrink-0" />
+                <Compass className="w-4 h-4 text-[#FB176C] shrink-0" />
                 <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200 leading-relaxed">
                   لديك محاولة مجانية متاحة الآن (مرة واحدة كل 24 ساعة · بلا حدود لمشتركي VIP و SVIP و Ultimate)
                 </span>
@@ -709,13 +709,13 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   if (actionError) setActionError('');
                 }}
                 placeholder={t('locationSearchPlaceholder')}
-                className={`w-full ${isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FF6B8B]`}
+                className={`w-full ${isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 rounded-xl bg-neutral-50 dark:bg-[#121212] border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]`}
               />
             </div>
             <button
               type="submit"
               disabled={searchingRemote || !searchQuery.trim()}
-              className="px-3.5 py-2 rounded-xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-55 text-white text-xs font-extrabold shrink-0 inline-flex items-center gap-1 transition-colors leading-snug"
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-55 text-white text-xs font-extrabold shrink-0 inline-flex items-center gap-1 transition-all leading-snug"
             >
               {searchingRemote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>{t('search')}</span>}
             </button>
@@ -729,7 +729,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   key={`${city.countryCode}-${city.nameEn}`}
                   type="button"
                   onClick={() => selectCityPreset(city)}
-                  className="px-2.5 py-1 rounded-xl bg-[#FF6B8B]/10 hover:bg-[#FF6B8B]/20 text-[#FF6B8B] text-[11px] font-bold transition-colors leading-snug"
+                  className="px-2.5 py-1 rounded-xl bg-[#FB176C]/10 hover:bg-[#FB176C]/20 text-[#FB176C] text-[11px] font-bold transition-colors leading-snug"
                 >
                   {isRtl ? `${city.nameAr} · ${city.countryAr}` : `${city.nameEn} · ${city.countryCode}`}
                 </button>
@@ -746,8 +746,8 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                     onClick={() => selectCityPreset(city)}
                     className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-colors leading-snug ${
                       isSelected
-                        ? 'bg-[#FF6B8B] text-white border-[#FF6B8B]'
-                        : 'bg-neutral-50 dark:bg-[#161616] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700 hover:border-[#FF6B8B]/50'
+                        ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white border-[#FB176C]'
+                        : 'bg-neutral-50 dark:bg-[#161616] text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700 hover:border-[#FB176C]/50'
                     }`}
                   >
                     {isRtl ? city.nameAr : city.nameEn}
@@ -764,10 +764,10 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
           )}
 
           {/* Interactive Leaflet + OpenStreetMap Viewport */}
-          <div className="relative w-full h-[245px] rounded-2xl overflow-hidden border border-[#FF6B8B]/30 bg-rose-50/40 dark:bg-[#161616]">
+          <div className="relative w-full h-[245px] rounded-2xl overflow-hidden border border-[#FB176C]/30 bg-rose-50/40 dark:bg-[#161616]">
             {mapInitError ? (
               <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2">
-                <MapPin className="w-7 h-7 text-[#FF6B8B]" />
+                <MapPin className="w-7 h-7 text-[#FB176C]" />
                 <p className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
                   تعذّر عرض الخريطة التفاعلية حالياً، يمكنك اختيار مدينتك من القائمة السريعة أو البحث أعلاه.
                 </p>
@@ -792,7 +792,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                 onClick={() =>
                   moveMapToCoordinates(selectedPin.latitude, selectedPin.longitude, 11)
                 }
-                className="absolute bottom-7 right-2.5 z-[400] px-2.5 py-1 rounded-lg bg-white/92 dark:bg-neutral-900/90 text-[10px] font-bold text-[#FF6B8B] shadow-xs border border-[#FF6B8B]/25 hover:bg-white"
+                className="absolute bottom-7 right-2.5 z-[400] px-2.5 py-1 rounded-lg bg-white/92 dark:bg-neutral-900/90 text-[10px] font-bold text-[#FB176C] shadow-xs border border-[#FB176C]/25 hover:bg-white"
               >
                 تركيز على الدبوس
               </button>
@@ -802,7 +802,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
           {/* Selected Pin Coordinates Summary */}
           <div className="px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#141414] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 text-[11px]">
             <div className="flex items-center gap-1.5 min-w-0">
-              <MapPin className="w-3.5 h-3.5 text-[#FF6B8B] shrink-0" />
+              <MapPin className="w-3.5 h-3.5 text-[#FB176C] shrink-0" />
               <span className="font-bold text-neutral-800 dark:text-neutral-100 truncate">
                 {selectedLocationDisplay
                   ? `الموقع المختار: ${selectedLocationDisplay}`
@@ -811,7 +811,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   : 'موقع مخصص على الخريطة'}
               </span>
               {resolvingPlaceLabel && selectedLocationDisplay && (
-                <Loader2 className="w-3 h-3 animate-spin text-[#FF6B8B] shrink-0" />
+                <Loader2 className="w-3 h-3 animate-spin text-[#FB176C] shrink-0" />
               )}
             </div>
             <span
@@ -837,7 +837,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               type="button"
               disabled={submitting || resettingGps || isCooldownLocked}
               onClick={() => void handleConfirm()}
-              className="flex-1 py-2.5 px-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors leading-snug"
+              className="flex-1 py-2.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm transition-all leading-snug"
             >
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />

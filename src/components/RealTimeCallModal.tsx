@@ -249,9 +249,9 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
         <div className="flex items-center gap-2">
           <span className="px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-xs font-bold flex items-center gap-1.5">
             {mode === 'video' ? (
-              <Video className="w-3.5 h-3.5 text-[#FF6B8B]" />
+              <Video className="w-3.5 h-3.5 text-[#FB176C]" />
             ) : (
-              <Mic className="w-3.5 h-3.5 text-[#FF6B8B]" />
+              <Mic className="w-3.5 h-3.5 text-[#FB176C]" />
             )}
             <span>{mode === 'video' ? 'مكالمة فيديو' : 'مكالمة صوتية'}</span>
           </span>
@@ -271,7 +271,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
         {isSearching || !remoteUser ? (
           <div className="flex flex-col items-center text-center">
             <div className="w-20 h-20 rounded-full bg-white/15 backdrop-blur-md flex items-center justify-center mb-4">
-              <RefreshCw className="w-9 h-9 text-[#FF6B8B] animate-spin" />
+              <RefreshCw className="w-9 h-9 text-[#FB176C] animate-spin" />
             </div>
             <h3 className="text-lg font-extrabold">جارٍ البحث عن شريك متصل...</h3>
             <p className="text-xs text-white/75 mt-1.5 max-w-[260px]">
@@ -287,14 +287,14 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
               <>
                 <div className="relative">
                   {callStatus === 'ringing' && (
-                    <span className="absolute -inset-3 rounded-full bg-[#FF6B8B]/25 animate-ping" />
+                    <span className="absolute -inset-3 rounded-full bg-[#FB176C]/25 animate-ping" />
                   )}
                   <div
                     className="rounded-full transition-transform duration-150 relative z-10"
                     style={{
                       boxShadow:
                         !muted && audioLevel > 12
-                          ? `0 0 0 ${Math.min(14, Math.round(audioLevel / 7))}px rgba(255, 107, 139, 0.35)`
+                          ? `0 0 0 ${Math.min(14, Math.round(audioLevel / 7))}px rgba(251, 23, 108, 0.35)`
                           : 'none',
                     }}
                   >
@@ -350,7 +350,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                         key={idx}
                         style={{ height: `${barHeight}px` }}
                         className={`w-1.5 rounded-full transition-all duration-100 ${
-                          muted ? 'bg-white/25' : 'bg-[#FF6B8B]'
+                          muted ? 'bg-white/25' : 'bg-gradient-to-t from-[#FB176C] to-[#FEA804]'
                         }`}
                       />
                     );
@@ -376,7 +376,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                     <p className="text-xs text-rose-200 leading-relaxed">{mediaError}</p>
                     <button
                       onClick={retryMedia}
-                      className="mt-3 px-4 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
+                      className="mt-3 px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-bold transition-all"
                     >
                       إعادة المحاولة
                     </button>
@@ -402,7 +402,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                       />
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center text-xs text-white/70 p-2">
-                        <Video className="w-6 h-6 mb-1 animate-pulse text-[#FF6B8B]" />
+                        <Video className="w-6 h-6 mb-1 animate-pulse text-[#FB176C]" />
                         <span>{isInitializing ? 'جارٍ تشغيل الكاميرا...' : 'الكاميرا متوقفة'}</span>
                       </div>
                     )}
@@ -435,7 +435,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                 <p className="text-xs text-rose-200 leading-relaxed">{mediaError}</p>
                 <button
                   onClick={retryMedia}
-                  className="mt-2.5 px-4 py-1.5 rounded-xl bg-[#FF6B8B] text-white text-xs font-bold"
+                  className="mt-2.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-bold transition-all"
                 >
                   السماح بالميكروفون
                 </button>
@@ -467,7 +467,7 @@ export const RealTimeCallModal: React.FC<RealTimeCallModalProps> = ({
                   endCall();
                   onOpenTextChat();
                 }}
-                className="px-4 py-2 rounded-2xl bg-[#FF6B8B] text-white text-xs font-bold flex items-center gap-1.5 shadow-md"
+                className="px-4 py-2 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-all"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 <span>فتح الدردشة</span>

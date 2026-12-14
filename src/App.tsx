@@ -54,6 +54,7 @@ const OFFICIAL_SUPPORT_BASE_THREAD: ChatThread = {
   ],
 };
 import { OnboardingFlow, PendingFirebaseAuthUser } from './components/OnboardingFlow';
+import appBrandIcon from '../assets/icon-only.png';
 import { NearbyScreen } from './components/NearbyScreen';
 import { ChatScreen } from './components/ChatScreen';
 import { DiscoverScreen } from './components/DiscoverScreen';
@@ -4503,17 +4504,14 @@ export default function App() {
         if (authMode === 'loading') {
           return (
       <div className="min-h-dvh w-full bg-neutral-100 dark:bg-[#0A0A0A] flex justify-center">
-        <div className="w-full max-w-[430px] min-h-dvh bg-gradient-to-b from-[#FF6B8B] to-[#FF8DA6] flex flex-col items-center justify-center text-white gap-4 px-6 text-center shadow-2xl">
-          <div className="w-20 h-20 rounded-3xl bg-white shadow-lg flex items-center justify-center">
-            <svg viewBox="0 0 64 64" className="w-12 h-12" fill="none">
-              <path
-                d="M14 20C14 14.477 18.477 10 24 10H40C45.523 10 50 14.477 50 20V34C50 39.523 45.523 44 40 44H29L18 53V44C15.791 42.343 14 38.4 14 34V20Z"
-                fill="#FF6B8B"
-              />
-              <circle cx="25" cy="27" r="3" fill="#FFFFFF" />
-              <circle cx="32" cy="27" r="3" fill="#FFFFFF" />
-              <circle cx="39" cy="27" r="3" fill="#FFFFFF" />
-            </svg>
+        <div className="w-full max-w-[430px] min-h-dvh bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] flex flex-col items-center justify-center text-white gap-4 px-6 text-center shadow-2xl">
+          <div className="w-[84px] h-[84px] rounded-3xl overflow-hidden border-2 border-white/85 ring-4 ring-white/20 shadow-[0_14px_34px_rgba(0,0,0,0.22)]">
+            <img
+              src={appBrandIcon}
+              alt={t('appName')}
+              className="w-full h-full object-cover select-none"
+              draggable={false}
+            />
           </div>
           {!sessionRestoreDelayed ? (
             <>
@@ -4529,7 +4527,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => retrySessionRestoreRef.current?.()}
-                className="w-full py-2.5 rounded-2xl bg-white text-[#FF6B8B] font-extrabold text-xs shadow-md hover:bg-white/95 transition-colors"
+                className="w-full py-2.5 rounded-2xl bg-white text-[#FB176C] font-extrabold text-xs shadow-md hover:bg-white/95 transition-colors"
               >
                 {t('retryNow')}
               </button>
@@ -4597,7 +4595,7 @@ export default function App() {
               setCurrentUser(null);
               setAdminOpen(false);
             }}
-            className="w-full max-w-[260px] py-3 rounded-2xl bg-[#FF6B8B] hover:bg-[#F55579] text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
+            className="w-full max-w-[260px] py-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-all shadow-md shadow-[#FB176C]/25"
           >
             <LogOut className="w-4 h-4" />
             <span>{t('settingsLogout')}</span>
@@ -5635,6 +5633,15 @@ export default function App() {
             className="mb-0 bg-white/95 dark:bg-[#1E1E1E]/95 backdrop-blur-md border-t border-neutral-200 dark:border-neutral-800 pb-safe-nav shrink-0 z-30 relative overflow-visible"
             aria-label={t('mainNavLabel')}
           >
+            <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
+              <defs>
+                <linearGradient id="brand-nav-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FB176C" />
+                  <stop offset="50%" stopColor="#FB4E36" />
+                  <stop offset="100%" stopColor="#FEA804" />
+                </linearGradient>
+              </defs>
+            </svg>
             <div className="grid grid-cols-5 h-[58px] overflow-visible">
               {navItems.map((item) => {
                 const isActive = activeTab === item.id;
@@ -5645,13 +5652,13 @@ export default function App() {
                     onClick={() => switchMainTab(item.id)}
                     className={`group relative overflow-visible pt-1 flex flex-col items-center justify-center gap-0.5 select-none transition-colors duration-300 ease-out active:scale-90 ${
                       isActive
-                        ? 'text-[#FF6B8B]'
+                        ? 'text-[#FB176C]'
                         : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300'
                     }`}
                   >
                     {/* Smooth active top indicator line */}
                     <span
-                      className={`absolute top-0 h-[2.5px] rounded-full bg-[#FF6B8B] transition-all duration-300 ease-out ${
+                      className={`absolute top-0 h-[2.5px] rounded-full bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FEA804] transition-all duration-300 ease-out ${
                         isActive ? 'w-7 opacity-100 scale-x-100' : 'w-0 opacity-0 scale-x-0'
                       }`}
                     />
@@ -5659,7 +5666,7 @@ export default function App() {
                     <div className="relative overflow-visible flex items-center justify-center w-8 h-6">
                       {/* Soft progressive background glow for active tab */}
                       <span
-                        className={`absolute inset-0 rounded-xl bg-[#FF6B8B]/12 dark:bg-[#FF6B8B]/18 transition-all duration-300 ease-out ${
+                        className={`absolute inset-0 rounded-xl bg-gradient-to-br from-[#FB176C]/15 via-[#FB4E36]/12 to-[#FEA804]/15 dark:from-[#FB176C]/22 dark:to-[#FEA804]/20 transition-all duration-300 ease-out ${
                           isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-75'
                         }`}
                       />
@@ -5668,7 +5675,7 @@ export default function App() {
                       {isJustTapped && (
                         <span
                           key={`halo-${item.id}-${navAnimState.seq}`}
-                          className="absolute inset-0 rounded-xl bg-[#FF6B8B]/25 pointer-events-none animate-nav-halo"
+                          className="absolute inset-0 rounded-xl bg-gradient-to-br from-[#FB176C]/25 to-[#FEA804]/25 pointer-events-none animate-nav-halo"
                         />
                       )}
 
@@ -5676,6 +5683,8 @@ export default function App() {
                       <span
                         key={isJustTapped ? `icon-${item.id}-${navAnimState.seq}` : `icon-${item.id}`}
                         className={`relative z-10 flex items-center justify-center transition-all duration-300 ease-out group-active:scale-90 ${
+                          isActive ? '[&_svg]:[stroke:url(#brand-nav-gradient)]' : ''
+                        } ${
                           isJustTapped
                             ? 'animate-nav-pop'
                             : isActive
@@ -5699,7 +5708,13 @@ export default function App() {
                       )}
                     </div>
 
-                    <span className="text-[11px] font-semibold text-center leading-tight px-0.5 transition-colors duration-300 ease-out">
+                    <span
+                      className={`text-[11px] text-center leading-tight px-0.5 transition-colors duration-300 ease-out ${
+                        isActive
+                          ? 'font-bold bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] bg-clip-text text-transparent'
+                          : 'font-semibold'
+                      }`}
+                    >
                       {item.label}
                     </span>
                   </button>
@@ -6194,14 +6209,14 @@ export default function App() {
                 <img
                   src={inAppNotifBanner.user.avatar}
                   alt={inAppNotifBanner.user.name}
-                  className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#FF6B8B]/40"
+                  className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#FB176C]/40"
                 />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
                       {inAppNotifBanner.user.name}
                     </span>
-                    <span className="text-[10px] font-bold text-[#FF6B8B] shrink-0">
+                    <span className="text-[10px] font-bold text-[#FB176C] shrink-0">
                       رسالة جديدة
                     </span>
                   </div>
