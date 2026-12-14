@@ -179,6 +179,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               name={user.name}
               frame={user.frame}
               vipTier={user.vipTier}
+              hasCustomStoreFrame={user.hasCustomStoreFrame}
               size="xl"
               online={isUserActivelyOnline(user)}
               isOfficialSupport={user.isOfficialSupport}

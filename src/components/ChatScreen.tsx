@@ -1143,6 +1143,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                   name={partner.name}
                   frame={partner.frame}
                   vipTier={partner.vipTier}
+                  hasCustomStoreFrame={partner.hasCustomStoreFrame}
                   size="xs"
                   online={partnerVisibleOnline}
                   showOfflineDot={!partner.isOfficialSupport}
@@ -2572,7 +2573,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           onSetActiveThreadId(thread.id);
                         }
                       }}
-                      className={`w-full px-4 py-3.5 flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors cursor-pointer select-none ${isRtl ? 'text-right' : 'text-left'}`}
+                      className={`w-full px-5 py-3.5 flex items-center gap-3.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors cursor-pointer select-none ${isRtl ? 'text-right' : 'text-left'}`}
                     >
                       <button
                         type="button"
@@ -2589,6 +2590,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           name={thread.user.name}
                           frame={thread.user.frame}
                           vipTier={thread.user.vipTier}
+                          hasCustomStoreFrame={thread.user.hasCustomStoreFrame}
                           size="md"
                           online={Boolean(
                             thread.user.isOfficialSupport ||
@@ -2857,6 +2859,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         name={u.name}
                         frame={u.frame}
                         vipTier={u.vipTier}
+                        hasCustomStoreFrame={u.hasCustomStoreFrame}
                         size="sm"
                         online={isUserActivelyOnline(u, presenceNowMs)}
                       />

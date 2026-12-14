@@ -1606,6 +1606,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                             name={u.name}
                             frame={u.frame}
                             vipTier={u.vipTier}
+                            hasCustomStoreFrame={u.hasCustomStoreFrame}
                             size="sm"
                           />
                           <div className="min-w-0">
@@ -2068,6 +2069,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
             name={currentUser.name}
             frame={currentUser.frame}
             vipTier={currentUser.vipTier}
+            hasCustomStoreFrame={currentUser.hasCustomStoreFrame}
             size="xl"
             online={isUserActivelyOnline(currentUser)}
             showOfflineDot

@@ -71,7 +71,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'uid', 'numericId', 'name', 'avatar', 'frame', 'gender', 'age',
         'countryCode', 'countryFlag', 'countryNameAr', 'city', 'bio',
-        'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
+        'vipTier', 'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
         'isDiscoverable', 'isBanned', 'chatBanUntil', 'chatBanReason', 'zodiac', 'heightCm', 'relationship', 'interests',
         'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
         'schoolVerified', 'birthDate', 'heightRange', 'annualIncome', 'jobTitle',
@@ -97,6 +97,7 @@ service cloud.firestore {
       isValidString(data.city, 0, 80) &&
       isValidString(data.bio, 0, 400) &&
       data.vipTier in ['none', 'vip', 'svip', 'ultimate'] &&
+      isValidOptBool(data, 'hasCustomStoreFrame') &&
       (!('subscriptionCount' in data) || (data.subscriptionCount is number && data.subscriptionCount >= 0 && data.subscriptionCount <= 10000)) &&
       (!('lastSubscribedAt' in data) || data.lastSubscribedAt is timestamp) &&
       data.pointsBalance is number && data.pointsBalance >= 0 && data.pointsBalance <= 10000000 &&
@@ -989,7 +990,7 @@ service cloud.firestore {
                   'uid', 'numericId', 'createdAt',
                   'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
                   'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
-                  'subscriptionCount', 'lastSubscribedAt',
+                  'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt',
                   'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
                   'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
                   'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
@@ -1006,7 +1007,7 @@ service cloud.firestore {
                   'numericId', 'inviteCode',
                   'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
                   'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
-                  'subscriptionCount', 'lastSubscribedAt',
+                  'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt',
                   'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
                   'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
                   'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
@@ -1025,7 +1026,7 @@ service cloud.firestore {
                 incoming().numericId == existing().numericId &&
                 incoming().createdAt == existing().createdAt &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
-                  'pointsBalance', 'vipTier', 'subscriptionCount', 'lastSubscribedAt', 'frame', 'photoVerified', 'isBanned', 'chatBanUntil', 'chatBanReason', 'updatedAt'
+                  'pointsBalance', 'vipTier', 'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt', 'frame', 'photoVerified', 'isBanned', 'chatBanUntil', 'chatBanReason', 'updatedAt'
                 ])
               ) ||
               (

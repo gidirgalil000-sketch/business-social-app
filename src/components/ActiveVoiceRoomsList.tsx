@@ -1,5 +1,5 @@
 import React from 'react';
-import { VoiceChatRoom } from '../types/app';
+import { UserProfile, VoiceChatRoom } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n';
@@ -7,12 +7,14 @@ import { MapPin, Users, Mic, Radio, Plus } from 'lucide-react';
 
 interface ActiveVoiceRoomsListProps {
   rooms: VoiceChatRoom[];
+  users?: UserProfile[];
   onJoinRoom: (room: VoiceChatRoom) => void;
   onCreateRoom: () => void;
 }
 
 export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
   rooms,
+  users = [],
   onJoinRoom,
   onCreateRoom,
 }) => {
@@ -76,13 +78,20 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
               {/* Room Avatar & Info */}
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="relative shrink-0">
-                  <AvatarWithFrame
-                    src={room.avatar}
-                    name={room.hostName}
-                    frame={room.isHot ? 'pink-rose' : 'none'}
-                    size="md"
-                    online
-                  />
+                  {(() => {
+                    const hostProfile = users.find((u) => u.id === room.hostId);
+                    return (
+                      <AvatarWithFrame
+                        src={room.avatar}
+                        name={room.hostName}
+                        frame={hostProfile?.frame || (room.isHot ? 'pink-rose' : 'none')}
+                        vipTier={hostProfile?.vipTier}
+                        hasCustomStoreFrame={hostProfile?.hasCustomStoreFrame}
+                        size="md"
+                        online
+                      />
+                    );
+                  })()}
                   {room.isHot && (
                     <span className="absolute -top-1.5 -right-1 px-1.5 py-0.5 rounded-full bg-[#FF4D4F] text-white text-[9px] font-black shadow-xs">
                       HOT

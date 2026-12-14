@@ -496,6 +496,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         avatar: string;
         frame: FrameId;
         vipTier: VipTierId;
+        hasCustomStoreFrame?: boolean;
         subscriptionCount?: number;
         lastSubscribedAtMs?: number | null;
         isOnline?: boolean;
@@ -526,6 +527,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         avatar: profile?.avatar || fallbackAvatar || existing?.avatar || room.avatar,
         frame: profile?.frame || existing?.frame || 'none',
         vipTier: profile?.vipTier || existing?.vipTier || 'none',
+        hasCustomStoreFrame: profile?.hasCustomStoreFrame ?? existing?.hasCustomStoreFrame,
         subscriptionCount: profile?.subscriptionCount ?? existing?.subscriptionCount,
         lastSubscribedAtMs: profile?.lastSubscribedAtMs ?? existing?.lastSubscribedAtMs ?? null,
         isOnline: profile?.isOnline,
@@ -1168,6 +1170,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         name={seat.userName}
                         frame={seatProfile?.frame || 'none'}
                         vipTier={seatProfile?.vipTier || 'none'}
+                        hasCustomStoreFrame={seatProfile?.hasCustomStoreFrame}
                         size="sm"
                       />
                     ) : (
@@ -1738,6 +1741,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                     name={hostTargetSeatUser.userName}
                     frame={targetProfile?.frame || 'none'}
                     vipTier={targetProfile?.vipTier || 'none'}
+                    hasCustomStoreFrame={targetProfile?.hasCustomStoreFrame}
                     size="md"
                   />
                 );
@@ -1837,6 +1841,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         name={member.name}
                         frame={member.frame}
                         vipTier={member.vipTier}
+                        hasCustomStoreFrame={member.hasCustomStoreFrame}
                         size="sm"
                       />
                       <div className="min-w-0 flex-1">
@@ -1940,6 +1945,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                         name={candidate.name}
                         frame={candidate.frame}
                         vipTier={candidate.vipTier}
+                        hasCustomStoreFrame={candidate.hasCustomStoreFrame}
                         size="sm"
                       />
                       <div className="min-w-0">

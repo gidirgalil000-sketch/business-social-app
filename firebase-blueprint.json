@@ -23,6 +23,7 @@
         "lastCustomLocationAt": { "type": "string", "format": "date-time" },
         "bio": { "type": "string", "maxLength": 400 },
         "vipTier": { "type": "string", "enum": ["none", "vip", "svip", "ultimate"] },
+        "hasCustomStoreFrame": { "type": "boolean" },
         "subscriptionCount": { "type": "number" },
         "lastSubscribedAt": { "type": "string", "format": "date-time" },
         "pointsBalance": { "type": "number" },

@@ -296,6 +296,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                           name={u.name}
                           frame={u.frame}
                           vipTier={u.vipTier}
+                          hasCustomStoreFrame={u.hasCustomStoreFrame}
                           size="sm"
                           online={u.online && !u.isBanned}
                         />

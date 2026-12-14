@@ -6,6 +6,7 @@ import { DailySpinWheelModal } from './DailySpinWheelModal';
 import { useLocalizedStoreCatalog } from '../utils/storePricing';
 import { TranslationKey, useI18n } from '../i18n/index.tsx';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { isExclusiveVipWingFrame, resolveEffectiveDisplayFrame } from '../utils/vipPriority';
 import { isAdMobNativeSupported, showAdMobRewardedVideoAd } from '../services/admobService';
 import {
   captureReferralFromUrl,
@@ -679,7 +680,17 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
           </div>
         )}
 
-        {activeTab === 'frames' && (
+        {activeTab === 'frames' && (() => {
+          const effectiveCurrentFrame = resolveEffectiveDisplayFrame({
+            frame: currentUser.frame,
+            vipTier: currentUser.vipTier,
+            hasCustomStoreFrame: currentUser.hasCustomStoreFrame,
+            isOfficialSupport: currentUser.isOfficialSupport,
+          });
+          const canResetToDefault =
+            effectiveCurrentFrame !== 'none' && !isExclusiveVipWingFrame(effectiveCurrentFrame);
+
+          return (
           <div className="space-y-3">
             <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-3 min-w-0">
@@ -689,6 +700,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                     name={currentUser.name}
                     frame={currentUser.frame}
                     vipTier={currentUser.vipTier}
+                    hasCustomStoreFrame={currentUser.hasCustomStoreFrame}
                     size="sm"
                   />
                 </div>
@@ -698,20 +710,17 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
                   </div>
                   <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug truncate">
                     {(() => {
-                      if (currentUser.frame === 'vip-wings') return t('vipFeatureFrameVip');
-                      if (currentUser.frame === 'svip-wings') return t('vipFeatureFrameSvip');
-                      if (currentUser.frame === 'ultimate-wings') return t('vipFeatureFrameUltimate');
-                      const active = FRAME_CATALOG.find((f) => f.id === currentUser.frame);
+                      if (effectiveCurrentFrame === 'vip-wings') return t('vipFeatureFrameVip');
+                      if (effectiveCurrentFrame === 'svip-wings') return t('vipFeatureFrameSvip');
+                      if (effectiveCurrentFrame === 'ultimate-wings') return t('vipFeatureFrameUltimate');
+                      const active = FRAME_CATALOG.find((f) => f.id === effectiveCurrentFrame);
                       if (active) return t(active.titleKey);
-                      if (currentUser.vipTier === 'vip') return t('vipFeatureFrameVip');
-                      if (currentUser.vipTier === 'svip') return t('vipFeatureFrameSvip');
-                      if (currentUser.vipTier === 'ultimate') return t('vipFeatureFrameUltimate');
                       return t('storeNoFrame');
                     })()}
                   </div>
                 </div>
               </div>
-              {currentUser.frame !== 'none' && (
+              {canResetToDefault && (
                 <button
                   type="button"
                   onClick={() => onBuyOrEquipFrame('none', 0, t('storeNoFrame'))}
@@ -726,7 +735,7 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
               {FRAME_CATALOG.map((frm) => {
                 const isOwned =
                   ownedFrames.includes(frm.id) || currentUser.vipTier === 'ultimate';
-                const isEquipped = currentUser.frame === frm.id;
+                const isEquipped = effectiveCurrentFrame === frm.id;
                 const frameTitle = t(frm.titleKey);
                 const frameDesc = t(frm.descKey);
 
@@ -778,7 +787,8 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
               })}
             </div>
           </div>
-        )}
+          );
+        })()}
       </div>
 
       <RewardedAdModal

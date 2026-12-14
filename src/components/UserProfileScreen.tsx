@@ -275,7 +275,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
 
           {/* Main Profile Header Card */}
           <div className="relative -mt-10 mx-3.5 bg-white dark:bg-[#1E1E1E] rounded-3xl p-5 shadow-md border border-neutral-100 dark:border-neutral-800">
-            <div className="flex items-start gap-3.5">
+            <div className="flex items-start gap-4">
               <button
                 type="button"
                 onClick={() => galleryPhotos.length > 0 && setLightboxIndex(0)}
@@ -287,6 +287,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   name={user.name}
                   frame={user.frame}
                   vipTier={user.vipTier}
+                  hasCustomStoreFrame={user.hasCustomStoreFrame}
                   size="xl"
                   online={visibleOnline}
                   showOfflineDot={!user.isOfficialSupport}

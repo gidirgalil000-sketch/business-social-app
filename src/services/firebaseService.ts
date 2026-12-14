@@ -341,6 +341,7 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
     city: clampString(user.city, 80, ''),
     bio: clampString(user.bio, 400, ''),
     vipTier,
+    hasCustomStoreFrame: Boolean(user.hasCustomStoreFrame),
     pointsBalance: safePoints,
     photoVerified: Boolean(user.photoVerified),
     online: user.isOnline ?? user.online ?? true,
@@ -540,6 +541,7 @@ export function mapFirestoreDocToUserProfile(
     lastActiveLabel: lastSeenLabel,
     bio: typeof data.bio === 'string' ? data.bio : '',
     vipTier,
+    hasCustomStoreFrame: Boolean(data.hasCustomStoreFrame),
     subscriptionCount,
     lastSubscribedAtMs,
     photoVerified: Boolean(data.photoVerified),
@@ -880,6 +882,7 @@ export async function updateUserOwnFieldsInFirestore(
   patch: Partial<{
     pointsBalance: number;
     vipTier: VipTierId;
+    hasCustomStoreFrame: boolean;
     frame: FrameId;
     online: boolean;
   }>
@@ -893,6 +896,9 @@ export async function updateUserOwnFieldsInFirestore(
   }
   if (patch.vipTier && ALLOWED_VIPS.includes(patch.vipTier)) {
     cleanPatch.vipTier = patch.vipTier;
+  }
+  if (typeof patch.hasCustomStoreFrame === 'boolean') {
+    cleanPatch.hasCustomStoreFrame = patch.hasCustomStoreFrame;
   }
   if (patch.frame && ALLOWED_FRAMES.includes(patch.frame)) {
     cleanPatch.frame = patch.frame;
@@ -939,6 +945,7 @@ export async function purchaseVipSubscriptionInFirestore(
       tx.update(userRef, {
         vipTier: tier,
         frame: ALLOWED_FRAMES.includes(frame) ? frame : 'none',
+        hasCustomStoreFrame: false,
         subscriptionCount: nextCount,
         lastSubscribedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -5001,6 +5008,7 @@ export async function adminUpdateUserInFirestore(
   patch: Partial<{
     pointsBalance: number;
     vipTier: VipTierId;
+    hasCustomStoreFrame: boolean;
     frame: FrameId;
     photoVerified: boolean;
     isBanned: boolean;
@@ -5017,6 +5025,9 @@ export async function adminUpdateUserInFirestore(
   }
   if (patch.vipTier && ALLOWED_VIPS.includes(patch.vipTier)) {
     cleanPatch.vipTier = patch.vipTier;
+  }
+  if (typeof patch.hasCustomStoreFrame === 'boolean') {
+    cleanPatch.hasCustomStoreFrame = patch.hasCustomStoreFrame;
   }
   if (patch.frame && ALLOWED_FRAMES.includes(patch.frame)) {
     cleanPatch.frame = patch.frame;

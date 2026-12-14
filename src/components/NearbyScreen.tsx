@@ -856,7 +856,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 <React.Fragment key={user.id}>
                   <button
                     onClick={() => onSelectUser(user)}
-                    className={`w-full px-4 py-3.5 flex items-start gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors ${isRtl ? 'text-right' : 'text-left'}`}
+                    className={`w-full px-5 py-3.5 flex items-start gap-3.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors ${isRtl ? 'text-right' : 'text-left'}`}
                   >
                     {(() => {
                       const hideOnline = isOnlineStatusHidden(user);
@@ -870,6 +870,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                             name={user.name}
                             frame={user.frame}
                             vipTier={user.vipTier}
+                            hasCustomStoreFrame={user.hasCustomStoreFrame}
                             size="md"
                             online={visibleOnline}
                             showOfflineDot
@@ -1099,7 +1100,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
             </button>
 
             {/* VIP Numbered Leaderboard */}
-            <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl overflow-hidden divide-y divide-neutral-100 dark:divide-neutral-800 border border-neutral-100 dark:border-neutral-800">
+            <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl divide-y divide-neutral-100 dark:divide-neutral-800 border border-neutral-100 dark:border-neutral-800">
               {vipUsers.map((user, index) => {
                 const rank = index + 1;
                 const isTopThree = rank <= 3;
@@ -1122,9 +1123,9 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                   <button
                     key={user.id}
                     onClick={() => onSelectUser(user)}
-                    className={`w-full px-3.5 ${isTopThree ? 'py-3.5' : 'py-3'} flex items-center gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors ${topRankTint} ${isRtl ? 'text-right' : 'text-left'}`}
+                    className={`w-full px-4 ${isTopThree ? 'py-4' : 'py-3'} first:rounded-t-2xl last:rounded-b-2xl flex items-center gap-3.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors ${topRankTint} ${isRtl ? 'text-right' : 'text-left'}`}
                   >
-                    <div className="w-11 flex flex-col items-center justify-center shrink-0">
+                    <div className="w-10 flex flex-col items-center justify-center shrink-0">
                       {isTopThree ? (
                         <div className="flex flex-col items-center leading-none">
                           <RankCrown rank={rank as 1 | 2 | 3} className="w-7 h-7 drop-shadow-xs" />
@@ -1144,6 +1145,7 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                       name={user.name}
                       frame={user.frame}
                       vipTier={user.vipTier}
+                      hasCustomStoreFrame={user.hasCustomStoreFrame}
                       animatedVipFrame
                       size={isTopThree ? 'md' : 'sm'}
                       online={isUserActivelyOnline(user, presenceNowMs)}

@@ -58,6 +58,7 @@ export interface UserProfile {
   lastActiveMs?: number | null;
   bio: string;
   vipTier: VipTierId;
+  hasCustomStoreFrame?: boolean;
   subscriptionCount?: number;
   lastSubscribedAtMs?: number | null;
   photoVerified: boolean;

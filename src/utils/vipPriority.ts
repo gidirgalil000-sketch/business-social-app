@@ -24,6 +24,64 @@ export function getExclusiveVipFrameId(tier: VipTierId | undefined | null): Fram
   return 'none';
 }
 
+export function isLegacyAutoVipFrame(
+  frame: FrameId | string | undefined | null,
+  vipTier: VipTierId | undefined | null
+): boolean {
+  if (!vipTier || vipTier === 'none' || !frame) return false;
+  if (vipTier === 'ultimate') {
+    return (
+      frame === 'gold-crown' ||
+      frame === 'flame-vip' ||
+      frame === 'emerald-glow' ||
+      frame === 'pink-rose'
+    );
+  }
+  if (vipTier === 'svip') {
+    return frame === 'flame-vip' || frame === 'emerald-glow' || frame === 'pink-rose';
+  }
+  if (vipTier === 'vip') {
+    return frame === 'emerald-glow' || frame === 'pink-rose';
+  }
+  return false;
+}
+
+export function resolveEffectiveDisplayFrame(params: {
+  frame?: FrameId;
+  vipTier?: VipTierId;
+  hasCustomStoreFrame?: boolean;
+  isOfficialSupport?: boolean;
+}): FrameId {
+  const {
+    frame = 'none',
+    vipTier = 'none',
+    hasCustomStoreFrame = false,
+    isOfficialSupport = false,
+  } = params;
+
+  if (isOfficialSupport) {
+    return frame || 'royal-diamond';
+  }
+
+  if (hasCustomStoreFrame && frame && frame !== 'none' && !isExclusiveVipWingFrame(frame)) {
+    return frame;
+  }
+
+  if (vipTier && vipTier !== 'none') {
+    if (
+      !frame ||
+      frame === 'none' ||
+      isExclusiveVipWingFrame(frame) ||
+      isLegacyAutoVipFrame(frame, vipTier)
+    ) {
+      return getExclusiveVipFrameId(vipTier);
+    }
+    return frame;
+  }
+
+  return frame || 'none';
+}
+
 export function getVipTierRank(tier: VipTierId | undefined | null): number {
   if (!tier) return 0;
   return VIP_TIER_RANK[tier] ?? 0;

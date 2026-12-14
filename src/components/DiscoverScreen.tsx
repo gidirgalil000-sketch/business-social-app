@@ -464,6 +464,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           <div className="flex-1 overflow-y-auto px-4 pb-24">
             <ActiveVoiceRoomsList
               rooms={voiceRooms}
+              users={[currentUser, ...users]}
               onJoinRoom={handleJoinVoiceRoom}
               onCreateRoom={() => {
                 if (isTempVoiceBanned) {
@@ -716,6 +717,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
                         name={v.user.name}
                         frame={v.user.frame}
                         vipTier={v.user.vipTier}
+                        hasCustomStoreFrame={v.user.hasCustomStoreFrame}
                         size="sm"
                         online={isUserActivelyOnline(v.user)}
                         showOfflineDot

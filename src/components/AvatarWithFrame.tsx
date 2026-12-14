@@ -1,13 +1,14 @@
 import React, { useEffect, useId, useState } from 'react';
 import { FrameId, VipTierId } from '../types/app';
 import { Flame, Gem, Crown, ShieldCheck } from 'lucide-react';
-import { getExclusiveVipFrameId, isExclusiveVipWingFrame } from '../utils/vipPriority';
+import { isExclusiveVipWingFrame, resolveEffectiveDisplayFrame } from '../utils/vipPriority';
 
 interface AvatarWithFrameProps {
   src: string;
   name: string;
   frame?: FrameId;
   vipTier?: VipTierId;
+  hasCustomStoreFrame?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   online?: boolean;
   showOfflineDot?: boolean;
@@ -286,6 +287,7 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   name,
   frame = 'none',
   vipTier = 'none',
+  hasCustomStoreFrame = false,
   size = 'md',
   online = false,
   showOfflineDot = false,
@@ -300,23 +302,24 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   }, [src]);
   const isImageUrl = src.startsWith('/') || src.startsWith('http') || src.startsWith('data:');
 
-  const hasExplicitWingFrame = !isOfficialSupport && isExclusiveVipWingFrame(frame);
-  const autoTierWingFrame =
-    !isOfficialSupport && (!frame || frame === 'none') && vipTier && vipTier !== 'none'
-      ? getExclusiveVipFrameId(vipTier)
-      : 'none';
+  const effectiveFrame = resolveEffectiveDisplayFrame({
+    frame,
+    vipTier,
+    hasCustomStoreFrame,
+    isOfficialSupport,
+  });
 
   const activeWingFrame: 'none' | 'vip-wings' | 'svip-wings' | 'ultimate-wings' =
-    hasExplicitWingFrame
-      ? (frame as 'vip-wings' | 'svip-wings' | 'ultimate-wings')
-      : (autoTierWingFrame as 'none' | 'vip-wings' | 'svip-wings' | 'ultimate-wings');
+    !isOfficialSupport && isExclusiveVipWingFrame(effectiveFrame)
+      ? (effectiveFrame as 'vip-wings' | 'svip-wings' | 'ultimate-wings')
+      : 'none';
 
   const storeFrame =
     !isOfficialSupport &&
     activeWingFrame === 'none' &&
-    frame &&
-    frame !== 'none'
-      ? frame
+    effectiveFrame &&
+    effectiveFrame !== 'none'
+      ? effectiveFrame
       : null;
 
   const isCompact = size === 'xs' || size === 'sm';
@@ -449,27 +452,38 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   const crestIconSize = isCompact ? 'w-3 h-3' : isLarge ? 'w-4 h-4' : 'w-3.5 h-3.5';
   const miniStarSize = isCompact ? 'w-2 h-2' : isLarge ? 'w-3 h-3' : 'w-2.5 h-2.5';
 
-  // Wing scaling per avatar size so lists & room grids stay crisp without overlapping text
+  // Wing scaling per avatar size so lists & room grids stay crisp without clipping or overlapping text
   const wingWidthClass =
     activeWingFrame === 'ultimate-wings'
       ? size === 'xs'
-        ? 'w-[172%] h-[126%]'
+        ? 'w-[158%] h-[120%]'
         : size === 'sm'
-        ? 'w-[182%] h-[132%]'
+        ? 'w-[164%] h-[124%]'
         : size === 'md'
-        ? 'w-[194%] h-[140%]'
+        ? 'w-[174%] h-[132%]'
         : size === 'lg'
-        ? 'w-[202%] h-[146%]'
-        : 'w-[208%] h-[150%]'
+        ? 'w-[184%] h-[138%]'
+        : 'w-[190%] h-[142%]'
       : size === 'xs'
-      ? 'w-[154%] h-[112%]'
+      ? 'w-[148%] h-[112%]'
       : size === 'sm'
-      ? 'w-[164%] h-[118%]'
+      ? 'w-[154%] h-[116%]'
       : size === 'md'
-      ? 'w-[174%] h-[126%]'
+      ? 'w-[164%] h-[122%]'
       : size === 'lg'
-      ? 'w-[182%] h-[132%]'
-      : 'w-[188%] h-[136%]';
+      ? 'w-[172%] h-[128%]'
+      : 'w-[178%] h-[132%]';
+
+  const wingSpacingClass =
+    activeWingFrame === 'none'
+      ? ''
+      : size === 'md'
+      ? 'mx-2'
+      : size === 'lg'
+      ? 'mx-3'
+      : size === 'xl'
+      ? 'mx-4'
+      : '';
 
   const svipCrownSize =
     size === 'xs'
@@ -501,7 +515,7 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   const initials = name.trim().slice(0, 2);
 
   return (
-    <div className={`relative inline-flex shrink-0 items-center justify-center ${className}`}>
+    <div className={`relative inline-flex shrink-0 items-center justify-center ${wingSpacingClass} ${className}`}>
       {/* Exclusive VIP / SVIP / Ultimate Animated Side Wings (behind circular frame) */}
       {activeWingFrame === 'vip-wings' && (
         <div

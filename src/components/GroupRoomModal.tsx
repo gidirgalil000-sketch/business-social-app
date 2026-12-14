@@ -2059,6 +2059,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                               name={mem.name}
                               frame={mem.frame}
                               vipTier={mem.vipTier}
+                              hasCustomStoreFrame={mem.hasCustomStoreFrame}
                               size="xs"
                             />
                             <div className="flex items-center gap-1.5 min-w-0">
@@ -2132,6 +2133,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         name={candidate.name}
                         frame={candidate.frame}
                         vipTier={candidate.vipTier}
+                        hasCustomStoreFrame={candidate.hasCustomStoreFrame}
                         size="sm"
                       />
                       <div className="min-w-0">

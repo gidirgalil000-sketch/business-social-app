@@ -1216,6 +1216,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                         name={thread.partner.name}
                         frame={thread.partner.frame}
                         vipTier={thread.partner.vipTier}
+                        hasCustomStoreFrame={thread.partner.hasCustomStoreFrame}
                         size="sm"
                       />
                       <div className="flex-1 min-w-0">
@@ -1371,6 +1372,7 @@ export const WishBottleExperience: React.FC<WishBottleExperienceProps> = ({
                       name={activeChat.partner.name}
                       frame={activeChat.partner.frame}
                       vipTier={activeChat.partner.vipTier}
+                      hasCustomStoreFrame={activeChat.partner.hasCustomStoreFrame}
                       size="xs"
                     />
                     <div className="min-w-0">

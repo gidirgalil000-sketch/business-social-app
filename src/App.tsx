@@ -218,6 +218,7 @@ import {
   getExclusiveVipFrameId,
   getNextSubscriptionCount,
   isExclusiveVipWingFrame,
+  isLegacyAutoVipFrame,
 } from './utils/vipPriority';
 import type {
   VoiceRoomGiftMeta,
@@ -1090,7 +1091,8 @@ export default function App() {
         setLastDailySpinAtMs(user.lastDailySpinAtMs ?? null);
       }),
       subscribeToUserPrivate(firebaseUid, (priv) => {
-        setOwnedFrames(priv.ownedFrames.length > 0 ? priv.ownedFrames : ['none']);
+        const nextOwned: FrameId[] = priv.ownedFrames.length > 0 ? priv.ownedFrames : ['none'];
+        setOwnedFrames(nextOwned);
         setClaimedTaskIds(priv.claimedTaskIds);
         setBlockedIds(priv.blockedIds);
         setFriendIds(priv.friendIds);
@@ -4119,6 +4121,29 @@ export default function App() {
     setActiveGroupId(group.id);
   };
 
+  const syncedVipWingForUidRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (authMode !== 'firebase' || !currentUser || currentUser.vipTier === 'none') return;
+    if (currentUser.hasCustomStoreFrame) return;
+    const expectedWing = getExclusiveVipFrameId(currentUser.vipTier);
+    if (expectedWing === 'none' || currentUser.frame === expectedWing) return;
+    const shouldUpgradeToWing =
+      currentUser.frame === 'none' ||
+      isExclusiveVipWingFrame(currentUser.frame) ||
+      isLegacyAutoVipFrame(currentUser.frame, currentUser.vipTier);
+    if (!shouldUpgradeToWing) return;
+    const syncKey = `${currentUser.id}:${currentUser.vipTier}:${expectedWing}`;
+    if (syncedVipWingForUidRef.current === syncKey) return;
+    syncedVipWingForUidRef.current = syncKey;
+    setCurrentUser((prev) =>
+      prev ? { ...prev, frame: expectedWing, hasCustomStoreFrame: false } : prev
+    );
+    void updateUserOwnFieldsInFirestore(currentUser.id, {
+      frame: expectedWing,
+      hasCustomStoreFrame: false,
+    });
+  }, [authMode, currentUser]);
+
   const handlePurchaseVip = (tier: Exclude<VipTierId, 'none'>) => {
     if (!currentUser) return;
     const nextFrame: FrameId = getExclusiveVipFrameId(tier);
@@ -4128,6 +4153,7 @@ export default function App() {
       ...currentUser,
       vipTier: tier,
       frame: nextFrame,
+      hasCustomStoreFrame: false,
       subscriptionCount: nextCount,
       lastSubscribedAtMs: nowMs,
     });
@@ -5431,17 +5457,34 @@ export default function App() {
                 }
               }}
               onBuyOrEquipFrame={(frame, cost, label) => {
+                const isRestoringVipDefault = frame === 'none';
+                const targetFrame: FrameId = isRestoringVipDefault
+                  ? effectiveCurrentUser.vipTier !== 'none'
+                    ? getExclusiveVipFrameId(effectiveCurrentUser.vipTier)
+                    : 'none'
+                  : frame;
+                const nextCustomFlag = !isRestoringVipDefault;
+
                 const isOwned =
                   frame === 'none' ||
                   ownedFrames.includes(frame) ||
                   effectiveCurrentUser.vipTier === 'ultimate';
                 if (isOwned) {
-                  setCurrentUser((u) => (u ? { ...u, frame } : u));
+                  setCurrentUser((u) =>
+                    u ? { ...u, frame: targetFrame, hasCustomStoreFrame: nextCustomFlag } : u
+                  );
                   if (authMode === 'firebase') {
-                    void updateUserOwnFieldsInFirestore(effectiveCurrentUser.id, { frame });
+                    void updateUserOwnFieldsInFirestore(effectiveCurrentUser.id, {
+                      frame: targetFrame,
+                      hasCustomStoreFrame: nextCustomFlag,
+                    });
                   }
                   showToast(
-                    frame === 'none' ? 'تمت إزالة الإطار' : `تم تفعيل ${label}`
+                    isRestoringVipDefault
+                      ? effectiveCurrentUser.vipTier !== 'none'
+                        ? 'تمت استعادة إطار الأجنحة الخاص بباقتك'
+                        : 'تمت إزالة الإطار'
+                      : `تم تفعيل ${label}`
                   );
                   return;
                 }
@@ -5457,11 +5500,14 @@ export default function App() {
                   : [...ownedFrames, frame];
                 setPointsBalance(nextBalance);
                 setOwnedFrames(nextFrames);
-                setCurrentUser((u) => (u ? { ...u, frame } : u));
+                setCurrentUser((u) =>
+                  u ? { ...u, frame: targetFrame, hasCustomStoreFrame: true } : u
+                );
                 if (authMode === 'firebase') {
                   void updateUserOwnFieldsInFirestore(effectiveCurrentUser.id, {
                     pointsBalance: nextBalance,
-                    frame,
+                    frame: targetFrame,
+                    hasCustomStoreFrame: true,
                   });
                   void updateUserPrivateInFirestore(effectiveCurrentUser.id, {
                     ownedFrames: nextFrames,
@@ -5810,7 +5856,11 @@ export default function App() {
                   : user.subscriptionCount;
               const nowMs = Date.now();
               if (authMode === 'firebase') {
-                void adminUpdateUserInFirestore(user.id, { vipTier: tier, frame: nextFrame });
+                void adminUpdateUserInFirestore(user.id, {
+                  vipTier: tier,
+                  frame: nextFrame,
+                  hasCustomStoreFrame: false,
+                });
               } else if (user.id === effectiveCurrentUser.id) {
                 setCurrentUser((prev) =>
                   prev
@@ -5818,6 +5868,7 @@ export default function App() {
                         ...prev,
                         vipTier: tier,
                         frame: nextFrame,
+                        hasCustomStoreFrame: false,
                         subscriptionCount: nextCount,
                         lastSubscribedAtMs: tier !== 'none' ? nowMs : prev.lastSubscribedAtMs,
                       }
@@ -5831,6 +5882,7 @@ export default function App() {
                           ...x,
                           vipTier: tier,
                           frame: nextFrame,
+                          hasCustomStoreFrame: false,
                           subscriptionCount: nextCount,
                           lastSubscribedAtMs: tier !== 'none' ? nowMs : x.lastSubscribedAtMs,
                         }

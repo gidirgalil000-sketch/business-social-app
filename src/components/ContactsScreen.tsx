@@ -252,17 +252,18 @@ export const ContactsScreen: React.FC<ContactsScreenProps> = ({
               filteredFriends.map((friend) => (
                 <div
                   key={friend.id}
-                  className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors"
+                  className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors"
                 >
                   <button
                     onClick={() => onSelectUser(friend)}
-                    className={`flex items-center gap-3 flex-1 min-w-0 ${isRtl ? 'text-right' : 'text-left'}`}
+                    className={`flex items-center gap-3.5 flex-1 min-w-0 ${isRtl ? 'text-right' : 'text-left'}`}
                   >
                     <AvatarWithFrame
                       src={friend.avatar}
                       name={friend.name}
                       frame={friend.frame}
                       vipTier={friend.vipTier}
+                      hasCustomStoreFrame={friend.hasCustomStoreFrame}
                       size="md"
                       online={isUserActivelyOnline(friend)}
                       showOfflineDot
