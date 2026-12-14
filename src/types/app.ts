@@ -184,6 +184,7 @@ export interface ChatThread {
   lastSenderId?: string;
   lastMessageStatus?: MessageStatus;
   lastTimestamp: string;
+  updatedAtMs?: number;
   isPinned?: boolean;
   isPartnerTyping?: boolean;
   messages: ChatMessage[];

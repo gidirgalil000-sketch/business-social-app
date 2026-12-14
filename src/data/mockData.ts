@@ -138,7 +138,7 @@ export const VIP_FEATURE_ROWS: {
   { label: 'تغيير الموقع الجغرافي على الخريطة بلا حدود', vip: true, svip: true, ultimate: true },
   { label: 'مايك غرف مجاني', vip: true, svip: true, ultimate: true },
   { label: 'توسيع حد إنشاء المجموعات القريبة (2 لـ VIP · 3 لـ SVIP و ultimate VIP)', vip: true, svip: true, ultimate: true },
-  { label: 'خصم 50% على البحث المتقدم', vip: true, svip: true, ultimate: true },
+  { label: 'خصم 50% على البحث المتقدم', vip: true, svip: false, ultimate: false },
   { label: 'أولوية ظهور رسائلك في الدردشة', vip: false, svip: true, ultimate: true },
   { label: 'اسم متلألئ ملون في القوائم', vip: false, svip: true, ultimate: true },
   { label: 'بحث متقدم مجاني 100%', vip: false, svip: true, ultimate: true },

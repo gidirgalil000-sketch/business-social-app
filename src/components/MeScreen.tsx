@@ -550,6 +550,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
   const localizedVipFeatureRows = VIP_FEATURE_ROWS.map((row, idx) => ({
     ...row,
+    featureKey: VIP_FEATURE_KEYS[idx],
     label:
       VIP_FEATURE_KEYS[idx] === 'vipFeatureRoyalFrame'
         ? activeTierWingTitle
@@ -558,7 +559,11 @@ export const MeScreen: React.FC<MeScreenProps> = ({
         : row.label,
   }));
 
-  const unlockedTierFeatures = localizedVipFeatureRows.filter((row) =>
+  const visibleOverviewFeatureRows = localizedVipFeatureRows.filter((row) =>
+    activeVipSlide === 0 ? true : row.featureKey !== 'vipFeatureSearch50'
+  );
+
+  const unlockedTierFeatures = visibleOverviewFeatureRows.filter((row) =>
     activeVipSlide === 0 ? row.vip : activeVipSlide === 1 ? row.svip : row.ultimate
   );
 
@@ -663,7 +668,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
 
                 {/* Feature Checklist */}
                 <div className="mt-4 space-y-2">
-                  {localizedVipFeatureRows.map((row, rowIdx) => {
+                  {visibleOverviewFeatureRows.map((row, rowIdx) => {
                     const unlocked =
                       activeVipSlide === 0
                         ? row.vip

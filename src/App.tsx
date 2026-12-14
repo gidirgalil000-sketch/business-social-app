@@ -219,6 +219,7 @@ import {
   getNextSubscriptionCount,
   isExclusiveVipWingFrame,
   isLegacyAutoVipFrame,
+  sortChatThreadsByPriority,
 } from './utils/vipPriority';
 import type {
   VoiceRoomGiftMeta,
@@ -2374,12 +2375,13 @@ export default function App() {
         lastSenderId: c.lastSenderId,
         lastMessageStatus: c.lastMessageStatus,
         lastTimestamp: c.lastTimestamp,
+        updatedAtMs: c.updatedAtMs,
         isPartnerTyping: c.isPartnerTyping,
         messages: c.chatId === activeThreadId ? activeRealMessages : [],
       };
     });
 
-    return [supportThread, ...firestoreThreads];
+    return sortChatThreadsByPriority([supportThread, ...firestoreThreads]);
   }, [
     authMode,
     currentUser,

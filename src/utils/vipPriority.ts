@@ -1,4 +1,4 @@
-import { FrameId, UserProfile, VipTierId } from '../types/app';
+import { ChatThread, FrameId, UserProfile, VipTierId } from '../types/app';
 
 export const VIP_TIER_RANK: Record<VipTierId, number> = {
   ultimate: 3,
@@ -203,4 +203,47 @@ export function compareUsersByVipPriority(
   if (recencyDiff !== 0) return recencyDiff;
 
   return 0;
+}
+
+/**
+ * Chat list ordering priority:
+ * 1. Official Support thread always stays pinned at the top
+ * 2. Ultimate VIP subscribers (sorted among themselves by newest message)
+ * 3. SVIP subscribers (sorted among themselves by newest message)
+ * 4. Regular VIP and free users (sorted among themselves by newest message)
+ */
+export function getChatThreadPriorityRank(thread: ChatThread): number {
+  if (thread.user.isOfficialSupport || thread.id === 'c-support') {
+    return 3;
+  }
+  if (thread.user.vipTier === 'ultimate') {
+    return 2;
+  }
+  if (thread.user.vipTier === 'svip') {
+    return 1;
+  }
+  return 0;
+}
+
+export function sortChatThreadsByPriority(threads: ChatThread[]): ChatThread[] {
+  return threads
+    .map((thread, index) => ({ thread, index }))
+    .sort((a, b) => {
+      const rankDiff =
+        getChatThreadPriorityRank(b.thread) - getChatThreadPriorityRank(a.thread);
+      if (rankDiff !== 0) return rankDiff;
+
+      const timeA =
+        typeof a.thread.updatedAtMs === 'number' && Number.isFinite(a.thread.updatedAtMs)
+          ? a.thread.updatedAtMs
+          : 0;
+      const timeB =
+        typeof b.thread.updatedAtMs === 'number' && Number.isFinite(b.thread.updatedAtMs)
+          ? b.thread.updatedAtMs
+          : 0;
+      if (timeB !== timeA) return timeB - timeA;
+
+      return a.index - b.index;
+    })
+    .map((entry) => entry.thread);
 }

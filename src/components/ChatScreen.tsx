@@ -65,7 +65,10 @@ import {
   UserCheck,
   Plus,
   Film,
+  Crown,
+  Zap,
 } from 'lucide-react';
+import { sortChatThreadsByPriority } from '../utils/vipPriority';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
 
@@ -508,8 +511,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     return () => clearInterval(t);
   }, [isRecording]);
 
-  const visibleThreads = threads
-    .filter((tItem) => {
+  const visibleThreads = sortChatThreadsByPriority(
+    threads.filter((tItem) => {
       const q = searchQuery.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -517,7 +520,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         tItem.lastMessagePreview.toLowerCase().includes(q) ||
         translateChatSystemText(tItem.lastMessagePreview, t).toLowerCase().includes(q)
       );
-    });
+    })
+  );
 
   const currentCard = forYouDeck[0] || null;
 
@@ -2539,6 +2543,20 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                     }, 480);
                   };
 
+                  const isUltimatePriority =
+                    !thread.user.isOfficialSupport && thread.user.vipTier === 'ultimate';
+                  const isSvipPriority =
+                    !thread.user.isOfficialSupport && thread.user.vipTier === 'svip';
+                  const priorityRowClasses = isUltimatePriority
+                    ? `${
+                        isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                      } from-amber-50/80 via-amber-50/25 to-transparent dark:from-amber-500/12 dark:via-amber-500/4 dark:to-transparent hover:from-amber-100/80 dark:hover:from-amber-500/18 border-s-2 border-amber-400/80 dark:border-amber-400/70`
+                    : isSvipPriority
+                    ? `${
+                        isRtl ? 'bg-gradient-to-l' : 'bg-gradient-to-r'
+                      } from-rose-50/80 via-rose-50/25 to-transparent dark:from-rose-500/12 dark:via-rose-500/4 dark:to-transparent hover:from-rose-100/80 dark:hover:from-rose-500/18 border-s-2 border-rose-400/80 dark:border-rose-400/70`
+                    : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/40';
+
                   return (
                     <div
                       key={thread.id}
@@ -2573,7 +2591,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           onSetActiveThreadId(thread.id);
                         }
                       }}
-                      className={`w-full px-5 py-3.5 flex items-center gap-3.5 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors cursor-pointer select-none ${isRtl ? 'text-right' : 'text-left'}`}
+                      className={`w-full px-5 py-3.5 flex items-center gap-3.5 transition-colors cursor-pointer select-none ${priorityRowClasses} ${isRtl ? 'text-right' : 'text-left'}`}
                     >
                       <button
                         type="button"
@@ -2612,6 +2630,18 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             <span className="font-bold text-sm text-neutral-900 dark:text-white truncate">
                               {thread.user.name}
                             </span>
+                            {isUltimatePriority && (
+                              <Crown
+                                className="w-3.5 h-3.5 text-amber-500 fill-amber-400/35 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {isSvipPriority && (
+                              <Zap
+                                className="w-3.5 h-3.5 text-rose-500 fill-rose-400/35 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
                             {!thread.user.isOfficialSupport && (
                               <VipBadge
                                 tier={thread.user.vipTier}
