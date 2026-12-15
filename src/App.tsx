@@ -119,6 +119,7 @@ import {
   fetchPublicGroupsOnce,
   fetchUserProfile,
   formatBottleDateTimeArabic,
+  formatFirebaseErrorSummary,
   formatVisitTimeArabic,
   getChatDocId,
   getMaxNearbyGroupsForTier,
@@ -5848,10 +5849,22 @@ export default function App() {
             }
             isDemoMode={authMode === 'demo'}
             onBack={() => setAdminOpen(false)}
-            onAdjustUserPoints={(user, delta) => {
+            onAdjustUserPoints={async (user, delta) => {
               const nextBalance = Math.max(0, (user.pointsBalance || 0) + delta);
               if (authMode === 'firebase') {
-                void adminUpdateUserInFirestore(user.id, { pointsBalance: nextBalance });
+                try {
+                  await adminUpdateUserInFirestore(user.id, { pointsBalance: nextBalance });
+                } catch (err) {
+                  const techDetail = formatFirebaseErrorSummary(err);
+                  console.error('Admin points update failed:', {
+                    targetUid: user.id,
+                    nextBalance,
+                    techDetail,
+                    error: err,
+                  });
+                  showToast(`تعذّر تحديث رصيد النقاط (${techDetail})`);
+                  return;
+                }
               } else if (user.id === effectiveCurrentUser.id) {
                 setPointsBalance(nextBalance);
               } else {
@@ -5865,7 +5878,7 @@ export default function App() {
                   : `تم خصم ${Math.abs(delta)}P من حساب ${user.name}`
               );
             }}
-            onSetUserVip={(user, tier) => {
+            onSetUserVip={async (user, tier) => {
               const nextFrame: FrameId = getExclusiveVipFrameId(tier);
               const nextCount =
                 tier !== 'none'
@@ -5873,11 +5886,23 @@ export default function App() {
                   : user.subscriptionCount;
               const nowMs = Date.now();
               if (authMode === 'firebase') {
-                void adminUpdateUserInFirestore(user.id, {
-                  vipTier: tier,
-                  frame: nextFrame,
-                  hasCustomStoreFrame: false,
-                });
+                try {
+                  await adminUpdateUserInFirestore(user.id, {
+                    vipTier: tier,
+                    frame: nextFrame,
+                    hasCustomStoreFrame: false,
+                  });
+                } catch (err) {
+                  const techDetail = formatFirebaseErrorSummary(err);
+                  console.error('Admin VIP update failed:', {
+                    targetUid: user.id,
+                    tier,
+                    techDetail,
+                    error: err,
+                  });
+                  showToast(`تعذّر تحديث باقة VIP (${techDetail})`);
+                  return;
+                }
               } else if (user.id === effectiveCurrentUser.id) {
                 setCurrentUser((prev) =>
                   prev
@@ -5913,10 +5938,22 @@ export default function App() {
                   : `تم تفعيل باقة ${tier.toUpperCase()} لـ ${user.name}`
               );
             }}
-            onToggleUserBan={(user) => {
+            onToggleUserBan={async (user) => {
               const nextBanned = !user.isBanned;
               if (authMode === 'firebase') {
-                void adminUpdateUserInFirestore(user.id, { isBanned: nextBanned });
+                try {
+                  await adminUpdateUserInFirestore(user.id, { isBanned: nextBanned });
+                } catch (err) {
+                  const techDetail = formatFirebaseErrorSummary(err);
+                  console.error('Admin permanent ban update failed:', {
+                    targetUid: user.id,
+                    nextBanned,
+                    techDetail,
+                    error: err,
+                  });
+                  showToast(`تعذّر تحديث حالة الحظر النهائي (${techDetail})`);
+                  return;
+                }
               } else if (user.id === effectiveCurrentUser.id) {
                 showToast('لا يمكنك حظر حساب المعاينة النشط في الوضع التجريبي');
                 return;
@@ -5931,19 +5968,30 @@ export default function App() {
                   : `تم فك الحظر عن ${user.name}`
               );
             }}
-            onSetTempChatBan={(user, durationHours) => {
+            onSetTempChatBan={async (user, durationHours) => {
               const untilMs =
                 durationHours === null
                   ? null
                   : Date.now() + durationHours * 60 * 60 * 1000;
               const reason = durationHours === null ? null : DEFAULT_TEMP_BAN_REASON;
               if (authMode === 'firebase') {
-                void adminUpdateUserInFirestore(user.id, {
-                  chatBanUntilMs: untilMs,
-                  chatBanReason: reason,
-                }).catch(() => {
-                  showToast('تعذّر تحديث حالة الحظر المؤقت في قاعدة البيانات');
-                });
+                try {
+                  await adminUpdateUserInFirestore(user.id, {
+                    chatBanUntilMs: untilMs,
+                    chatBanReason: reason,
+                  });
+                } catch (err) {
+                  const techDetail = formatFirebaseErrorSummary(err);
+                  console.error('Temp chat ban update failed:', {
+                    targetUid: user.id,
+                    untilMs,
+                    reason,
+                    techDetail,
+                    error: err,
+                  });
+                  showToast(`تعذّر تحديث حالة الحظر المؤقت في قاعدة البيانات (${techDetail})`);
+                  return;
+                }
               } else {
                 setDemoUsersState((prev) =>
                   prev.map((x) =>

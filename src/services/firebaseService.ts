@@ -5137,6 +5137,43 @@ export function subscribeToAllUsersForAdmin(
   );
 }
 
+export function formatFirebaseErrorSummary(error: unknown): string {
+  if (error && typeof error === 'object') {
+    const maybeCode =
+      'code' in error && typeof (error as { code?: unknown }).code === 'string'
+        ? (error as { code: string }).code
+        : '';
+    const maybeMessage =
+      error instanceof Error
+        ? error.message
+        : 'message' in error && typeof (error as { message?: unknown }).message === 'string'
+        ? (error as { message: string }).message
+        : String(error);
+
+    if (maybeMessage.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(maybeMessage) as { error?: unknown; code?: unknown };
+        const parsedCode = typeof parsed.code === 'string' ? parsed.code : maybeCode;
+        const parsedErr =
+          typeof parsed.error === 'string' && parsed.error.trim().length > 0
+            ? parsed.error
+            : maybeMessage;
+        return parsedCode && !parsedErr.includes(parsedCode)
+          ? `${parsedCode}: ${parsedErr}`
+          : parsedErr;
+      } catch {
+        // Ignore JSON parse fallback
+      }
+    }
+
+    if (maybeCode && !maybeMessage.includes(maybeCode)) {
+      return `${maybeCode}: ${maybeMessage}`;
+    }
+    return maybeMessage;
+  }
+  return String(error || 'Unknown error');
+}
+
 export async function adminUpdateUserInFirestore(
   targetUid: string,
   patch: Partial<{
@@ -5150,11 +5187,16 @@ export async function adminUpdateUserInFirestore(
     chatBanReason: string | null;
   }>
 ): Promise<void> {
-  const path = `users/${targetUid}`;
+  const cleanUid = typeof targetUid === 'string' ? targetUid.trim() : '';
+  if (!cleanUid) {
+    throw new Error('invalid-argument: معرّف المستخدم المستهدف غير صالح.');
+  }
+  const path = `users/${cleanUid}`;
+  const userRef = doc(db, 'users', cleanUid);
   const cleanPatch: Record<string, unknown> = {
     updatedAt: serverTimestamp(),
   };
-  if (typeof patch.pointsBalance === 'number') {
+  if (typeof patch.pointsBalance === 'number' && Number.isFinite(patch.pointsBalance)) {
     cleanPatch.pointsBalance = Math.min(10000000, Math.max(0, Math.round(patch.pointsBalance)));
   }
   if (patch.vipTier && ALLOWED_VIPS.includes(patch.vipTier)) {
@@ -5179,23 +5221,34 @@ export async function adminUpdateUserInFirestore(
       patch.chatBanUntilMs > 0
     ) {
       cleanPatch.chatBanUntil = Timestamp.fromMillis(Math.round(patch.chatBanUntilMs));
+      const safeReason =
+        typeof patch.chatBanReason === 'string' && patch.chatBanReason.trim().length > 0
+          ? patch.chatBanReason.trim()
+          : 'مخالفة قواعد الدردشة الخاصة أو الغرف الصوتية';
       cleanPatch.chatBanReason = clampString(
-        patch.chatBanReason || 'مخالفة قواعد الدردشة الخاصة أو الغرف الصوتية',
+        safeReason,
         300,
         'مخالفة قواعد الدردشة الخاصة أو الغرف الصوتية'
       );
     } else {
-      cleanPatch.chatBanUntil = deleteField();
-      cleanPatch.chatBanReason = deleteField();
+      cleanPatch.chatBanUntil = null;
+      cleanPatch.chatBanReason = null;
+    }
+  } else if ('chatBanReason' in patch) {
+    if (patch.chatBanReason === null || patch.chatBanReason === undefined) {
+      cleanPatch.chatBanReason = null;
+    } else if (typeof patch.chatBanReason === 'string') {
+      cleanPatch.chatBanReason = clampString(patch.chatBanReason.trim(), 300, '');
     }
   }
 
   try {
     if (patch.vipTier && patch.vipTier !== 'none') {
-      const userRef = doc(db, 'users', targetUid);
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(userRef);
-        if (!snap.exists()) return;
+        if (!snap.exists()) {
+          throw new Error('not-found: مستند المستخدم غير موجود في قاعدة البيانات.');
+        }
         const data = snap.data() as Record<string, unknown>;
         const existingTier: VipTierId = ALLOWED_VIPS.includes(data.vipTier as VipTierId)
           ? (data.vipTier as VipTierId)
@@ -5204,16 +5257,32 @@ export async function adminUpdateUserInFirestore(
           typeof data.subscriptionCount === 'number' && !isNaN(data.subscriptionCount)
             ? Math.max(0, Math.round(data.subscriptionCount))
             : undefined;
-        tx.update(userRef, {
-          ...cleanPatch,
-          subscriptionCount: getNextSubscriptionCount(existingTier, existingCount),
-          lastSubscribedAt: serverTimestamp(),
-        });
+        tx.set(
+          userRef,
+          {
+            ...cleanPatch,
+            subscriptionCount: getNextSubscriptionCount(existingTier, existingCount),
+            lastSubscribedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
       });
       return;
     }
-    await updateDoc(doc(db, 'users', targetUid), cleanPatch);
+    await setDoc(userRef, cleanPatch, { merge: true });
   } catch (error) {
+    const rawCode =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    console.error('adminUpdateUserInFirestore failed:', {
+      targetUid: cleanUid,
+      code: rawCode || 'unknown',
+      message: rawMessage,
+      patch,
+      error,
+    });
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

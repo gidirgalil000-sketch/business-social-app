@@ -317,6 +317,21 @@ service cloud.firestore {
       );
     }
 
+    function isValidAdminUserPatch(inc, ext) {
+      return isAdmin() &&
+        (!('uid' in ext) || !('uid' in inc) || inc.uid == ext.uid) &&
+        (!('pointsBalance' in inc) || (inc.pointsBalance is number && inc.pointsBalance >= 0 && inc.pointsBalance <= 10000000)) &&
+        (!('vipTier' in inc) || inc.vipTier in ['none', 'vip', 'svip', 'ultimate']) &&
+        (!('frame' in inc) || inc.frame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings']) &&
+        (!('hasCustomStoreFrame' in inc) || inc.hasCustomStoreFrame is bool) &&
+        (!('subscriptionCount' in inc) || (inc.subscriptionCount is number && inc.subscriptionCount >= 0 && inc.subscriptionCount <= 10000)) &&
+        (!('lastSubscribedAt' in inc) || inc.lastSubscribedAt is timestamp) &&
+        (!('photoVerified' in inc) || inc.photoVerified is bool) &&
+        (!('isBanned' in inc) || inc.isBanned is bool) &&
+        (!('chatBanUntil' in inc) || inc.chatBanUntil == null || inc.chatBanUntil is timestamp) &&
+        (!('chatBanReason' in inc) || inc.chatBanReason == null || (inc.chatBanReason is string && inc.chatBanReason.size() <= 300));
+    }
+
     function isValidProfileVisitor(data) {
       return data.keys().hasAll([
         'visitedUserId', 'visitorId', 'visitorName', 'visitorAvatar',
@@ -930,6 +945,9 @@ service cloud.firestore {
             isValidLocationWrite(incoming(), existing())
           ) ||
           (
+            isValidAdminUserPatch(incoming(), existing())
+          ) ||
+          (
             isValidUserProfile(incoming()) &&
             (
               (
@@ -1024,15 +1042,6 @@ service cloud.firestore {
                   'styleType', 'privacySettings', 'linkedAccounts',
                   'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
                   'isCustomLocation', 'lastCustomLocationAt', 'updatedAt'
-                ])
-              ) ||
-              (
-                isAdmin() &&
-                incoming().uid == existing().uid &&
-                incoming().numericId == existing().numericId &&
-                incoming().createdAt == existing().createdAt &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'pointsBalance', 'vipTier', 'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt', 'frame', 'photoVerified', 'isBanned', 'chatBanUntil', 'chatBanReason', 'updatedAt'
                 ])
               ) ||
               (
