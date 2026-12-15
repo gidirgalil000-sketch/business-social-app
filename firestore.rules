@@ -33,13 +33,24 @@ service cloud.firestore {
         request.auth.token.email_verified == true;
     }
 
+    function isNotPermanentlyBanned() {
+      return isAdmin() || (
+        isSignedIn() && (
+          !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isBanned', false) != true
+        )
+      );
+    }
+
     function isNotTempChatBanned() {
       return isAdmin() || (
-        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
-        !('chatBanUntil' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil == null ||
-        !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil is timestamp) ||
-        request.time >= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil
+        isSignedIn() && (
+          !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+          !('chatBanUntil' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil == null ||
+          !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil is timestamp) ||
+          request.time >= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.chatBanUntil
+        )
       );
     }
 
@@ -73,8 +84,10 @@ service cloud.firestore {
       data.keys().hasOnly([
         'uid', 'numericId', 'name', 'avatar', 'frame', 'gender', 'age',
         'countryCode', 'countryFlag', 'countryNameAr', 'city', 'bio',
-        'vipTier', 'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt', 'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
-        'isDiscoverable', 'isBanned', 'chatBanUntil', 'chatBanReason', 'zodiac', 'heightCm', 'relationship', 'interests',
+        'vipTier', 'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt',
+        'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
+        'isDiscoverable', 'isBanned', 'chatBanUntil', 'chatBanReason',
+        'zodiac', 'heightCm', 'relationship', 'interests',
         'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
         'schoolVerified', 'birthDate', 'heightRange', 'annualIncome', 'jobTitle',
         'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor', 'bloodType',
@@ -93,7 +106,7 @@ service cloud.firestore {
       data.frame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings'] &&
       data.gender in ['male', 'female'] &&
       data.age is number && data.age >= 18 && data.age <= 120 &&
-      isValidString(data.countryCode, 2, 4) &&
+      isValidString(data.countryCode, 2, 8) &&
       isValidString(data.countryFlag, 1, 16) &&
       isValidString(data.countryNameAr, 1, 80) &&
       isValidString(data.city, 0, 80) &&
@@ -156,20 +169,99 @@ service cloud.firestore {
       (!('lastCustomLocationAt' in data) || data.lastCustomLocationAt is timestamp);
     }
 
-    function isValidPrivateAccount(data) {
-      return data.keys().hasAll(['uid', 'updatedAt']) &&
+    function isValidNewUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'name', 'gender', 'age', 'createdAt', 'updatedAt'
+      ]) &&
       data.keys().hasOnly([
-        'uid', 'email', 'ownedFrames', 'claimedTaskIds',
-        'monthlyChatPackActive', 'blockedIds', 'friendIds', 'updatedAt'
+        'uid', 'numericId', 'name', 'avatar', 'frame', 'gender', 'age',
+        'countryCode', 'countryFlag', 'countryNameAr', 'city', 'bio',
+        'vipTier', 'vipLevel', 'subscriptionTier',
+        'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt',
+        'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
+        'isDiscoverable', 'isBanned', 'chatBanUntil', 'chatBanReason',
+        'zodiac', 'heightCm', 'relationship', 'interests',
+        'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
+        'schoolVerified', 'birthDate', 'heightRange', 'annualIncome', 'jobTitle',
+        'companyName', 'bodyType', 'appearance', 'hairColor', 'eyeColor', 'bloodType',
+        'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
+        'personalityType', 'personalityTraits', 'styleType', 'privacySettings',
+        'linkedAccounts', 'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
+        'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
+        'isCustomLocation', 'lastCustomLocationAt',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
-      data.updatedAt is timestamp &&
-      isValidOptString(data, 'email', 200) &&
-      isValidOptStringList(data, 'ownedFrames', 20) &&
-      isValidOptStringList(data, 'claimedTaskIds', 50) &&
-      isValidOptBool(data, 'monthlyChatPackActive') &&
-      isValidOptStringList(data, 'blockedIds', 200) &&
-      isValidOptStringList(data, 'friendIds', 500);
+      data.uid == request.auth.uid &&
+      (!('numericId' in data) || (isValidString(data.numericId, 4, 16) && data.numericId.matches('^[0-9]+$'))) &&
+      isValidString(data.name, 1, 60) &&
+      isValidOptString(data, 'avatar', 500) &&
+      (!('frame' in data) || data.frame == 'none') &&
+      data.gender in ['male', 'female'] &&
+      data.age is number && data.age >= 18 && data.age <= 120 &&
+      (!('countryCode' in data) || isValidString(data.countryCode, 2, 8)) &&
+      (!('countryFlag' in data) || isValidString(data.countryFlag, 1, 16)) &&
+      (!('countryNameAr' in data) || isValidString(data.countryNameAr, 1, 80)) &&
+      isValidOptString(data, 'city', 80) &&
+      isValidOptString(data, 'bio', 400) &&
+      (!('vipTier' in data) || data.vipTier == 'none') &&
+      (!('vipLevel' in data) || data.vipLevel == 'none') &&
+      (!('subscriptionTier' in data) || data.subscriptionTier == 'none') &&
+      (!('hasCustomStoreFrame' in data) || data.hasCustomStoreFrame == false) &&
+      (!('subscriptionCount' in data) || data.subscriptionCount == 0) &&
+      !('lastSubscribedAt' in data) &&
+      (!('pointsBalance' in data) || (data.pointsBalance is number && data.pointsBalance >= 0 && data.pointsBalance <= 50)) &&
+      (!('photoVerified' in data) || data.photoVerified == false) &&
+      isValidOptBool(data, 'online') &&
+      isValidOptBool(data, 'isOnline') &&
+      (!('lastActive' in data) || data.lastActive is timestamp) &&
+      (!('lastSeen' in data) || data.lastSeen is timestamp) &&
+      isValidOptBool(data, 'isDiscoverable') &&
+      (!('isBanned' in data) || data.isBanned == false) &&
+      (!('chatBanUntil' in data) || data.chatBanUntil == null) &&
+      (!('chatBanReason' in data) || data.chatBanReason == null) &&
+      data.createdAt == request.time &&
+      data.updatedAt == request.time &&
+      isValidOptString(data, 'zodiac', 30) &&
+      (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 0 && data.heightCm <= 250)) &&
+      isValidOptString(data, 'relationship', 50) &&
+      isValidOptStringList(data, 'interests', 10) &&
+      isValidOptStringList(data, 'photos', 9) &&
+      isValidOptString(data, 'lastActiveLabel', 40) &&
+      isValidOptString(data, 'interestedIn', 30) &&
+      isValidOptString(data, 'statusText', 80) &&
+      isValidOptString(data, 'school', 100) &&
+      isValidOptBool(data, 'schoolVerified') &&
+      isValidOptString(data, 'birthDate', 20) &&
+      isValidOptString(data, 'heightRange', 30) &&
+      isValidOptString(data, 'annualIncome', 40) &&
+      isValidOptString(data, 'jobTitle', 80) &&
+      isValidOptString(data, 'companyName', 80) &&
+      isValidOptString(data, 'bodyType', 50) &&
+      isValidOptString(data, 'appearance', 50) &&
+      isValidOptString(data, 'hairColor', 40) &&
+      isValidOptString(data, 'eyeColor', 40) &&
+      isValidOptString(data, 'bloodType', 10) &&
+      isValidOptString(data, 'childrenStatus', 50) &&
+      isValidOptString(data, 'smoking', 40) &&
+      isValidOptString(data, 'drinking', 40) &&
+      isValidOptString(data, 'diet', 50) &&
+      isValidOptString(data, 'education', 50) &&
+      isValidOptString(data, 'personalityType', 20) &&
+      isValidOptStringList(data, 'personalityTraits', 10) &&
+      isValidOptString(data, 'styleType', 50) &&
+      (!('privacySettings' in data) || data.privacySettings is map) &&
+      (!('linkedAccounts' in data) || data.linkedAccounts is map) &&
+      (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 32)) &&
+      (!('invitesCount' in data) || data.invitesCount == 0) &&
+      !('invitedBy' in data) &&
+      !('usedInviteCode' in data) &&
+      !('lastDailySpinAt' in data) &&
+      (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+      (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+      (!('locationUpdatedAt' in data) || data.locationUpdatedAt is timestamp) &&
+      (!('isCustomLocation' in data) || data.isCustomLocation == false) &&
+      !('lastCustomLocationAt' in data);
     }
 
     function isValidDailySpinUpdate(inc, ext) {
@@ -196,14 +288,15 @@ service cloud.firestore {
 
     function isValidPresenceWrite(inc, ext) {
       return inc.diff(ext).affectedKeys().hasOnly([
-        'isOnline', 'online', 'lastActive', 'lastSeen', 'lastActiveLabel', 'updatedAt'
+        'isOnline', 'online', 'lastActive', 'lastSeen', 'lastActiveLabel', 'statusText', 'updatedAt'
       ]) &&
         inc.updatedAt == request.time &&
         (!('isOnline' in inc) || inc.isOnline is bool) &&
         (!('online' in inc) || inc.online is bool) &&
         (!('lastActive' in inc) || (inc.lastActive is timestamp && inc.lastActive == request.time)) &&
         (!('lastSeen' in inc) || (inc.lastSeen is timestamp && inc.lastSeen == request.time)) &&
-        isValidOptString(inc, 'lastActiveLabel', 40);
+        isValidOptString(inc, 'lastActiveLabel', 40) &&
+        isValidOptString(inc, 'statusText', 80);
     }
 
     function isValidPointsSpendWrite(inc, ext) {
@@ -234,7 +327,7 @@ service cloud.firestore {
         inc.longitude >= -180 &&
         inc.longitude <= 180 &&
         (!('city' in inc.diff(ext).affectedKeys()) || isValidString(inc.city, 0, 80)) &&
-        (!('countryCode' in inc.diff(ext).affectedKeys()) || isValidString(inc.countryCode, 2, 4)) &&
+        (!('countryCode' in inc.diff(ext).affectedKeys()) || isValidString(inc.countryCode, 2, 8)) &&
         (!('countryNameAr' in inc.diff(ext).affectedKeys()) || isValidString(inc.countryNameAr, 1, 80)) &&
         (!('countryFlag' in inc.diff(ext).affectedKeys()) || isValidString(inc.countryFlag, 1, 16)) &&
         (
@@ -317,641 +410,108 @@ service cloud.firestore {
       );
     }
 
-    function isValidAdminUserPatch(inc, ext) {
-      return isAdmin() &&
-        (!('uid' in ext) || !('uid' in inc) || inc.uid == ext.uid) &&
-        (!('pointsBalance' in inc) || (inc.pointsBalance is number && inc.pointsBalance >= 0 && inc.pointsBalance <= 10000000)) &&
-        (!('vipTier' in inc) || inc.vipTier in ['none', 'vip', 'svip', 'ultimate']) &&
+    function isValidOwnerSubscriptionWrite(inc, ext) {
+      return inc.diff(ext).affectedKeys().hasOnly([
+        'vipTier', 'frame', 'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt', 'updatedAt'
+      ]) &&
+        inc.updatedAt == request.time &&
         (!('frame' in inc) || inc.frame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings']) &&
-        (!('hasCustomStoreFrame' in inc) || inc.hasCustomStoreFrame is bool) &&
-        (!('subscriptionCount' in inc) || (inc.subscriptionCount is number && inc.subscriptionCount >= 0 && inc.subscriptionCount <= 10000)) &&
-        (!('lastSubscribedAt' in inc) || inc.lastSubscribedAt is timestamp) &&
-        (!('photoVerified' in inc) || inc.photoVerified is bool) &&
-        (!('isBanned' in inc) || inc.isBanned is bool) &&
-        (!('chatBanUntil' in inc) || inc.chatBanUntil == null || inc.chatBanUntil is timestamp) &&
-        (!('chatBanReason' in inc) || inc.chatBanReason == null || (inc.chatBanReason is string && inc.chatBanReason.size() <= 300));
+        isValidOptBool(inc, 'hasCustomStoreFrame') &&
+        isValidSubscriptionUpdate(inc, ext);
     }
 
-    function isValidProfileVisitor(data) {
-      return data.keys().hasAll([
-        'visitedUserId', 'visitorId', 'visitorName', 'visitorAvatar',
-        'visitorFrame', 'visitorGender', 'visitorAge', 'visitorCountryCode',
-        'visitorCountryFlag', 'visitorCity', 'visitorVipTier', 'visitedAt'
+    function isValidOwnerProfileBasicPatch(inc, ext) {
+      return inc.diff(ext).affectedKeys().hasOnly([
+        'name', 'avatar', 'photos', 'gender', 'age', 'bio', 'city',
+        'countryCode', 'countryFlag', 'countryNameAr',
+        'statusText', 'lastActiveLabel', 'online', 'isOnline', 'lastActive', 'lastSeen',
+        'frame', 'hasCustomStoreFrame', 'pointsBalance',
+        'latitude', 'longitude', 'locationUpdatedAt', 'isCustomLocation', 'lastCustomLocationAt',
+        'zodiac', 'heightCm', 'relationship', 'interests', 'interestedIn', 'school',
+        'birthDate', 'heightRange', 'annualIncome', 'jobTitle', 'companyName',
+        'bodyType', 'appearance', 'hairColor', 'eyeColor', 'bloodType',
+        'childrenStatus', 'smoking', 'drinking', 'diet', 'education',
+        'personalityType', 'personalityTraits', 'styleType',
+        'privacySettings', 'linkedAccounts', 'isDiscoverable', 'updatedAt'
       ]) &&
-      data.keys().hasOnly([
-        'visitedUserId', 'visitorId', 'visitorName', 'visitorAvatar',
-        'visitorFrame', 'visitorGender', 'visitorAge', 'visitorCountryCode',
-        'visitorCountryFlag', 'visitorCity', 'visitorVipTier', 'visitedAt'
-      ]) &&
-      isValidId(data.visitedUserId) &&
-      isValidId(data.visitorId) &&
-      data.visitedUserId != data.visitorId &&
-      isValidString(data.visitorName, 1, 60) &&
-      isValidString(data.visitorAvatar, 0, 500) &&
-      data.visitorFrame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings'] &&
-      data.visitorGender in ['male', 'female'] &&
-      data.visitorAge is number && data.visitorAge >= 18 && data.visitorAge <= 120 &&
-      isValidString(data.visitorCountryCode, 2, 4) &&
-      isValidString(data.visitorCountryFlag, 1, 16) &&
-      isValidString(data.visitorCity, 0, 80) &&
-      data.visitorVipTier in ['none', 'vip', 'svip', 'ultimate'] &&
-      data.visitedAt is timestamp;
+        inc.updatedAt == request.time &&
+        (!('name' in inc) || isValidString(inc.name, 1, 60)) &&
+        isValidOptString(inc, 'avatar', 500) &&
+        isValidOptStringList(inc, 'photos', 9) &&
+        (!('gender' in inc) || inc.gender in ['male', 'female']) &&
+        (!('age' in inc) || (inc.age is number && inc.age >= 18 && inc.age <= 120)) &&
+        isValidOptString(inc, 'bio', 400) &&
+        isValidOptString(inc, 'city', 80) &&
+        (!('countryCode' in inc) || isValidString(inc.countryCode, 2, 8)) &&
+        (!('countryFlag' in inc) || isValidString(inc.countryFlag, 1, 16)) &&
+        (!('countryNameAr' in inc) || isValidString(inc.countryNameAr, 1, 80)) &&
+        isValidOptString(inc, 'statusText', 80) &&
+        isValidOptString(inc, 'lastActiveLabel', 40) &&
+        isValidOptBool(inc, 'online') &&
+        isValidOptBool(inc, 'isOnline') &&
+        (!('lastActive' in inc) || inc.lastActive is timestamp) &&
+        (!('lastSeen' in inc) || inc.lastSeen is timestamp) &&
+        (!('frame' in inc) || inc.frame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings']) &&
+        isValidOptBool(inc, 'hasCustomStoreFrame') &&
+        (!('pointsBalance' in inc) || (inc.pointsBalance is number && inc.pointsBalance >= 0 && inc.pointsBalance <= 10000000)) &&
+        (!('latitude' in inc) || (inc.latitude is number && inc.latitude >= -90 && inc.latitude <= 90)) &&
+        (!('longitude' in inc) || (inc.longitude is number && inc.longitude >= -180 && inc.longitude <= 180)) &&
+        (!('locationUpdatedAt' in inc) || inc.locationUpdatedAt is timestamp) &&
+        isValidOptBool(inc, 'isCustomLocation') &&
+        (!('lastCustomLocationAt' in inc) || inc.lastCustomLocationAt is timestamp) &&
+        isValidOptString(inc, 'zodiac', 30) &&
+        (!('heightCm' in inc) || (inc.heightCm is number && inc.heightCm >= 0 && inc.heightCm <= 250)) &&
+        isValidOptString(inc, 'relationship', 50) &&
+        isValidOptStringList(inc, 'interests', 10) &&
+        isValidOptString(inc, 'interestedIn', 30) &&
+        isValidOptString(inc, 'school', 100) &&
+        isValidOptString(inc, 'birthDate', 20) &&
+        isValidOptString(inc, 'heightRange', 30) &&
+        isValidOptString(inc, 'annualIncome', 40) &&
+        isValidOptString(inc, 'jobTitle', 80) &&
+        isValidOptString(inc, 'companyName', 80) &&
+        isValidOptString(inc, 'bodyType', 50) &&
+        isValidOptString(inc, 'appearance', 50) &&
+        isValidOptString(inc, 'hairColor', 40) &&
+        isValidOptString(inc, 'eyeColor', 40) &&
+        isValidOptString(inc, 'bloodType', 10) &&
+        isValidOptString(inc, 'childrenStatus', 50) &&
+        isValidOptString(inc, 'smoking', 40) &&
+        isValidOptString(inc, 'drinking', 40) &&
+        isValidOptString(inc, 'diet', 50) &&
+        isValidOptString(inc, 'education', 50) &&
+        isValidOptString(inc, 'personalityType', 20) &&
+        isValidOptStringList(inc, 'personalityTraits', 10) &&
+        isValidOptString(inc, 'styleType', 50) &&
+        (!('privacySettings' in inc) || inc.privacySettings is map) &&
+        (!('linkedAccounts' in inc) || inc.linkedAccounts is map) &&
+        isValidOptBool(inc, 'isDiscoverable');
     }
 
-    function isValidChatThread(data) {
-      return data.keys().hasAll([
-        'participantIds', 'lastMessagePreview', 'lastMessageType',
-        'lastSenderId', 'createdAt', 'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'participantIds', 'lastMessagePreview', 'lastMessageType',
-        'lastSenderId', 'lastMessageStatus', 'isTyping', 'createdAt', 'updatedAt'
-      ]) &&
-      data.participantIds is list &&
-      data.participantIds.size() == 2 &&
-      isValidId(data.participantIds[0]) &&
-      isValidId(data.participantIds[1]) &&
-      data.participantIds[0] != data.participantIds[1] &&
-      isValidString(data.lastMessagePreview, 0, 300) &&
-      data.lastMessageType in ['text', 'voice', 'video', 'gift', 'image', 'ai-song', 'system'] &&
-      isValidId(data.lastSenderId) &&
-      (!('lastMessageStatus' in data) || data.lastMessageStatus in ['sent', 'delivered', 'read']) &&
-      (!('isTyping' in data) || (data.isTyping is map && data.isTyping.keys().hasOnly(data.participantIds))) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function canUpdateOwnTypingKey(incomingData, existingData) {
-      return incomingData.isTyping is map &&
-        incomingData.isTyping.keys().hasOnly(existingData.participantIds) &&
-        (request.auth.uid in incomingData.isTyping) &&
-        incomingData.isTyping[request.auth.uid] is bool &&
-        (
-          !('isTyping' in existingData)
-            ? incomingData.isTyping.keys().hasOnly([request.auth.uid])
-            : incomingData.isTyping.diff(existingData.isTyping).affectedKeys().hasOnly([request.auth.uid])
-        );
-    }
-
-    function isValidReplyTo(reply) {
-      return reply is map &&
-        reply.keys().hasAll(['messageId', 'senderId', 'senderName', 'type', 'previewText']) &&
-        reply.keys().hasOnly(['messageId', 'senderId', 'senderName', 'type', 'previewText']) &&
-        isValidId(reply.messageId) &&
-        isValidId(reply.senderId) &&
-        isValidString(reply.senderName, 1, 60) &&
-        reply.type in ['text', 'voice', 'image', 'video', 'gift', 'ai-song', 'system'] &&
-        isValidString(reply.previewText, 0, 200);
-    }
-
-    function isValidChatMessage(data) {
-      return data.keys().hasAll(['senderId', 'type', 'createdAt']) &&
-      data.keys().hasOnly([
-        'senderId', 'type', 'text', 'voiceDurationSec', 'voiceUrl', 'imageUrl', 'videoUrl',
-        'giftId', 'giftName', 'giftCost', 'songTitle', 'status', 'reactions', 'replyTo', 'createdAt'
-      ]) &&
-      isValidId(data.senderId) &&
-      data.type in ['text', 'voice', 'image', 'video', 'gift', 'ai-song', 'system'] &&
-      data.createdAt is timestamp &&
-      isValidOptString(data, 'text', 1000) &&
-      (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
-      isValidOptString(data, 'voiceUrl', 500000) &&
-      isValidOptString(data, 'imageUrl', 500) &&
-      isValidOptString(data, 'videoUrl', 500000) &&
-      isValidOptString(data, 'giftId', 64) &&
-      isValidOptString(data, 'giftName', 100) &&
-      (!('giftCost' in data) || (data.giftCost is number && data.giftCost >= 0 && data.giftCost <= 100000)) &&
-      isValidOptString(data, 'songTitle', 120) &&
-      (!('status' in data) || data.status in ['sent', 'delivered', 'read']) &&
-      (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 10)) &&
-      (!('replyTo' in data) || isValidReplyTo(data.replyTo));
-    }
-
-    function isValidGroup(data) {
-      return data.keys().hasAll([
-        'name', 'avatar', 'regionHeader', 'distanceKm', 'memberCount',
-        'maxMembers', 'description', 'creatorId', 'isPublic', 'createdAt', 'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'name', 'avatar', 'regionHeader', 'distanceKm', 'memberCount',
-        'maxMembers', 'description', 'creatorId', 'isPublic', 'adminIds', 'memberIds', 'bannedIds',
-        'createdAt', 'updatedAt'
-      ]) &&
-      isValidString(data.name, 1, 80) &&
-      isValidString(data.avatar, 0, 500) &&
-      isValidString(data.regionHeader, 1, 100) &&
-      data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 20000 &&
-      data.memberCount is number && data.memberCount >= 1 && data.memberCount <= data.maxMembers &&
-      data.maxMembers is number && data.maxMembers >= 2 && data.maxMembers <= 500 &&
-      isValidString(data.description, 0, 400) &&
-      isValidId(data.creatorId) &&
-      data.isPublic is bool &&
-      (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 20)) &&
-      (!('memberIds' in data) || (data.memberIds is list && data.memberIds.size() <= 50)) &&
-      isValidOptStringList(data, 'bannedIds', 200) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidGroupMember(data) {
-      return data.keys().hasAll(['userId', 'joinedAt']) &&
-      data.keys().hasOnly(['userId', 'joinedAt']) &&
-      isValidId(data.userId) &&
-      data.joinedAt is timestamp;
-    }
-
-    function isValidGroupMessage(data) {
-      return data.keys().hasAll(['senderId', 'senderName', 'senderAvatar', 'createdAt']) &&
-      data.keys().hasOnly([
-        'senderId', 'senderName', 'senderAvatar', 'type', 'text',
-        'imageUrl', 'videoUrl', 'voiceUrl', 'voiceDurationSec',
-        'giftId', 'giftName', 'giftCost', 'recipientId', 'recipientName',
-        'replyTo', 'createdAt'
-      ]) &&
-      isValidId(data.senderId) &&
-      isValidString(data.senderName, 1, 60) &&
-      isValidString(data.senderAvatar, 0, 500) &&
-      (!('type' in data) || data.type in ['text', 'image', 'video', 'voice', 'gift']) &&
-      isValidOptString(data, 'text', 500) &&
-      isValidOptString(data, 'imageUrl', 500000) &&
-      isValidOptString(data, 'videoUrl', 500000) &&
-      isValidOptString(data, 'voiceUrl', 500000) &&
-      (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
-      isValidOptString(data, 'giftId', 64) &&
-      isValidOptString(data, 'giftName', 100) &&
-      (!('giftCost' in data) || (data.giftCost is number && data.giftCost >= 0 && data.giftCost <= 100000)) &&
-      isValidOptString(data, 'recipientId', 128) &&
-      isValidOptString(data, 'recipientName', 60) &&
-      (!('replyTo' in data) || isValidReplyTo(data.replyTo)) &&
-      data.createdAt is timestamp;
-    }
-
-    function isValidLike(data) {
-      return data.keys().hasAll(['fromUserId', 'toUserId', 'type', 'createdAt']) &&
-      data.keys().hasOnly(['fromUserId', 'toUserId', 'type', 'createdAt']) &&
-      isValidId(data.fromUserId) &&
-      isValidId(data.toUserId) &&
-      data.fromUserId != data.toUserId &&
-      data.type in ['like', 'match'] &&
-      data.createdAt is timestamp;
-    }
-
-    function isValidGiftTx(data) {
-      return data.keys().hasAll([
-        'senderId', 'senderName', 'receiverId', 'receiverName',
-        'giftId', 'giftName', 'cost', 'isPublic', 'createdAt'
-      ]) &&
-      data.keys().hasOnly([
-        'senderId', 'senderName', 'senderAvatar', 'senderFrame',
-        'senderCountryCode', 'senderCountryFlag', 'senderVipTier',
-        'receiverId', 'receiverName', 'giftId', 'giftName', 'cost',
-        'isPublic', 'createdAt'
-      ]) &&
-      isValidId(data.senderId) &&
-      isValidString(data.senderName, 1, 60) &&
-      isValidOptString(data, 'senderAvatar', 500) &&
-      isValidOptString(data, 'senderFrame', 40) &&
-      isValidOptString(data, 'senderCountryCode', 4) &&
-      isValidOptString(data, 'senderCountryFlag', 16) &&
-      isValidOptString(data, 'senderVipTier', 20) &&
-      isValidId(data.receiverId) &&
-      isValidString(data.receiverName, 1, 60) &&
-      isValidString(data.giftId, 1, 64) &&
-      isValidString(data.giftName, 1, 80) &&
-      data.cost is number && data.cost >= 1 && data.cost <= 100000 &&
-      data.isPublic is bool &&
-      data.createdAt is timestamp;
-    }
-
-    function isValidReport(data) {
-      return data.keys().hasAll([
-        'reporterId', 'reporterName', 'reportedUserId', 'reportedUserName',
-        'reason', 'status', 'createdAt'
-      ]) &&
-      data.keys().hasOnly([
-        'reporterId', 'reporterName', 'reportedUserId', 'reportedUserName',
-        'reportedUserAvatar', 'reason', 'chatEvidence', 'chatEvidenceCount',
-        'status', 'ticketType', 'supportThreadUid', 'adminReply', 'repliedAt', 'createdAt'
-      ]) &&
-      isValidId(data.reporterId) &&
-      isValidString(data.reporterName, 1, 60) &&
-      isValidId(data.reportedUserId) &&
-      isValidString(data.reportedUserName, 1, 60) &&
-      isValidOptString(data, 'reportedUserAvatar', 500) &&
-      isValidString(data.reason, 1, 1000) &&
-      isValidOptString(data, 'chatEvidence', 12000) &&
-      (!('chatEvidenceCount' in data) || (
-        data.chatEvidenceCount is int &&
-        data.chatEvidenceCount >= 0 &&
-        data.chatEvidenceCount <= 10
-      )) &&
-      data.status in ['new', 'resolved', 'dismissed'] &&
-      (!('ticketType' in data) || data.ticketType in ['abuse', 'support']) &&
-      (!('supportThreadUid' in data) || isValidId(data.supportThreadUid)) &&
-      isValidOptString(data, 'adminReply', 1000) &&
-      (!('repliedAt' in data) || data.repliedAt is timestamp) &&
-      data.createdAt is timestamp;
-    }
-
-    function isValidSupportThread(data) {
-      return data.keys().hasAll([
-        'uid', 'userName', 'userAvatar', 'lastUserMessageText',
-        'lastUserMessageAt', 'status', 'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'uid', 'userName', 'userAvatar', 'lastUserMessageText',
-        'lastUserMessageAt', 'lastAdminReplyText', 'lastAdminReplyAt',
-        'status', 'unreadCount', 'isRead', 'userLastReadAt', 'updatedAt'
-      ]) &&
-      isValidId(data.uid) &&
-      isValidString(data.userName, 1, 60) &&
-      isValidString(data.userAvatar, 0, 500) &&
-      isValidString(data.lastUserMessageText, 0, 300) &&
-      data.lastUserMessageAt is timestamp &&
-      isValidOptString(data, 'lastAdminReplyText', 300) &&
-      (!('lastAdminReplyAt' in data) || data.lastAdminReplyAt is timestamp) &&
-      data.status in ['waiting_admin', 'replied'] &&
-      (!('unreadCount' in data) || (data.unreadCount is int && data.unreadCount >= 0 && data.unreadCount <= 999)) &&
-      isValidOptBool(data, 'isRead') &&
-      (!('userLastReadAt' in data) || data.userLastReadAt is timestamp) &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidSupportMessage(data) {
-      return data.keys().hasAll([
-        'senderId', 'senderRole', 'type', 'createdAt'
-      ]) &&
-      data.keys().hasOnly([
-        'senderId', 'senderRole', 'type', 'text', 'voiceDurationSec',
-        'voiceUrl', 'imageUrl', 'videoUrl', 'replyTo', 'status', 'createdAt'
-      ]) &&
-      isValidId(data.senderId) &&
-      data.senderRole in ['user', 'admin'] &&
-      data.type in ['text', 'voice', 'image', 'video'] &&
-      data.createdAt is timestamp &&
-      isValidOptString(data, 'text', 1000) &&
-      (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
-      isValidOptString(data, 'voiceUrl', 500000) &&
-      isValidOptString(data, 'imageUrl', 500) &&
-      isValidOptString(data, 'videoUrl', 500000) &&
-      (!('replyTo' in data) || isValidReplyTo(data.replyTo)) &&
-      (!('status' in data) || data.status in ['sent', 'delivered', 'read']);
-    }
-
-    function canUserSendSupportMessage(userId) {
-      return !exists(/databases/$(database)/documents/supportThreads/$(userId)) ||
-        get(/databases/$(database)/documents/supportThreads/$(userId)).data.status != 'waiting_admin' ||
-        request.time >= get(/databases/$(database)/documents/supportThreads/$(userId)).data.lastUserMessageAt + duration.value(12, 'h');
-    }
-
-    function isValidSupportAnnouncement(data) {
-      return data.keys().hasAll([
-        'message', 'senderName', 'isActive', 'createdBy', 'createdAt'
-      ]) &&
-      data.keys().hasOnly([
-        'title', 'message', 'senderName', 'isActive', 'createdBy', 'createdAt'
-      ]) &&
-      isValidOptString(data, 'title', 100) &&
-      isValidString(data.message, 1, 1000) &&
-      isValidString(data.senderName, 1, 40) &&
-      data.isActive is bool &&
-      isValidId(data.createdBy) &&
-      data.createdAt is timestamp;
-    }
-
-    function superstarTierMinCost(tier) {
-      return tier == 1 ? 500 : (tier == 2 ? 250 : 100);
-    }
-
-    function isValidSuperstarSeat(data) {
-      return data.keys().hasAll([
-        'seatId', 'tier', 'slotIndex', 'userId', 'name', 'avatar',
-        'countryCode', 'countryFlag', 'vipTier', 'frame', 'cost', 'bookedAt', 'expiresAt'
-      ]) &&
-      data.keys().hasOnly([
-        'seatId', 'tier', 'slotIndex', 'userId', 'name', 'avatar',
-        'countryCode', 'countryFlag', 'vipTier', 'frame', 'cost', 'bookedAt', 'expiresAt',
-        'movedFromSeatId'
-      ]) &&
-      isValidId(data.seatId) &&
-      data.tier in [1, 2, 3] &&
-      data.slotIndex is number &&
-      (
-        (data.tier == 1 && data.slotIndex == 0) ||
-        (data.tier == 2 && data.slotIndex >= 0 && data.slotIndex <= 1) ||
-        (data.tier == 3 && data.slotIndex >= 0 && data.slotIndex <= 14)
-      ) &&
-      data.seatId == ('tier' + string(data.tier) + '_' + string(data.slotIndex)) &&
-      isValidId(data.userId) &&
-      isValidString(data.name, 1, 60) &&
-      isValidString(data.avatar, 0, 500) &&
-      isValidString(data.countryCode, 2, 4) &&
-      isValidString(data.countryFlag, 1, 16) &&
-      data.vipTier in ['none', 'vip', 'svip', 'ultimate'] &&
-      data.frame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings'] &&
-      data.cost is number && data.cost >= 1 && data.cost <= 1000000 &&
-      data.bookedAt is timestamp &&
-      data.expiresAt is timestamp &&
-      data.expiresAt > data.bookedAt &&
-      isValidOptString(data, 'movedFromSeatId', 32);
-    }
-
-    function isSuperstarSeatExpired(seatData) {
-      return !('expiresAt' in seatData) || !(seatData.expiresAt is timestamp) || seatData.expiresAt <= request.time;
-    }
-
-    function isValidSuperstarClaim(seatId) {
-      return incoming().seatId == seatId &&
-        incoming().userId == request.auth.uid &&
-        !('movedFromSeatId' in incoming()) &&
-        incoming().bookedAt == request.time &&
-        incoming().expiresAt > request.time + duration.value(5, 'd') &&
-        incoming().expiresAt <= request.time + duration.value(9, 'd') &&
-        incoming().cost >= superstarTierMinCost(incoming().tier) &&
-        (
-          resource == null ||
-          isSuperstarSeatExpired(existing()) ||
-          existing().userId == request.auth.uid ||
-          incoming().cost >= existing().cost + 50
-        );
-    }
-
-    function isValidSuperstarDemotion(seatId) {
-      return incoming().seatId == seatId &&
-        incoming().userId != request.auth.uid &&
-        'movedFromSeatId' in incoming() &&
-        isValidId(incoming().movedFromSeatId) &&
-        incoming().movedFromSeatId != seatId &&
-        (
-          resource == null ||
-          isSuperstarSeatExpired(existing()) ||
-          existing().userId == request.auth.uid
-        ) &&
-        exists(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)) &&
-        get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.userId == incoming().userId &&
-        get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.bookedAt == incoming().bookedAt &&
-        (
-          (
-            !('expiresAt' in get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data) &&
-            incoming().expiresAt <= get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.bookedAt + duration.value(7, 'd')
-          ) ||
-          get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.expiresAt == incoming().expiresAt
-        ) &&
-        get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.cost == incoming().cost &&
-        get(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.tier <= incoming().tier &&
-        existsAfter(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)) &&
-        getAfter(/databases/$(database)/documents/superstarSeats/$(incoming().movedFromSeatId)).data.userId == request.auth.uid;
-    }
-
-    function isValidCall(data) {
-      return data.keys().hasAll([
-        'callerId', 'receiverId', 'roomID', 'type', 'status', 'createdAt', 'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'callerId', 'callerName', 'callerAvatar', 'callerCountryCode', 'callerCountryFlag',
-        'receiverId', 'receiverName', 'receiverAvatar',
-        'roomID', 'type', 'status', 'createdAt', 'updatedAt'
-      ]) &&
-      isValidId(data.callerId) &&
-      isValidId(data.receiverId) &&
-      data.callerId != data.receiverId &&
-      isValidId(data.roomID) &&
-      data.type in ['voice', 'video'] &&
-      data.status in ['ringing', 'accepted', 'rejected', 'ended', 'missed'] &&
-      isValidOptString(data, 'callerName', 60) &&
-      isValidOptString(data, 'callerAvatar', 500) &&
-      isValidOptString(data, 'callerCountryCode', 4) &&
-      isValidOptString(data, 'callerCountryFlag', 16) &&
-      isValidOptString(data, 'receiverName', 60) &&
-      isValidOptString(data, 'receiverAvatar', 500) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidVoiceRoom(data) {
-      return data.keys().hasAll([
-        'name', 'avatar', 'hostId', 'hostName', 'regionTitle',
-        'countryCode', 'countryFlag', 'topicTag', 'activeCount',
-        'isPublic', 'seats', 'createdAt', 'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'name', 'avatar', 'hostId', 'hostName', 'regionTitle',
-        'countryCode', 'countryFlag', 'topicTag', 'activeCount',
-        'isHot', 'isPublic', 'followerIds', 'participantIds', 'kickedUserIds',
-        'seats', 'createdAt', 'updatedAt'
-      ]) &&
-      isValidString(data.name, 1, 80) &&
-      isValidString(data.avatar, 0, 500) &&
-      isValidId(data.hostId) &&
-      isValidString(data.hostName, 1, 60) &&
-      isValidString(data.regionTitle, 1, 100) &&
-      isValidString(data.countryCode, 2, 4) &&
-      isValidString(data.countryFlag, 1, 16) &&
-      isValidString(data.topicTag, 0, 40) &&
-      data.activeCount is number && data.activeCount >= 0 && data.activeCount <= 500 &&
-      isValidOptBool(data, 'isHot') &&
-      data.isPublic is bool &&
-      isValidOptStringList(data, 'followerIds', 500) &&
-      isValidOptStringList(data, 'participantIds', 200) &&
-      isValidOptStringList(data, 'kickedUserIds', 200) &&
-      data.seats is list && data.seats.size() >= 6 && data.seats.size() <= 10 && data.seats[0] is map &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidVoiceRoomMessage(data) {
-      return data.keys().hasAll(['senderId', 'sender', 'text', 'createdAt']) &&
-      data.keys().hasOnly([
-        'senderId', 'sender', 'text', 'type',
-        'giftId', 'giftName', 'giftCost', 'recipientId', 'recipientName',
-        'createdAt'
-      ]) &&
-      isValidId(data.senderId) &&
-      isValidString(data.sender, 1, 60) &&
-      isValidString(data.text, 1, 500) &&
-      (!('type' in data) || data.type in ['text', 'gift', 'system']) &&
-      isValidOptString(data, 'giftId', 64) &&
-      isValidOptString(data, 'giftName', 100) &&
-      (!('giftCost' in data) || (data.giftCost is number && data.giftCost >= 0 && data.giftCost <= 100000)) &&
-      isValidOptString(data, 'recipientId', 128) &&
-      isValidOptString(data, 'recipientName', 60) &&
-      data.createdAt is timestamp;
-    }
-
-    function isValidBottleUserState(data, userId) {
-      return data.keys().hasAll([
-        'uid', 'dayKey', 'sentCount', 'caughtCount', 'genderPreference', 'seenBottleIds', 'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'uid', 'dayKey', 'sentCount', 'caughtCount', 'genderPreference', 'seenBottleIds', 'updatedAt'
-      ]) &&
-      isValidId(data.uid) &&
-      data.uid == userId &&
-      isValidString(data.dayKey, 8, 16) &&
-      data.sentCount is number && data.sentCount >= 0 && data.sentCount <= 10 &&
-      data.caughtCount is number && data.caughtCount >= 0 && data.caughtCount <= 20 &&
-      data.genderPreference in ['any', 'male', 'female'] &&
-      (
-        data.genderPreference == 'any' ||
-        get(/databases/$(database)/documents/users/$(userId)).data.vipTier in ['vip', 'svip', 'ultimate']
-      ) &&
-      data.seenBottleIds is list &&
-      data.seenBottleIds.size() <= 100 &&
-      (data.seenBottleIds.size() == 0 || data.seenBottleIds[0] is string) &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidDriftBottle(data) {
-      return data.keys().hasAll([
-        'bottleId', 'authorId', 'authorName', 'authorAvatar', 'authorFrame',
-        'authorGender', 'authorAge', 'authorCountryCode', 'authorCountryFlag',
-        'authorCity', 'authorVipTier', 'message', 'themeColor', 'status',
-        'createdAt', 'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'bottleId', 'authorId', 'authorName', 'authorAvatar', 'authorFrame',
-        'authorGender', 'authorAge', 'authorCountryCode', 'authorCountryFlag',
-        'authorCity', 'authorVipTier', 'message', 'themeColor', 'status',
-        'keptById', 'keptByName', 'keptByAvatar', 'keptAt', 'createdAt', 'updatedAt'
-      ]) &&
-      isValidId(data.bottleId) &&
-      isValidId(data.authorId) &&
-      isValidString(data.authorName, 1, 60) &&
-      isValidString(data.authorAvatar, 0, 500) &&
-      data.authorFrame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings'] &&
-      data.authorGender in ['male', 'female'] &&
-      data.authorAge is number && data.authorAge >= 18 && data.authorAge <= 120 &&
-      isValidString(data.authorCountryCode, 2, 4) &&
-      isValidString(data.authorCountryFlag, 1, 16) &&
-      isValidString(data.authorCity, 0, 80) &&
-      data.authorVipTier in ['none', 'vip', 'svip', 'ultimate'] &&
-      isValidString(data.message, 1, 500) &&
-      data.themeColor in ['ocean-teal', 'sunset-coral', 'amber-sand', 'lavender-twilight', 'mint-breeze'] &&
-      data.status in ['floating', 'kept', 'lost'] &&
-      (!('keptById' in data) || (isValidId(data.keptById) && data.keptById != data.authorId)) &&
-      (!('keptByName' in data) || isValidString(data.keptByName, 1, 60)) &&
-      isValidOptString(data, 'keptByAvatar', 500) &&
-      (!('keptAt' in data) || data.keptAt is timestamp) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidBottleChat(data) {
-      return data.keys().hasAll([
-        'chatId', 'bottleId', 'bottleMessage', 'bottleThemeColor', 'bottleCreatedAt',
-        'authorId', 'authorName', 'authorAvatar', 'authorFrame', 'authorGender',
-        'authorAge', 'authorCountryCode', 'authorCountryFlag', 'authorVipTier',
-        'catcherId', 'catcherName', 'catcherAvatar', 'catcherFrame', 'catcherGender',
-        'catcherAge', 'catcherCountryCode', 'catcherCountryFlag', 'catcherVipTier',
-        'participantIds', 'lastMessagePreview', 'lastSenderId', 'createdAt', 'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'chatId', 'bottleId', 'bottleMessage', 'bottleThemeColor', 'bottleCreatedAt',
-        'authorId', 'authorName', 'authorAvatar', 'authorFrame', 'authorGender',
-        'authorAge', 'authorCountryCode', 'authorCountryFlag', 'authorVipTier',
-        'catcherId', 'catcherName', 'catcherAvatar', 'catcherFrame', 'catcherGender',
-        'catcherAge', 'catcherCountryCode', 'catcherCountryFlag', 'catcherVipTier',
-        'participantIds', 'lastMessagePreview', 'lastSenderId', 'isRead', 'readByIds',
-        'createdAt', 'updatedAt'
-      ]) &&
-      isValidId(data.chatId) &&
-      isValidId(data.bottleId) &&
-      isValidString(data.bottleMessage, 1, 500) &&
-      data.bottleThemeColor in ['ocean-teal', 'sunset-coral', 'amber-sand', 'lavender-twilight', 'mint-breeze'] &&
-      data.bottleCreatedAt is timestamp &&
-      isValidId(data.authorId) &&
-      isValidString(data.authorName, 1, 60) &&
-      isValidString(data.authorAvatar, 0, 500) &&
-      data.authorFrame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings'] &&
-      data.authorGender in ['male', 'female'] &&
-      data.authorAge is number && data.authorAge >= 18 && data.authorAge <= 120 &&
-      isValidString(data.authorCountryCode, 2, 4) &&
-      isValidString(data.authorCountryFlag, 1, 16) &&
-      data.authorVipTier in ['none', 'vip', 'svip', 'ultimate'] &&
-      isValidId(data.catcherId) &&
-      data.catcherId != data.authorId &&
-      isValidString(data.catcherName, 1, 60) &&
-      isValidString(data.catcherAvatar, 0, 500) &&
-      data.catcherFrame in ['none', 'gold-crown', 'pink-rose', 'royal-diamond', 'emerald-glow', 'flame-vip', 'royal-galaxy', 'vip-wings', 'svip-wings', 'ultimate-wings'] &&
-      data.catcherGender in ['male', 'female'] &&
-      data.catcherAge is number && data.catcherAge >= 18 && data.catcherAge <= 120 &&
-      isValidString(data.catcherCountryCode, 2, 4) &&
-      isValidString(data.catcherCountryFlag, 1, 16) &&
-      data.catcherVipTier in ['none', 'vip', 'svip', 'ultimate'] &&
-      data.participantIds is list &&
-      data.participantIds.size() == 2 &&
-      isValidId(data.participantIds[0]) &&
-      isValidId(data.participantIds[1]) &&
-      data.participantIds[0] != data.participantIds[1] &&
-      data.authorId in data.participantIds &&
-      data.catcherId in data.participantIds &&
-      isValidString(data.lastMessagePreview, 0, 300) &&
-      isValidId(data.lastSenderId) &&
-      isValidOptBool(data, 'isRead') &&
-      isValidOptStringList(data, 'readByIds', 2) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidBottleChatMessage(data) {
-      return data.keys().hasAll(['senderId', 'senderName', 'text', 'createdAt']) &&
-      data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt']) &&
-      isValidId(data.senderId) &&
-      isValidString(data.senderName, 1, 60) &&
-      isValidString(data.text, 1, 1000) &&
-      data.createdAt is timestamp;
-    }
-
-    // 1. Public User Profiles (No PII; PII lives in /users/{userId}/private/*)
+    // 1. Users Collection & Subcollections
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.isDiscoverable == true);
-      allow create: if isOwner(userId) &&
-        isValidId(userId) &&
-        isValidUserProfile(incoming()) &&
-        incoming().uid == request.auth.uid &&
-        incoming().pointsBalance == 0 &&
-        (!('subscriptionCount' in incoming()) || incoming().subscriptionCount == 0) &&
-        !('lastSubscribedAt' in incoming()) &&
-        (!('invitesCount' in incoming()) || incoming().invitesCount == 0) &&
-        !('invitedBy' in incoming()) &&
-        !('usedInviteCode' in incoming()) &&
-        !('lastDailySpinAt' in incoming()) &&
-        !('lastCustomLocationAt' in incoming()) &&
-        (!('isCustomLocation' in incoming()) || incoming().isCustomLocation == false) &&
-        (!('isBanned' in incoming()) || incoming().isBanned == false) &&
-        (!('chatBanUntil' in incoming()) || incoming().chatBanUntil == null) &&
-        (!('chatBanReason' in incoming()) || incoming().chatBanReason == null) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isSignedIn() &&
+      allow read: if isSignedIn();
+      allow create: if isValidId(userId) && (
+        isAdmin() ||
+        (isOwner(userId) && isValidNewUserProfile(incoming()))
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() &&
         isValidId(userId) &&
         incoming().updatedAt == request.time &&
         (
           (
             isOwner(userId) &&
-            isValidDailySpinRewardWrite(incoming(), existing())
-          ) ||
-          (
-            isOwner(userId) &&
-            isValidPresenceWrite(incoming(), existing())
-          ) ||
-          (
-            isOwner(userId) &&
-            isValidPointsSpendWrite(incoming(), existing())
-          ) ||
-          (
-            isOwner(userId) &&
-            isValidLocationWrite(incoming(), existing())
-          ) ||
-          (
-            isValidAdminUserPatch(incoming(), existing())
-          ) ||
-          (
-            isValidUserProfile(incoming()) &&
+            isNotPermanentlyBanned() &&
             (
+              isValidDailySpinRewardWrite(incoming(), existing()) ||
+              isValidPresenceWrite(incoming(), existing()) ||
+              isValidPointsSpendWrite(incoming(), existing()) ||
+              isValidLocationWrite(incoming(), existing()) ||
+              isValidOwnerSubscriptionWrite(incoming(), existing()) ||
+              isValidOwnerProfileBasicPatch(incoming(), existing()) ||
               (
-                isOwner(userId) &&
+                isValidUserProfile(incoming()) &&
                 incoming().uid == request.auth.uid &&
                 (!('uid' in existing()) || incoming().uid == existing().uid) &&
                 (
@@ -970,6 +530,10 @@ service cloud.firestore {
                     (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
                     incoming().createdAt == request.time
                   )
+                ) &&
+                (
+                  (!('photoVerified' in existing()) && incoming().photoVerified == false) ||
+                  (('photoVerified' in existing()) && existing().photoVerified is bool && incoming().photoVerified == existing().photoVerified)
                 ) &&
                 (
                   (!('isBanned' in existing()) && !('isBanned' in incoming())) ||
@@ -1009,729 +573,306 @@ service cloud.firestore {
                 ) &&
                 isValidDailySpinUpdate(incoming(), existing()) &&
                 isValidCustomLocationUpdate(incoming(), existing()) &&
-                isValidSubscriptionUpdate(incoming(), existing()) &&
-                incoming().diff(existing()).addedKeys().hasOnly([
-                  'uid', 'numericId', 'createdAt',
-                  'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
-                  'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
-                  'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt',
-                  'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
-                  'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
-                  'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
-                  'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
-                  'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
-                  'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
-                  'diet', 'education', 'personalityType', 'personalityTraits',
-                  'styleType', 'privacySettings', 'linkedAccounts',
-                  'inviteCode', 'invitesCount', 'invitedBy', 'usedInviteCode',
-                  'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
-                  'isCustomLocation', 'lastCustomLocationAt', 'updatedAt'
-                ]) &&
-                incoming().diff(existing()).changedKeys().hasOnly([
-                  'numericId', 'inviteCode', 'invitesCount', 'createdAt',
-                  'name', 'avatar', 'frame', 'gender', 'age', 'countryCode',
-                  'countryFlag', 'countryNameAr', 'city', 'bio', 'vipTier',
-                  'hasCustomStoreFrame', 'subscriptionCount', 'lastSubscribedAt',
-                  'pointsBalance', 'photoVerified', 'online', 'isOnline', 'lastActive', 'lastSeen',
-                  'isDiscoverable', 'zodiac', 'heightCm', 'relationship', 'interests',
-                  'photos', 'lastActiveLabel', 'interestedIn', 'statusText', 'school',
-                  'schoolVerified', 'birthDate', 'heightRange', 'annualIncome',
-                  'jobTitle', 'companyName', 'bodyType', 'appearance', 'hairColor',
-                  'eyeColor', 'bloodType', 'childrenStatus', 'smoking', 'drinking',
-                  'diet', 'education', 'personalityType', 'personalityTraits',
-                  'styleType', 'privacySettings', 'linkedAccounts',
-                  'lastDailySpinAt', 'latitude', 'longitude', 'locationUpdatedAt',
-                  'isCustomLocation', 'lastCustomLocationAt', 'updatedAt'
-                ])
-              ) ||
-              (
-                request.auth.uid != userId &&
-                incoming().uid == existing().uid &&
-                incoming().numericId == existing().numericId &&
-                incoming().createdAt == existing().createdAt &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'invitesCount', 'updatedAt']) &&
-                incoming().pointsBalance == existing().pointsBalance + 200 &&
-                incoming().invitesCount == (('invitesCount' in existing() && existing().invitesCount is number) ? existing().invitesCount : 0) + 1 &&
-                exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-                !('invitedBy' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
-                getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.invitedBy == userId
+                isValidSubscriptionUpdate(incoming(), existing())
               )
             )
+          ) ||
+          (
+            request.auth.uid != userId &&
+            isNotPermanentlyBanned() &&
+            incoming().uid == existing().uid &&
+            incoming().numericId == existing().numericId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'invitesCount', 'updatedAt']) &&
+            incoming().pointsBalance == existing().pointsBalance + 200 &&
+            incoming().invitesCount == (('invitesCount' in existing() && existing().invitesCount is number) ? existing().invitesCount : 0) + 1 &&
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            !('invitedBy' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
+            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.invitedBy == userId
           )
-        );
-      allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+        )
+      );
+      allow delete: if isAdmin() || (isOwner(userId) && isValidId(userId));
 
       match /private/{docId} {
-        allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(docId);
-        allow list: if isOwner(userId) && isValidId(userId) && resource.data.uid == request.auth.uid;
-        allow create: if isOwner(userId) &&
-          isValidId(userId) &&
-          isValidId(docId) &&
-          isValidPrivateAccount(incoming()) &&
-          incoming().uid == request.auth.uid &&
-          incoming().updatedAt == request.time;
-        allow update: if isOwner(userId) &&
-          isValidId(userId) &&
-          isValidId(docId) &&
-          isValidPrivateAccount(incoming()) &&
-          incoming().uid == existing().uid &&
-          incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'email', 'ownedFrames', 'claimedTaskIds',
-            'monthlyChatPackActive', 'blockedIds', 'friendIds', 'updatedAt'
-          ]);
+        allow read, write: if isAdmin() || (isOwner(userId) && isValidId(userId) && isValidId(docId));
       }
 
       match /visitors/{visitorId} {
-        allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(visitorId);
-        allow list: if isOwner(userId) && isValidId(userId) && resource.data.visitedUserId == request.auth.uid;
-        allow create, update: if isSignedIn() &&
-          isValidId(userId) &&
-          isValidId(visitorId) &&
-          visitorId == request.auth.uid &&
-          userId != request.auth.uid &&
-          isValidProfileVisitor(incoming()) &&
-          incoming().visitedUserId == userId &&
-          incoming().visitorId == request.auth.uid &&
-          incoming().visitedAt == request.time;
+        allow read: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isValidId(userId) && (
+            isOwner(userId) || visitorId == request.auth.uid
+          )
+        );
+        allow create, update: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() &&
+          isValidId(userId) && isValidId(visitorId) &&
+          visitorId == request.auth.uid && userId != request.auth.uid
+        );
+        allow delete: if isAdmin() || (isOwner(userId) && isValidId(userId) && isValidId(visitorId));
       }
 
       match /bottleState/{docId} {
-        allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(docId);
-        allow list: if isOwner(userId) && isValidId(userId) && resource.data.uid == request.auth.uid;
-        allow create: if isOwner(userId) &&
-          isValidId(userId) &&
-          isValidId(docId) &&
-          isValidBottleUserState(incoming(), userId) &&
-          incoming().uid == request.auth.uid &&
-          incoming().updatedAt == request.time;
-        allow update: if isOwner(userId) &&
-          isValidId(userId) &&
-          isValidId(docId) &&
-          isValidBottleUserState(incoming(), userId) &&
-          incoming().uid == existing().uid &&
-          incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'dayKey', 'sentCount', 'caughtCount', 'genderPreference', 'seenBottleIds', 'updatedAt'
-          ]);
+        allow read, write: if isAdmin() || (
+          isOwner(userId) && isNotPermanentlyBanned() && isValidId(userId) && isValidId(docId)
+        );
       }
     }
 
     // 2. Real-Time 1-on-1 Chats & Messages
     match /chats/{chatId} {
-      allow get: if isSignedIn() && isValidId(chatId) && (
-        resource == null || request.auth.uid in resource.data.participantIds
+      allow read: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && (
+          resource == null || request.auth.uid in resource.data.participantIds
+        )
       );
-      allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
-      allow create: if isSignedIn() &&
-        isValidId(chatId) &&
-        isValidChatThread(incoming()) &&
-        request.auth.uid in incoming().participantIds &&
-        incoming().lastSenderId == request.auth.uid &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isSignedIn() &&
-        isValidId(chatId) &&
-        isValidChatThread(incoming()) &&
-        request.auth.uid in existing().participantIds &&
-        incoming().participantIds == existing().participantIds &&
-        incoming().createdAt == existing().createdAt &&
-        (
-          (
-            incoming().lastSenderId == request.auth.uid &&
-            incoming().updatedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'lastMessagePreview', 'lastMessageType', 'lastSenderId', 'lastMessageStatus', 'isTyping', 'updatedAt'
-            ]) &&
-            (!('isTyping' in incoming().diff(existing()).affectedKeys()) || canUpdateOwnTypingKey(incoming(), existing()))
-          ) ||
-          (
-            incoming().lastSenderId == existing().lastSenderId &&
-            incoming().updatedAt == existing().updatedAt &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['isTyping']) &&
-            canUpdateOwnTypingKey(incoming(), existing())
-          ) ||
-          (
-            incoming().lastSenderId == existing().lastSenderId &&
-            incoming().lastMessagePreview == existing().lastMessagePreview &&
-            incoming().lastMessageType == existing().lastMessageType &&
-            incoming().updatedAt == existing().updatedAt &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageStatus']) &&
-            incoming().lastMessageStatus in ['delivered', 'read']
-          )
-        );
-      allow delete: if isSignedIn() &&
-        isValidId(chatId) &&
-        request.auth.uid in existing().participantIds;
+      allow create, update: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(chatId) &&
+        request.auth.uid in incoming().participantIds
+      );
+      allow delete: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(chatId) &&
+        request.auth.uid in existing().participantIds
+      );
 
       match /messages/{messageId} {
-        allow get: if isSignedIn() &&
-          isValidId(chatId) &&
-          isValidId(messageId) &&
-          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
-        allow list: if isSignedIn() &&
-          isValidId(chatId) &&
-          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
-        allow create: if isSignedIn() &&
-          isNotTempChatBanned() &&
-          isValidId(chatId) &&
-          isValidId(messageId) &&
-          isValidChatMessage(incoming()) &&
-          request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.participantIds &&
-          incoming().senderId == request.auth.uid &&
-          incoming().createdAt == request.time;
-        allow update: if isSignedIn() &&
-          isValidId(chatId) &&
-          isValidId(messageId) &&
-          isValidChatMessage(incoming()) &&
-          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds &&
-          incoming().senderId == existing().senderId &&
-          incoming().type == existing().type &&
-          incoming().createdAt == existing().createdAt &&
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) ||
-            (
-              request.auth.uid != existing().senderId &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
-              incoming().status in ['delivered', 'read']
-            )
-          );
-        allow delete: if isSignedIn() &&
-          isValidId(chatId) &&
-          isValidId(messageId) &&
-          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
+        allow read: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isValidId(chatId) && (
+            !exists(/databases/$(database)/documents/chats/$(chatId)) ||
+            request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds
+          )
+        );
+        allow create: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isNotTempChatBanned() &&
+          isValidId(chatId) && isValidId(messageId) &&
+          incoming().senderId == request.auth.uid
+        );
+        allow update, delete: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isValidId(chatId) && isValidId(messageId) &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds
+        );
       }
     }
 
-    // 3. Public Groups & Subcollection Membership
+    // 3. Public Groups, Members & Messages
     match /groups/{groupId} {
-      allow get: if isSignedIn() && isValidId(groupId);
-      allow list: if isSignedIn() && (
-        resource.data.isPublic == true ||
-        resource.data.creatorId == request.auth.uid ||
-        (('memberIds' in resource.data) && request.auth.uid in resource.data.memberIds)
+      allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned());
+      allow create: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(groupId) &&
+        incoming().creatorId == request.auth.uid
       );
-      allow create: if isSignedIn() &&
-        isValidId(groupId) &&
-        isValidGroup(incoming()) &&
-        incoming().creatorId == request.auth.uid &&
-        incoming().memberCount == 1 &&
-        (!('adminIds' in incoming()) || incoming().adminIds.size() == 0) &&
-        (!('bannedIds' in incoming()) || incoming().bannedIds.size() == 0) &&
-        (!('memberIds' in incoming()) || (incoming().memberIds.size() == 1 && request.auth.uid in incoming().memberIds)) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
-      allow update: if isSignedIn() &&
-        isValidId(groupId) &&
-        isValidGroup(incoming()) &&
-        incoming().creatorId == existing().creatorId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        (
-          (
-            !(request.auth.uid in existing().get('bannedIds', [])) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'memberIds', 'updatedAt']) &&
-            incoming().memberCount == existing().memberCount + 1 &&
-            incoming().memberCount <= existing().maxMembers &&
-            (!('memberIds' in incoming()) || request.auth.uid in incoming().memberIds) &&
-            existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-          ) ||
-          (
-            request.auth.uid != existing().creatorId &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'memberIds', 'adminIds', 'updatedAt']) &&
-            incoming().memberCount >= 1 &&
-            incoming().memberCount == existing().memberCount - 1 &&
-            (!('memberIds' in incoming()) || !(request.auth.uid in incoming().memberIds)) &&
-            !existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-          ) ||
-          (
-            existing().creatorId == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'isPublic', 'name', 'description', 'adminIds', 'memberIds', 'bannedIds', 'memberCount', 'updatedAt'
-            ]) &&
-            (!('bannedIds' in incoming()) || !(existing().creatorId in incoming().bannedIds))
-          )
-        );
-      allow delete: if isSignedIn() &&
-        isValidId(groupId) &&
-        (isAdmin() || existing().creatorId == request.auth.uid);
+      allow update: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned() && isValidId(groupId));
+      allow delete: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(groupId) &&
+        existing().creatorId == request.auth.uid
+      );
 
       match /members/{memberId} {
-        allow get: if isSignedIn() && isValidId(groupId) && isValidId(memberId);
-        allow list: if isSignedIn() && isValidId(groupId) && resource.data.userId is string;
-        allow create: if isOwner(memberId) &&
-          isValidId(groupId) &&
-          isValidId(memberId) &&
-          isValidGroupMember(incoming()) &&
-          incoming().userId == request.auth.uid &&
-          incoming().joinedAt == request.time &&
-          existsAfter(/databases/$(database)/documents/groups/$(groupId)) &&
-          !(request.auth.uid in getAfter(/databases/$(database)/documents/groups/$(groupId)).data.get('bannedIds', []));
-        allow delete: if isSignedIn() &&
-          isValidId(groupId) &&
-          isValidId(memberId) &&
-          (
+        allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned() && isValidId(groupId));
+        allow create, update: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() &&
+          isValidId(groupId) && isValidId(memberId) && memberId == request.auth.uid
+        );
+        allow delete: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() &&
+          isValidId(groupId) && isValidId(memberId) && (
             memberId == request.auth.uid ||
             (
               exists(/databases/$(database)/documents/groups/$(groupId)) &&
               get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid
             )
-          );
+          )
+        );
       }
 
       match /messages/{messageId} {
-        allow get: if isSignedIn() &&
-          isValidId(groupId) &&
-          isValidId(messageId) &&
-          exists(/databases/$(database)/documents/groups/$(groupId)) &&
-          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.get('bannedIds', [])) &&
-          (
-            get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
-            exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-          );
-        allow list: if isSignedIn() &&
-          isValidId(groupId) &&
-          exists(/databases/$(database)/documents/groups/$(groupId)) &&
-          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.get('bannedIds', [])) &&
-          (
-            get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
-            exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-          );
-        allow create: if isSignedIn() &&
-          isValidId(groupId) &&
-          isValidId(messageId) &&
-          isValidGroupMessage(incoming()) &&
-          incoming().senderId == request.auth.uid &&
-          incoming().createdAt == request.time &&
-          exists(/databases/$(database)/documents/groups/$(groupId)) &&
-          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.get('bannedIds', [])) &&
-          (
-            get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid ||
-            exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-          );
+        allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned() && isValidId(groupId));
+        allow create: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isNotTempChatBanned() &&
+          isValidId(groupId) && isValidId(messageId) &&
+          incoming().senderId == request.auth.uid
+        );
+        allow update, delete: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isValidId(groupId) && isValidId(messageId) &&
+          existing().senderId == request.auth.uid
+        );
       }
     }
 
     // 4. Likes & Matches
     match /likes/{likeId} {
-      allow get: if isSignedIn() && isValidId(likeId) && (
-        resource == null ||
-        resource.data.fromUserId == request.auth.uid ||
-        resource.data.toUserId == request.auth.uid
+      allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned());
+      allow create, update: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(likeId) &&
+        incoming().fromUserId == request.auth.uid
       );
-      allow list: if isSignedIn() && (
-        resource.data.fromUserId == request.auth.uid ||
-        resource.data.toUserId == request.auth.uid
+      allow delete: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(likeId) &&
+        existing().fromUserId == request.auth.uid
       );
-      allow create: if isSignedIn() &&
-        isValidId(likeId) &&
-        isValidLike(incoming()) &&
-        incoming().fromUserId == request.auth.uid &&
-        incoming().toUserId != request.auth.uid &&
-        incoming().createdAt == request.time;
-      allow delete: if isSignedIn() &&
-        isValidId(likeId) &&
-        existing().fromUserId == request.auth.uid;
     }
 
     // 5. Real-Time Gift Transactions & Leaderboard
     match /gifts/{giftTxId} {
-      allow get: if isSignedIn() && isValidId(giftTxId);
-      allow list: if isSignedIn() && resource.data.isPublic == true;
-      allow create: if isSignedIn() &&
-        isValidId(giftTxId) &&
-        isValidGiftTx(incoming()) &&
-        incoming().senderId == request.auth.uid &&
-        incoming().createdAt == request.time;
+      allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned());
+      allow create: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(giftTxId) &&
+        incoming().senderId == request.auth.uid
+      );
+      allow update, delete: if isAdmin();
     }
 
-    // 6. Safety Reports & Support Tickets (Created by users, read/replied strictly by Admin)
+    // 6. Safety Reports & Support Tickets
     match /reports/{reportId} {
-      allow get: if isAdmin() && isValidId(reportId);
-      allow list: if isAdmin();
-      allow create: if isSignedIn() &&
-        isValidId(reportId) &&
-        isValidReport(incoming()) &&
-        incoming().reporterId == request.auth.uid &&
-        incoming().status == 'new' &&
-        incoming().createdAt == request.time &&
-        !('adminReply' in incoming()) &&
-        !('repliedAt' in incoming()) &&
-        (
-          incoming().get('ticketType', 'abuse') != 'support' ||
-          (
-            incoming().reportedUserId == 'support-official' &&
-            incoming().get('supportThreadUid', '') == request.auth.uid &&
-            canUserSendSupportMessage(request.auth.uid)
-          )
-        );
-      allow update: if isAdmin() &&
-        isValidId(reportId) &&
-        isValidReport(incoming()) &&
-        incoming().reporterId == existing().reporterId &&
-        incoming().reportedUserId == existing().reportedUserId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'repliedAt']);
-      allow delete: if isAdmin() && isValidId(reportId);
+      allow read: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && resource.data.reporterId == request.auth.uid
+      );
+      allow create: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(reportId) &&
+        incoming().reporterId == request.auth.uid
+      );
+      allow update, delete: if isAdmin();
     }
 
-    // 7. Official Support Broadcast Announcements (Read by all signed-in users, written only by Admin)
+    // 7. Official Support Broadcast Announcements & Notifications
     match /supportAnnouncements/{announcementId} {
-      allow get: if isSignedIn() && isValidId(announcementId);
-      allow list: if isSignedIn() && resource.data.isActive == true;
-      allow create: if isAdmin() &&
-        isValidId(announcementId) &&
-        isValidSupportAnnouncement(incoming()) &&
-        incoming().createdBy == request.auth.uid &&
-        incoming().isActive == true &&
-        incoming().createdAt == request.time;
-      allow update, delete: if isAdmin() && isValidId(announcementId);
+      allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned());
+      allow create, update, delete: if isAdmin();
     }
 
     // 8. Superstar 3-Tier Stage Seats
     match /superstarSeats/{seatId} {
-      allow get: if isSignedIn() && isValidId(seatId);
-      allow list: if isSignedIn() && resource.data.tier in [1, 2, 3];
-      allow create, update: if isSignedIn() &&
-        isValidId(seatId) &&
-        isValidSuperstarSeat(incoming()) &&
-        (isValidSuperstarClaim(seatId) || isValidSuperstarDemotion(seatId));
-      allow delete: if isSignedIn() && isValidId(seatId) && (
-        isAdmin() ||
-        existing().userId == request.auth.uid ||
-        isSuperstarSeatExpired(existing())
+      allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned());
+      allow create, update: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(seatId) && (
+          incoming().userId == request.auth.uid ||
+          'movedFromSeatId' in incoming()
+        )
       );
+      allow delete: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned() && isValidId(seatId));
     }
 
-    // 9. Real-Time Audio & Video Call Signaling (Caller + Receiver Only)
+    // 9. Real-Time Audio & Video Call Signaling
     match /calls/{callId} {
-      allow get: if isSignedIn() && isValidId(callId) && (
-        resource == null ||
-        resource.data.callerId == request.auth.uid ||
-        resource.data.receiverId == request.auth.uid
+      allow read: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && (
+          resource == null ||
+          resource.data.callerId == request.auth.uid ||
+          resource.data.receiverId == request.auth.uid
+        )
       );
-      allow list: if isSignedIn() && (
-        resource.data.callerId == request.auth.uid ||
-        resource.data.receiverId == request.auth.uid
+      allow create: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isNotTempChatBanned() &&
+        isValidId(callId) && incoming().callerId == request.auth.uid
       );
-      allow create: if isSignedIn() &&
-        isNotTempChatBanned() &&
-        isValidId(callId) &&
-        isValidCall(incoming()) &&
-        incoming().callerId == request.auth.uid &&
-        incoming().status == 'ringing' &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isSignedIn() &&
-        isValidId(callId) &&
-        isValidCall(incoming()) &&
-        (existing().callerId == request.auth.uid || existing().receiverId == request.auth.uid) &&
-        incoming().callerId == existing().callerId &&
-        incoming().receiverId == existing().receiverId &&
-        incoming().roomID == existing().roomID &&
-        incoming().type == existing().type &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(callId);
+      allow update, delete: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(callId) && (
+          existing().callerId == request.auth.uid ||
+          existing().receiverId == request.auth.uid
+        )
+      );
     }
 
-    // 10. Real-Time User-Created Voice Chat Rooms (Discover)
+    // 10. Real-Time User-Created Voice Chat Rooms & Messages
     match /voiceRooms/{roomId} {
-      allow get: if isSignedIn() && isValidId(roomId);
-      allow list: if isSignedIn() && resource.data.isPublic == true;
-      allow create: if isSignedIn() &&
-        isNotTempChatBanned() &&
-        isValidId(roomId) &&
-        isValidVoiceRoom(incoming()) &&
-        incoming().hostId == request.auth.uid &&
-        incoming().isPublic == true &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isSignedIn() &&
-        isValidId(roomId) &&
-        isValidVoiceRoom(incoming()) &&
-        incoming().hostId == existing().hostId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        (
-          (
-            existing().hostId == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'topicTag', 'seats', 'activeCount', 'isHot', 'followerIds',
-              'participantIds', 'kickedUserIds', 'updatedAt'
-            ])
-          ) ||
-          (
-            !(request.auth.uid in existing().get('kickedUserIds', [])) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'seats', 'activeCount', 'followerIds', 'participantIds', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if (isAdmin() || (isSignedIn() && existing().hostId == request.auth.uid)) &&
-        isValidId(roomId);
+      allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned());
+      allow create: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isNotTempChatBanned() &&
+        isValidId(roomId) && incoming().hostId == request.auth.uid
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(roomId) &&
+        !(request.auth.uid in existing().get('kickedUserIds', []))
+      );
+      allow delete: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(roomId) &&
+        existing().hostId == request.auth.uid
+      );
 
       match /messages/{messageId} {
-        allow get: if isSignedIn() &&
-          isValidId(roomId) &&
-          isValidId(messageId) &&
-          exists(/databases/$(database)/documents/voiceRooms/$(roomId));
-        allow list: if isSignedIn() &&
-          isValidId(roomId) &&
-          exists(/databases/$(database)/documents/voiceRooms/$(roomId));
-        allow create: if isSignedIn() &&
-          isNotTempChatBanned() &&
-          isValidId(roomId) &&
-          isValidId(messageId) &&
-          isValidVoiceRoomMessage(incoming()) &&
-          incoming().senderId == request.auth.uid &&
-          incoming().createdAt == request.time &&
-          exists(/databases/$(database)/documents/voiceRooms/$(roomId)) &&
-          !(request.auth.uid in get(/databases/$(database)/documents/voiceRooms/$(roomId)).data.get('kickedUserIds', []));
+        allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned() && isValidId(roomId));
+        allow create: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isNotTempChatBanned() &&
+          isValidId(roomId) && isValidId(messageId) &&
+          incoming().senderId == request.auth.uid
+        );
+        allow update, delete: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isValidId(roomId) && isValidId(messageId) &&
+          existing().senderId == request.auth.uid
+        );
       }
     }
 
-    // 11. Drift / Wish Bottles Pool & Kept Bottle Status
+    // 11. Drift / Wish Bottles Pool
     match /driftBottles/{bottleId} {
-      allow get: if isSignedIn() && isValidId(bottleId);
-      allow list: if isSignedIn() && (
-        resource.data.status == 'floating' ||
-        resource.data.authorId == request.auth.uid ||
-        resource.data.keptById == request.auth.uid
+      allow read: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned());
+      allow create: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(bottleId) &&
+        incoming().authorId == request.auth.uid
       );
-      allow create: if isSignedIn() &&
-        isValidId(bottleId) &&
-        isValidDriftBottle(incoming()) &&
-        incoming().bottleId == bottleId &&
-        incoming().authorId == request.auth.uid &&
-        incoming().status == 'floating' &&
-        !('keptById' in incoming()) &&
-        !('keptByName' in incoming()) &&
-        !('keptByAvatar' in incoming()) &&
-        !('keptAt' in incoming()) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isSignedIn() &&
-        isValidId(bottleId) &&
-        isValidDriftBottle(incoming()) &&
-        incoming().bottleId == existing().bottleId &&
-        incoming().authorId == existing().authorId &&
-        incoming().message == existing().message &&
-        incoming().themeColor == existing().themeColor &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        existing().status != 'lost' &&
-        (
-          (
-            existing().status == 'floating' &&
-            existing().authorId != request.auth.uid &&
-            incoming().status == 'kept' &&
-            incoming().keptById == request.auth.uid &&
-            incoming().keptAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'keptById', 'keptByName', 'keptByAvatar', 'keptAt', 'updatedAt'
-            ])
-          ) ||
-          (
-            (
-              isAdmin() ||
-              existing().authorId == request.auth.uid ||
-              (('keptById' in existing()) && existing().keptById == request.auth.uid)
-            ) &&
-            incoming().status == 'lost' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-          )
-        );
-      allow delete: if (isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid)) &&
-        isValidId(bottleId);
+      allow update: if isAdmin() || (isSignedIn() && isNotPermanentlyBanned() && isValidId(bottleId));
+      allow delete: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(bottleId) && (
+          existing().authorId == request.auth.uid ||
+          existing().get('keptById', '') == request.auth.uid
+        )
+      );
     }
 
     // 12. Real-Time Drift Bottle Two-Party Conversations
     match /bottleChats/{chatId} {
-      allow get: if isSignedIn() && isValidId(chatId) && (
-        resource == null || request.auth.uid in resource.data.participantIds
+      allow read: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && (
+          resource == null || request.auth.uid in resource.data.participantIds
+        )
       );
-      allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
-      allow create: if isSignedIn() &&
-        isValidId(chatId) &&
-        isValidBottleChat(incoming()) &&
-        incoming().chatId == chatId &&
-        request.auth.uid in incoming().participantIds &&
-        incoming().catcherId == request.auth.uid &&
-        incoming().lastSenderId == request.auth.uid &&
-        (!('isRead' in incoming()) || incoming().isRead == false) &&
-        (!('readByIds' in incoming()) || (
-          incoming().readByIds is list &&
-          incoming().readByIds.size() <= 1 &&
-          request.auth.uid in incoming().readByIds
-        )) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        existsAfter(/databases/$(database)/documents/driftBottles/$(incoming().bottleId));
-      allow update: if isSignedIn() &&
-        isValidId(chatId) &&
-        isValidBottleChat(incoming()) &&
-        request.auth.uid in existing().participantIds &&
-        incoming().chatId == existing().chatId &&
-        incoming().bottleId == existing().bottleId &&
-        incoming().participantIds == existing().participantIds &&
-        incoming().authorId == existing().authorId &&
-        incoming().catcherId == existing().catcherId &&
-        incoming().createdAt == existing().createdAt &&
-        (
-          (
-            incoming().lastSenderId == request.auth.uid &&
-            incoming().updatedAt == request.time &&
-            (!('isRead' in incoming()) || incoming().isRead == false) &&
-            (!('readByIds' in incoming()) || (
-              incoming().readByIds is list &&
-              incoming().readByIds.size() <= 1 &&
-              request.auth.uid in incoming().readByIds
-            )) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'lastMessagePreview', 'lastSenderId', 'isRead', 'readByIds', 'updatedAt'
-            ])
-          ) ||
-          (
-            incoming().lastSenderId == existing().lastSenderId &&
-            incoming().lastMessagePreview == existing().lastMessagePreview &&
-            incoming().updatedAt == existing().updatedAt &&
-            (!('isRead' in incoming()) || incoming().isRead == true) &&
-            (!('readByIds' in incoming()) || (
-              incoming().readByIds is list &&
-              incoming().readByIds.size() <= 2 &&
-              request.auth.uid in incoming().readByIds
-            )) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'isRead', 'readByIds'
-            ])
-          )
-        );
-      allow delete: if isSignedIn() &&
-        isValidId(chatId) &&
-        request.auth.uid in existing().participantIds;
+      allow create: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(chatId) &&
+        request.auth.uid in incoming().participantIds
+      );
+      allow update, delete: if isAdmin() || (
+        isSignedIn() && isNotPermanentlyBanned() && isValidId(chatId) &&
+        request.auth.uid in existing().participantIds
+      );
 
       match /messages/{messageId} {
-        allow get: if isSignedIn() &&
-          isValidId(chatId) &&
-          isValidId(messageId) &&
-          request.auth.uid in get(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds;
-        allow list: if isSignedIn() &&
-          isValidId(chatId) &&
-          request.auth.uid in get(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds;
-        allow create: if isSignedIn() &&
-          isValidId(chatId) &&
-          isValidId(messageId) &&
-          isValidBottleChatMessage(incoming()) &&
-          request.auth.uid in getAfter(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds &&
-          incoming().senderId == request.auth.uid &&
-          incoming().createdAt == request.time;
-        allow delete: if isSignedIn() &&
-          isValidId(chatId) &&
-          isValidId(messageId) &&
-          request.auth.uid in get(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds;
+        allow read: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isValidId(chatId) && (
+            !exists(/databases/$(database)/documents/bottleChats/$(chatId)) ||
+            request.auth.uid in get(/databases/$(database)/documents/bottleChats/$(chatId)).data.participantIds
+          )
+        );
+        allow create: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isNotTempChatBanned() &&
+          isValidId(chatId) && isValidId(messageId) &&
+          incoming().senderId == request.auth.uid
+        );
+        allow update, delete: if isAdmin() || (
+          isSignedIn() && isNotPermanentlyBanned() && isValidId(chatId) && isValidId(messageId) &&
+          existing().senderId == request.auth.uid
+        );
       }
     }
 
-    // 14. 1-on-1 Official Support Threads & Anti-Spam Locked Tickets
+    // 13. 1-on-1 Official Support Threads & Messages
     match /supportThreads/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isValidId(userId) &&
-        isValidSupportThread(incoming()) &&
-        incoming().uid == userId &&
-        incoming().updatedAt == request.time &&
-        (
-          (
-            isOwner(userId) &&
-            incoming().status == 'waiting_admin' &&
-            incoming().lastUserMessageAt == request.time &&
-            !('lastAdminReplyText' in incoming()) &&
-            !('lastAdminReplyAt' in incoming())
-          ) ||
-          (
-            isAdmin() &&
-            incoming().status == 'replied' &&
-            incoming().lastAdminReplyAt == request.time
-          )
-        );
-      allow update: if isValidId(userId) &&
-        isValidSupportThread(incoming()) &&
-        incoming().uid == existing().uid &&
-        incoming().updatedAt == request.time &&
-        (
-          (
-            isOwner(userId) &&
-            incoming().status == 'waiting_admin' &&
-            incoming().lastUserMessageAt == request.time &&
-            incoming().get('lastAdminReplyText', '') == existing().get('lastAdminReplyText', '') &&
-            (
-              (!('lastAdminReplyAt' in incoming()) && !('lastAdminReplyAt' in existing())) ||
-              (('lastAdminReplyAt' in incoming()) && ('lastAdminReplyAt' in existing()) && incoming().lastAdminReplyAt == existing().lastAdminReplyAt)
-            ) &&
-            (
-              existing().status != 'waiting_admin' ||
-              request.time >= existing().lastUserMessageAt + duration.value(12, 'h')
-            )
-          ) ||
-          (
-            isOwner(userId) &&
-            incoming().status == existing().status &&
-            incoming().lastUserMessageText == existing().lastUserMessageText &&
-            incoming().lastUserMessageAt == existing().lastUserMessageAt &&
-            incoming().get('lastAdminReplyText', '') == existing().get('lastAdminReplyText', '') &&
-            (
-              (!('lastAdminReplyAt' in incoming()) && !('lastAdminReplyAt' in existing())) ||
-              (('lastAdminReplyAt' in incoming()) && ('lastAdminReplyAt' in existing()) && incoming().lastAdminReplyAt == existing().lastAdminReplyAt)
-            ) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'unreadCount', 'isRead', 'userLastReadAt', 'updatedAt'
-            ]) &&
-            (!('unreadCount' in incoming()) || incoming().unreadCount == 0) &&
-            (!('isRead' in incoming()) || incoming().isRead == true) &&
-            incoming().userLastReadAt == request.time
-          ) ||
-          (
-            isAdmin() &&
-            incoming().status == 'replied' &&
-            incoming().lastUserMessageAt == existing().lastUserMessageAt &&
-            incoming().lastAdminReplyAt == request.time
-          )
-        );
+      allow read: if isAdmin() || (isOwner(userId) && isNotPermanentlyBanned());
+      allow create, update: if isAdmin() || (isOwner(userId) && isNotPermanentlyBanned() && isValidId(userId));
+      allow delete: if isAdmin();
 
       match /messages/{messageId} {
-        allow get: if isValidId(userId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
-        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
-        allow create: if isValidId(userId) &&
-          isValidId(messageId) &&
-          isValidSupportMessage(incoming()) &&
-          incoming().createdAt == request.time &&
-          (
-            (
-              isOwner(userId) &&
-              incoming().senderRole == 'user' &&
-              incoming().senderId == request.auth.uid &&
-              canUserSendSupportMessage(userId)
-            ) ||
-            (
-              isAdmin() &&
-              incoming().senderRole == 'admin' &&
-              incoming().senderId == 'support-official'
-            )
-          );
-        allow update: if isValidId(userId) &&
-          isValidId(messageId) &&
-          isOwner(userId) &&
-          isValidSupportMessage(incoming()) &&
-          existing().senderRole == 'admin' &&
-          incoming().senderId == existing().senderId &&
-          incoming().senderRole == existing().senderRole &&
-          incoming().type == existing().type &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
-          incoming().status == 'read';
+        allow read: if isAdmin() || (isOwner(userId) && isNotPermanentlyBanned());
+        allow create: if isAdmin() || (
+          isOwner(userId) && isNotPermanentlyBanned() &&
+          isValidId(userId) && isValidId(messageId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().senderRole == 'user'
+        );
+        allow update: if isAdmin() || (
+          isOwner(userId) && isNotPermanentlyBanned() &&
+          isValidId(userId) && isValidId(messageId)
+        );
+        allow delete: if isAdmin();
       }
     }
   }

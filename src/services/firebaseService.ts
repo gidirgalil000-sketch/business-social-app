@@ -671,12 +671,14 @@ export async function createUserProfileInFirestore(
 ): Promise<UserProfile> {
   const userPath = `users/${uid}`;
   const privatePath = `users/${uid}/private/account`;
+  const userRef = doc(db, 'users', uid);
+  const privateRef = doc(db, 'users', uid, 'private', 'account');
   const userPayload = sanitizeUserPayload(uid, user, 0);
+  const resolvedInviteCode = String(userPayload.inviteCode || userPayload.numericId);
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'users', uid), {
+  const newUserDoc: Record<string, unknown> = {
     ...userPayload,
-    inviteCode: userPayload.inviteCode || userPayload.numericId,
+    inviteCode: resolvedInviteCode,
     invitesCount: 0,
     online: true,
     isOnline: true,
@@ -687,8 +689,9 @@ export async function createUserProfileInFirestore(
     subscriptionCount: 0,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'users', uid, 'private', 'account'), {
+  };
+
+  const privateDoc: Record<string, unknown> = {
     uid,
     email: clampString(email, 200),
     ownedFrames: ['none'],
@@ -697,18 +700,62 @@ export async function createUserProfileInFirestore(
     blockedIds: [],
     friendIds: [],
     updatedAt: serverTimestamp(),
-  });
+  };
 
   try {
-    await batch.commit();
+    if (!auth.currentUser || auth.currentUser.uid !== uid) {
+      const mismatchErr = new Error('unauthenticated: جلسة المصادقة غير مطابقة لمعرّف المستخدم.');
+      (mismatchErr as Error & { code?: string }).code = 'unauthenticated';
+      throw mismatchErr;
+    }
+
+    await auth.currentUser.getIdToken().catch(() => {});
+
+    const [existingUserSnap, existingPrivSnap] = await Promise.all([
+      getDoc(userRef).catch(() => null),
+      getDoc(privateRef).catch(() => null),
+    ]);
+
+    if (!existingUserSnap?.exists() && !existingPrivSnap?.exists()) {
+      const batch = writeBatch(db);
+      batch.set(userRef, newUserDoc);
+      batch.set(privateRef, privateDoc);
+      await batch.commit();
+    } else {
+      if (existingUserSnap?.exists()) {
+        await updateUserProfileInFirestore(uid, user, 0);
+      } else {
+        await setDoc(userRef, newUserDoc);
+      }
+
+      if (!existingPrivSnap?.exists()) {
+        await setDoc(privateRef, privateDoc);
+      } else {
+        await updateUserPrivateInFirestore(uid, { email: clampString(email, 200) });
+      }
+    }
+
     return {
       ...user,
       id: uid,
-      inviteCode: String(userPayload.inviteCode || userPayload.numericId),
+      inviteCode: resolvedInviteCode,
       invitesCount: 0,
       createdAtMs: Date.now(),
     };
   } catch (error) {
+    const rawCode =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : 'unknown';
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    console.error('[createUserProfileInFirestore] Failed:', {
+      code: rawCode,
+      message: rawMessage,
+      uid,
+      authUid: auth.currentUser?.uid ?? null,
+      emailVerified: auth.currentUser?.emailVerified ?? null,
+      error,
+    });
     handleFirestoreError(error, OperationType.CREATE, `${userPath} & ${privatePath}`);
   }
 }

@@ -10,6 +10,7 @@ import {
   captureReferralFromUrl,
   createUserProfileInFirestore,
   fetchUserProfile,
+  formatFirebaseErrorSummary,
   getFirebaseAuthErrorMessage,
   redeemReferralCodeInFirestore,
   ReferralRedeemResult,
@@ -397,10 +398,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         },
       };
 
+      const activeUid = auth.currentUser?.uid || authedUser.uid;
       const savedUser = await createUserProfileInFirestore(
-        authedUser.uid,
+        activeUid,
         authedUser.email,
-        newUser
+        { ...newUser, id: activeUid }
       );
 
       let referralResult: ReferralRedeemResult = { awarded: false };
@@ -418,16 +420,28 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         : savedUser;
 
       onComplete(finalUser, true, {
-        firebaseUid: authedUser.uid,
+        firebaseUid: activeUid,
         initialPointsBalance: referralResult.awarded ? (referralResult.newPointsBalance ?? 50) : 0,
         referralAwarded: referralResult.awarded,
         inviterName: referralResult.inviterName,
         referralReason: referralResult.reason,
       });
     } catch (err) {
+      const errorCode =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      const techDetail = formatFirebaseErrorSummary(err);
+      console.error('[OnboardingFlow] Failed to save new user profile:', {
+        errorCode: errorCode || techDetail,
+        detail: techDetail,
+        uid: authedUser.uid,
+        authUid: auth.currentUser?.uid ?? null,
+        err,
+      });
       setErrorMsg(
         err instanceof Error
-          ? 'تعذّر حفظ بيانات الحساب في قاعدة البيانات، يرجى المحاولة مرة أخرى.'
+          ? `تعذّر حفظ بيانات الحساب في قاعدة البيانات، يرجى المحاولة مرة أخرى. (${techDetail})`
           : 'حدث خطأ غير متوقع.'
       );
     } finally {
