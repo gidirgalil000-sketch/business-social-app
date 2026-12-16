@@ -132,8 +132,11 @@ const SmallChatAvatar: React.FC<{ src?: string | null; name: string }> = ({ src,
   }
 
   return (
-    <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FB176C]/70 to-[#FB4E36]/70 border border-white/10 text-[10px] font-bold text-white flex items-center justify-center shrink-0">
-      {name.trim().slice(0, 2) || '?'}
+    <span
+      aria-label={name}
+      className="w-7 h-7 rounded-full bg-gradient-to-b from-slate-100 via-neutral-200 to-slate-300 dark:from-neutral-700 dark:to-neutral-800 border border-white/15 text-slate-500 dark:text-neutral-300 flex items-center justify-center shrink-0 select-none"
+    >
+      <User className="w-4 h-4" strokeWidth={1.85} />
     </span>
   );
 };

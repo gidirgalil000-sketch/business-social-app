@@ -274,9 +274,10 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
     }
     return (
       <div
-        className={`${sizeClass} rounded-full bg-gradient-to-br from-rose-400 to-pink-600 flex items-center justify-center text-white font-extrabold select-none`}
+        aria-label={seat.name}
+        className={`${sizeClass} rounded-full bg-gradient-to-b from-slate-100 via-neutral-200 to-slate-300/90 dark:from-neutral-700 dark:to-neutral-800 flex items-center justify-center text-slate-500 dark:text-neutral-300 select-none`}
       >
-        {seat.name.trim().slice(0, 2) || '★'}
+        <UserIcon className="w-[54%] h-[54%]" strokeWidth={1.85} />
       </div>
     );
   };

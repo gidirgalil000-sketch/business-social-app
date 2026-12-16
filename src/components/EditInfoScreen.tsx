@@ -146,7 +146,12 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   const { t, dir, isRtl, language } = useI18n();
   const [form, setForm] = useState<UserProfile>(() => ({
     ...user,
-    photos: user.photos && user.photos.length > 0 ? user.photos : [user.avatar],
+    photos:
+      user.photos && user.photos.filter(Boolean).length > 0
+        ? user.photos.filter(Boolean)
+        : user.avatar
+        ? [user.avatar]
+        : [],
     interestedIn: user.interestedIn || 'لا أفضلية',
     privacySettings: user.privacySettings || {
       showOnline: true,

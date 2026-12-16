@@ -89,7 +89,6 @@ import {
   SuperstarSeatUser,
   SuperstarStageState,
 } from '../components/SuperstarScreen';
-import { AVATARS } from '../data/mockData';
 import { buildCallRoomId } from '../config/callsConfig';
 import {
   CUSTOM_LOCATION_COOLDOWN_MS,
@@ -408,12 +407,12 @@ export function mapFirestoreDocToUserProfile(
   isCurrentUser = false
 ): { user: UserProfile; pointsBalance: number } {
   const photos = Array.isArray(data.photos)
-    ? data.photos.filter((x): x is string => typeof x === 'string')
+    ? data.photos.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
     : [];
   const avatar =
-    typeof data.avatar === 'string' && data.avatar.length > 0
+    typeof data.avatar === 'string' && data.avatar.trim().length > 0
       ? data.avatar
-      : photos[0] || (typeof data.avatar === 'string' ? '' : AVATARS.kareem);
+      : photos[0] || '';
   const vipTier: VipTierId = ALLOWED_VIPS.includes(data.vipTier as VipTierId)
     ? (data.vipTier as VipTierId)
     : 'none';
@@ -553,7 +552,7 @@ export function mapFirestoreDocToUserProfile(
     interests: Array.isArray(data.interests)
       ? data.interests.filter((x): x is string => typeof x === 'string')
       : [],
-    photos: photos.length > 0 ? photos : [avatar],
+    photos: photos.length > 0 ? photos : avatar ? [avatar] : [],
     interestedIn:
       data.interestedIn === 'ذكر' || data.interestedIn === 'أنثى'
         ? data.interestedIn
@@ -4012,7 +4011,7 @@ function mapFirestoreGroupDoc(
   return {
     id: dId,
     name: String(data.name || ''),
-    avatar: String(data.avatar || AVATARS.kareem),
+    avatar: String(data.avatar || ''),
     regionHeader: String(data.regionHeader || ''),
     distanceKm: typeof data.distanceKm === 'number' ? data.distanceKm : 1,
     memberCount: typeof data.memberCount === 'number' ? data.memberCount : 1,
@@ -4189,7 +4188,7 @@ export async function createGroupInFirestore(
   const batch = writeBatch(db);
   batch.set(groupRef, {
     name: clampString(name, 80, 'مجموعة جديدة'),
-    avatar: clampString(creator.avatar, 500, AVATARS.kareem),
+    avatar: clampString(creator.avatar, 500, ''),
     regionHeader: clampString(regionHeader, 100, creator.countryNameAr),
     distanceKm: 1,
     memberCount: 1,
@@ -4460,7 +4459,7 @@ export function subscribeToGroupMessages(
           id: d.id,
           senderId: String(data.senderId || ''),
           senderName: String(data.senderName || 'عضو'),
-          senderAvatar: String(data.senderAvatar || AVATARS.kareem),
+          senderAvatar: String(data.senderAvatar || ''),
           type: msgType,
           text: String(data.text || ''),
           imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
@@ -4501,7 +4500,7 @@ export async function sendGroupMessageFirestore(
   const msgData: Record<string, unknown> = {
     senderId: clampString(sender.id, 128),
     senderName: clampString(sender.name, 60, 'عضو'),
-    senderAvatar: clampString(sender.avatar, 500, AVATARS.kareem),
+    senderAvatar: clampString(sender.avatar, 500, ''),
     type: msgType,
     text: cleanText,
     createdAt: serverTimestamp(),
@@ -4711,7 +4710,7 @@ export function subscribeToGiftTransactions(
           id: d.id,
           senderId: String(data.senderId || ''),
           senderName: String(data.senderName || 'عضو'),
-          senderAvatar: String(data.senderAvatar || AVATARS.kareem),
+          senderAvatar: String(data.senderAvatar || ''),
           senderFrame: ALLOWED_FRAMES.includes(data.senderFrame as FrameId)
             ? (data.senderFrame as FrameId)
             : 'none',
@@ -4774,7 +4773,7 @@ export async function sendGiftInFirestore(
       tx.set(giftTxRef, {
         senderId: sender.id,
         senderName: clampString(sender.name, 60, 'عضو'),
-        senderAvatar: clampString(sender.avatar, 500, AVATARS.kareem),
+        senderAvatar: clampString(sender.avatar, 500, ''),
         senderFrame: ALLOWED_FRAMES.includes(sender.frame) ? sender.frame : 'none',
         senderCountryCode: clampString(sender.countryCode, 4, 'SA'),
         senderCountryFlag: clampString(sender.countryFlag, 16, '🇸🇦'),
@@ -6437,12 +6436,12 @@ function mapDocToCallSession(id: string, data: Record<string, unknown>): CallSes
     id,
     callerId: String(data.callerId || ''),
     callerName: String(data.callerName || 'عضو بزنس'),
-    callerAvatar: String(data.callerAvatar || AVATARS.kareem),
+    callerAvatar: String(data.callerAvatar || ''),
     callerCountryCode: String(data.callerCountryCode || 'SA'),
     callerCountryFlag: String(data.callerCountryFlag || '🇸🇦'),
     receiverId: String(data.receiverId || ''),
     receiverName: String(data.receiverName || 'عضو بزنس'),
-    receiverAvatar: String(data.receiverAvatar || AVATARS.kareem),
+    receiverAvatar: String(data.receiverAvatar || ''),
     roomID: String(data.roomID || ''),
     type: data.type === 'video' ? 'video' : 'voice',
     status: (['ringing', 'accepted', 'rejected', 'ended', 'missed'].includes(
@@ -6466,12 +6465,12 @@ export async function createCallInviteInFirestore(
   const payload = {
     callerId: clampString(caller.id, 128),
     callerName: clampString(caller.name, 60, 'عضو بزنس'),
-    callerAvatar: clampString(caller.avatar, 500, AVATARS.kareem),
+    callerAvatar: clampString(caller.avatar, 500, ''),
     callerCountryCode: clampString(caller.countryCode, 4, 'SA'),
     callerCountryFlag: clampString(caller.countryFlag, 16, '🇸🇦'),
     receiverId: clampString(receiver.id, 128),
     receiverName: clampString(receiver.name, 60, 'عضو بزنس'),
-    receiverAvatar: clampString(receiver.avatar, 500, AVATARS.kareem),
+    receiverAvatar: clampString(receiver.avatar, 500, ''),
     roomID,
     type,
     status: 'ringing' as const,
@@ -6655,7 +6654,7 @@ export function subscribeToVoiceRooms(
           id: d.id,
           hostId: typeof data.hostId === 'string' ? data.hostId : undefined,
           name: String(data.name || 'غرفة صوتية'),
-          avatar: String(data.avatar || AVATARS.kareem),
+          avatar: String(data.avatar || ''),
           hostName: String(data.hostName || 'مضيف'),
           regionTitle: String(data.regionTitle || ''),
           countryCode: String(data.countryCode || 'SA'),
@@ -6699,7 +6698,7 @@ export async function createVoiceRoomInFirestore(
   const batch = writeBatch(db);
   batch.set(roomRef, {
     name: roomName,
-    avatar: clampString(host.avatar, 500, AVATARS.kareem),
+    avatar: clampString(host.avatar, 500, ''),
     hostId: cleanHostId,
     hostName: clampString(host.name, 60, 'عضو'),
     regionTitle,
@@ -6864,7 +6863,7 @@ export async function toggleVoiceRoomSeatInFirestore(
               ...s,
               userId: cleanUid,
               userName: clampString(user.name, 60, 'عضو'),
-              avatar: clampString(user.avatar, 500, AVATARS.kareem),
+              avatar: clampString(user.avatar, 500, ''),
               isMuted: false,
               isSpeaking: true,
               isLocked: false,

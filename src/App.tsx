@@ -78,6 +78,7 @@ import { GroupRoomModal } from './components/GroupRoomModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { IncomingCallModal } from './components/IncomingCallModal';
 import { RealTimeCallModal } from './components/RealTimeCallModal';
+import { AvatarWithFrame } from './components/AvatarWithFrame';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { BackNavigationProvider, useRegisterBackHandler } from './utils/backNavigation';
 import { useI18n } from './i18n/index.tsx';
@@ -6254,10 +6255,13 @@ export default function App() {
                 }}
                 className="flex-1 min-w-0 flex items-center gap-2.5 text-right"
               >
-                <img
+                <AvatarWithFrame
                   src={inAppNotifBanner.user.avatar}
-                  alt={inAppNotifBanner.user.name}
-                  className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#FB176C]/40"
+                  name={inAppNotifBanner.user.name}
+                  frame={inAppNotifBanner.user.frame}
+                  vipTier={inAppNotifBanner.user.vipTier}
+                  hasCustomStoreFrame={inAppNotifBanner.user.hasCustomStoreFrame}
+                  size="xs"
                 />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">

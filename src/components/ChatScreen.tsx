@@ -67,6 +67,7 @@ import {
   Film,
   Crown,
   Zap,
+  UserRound,
 } from 'lucide-react';
 import { sortChatThreadsByPriority } from '../utils/vipPriority';
 
@@ -2731,12 +2732,23 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 {currentCard ? (
                   <div className="w-full max-w-[360px]">
                     <div className="relative rounded-3xl overflow-hidden bg-neutral-200 dark:bg-neutral-800 aspect-[3/4] shadow-xl">
-                      <img
-                        src={currentCard.avatar}
-                        alt={currentCard.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
+                      {currentCard.avatar &&
+                      (currentCard.avatar.startsWith('/') ||
+                        currentCard.avatar.startsWith('http') ||
+                        currentCard.avatar.startsWith('data:')) ? (
+                        <img
+                          src={currentCard.avatar}
+                          alt={currentCard.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-b from-slate-100 via-neutral-200 to-slate-300 dark:from-neutral-700 dark:to-neutral-800 flex items-center justify-center">
+                          <div className="w-24 h-24 rounded-full bg-white/75 dark:bg-neutral-900/50 flex items-center justify-center text-slate-500 dark:text-neutral-300 shadow-inner">
+                            <UserRound className="w-12 h-12" strokeWidth={1.7} />
+                          </div>
+                        </div>
+                      )}
                       {/* Scrim */}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
 

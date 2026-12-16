@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { FrameId, VipTierId } from '../types/app';
-import { Flame, Gem, Crown, ShieldCheck } from 'lucide-react';
+import { Flame, Gem, Crown, ShieldCheck, UserRound } from 'lucide-react';
 import { isExclusiveVipWingFrame, resolveEffectiveDisplayFrame } from '../utils/vipPriority';
 
 interface AvatarWithFrameProps {
@@ -24,20 +24,6 @@ const SIZE_MAP = {
   lg: 'w-20 h-20 text-xl',
   xl: 'w-24 h-24 text-2xl',
 };
-
-const BG_PALETTES = [
-  'from-rose-400 to-pink-500',
-  'from-amber-400 to-orange-500',
-  'from-sky-400 to-indigo-500',
-  'from-emerald-400 to-teal-500',
-  'from-violet-400 to-purple-500',
-];
-
-function getPaletteForName(name: string) {
-  let sum = 0;
-  for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i);
-  return BG_PALETTES[sum % BG_PALETTES.length];
-}
 
 const TwinkleStarSvg: React.FC<{ className?: string }> = ({ className = 'w-2.5 h-2.5' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -512,8 +498,6 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
   const showGalaxyAccent = !isOfficialSupport && storeFrame === 'royal-galaxy';
   const showDiamondAccent = !isOfficialSupport && storeFrame === 'royal-diamond';
 
-  const initials = name.trim().slice(0, 2);
-
   return (
     <div className={`relative inline-flex shrink-0 items-center justify-center ${wingSpacingClass} ${className}`}>
       {/* Exclusive VIP / SVIP / Ultimate Animated Side Wings (behind circular frame) */}
@@ -787,11 +771,10 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
               />
             ) : (
               <div
-                className={`w-full h-full bg-gradient-to-br ${getPaletteForName(
-                  name
-                )} flex items-center justify-center text-white font-bold select-none`}
+                aria-label={name}
+                className="w-full h-full bg-gradient-to-b from-slate-100 via-neutral-200 to-slate-300/90 dark:from-neutral-700 dark:via-neutral-700 dark:to-neutral-800 flex items-center justify-center text-slate-500 dark:text-neutral-300 select-none"
               >
-                {initials}
+                <UserRound className="w-[54%] h-[54%]" strokeWidth={1.8} />
               </div>
             )}
           </div>

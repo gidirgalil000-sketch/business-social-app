@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { CountryItem, Gender, UserProfile } from '../types/app';
-import { COUNTRIES, AVATARS } from '../data/mockData';
+import { COUNTRIES } from '../data/mockData';
 import { LegalDocKind, LegalDocModal } from './SharedModals';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
@@ -348,11 +348,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         (authedUser.email ? authedUser.email.split('@')[0] : 'مستخدم بزنس');
 
       const defaultAvatar =
-        authedUser.photoURL && authedUser.photoURL.length <= 500
+        authedUser.provider === 'google' &&
+        authedUser.photoURL &&
+        authedUser.photoURL.length <= 500
           ? authedUser.photoURL
-          : gender === 'female'
-          ? AVATARS.leila
-          : AVATARS.kareem;
+          : '';
 
       const numericId = String(Math.floor(10000000 + Math.random() * 89999999));
 
@@ -382,7 +382,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         heightCm: gender === 'male' ? 176 : 165,
         relationship: 'صداقة وتعارف',
         interests: ['الدردشة', 'التعارف', 'الموسيقى'],
-        photos: [defaultAvatar],
+        photos: defaultAvatar ? [defaultAvatar] : [],
         birthDate: dob,
         linkedAccounts: {
           phone: false,
