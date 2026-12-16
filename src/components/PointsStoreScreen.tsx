@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FrameId, UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { RewardedAdModal } from './RewardedAdModal';
@@ -165,6 +165,9 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
 }) => {
   const { t, dir, isRtl } = useI18n();
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [redeemOpen, setRedeemOpen] = useState(false);

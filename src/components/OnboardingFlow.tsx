@@ -367,21 +367,21 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         countryCode: selectedCountry.code,
         countryFlag: selectedCountry.flag,
         countryNameAr: selectedCountry.nameAr,
-        city: selectedCountry.cities[0] || selectedCountry.nameAr,
+        city: '',
         distanceKm: 0,
         distanceLabel: '0km',
         online: true,
         lastActiveMinutes: 0,
         lastActiveLabel: 'على الإنترنت',
-        bio: 'مرحباً! أنا عضو جديد في تطبيق بزنس (Business).',
+        bio: '',
         vipTier: 'none',
         photoVerified: false,
         emailVerified: true,
         socialLinks: [],
         zodiac: calculateZodiac(dob),
-        heightCm: gender === 'male' ? 176 : 165,
-        relationship: 'صداقة وتعارف',
-        interests: ['الدردشة', 'التعارف', 'الموسيقى'],
+        heightCm: 0,
+        relationship: '',
+        interests: [],
         photos: defaultAvatar ? [defaultAvatar] : [],
         birthDate: dob,
         linkedAccounts: {
@@ -410,18 +410,29 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         referralResult = await redeemReferralCodeInFirestore(savedUser.id, inviteCode.trim());
       }
 
+      const baseWelcomePoints =
+        typeof savedUser.pointsBalance === 'number' && savedUser.pointsBalance > 0
+          ? savedUser.pointsBalance
+          : 100;
+      const resolvedStartPoints = referralResult.awarded
+        ? (referralResult.newPointsBalance ?? baseWelcomePoints + 50)
+        : baseWelcomePoints;
+
       const finalUser: UserProfile = referralResult.awarded
         ? {
             ...savedUser,
-            pointsBalance: referralResult.newPointsBalance ?? 50,
+            pointsBalance: resolvedStartPoints,
             invitedBy: referralResult.inviterUid,
             usedInviteCode: referralResult.usedInviteCode,
           }
-        : savedUser;
+        : {
+            ...savedUser,
+            pointsBalance: resolvedStartPoints,
+          };
 
       onComplete(finalUser, true, {
         firebaseUid: activeUid,
-        initialPointsBalance: referralResult.awarded ? (referralResult.newPointsBalance ?? 50) : 0,
+        initialPointsBalance: resolvedStartPoints,
         referralAwarded: referralResult.awarded,
         inviterName: referralResult.inviterName,
         referralReason: referralResult.reason,

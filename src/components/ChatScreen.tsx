@@ -739,7 +739,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         // Background encode / upload & Firestore write without blocking input bar
         void (async () => {
           try {
-            const voiceUrl = isActiveRealChatRef.current
+            const isRealTargetChat =
+              isActiveRealChatRef.current ||
+              (!targetThread.user.isOfficialSupport &&
+                !/^u\d+$/.test(targetThread.userId) &&
+                !/^c-/.test(targetThread.id));
+            const voiceUrl = isRealTargetChat
               ? await uploadVoiceMessageAudio(targetThread.id, currentUser.id, audioBlob)
               : await blobToAudioDataUrl(audioBlob, t('chatAudioReadErr'));
 

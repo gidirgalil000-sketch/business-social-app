@@ -1174,10 +1174,14 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                         <AgeGenderBadge gender={user.gender} age={user.age} />
                       </div>
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1">
-                        {translateLocationLabel(user.city, t, language)}
-                        {user.privacySettings?.showDistance !== false
-                          ? ` · ${translateLocationLabel(user.distanceLabel, t, language)}`
-                          : ''}
+                        {[
+                          user.city ? translateLocationLabel(user.city, t, language) : '',
+                          user.privacySettings?.showDistance !== false && user.distanceLabel
+                            ? translateLocationLabel(user.distanceLabel, t, language)
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     </div>
                   </button>

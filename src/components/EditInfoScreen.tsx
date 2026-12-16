@@ -32,7 +32,7 @@ import {
 
 interface EditInfoScreenProps {
   user: UserProfile;
-  onSaveAndClose: (updated: UserProfile) => void;
+  onSaveAndClose: (updated: UserProfile) => Promise<void> | void;
   onPersistPhotos?: (
     updated: UserProfile,
     options?: { silentToast?: boolean }
@@ -152,34 +152,36 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
         : user.avatar
         ? [user.avatar]
         : [],
-    interestedIn: user.interestedIn || 'لا أفضلية',
+    interestedIn: user.interestedIn || '',
     privacySettings: user.privacySettings || {
       showOnline: true,
       showDistance: true,
       showAge: true,
     },
-    statusText: user.statusText || 'على الإنترنت',
+    statusText: user.statusText || '',
     voiceIntroSec: user.voiceIntroSec ?? null,
     school: user.school || '',
     schoolVerified: user.schoolVerified || false,
-    birthDate: user.birthDate || '2004-10-05',
-    heightRange: user.heightRange || `${Math.max(150, user.heightCm - 2)}-${user.heightCm + 2}cm`,
-    annualIncome: user.annualIncome || '$0 - $20,000',
+    birthDate: user.birthDate || '',
+    heightRange:
+      user.heightRange ||
+      (user.heightCm > 0 ? `${Math.max(150, user.heightCm - 2)}-${user.heightCm + 2}cm` : ''),
+    annualIncome: user.annualIncome || '',
     jobTitle: user.jobTitle || '',
     companyName: user.companyName || '',
-    bodyType: user.bodyType || 'متوسط الطول',
-    appearance: user.appearance || 'الشرق الاوسط',
-    hairColor: user.hairColor || 'أسود',
-    eyeColor: user.eyeColor || 'بني',
-    bloodType: user.bloodType || 'O+',
-    childrenStatus: user.childrenStatus || 'لايوجد',
-    smoking: user.smoking || 'لا',
-    drinking: user.drinking || 'لا',
-    diet: user.diet || 'أي شيء',
-    education: user.education || 'بكالوريوس',
-    personalityType: '',
+    bodyType: user.bodyType || '',
+    appearance: user.appearance || '',
+    hairColor: user.hairColor || '',
+    eyeColor: user.eyeColor || '',
+    bloodType: user.bloodType || '',
+    childrenStatus: user.childrenStatus || '',
+    smoking: user.smoking || '',
+    drinking: user.drinking || '',
+    diet: user.diet || '',
+    education: user.education || '',
+    personalityType: user.personalityType || '',
     personalityTraits: user.personalityTraits || [],
-    styleType: user.styleType || 'عصري',
+    styleType: user.styleType || '',
     linkedAccounts: {
       phone: Boolean(user.linkedAccounts?.phone),
       phoneNumber: user.linkedAccounts?.phoneNumber || '',
@@ -196,6 +198,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   }));
 
   const [copiedId, setCopiedId] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [editor, setEditor] = useState<FieldEditorKind>(null);
   const [tempText, setTempText] = useState('');
   const [countrySearch, setCountrySearch] = useState('');
@@ -207,6 +210,28 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   useRegisterBackHandler(editor !== null, () => setEditor(null), 58);
+
+  const handleSaveAndClose = async () => {
+    if (isSaving || uploadingPhoto) return;
+    setIsSaving(true);
+    try {
+      const cleanedForm: UserProfile = {
+        ...form,
+        name: form.name.trim() || user.name || 'مستخدم بزنس',
+        bio: form.bio.trim(),
+        city: form.city.trim(),
+        school: (form.school || '').trim(),
+        jobTitle: (form.jobTitle || '').trim(),
+        companyName: (form.companyName || '').trim(),
+        statusText: (form.statusText || '').trim(),
+      };
+      await onSaveAndClose(cleanedForm);
+    } catch {
+      // Error toast already handled by parent onUpdateProfile
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (!isRecordingVoice) return;
@@ -246,7 +271,8 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   };
 
   const openSelectEditor = (key: keyof UserProfile, title: string, options: string[]) => {
-    setEditor({ type: 'select', key, title, options });
+    const normalizedOptions = ['', ...options.filter((opt) => opt !== '')];
+    setEditor({ type: 'select', key, title, options: normalizedOptions });
   };
 
   const FieldRow: React.FC<{
@@ -284,8 +310,10 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
       {/* Top Brand Gradient Header with Title & Close (×) */}
       <header className="bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white pt-safe-2 px-4 min-h-[calc(54px+var(--safe-top))] pb-2 flex items-center justify-between gap-2 shrink-0 shadow-xs">
         <button
-          onClick={() => onSaveAndClose(form)}
-          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors shrink-0"
+          type="button"
+          disabled={isSaving}
+          onClick={() => void handleSaveAndClose()}
+          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/20 disabled:opacity-60 transition-colors shrink-0"
           aria-label={t('editInfoCloseSaveAria')}
         >
           <X className="w-5 h-5" />
@@ -296,10 +324,13 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
         </h1>
 
         <button
-          onClick={() => onSaveAndClose(form)}
-          className="px-3 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-extrabold leading-snug shrink-0"
+          type="button"
+          disabled={isSaving}
+          onClick={() => void handleSaveAndClose()}
+          className="px-3 py-1 rounded-xl bg-white/20 hover:bg-white/30 disabled:opacity-60 text-xs font-extrabold leading-snug shrink-0 inline-flex items-center gap-1.5"
         >
-          {t('save')}
+          {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+          <span>{t('save')}</span>
         </button>
       </header>
 
@@ -370,7 +401,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 1. الاسم */}
           <FieldRow
             label={t('editFieldName')}
-            value={form.name}
+            value={form.name || t('editNotSet')}
             onClick={() =>
               openTextEditor('name', t('editFieldNameTitle'), t('editFieldNamePlaceholder'))
             }
@@ -379,7 +410,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 2. الرغبة في التعرف على */}
           <FieldRow
             label={t('editFieldInterestedIn')}
-            value={translateProfileValue(form.interestedIn, t)}
+            value={form.interestedIn ? translateProfileValue(form.interestedIn, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('interestedIn', t('editFieldInterestedIn'), [
                 'ذكر',
@@ -427,7 +458,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   })}
                 </span>
               ) : (
-                t('editFieldTapToSet')
+                t('editNotSet')
               )
             }
             onClick={() => setEditor({ type: 'voice' })}
@@ -463,7 +494,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 9. تعريف */}
           <FieldRow
             label={t('editFieldBio')}
-            value={form.bio || t('editFieldBioEmpty')}
+            value={form.bio || t('editNotSet')}
             onClick={() =>
               openTextEditor(
                 'bio',
@@ -477,7 +508,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 10. الطول */}
           <FieldRow
             label={t('editFieldHeight')}
-            value={form.heightRange}
+            value={form.heightRange || t('editNotSet')}
             onClick={() =>
               openSelectEditor('heightRange', t('editFieldHeight'), [
                 '150-155cm',
@@ -495,7 +526,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 11. مدينة */}
           <FieldRow
             label={t('editFieldCity')}
-            value={form.city ? translateLocationLabel(form.city, t, language) : t('editFieldCityPlaceholder')}
+            value={form.city ? translateLocationLabel(form.city, t, language) : t('editNotSet')}
             onClick={() => {
               setTempText(form.city || '');
               setEditor({ type: 'city' });
@@ -505,7 +536,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 12. الدخل السنوي */}
           <FieldRow
             label={t('editFieldIncome')}
-            value={translateProfileValue(form.annualIncome, t)}
+            value={form.annualIncome ? translateProfileValue(form.annualIncome, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('annualIncome', t('editFieldIncome'), [
                 '$0 - $20,000',
@@ -542,7 +573,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 15. شكل الجسم */}
           <FieldRow
             label={t('editFieldBody')}
-            value={translateProfileValue(form.bodyType, t)}
+            value={form.bodyType ? translateProfileValue(form.bodyType, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('bodyType', t('editFieldBody'), [
                 'نحيف',
@@ -557,7 +588,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 16. الهيئة */}
           <FieldRow
             label={t('editFieldAppearance')}
-            value={translateProfileValue(form.appearance, t)}
+            value={form.appearance ? translateProfileValue(form.appearance, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('appearance', t('editFieldAppearance'), [
                 'الشرق الاوسط',
@@ -573,7 +604,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 17. لون الشعر */}
           <FieldRow
             label={t('editFieldHair')}
-            value={translateProfileValue(form.hairColor, t, 'hairColor')}
+            value={
+              form.hairColor ? translateProfileValue(form.hairColor, t, 'hairColor') : t('editNotSet')
+            }
             onClick={() =>
               openSelectEditor('hairColor', t('editFieldHair'), [
                 'أسود',
@@ -589,7 +622,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 18. لون العيون */}
           <FieldRow
             label={t('editFieldEye')}
-            value={translateProfileValue(form.eyeColor, t, 'eyeColor')}
+            value={
+              form.eyeColor ? translateProfileValue(form.eyeColor, t, 'eyeColor') : t('editNotSet')
+            }
             onClick={() =>
               openSelectEditor('eyeColor', t('editFieldEye'), [
                 'بني',
@@ -604,7 +639,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 19. فصيلة الدم */}
           <FieldRow
             label={t('editFieldBlood')}
-            value={form.bloodType}
+            value={form.bloodType || t('editNotSet')}
             onClick={() =>
               openSelectEditor('bloodType', t('editFieldBlood'), [
                 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
@@ -615,7 +650,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 20. الارتباط العاطفي */}
           <FieldRow
             label={t('editFieldRelationship')}
-            value={translateProfileValue(form.relationship, t)}
+            value={form.relationship ? translateProfileValue(form.relationship, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('relationship', t('editFieldRelationship'), [
                 'أعزب',
@@ -630,7 +665,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 21. الاطفال */}
           <FieldRow
             label={t('editFieldChildren')}
-            value={translateProfileValue(form.childrenStatus, t)}
+            value={
+              form.childrenStatus ? translateProfileValue(form.childrenStatus, t) : t('editNotSet')
+            }
             onClick={() =>
               openSelectEditor('childrenStatus', t('editFieldChildren'), [
                 'لايوجد',
@@ -643,7 +680,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 22. تدخين */}
           <FieldRow
             label={t('editFieldSmoking')}
-            value={translateProfileValue(form.smoking, t)}
+            value={form.smoking ? translateProfileValue(form.smoking, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('smoking', t('editFieldSmoking'), ['نعم', 'لا', 'أحياناً'])
             }
@@ -652,7 +689,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 23. الشرب */}
           <FieldRow
             label={t('editFieldDrinking')}
-            value={translateProfileValue(form.drinking, t)}
+            value={form.drinking ? translateProfileValue(form.drinking, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('drinking', t('editFieldDrinking'), ['نعم', 'لا', 'أحياناً'])
             }
@@ -661,7 +698,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 24. حمية */}
           <FieldRow
             label={t('editFieldDiet')}
-            value={translateProfileValue(form.diet, t)}
+            value={form.diet ? translateProfileValue(form.diet, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('diet', t('editFieldDiet'), [
                 'أي شيء',
@@ -676,7 +713,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 25. الخلفية الاكاديمية */}
           <FieldRow
             label={t('editFieldEducation')}
-            value={translateProfileValue(form.education, t)}
+            value={form.education ? translateProfileValue(form.education, t) : t('editNotSet')}
             onClick={() =>
               openSelectEditor('education', t('editFieldEducation'), [
                 'الثانوية العليا',
@@ -695,7 +732,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
               (form.personalityTraits || [])
                 .slice(0, 3)
                 .map((tr) => translateProfileValue(tr, t))
-                .join(', ') || t('editFieldTraitsSelect')
+                .join(', ') || t('editNotSet')
             }
             onClick={() => setEditor({ type: 'personality' })}
           />
@@ -703,7 +740,9 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           {/* 27. النمط */}
           <FieldRow
             label={t('editFieldStyle')}
-            value={translateProfileValue(form.styleType, t, 'styleType')}
+            value={
+              form.styleType ? translateProfileValue(form.styleType, t, 'styleType') : t('editNotSet')
+            }
             onClick={() =>
               openSelectEditor('styleType', t('editFieldStyle'), [
                 'مثالي',
@@ -722,7 +761,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
               (form.interests || [])
                 .slice(0, 3)
                 .map((hb) => translateProfileValue(hb, t))
-                .join(', ') || t('editFieldHobbiesSelect')
+                .join(', ') || t('editNotSet')
             }
             onClick={() => setEditor({ type: 'hobbies' })}
           />
@@ -999,13 +1038,41 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                 </div>
                 <div className="py-2 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800">
                   {editor.options.map((opt) => {
-                    const selected = String(form[editor.key]) === opt;
+                    const currentVal = String(form[editor.key] ?? '');
+                    const selected = currentVal === opt;
+                    const displayLabel =
+                      opt === ''
+                        ? t('editNotSet')
+                        : translateProfileValue(
+                            opt,
+                            t,
+                            editor.key === 'hairColor' ||
+                              editor.key === 'eyeColor' ||
+                              editor.key === 'styleType'
+                              ? editor.key
+                              : undefined
+                          );
                     return (
                       <button
-                        key={opt}
+                        key={opt || '__not_set__'}
                         type="button"
                         onClick={() => {
-                          setForm((f) => ({ ...f, [editor.key]: opt }));
+                          setForm((f) => {
+                            const next: UserProfile = { ...f, [editor.key]: opt };
+                            if (editor.key === 'heightRange') {
+                              if (!opt) {
+                                next.heightCm = 0;
+                              } else {
+                                const match = opt.match(/^(\d+)\s*-\s*(\d+)/);
+                                if (match) {
+                                  next.heightCm = Math.round(
+                                    (Number(match[1]) + Number(match[2])) / 2
+                                  );
+                                }
+                              }
+                            }
+                            return next;
+                          });
                           setEditor(null);
                         }}
                         className="w-full py-3 px-2 flex items-center justify-between text-start"
@@ -1015,15 +1082,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                             selected ? 'text-[#FB176C]' : 'text-neutral-800 dark:text-neutral-200'
                           }`}
                         >
-                          {translateProfileValue(
-                            opt,
-                            t,
-                            editor.key === 'hairColor' ||
-                              editor.key === 'eyeColor' ||
-                              editor.key === 'styleType'
-                              ? editor.key
-                              : undefined
-                          )}
+                          {displayLabel}
                         </span>
                         {selected && <Check className="w-4 h-4 text-[#FB176C] shrink-0" />}
                       </button>
@@ -1065,7 +1124,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                           countryCode: c.code,
                           countryFlag: c.flag,
                           countryNameAr: c.nameAr,
-                          city: f.city?.trim() ? f.city : c.cities[0] || c.nameAr,
+                          city: f.city?.trim() ? f.city : '',
                         }));
                         setCountrySearch('');
                         setEditor(null);
@@ -1290,6 +1349,23 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   </button>
                 </div>
                 <div className="py-4 flex flex-wrap gap-2 overflow-y-auto">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        personalityType: '',
+                        personalityTraits: [],
+                      }))
+                    }
+                    className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors leading-snug ${
+                      (form.personalityTraits || []).length === 0
+                        ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white'
+                        : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
+                    }`}
+                  >
+                    {t('editNotSet')}
+                  </button>
                   {PERSONALITY_TRAIT_OPTIONS.map((trait) => {
                     const curr = form.personalityTraits || [];
                     const active = curr.includes(trait);
@@ -1351,6 +1427,22 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   </button>
                 </div>
                 <div className="py-4 flex flex-wrap gap-2 overflow-y-auto">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        interests: [],
+                      }))
+                    }
+                    className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-colors leading-snug ${
+                      form.interests.length === 0
+                        ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white'
+                        : 'bg-neutral-100 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300'
+                    }`}
+                  >
+                    {t('editNotSet')}
+                  </button>
                   {HOBBY_OPTIONS.map((hobby) => {
                     const active = form.interests.includes(hobby);
                     return (

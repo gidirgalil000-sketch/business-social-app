@@ -34,6 +34,7 @@ import {
   FileText,
   ChevronDown,
   ChevronUp,
+  Trash2,
 } from 'lucide-react';
 
 interface AdminDashboardScreenProps {
@@ -48,6 +49,7 @@ interface AdminDashboardScreenProps {
   onSetTempChatBan: (user: UserProfile, durationHours: 24 | 72 | 168 | null) => void;
   onBanFromReport: (report: UserReport) => void;
   onDismissReport: (report: UserReport) => void;
+  onDeleteUserPhotos: (userId: string, userName: string) => void | Promise<void>;
   onReplyToSupportTicket: (report: UserReport, replyText: string) => void | Promise<void>;
   onSendSupportBroadcast: (message: string, title?: string) => void;
 }
@@ -66,6 +68,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   onSetTempChatBan,
   onBanFromReport,
   onDismissReport,
+  onDeleteUserPhotos,
   onReplyToSupportTicket,
   onSendSupportBroadcast,
 }) => {
@@ -79,6 +82,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replySendingId, setReplySendingId] = useState<string | null>(null);
   const [evidenceOpenId, setEvidenceOpenId] = useState<string | null>(null);
+  const [deletingPhotoUid, setDeletingPhotoUid] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -473,6 +477,27 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                               </button>
                             </div>
                           )}
+
+                          <button
+                            type="button"
+                            disabled={deletingPhotoUid === u.id}
+                            onClick={async () => {
+                              setDeletingPhotoUid(u.id);
+                              try {
+                                await onDeleteUserPhotos(u.id, u.name);
+                              } finally {
+                                setDeletingPhotoUid(null);
+                              }
+                            }}
+                            className="w-full py-2 px-3 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 disabled:opacity-60 text-white text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            {deletingPhotoUid === u.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>حذف الصورة المخالفة</span>
+                          </button>
                         </div>
                       );
                     })()}
@@ -661,7 +686,21 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                       <>
                         {(() => {
                           const reportedUser = users.find((u) => u.id === rep.reportedUserId);
-                          const reportedAvatar = reportedUser?.avatar || rep.reportedUserAvatar;
+                          const reportedAvatar =
+                            reportedUser !== undefined
+                              ? reportedUser.avatar
+                              : rep.reportedUserAvatar || '';
+                          const reportedPhotos =
+                            (reportedUser !== undefined
+                              ? reportedUser.photos
+                              : rep.reportedUserPhotos) || [];
+                          const galleryOnly = Array.from(
+                            new Set(
+                              reportedPhotos.filter(
+                                (p) => typeof p === 'string' && p.trim().length > 0 && p !== reportedAvatar
+                              )
+                            )
+                          );
                           const previousReportsCount = abuseReports.filter(
                             (r) =>
                               r.reportedUserId === rep.reportedUserId &&
@@ -678,7 +717,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
 
                           return (
                             <>
-                              <div className="text-xs space-y-1.5">
+                              <div className="text-xs space-y-2">
                                 <div className="flex items-center justify-between gap-2 flex-wrap">
                                   <div className="flex items-center gap-1.5">
                                     <span className="text-neutral-500">المُبلِّغ:</span>
@@ -697,19 +736,77 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-neutral-500">المُبلَّغ عنه:</span>
-                                  <span className="font-extrabold text-[#FF4D4F]">
-                                    {rep.reportedUserName}
-                                  </span>
-                                  {reportedUser?.numericId && (
-                                    <span
-                                      dir="ltr"
-                                      className="text-[10px] text-neutral-400 tabular-nums"
-                                    >
-                                      (ID: {reportedUser.numericId})
-                                    </span>
-                                  )}
+                                <div className="p-2.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/40 flex items-center justify-between gap-2.5 flex-wrap">
+                                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                    <AvatarWithFrame
+                                      src={reportedAvatar}
+                                      name={rep.reportedUserName}
+                                      frame={reportedUser?.frame || 'none'}
+                                      vipTier={reportedUser?.vipTier || 'none'}
+                                      hasCustomStoreFrame={reportedUser?.hasCustomStoreFrame}
+                                      size="md"
+                                    />
+                                    <div className="min-w-0">
+                                      <div className="text-[11px] text-neutral-500 leading-snug">
+                                        المُبلَّغ عنه:
+                                      </div>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-extrabold text-[#FF4D4F] truncate">
+                                          {rep.reportedUserName}
+                                        </span>
+                                        {reportedUser?.numericId && (
+                                          <span
+                                            dir="ltr"
+                                            className="text-[10px] text-neutral-400 tabular-nums"
+                                          >
+                                            (ID: {reportedUser.numericId})
+                                          </span>
+                                        )}
+                                      </div>
+                                      {galleryOnly.length > 0 && (
+                                        <div className="mt-1.5 flex items-center gap-1 flex-wrap">
+                                          {galleryOnly.slice(0, 4).map((photoUrl, idx) => (
+                                            <img
+                                              key={`${rep.id}-gal-${idx}`}
+                                              src={photoUrl}
+                                              alt=""
+                                              referrerPolicy="no-referrer"
+                                              className="w-7 h-7 rounded-lg object-cover border border-rose-200 dark:border-rose-800"
+                                            />
+                                          ))}
+                                          {galleryOnly.length > 4 && (
+                                            <span className="text-[10px] font-bold text-neutral-500">
+                                              +{galleryOnly.length - 4}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    disabled={deletingPhotoUid === rep.reportedUserId}
+                                    onClick={async () => {
+                                      setDeletingPhotoUid(rep.reportedUserId);
+                                      try {
+                                        await onDeleteUserPhotos(
+                                          rep.reportedUserId,
+                                          rep.reportedUserName
+                                        );
+                                      } finally {
+                                        setDeletingPhotoUid(null);
+                                      }
+                                    }}
+                                    className="px-3 py-2 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 disabled:opacity-60 text-white text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 transition-colors shadow-xs"
+                                  >
+                                    {deletingPhotoUid === rep.reportedUserId ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                    ) : (
+                                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span>حذف الصورة المخالفة</span>
+                                  </button>
                                 </div>
 
                                 <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 leading-relaxed">
@@ -718,6 +815,14 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                                   </span>
                                   {rep.reason}
                                 </div>
+                                {rep.details && (
+                                  <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 text-neutral-800 dark:text-neutral-200 leading-relaxed whitespace-pre-wrap">
+                                    <span className="font-bold text-amber-900 dark:text-amber-300">
+                                      تفاصيل إضافية:{' '}
+                                    </span>
+                                    {rep.details}
+                                  </div>
+                                )}
                               </div>
 
                               {/* Evidence Toggle Button */}

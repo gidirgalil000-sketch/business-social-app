@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UserProfile, VipTierId } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
@@ -15,6 +15,7 @@ import {
   MapPin,
   Camera,
   Users,
+  Check,
   CheckCircle2,
   Ruler,
   Sparkles,
@@ -107,7 +108,7 @@ interface UserProfileModalProps {
   onToggleFriend: (userId: string) => void;
   onToggleLike: (userId: string) => void;
   onToggleBlock: (userId: string) => void;
-  onReport: (user: UserProfile, reason: string) => void;
+  onReport: (user: UserProfile, reason: string, details?: string) => void;
 }
 
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({
@@ -126,6 +127,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const { t, dir, isRtl } = useI18n();
   const [showReportBox, setShowReportBox] = useState(false);
   const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportConfirmed, setReportConfirmed] = useState(false);
+
+  useEffect(() => {
+    setShowReportBox(false);
+    setReportReason('');
+    setReportDetails('');
+    setReportConfirmed(false);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!reportConfirmed) return;
+    const timer = window.setTimeout(() => setReportConfirmed(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [reportConfirmed]);
 
   if (!user) return null;
 
@@ -205,37 +221,80 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           </div>
 
           {showReportBox && (
-            <div className="mt-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900">
-              <p className="text-xs font-bold text-rose-700 dark:text-rose-300 mb-2 leading-snug">
+            <div className="mt-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 space-y-2.5">
+              <p className="text-xs font-bold text-rose-700 dark:text-rose-300 leading-snug">
                 {t('reportTitle', { name: user.name })}
               </p>
               <select
                 value={effectiveReportReason}
                 onChange={(e) => setReportReason(e.target.value)}
-                className="w-full text-xs p-2 rounded-xl bg-white dark:bg-[#121212] border border-rose-200 dark:border-rose-800 text-neutral-800 dark:text-neutral-100 mb-2"
+                className="w-full text-xs p-2.5 rounded-xl bg-white dark:bg-[#121212] border border-rose-200 dark:border-rose-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-[#FF4D4F]"
               >
                 <option value={t('reportReasonInappropriate')}>{t('reportReasonInappropriate')}</option>
+                <option value={t('reportReasonInappropriatePhoto')}>{t('reportReasonInappropriatePhoto')}</option>
                 <option value={t('reportReasonFake')}>{t('reportReasonFake')}</option>
                 <option value={t('reportReasonCsae')}>{t('reportReasonCsae')}</option>
                 <option value={t('reportReasonSpam')}>{t('reportReasonSpam')}</option>
               </select>
+              <div>
+                <label className="block text-[11px] font-bold text-rose-700 dark:text-rose-300 mb-1 leading-snug">
+                  تفاصيل إضافية (اختياري)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  placeholder="اشرح المشكلة أو أضف أي تفاصيل تساعدنا في المراجعة..."
+                  className="w-full text-xs p-2.5 rounded-xl bg-white dark:bg-[#121212] border border-rose-200 dark:border-rose-800 text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-[#FF4D4F] resize-none leading-relaxed"
+                />
+              </div>
               <div className="flex gap-2">
                 <button
+                  type="button"
                   onClick={() => {
-                    onReport(user, effectiveReportReason);
+                    const trimmedDetails = reportDetails.trim();
+                    onReport(
+                      user,
+                      effectiveReportReason,
+                      trimmedDetails ? trimmedDetails : undefined
+                    );
+                    setReportDetails('');
                     setShowReportBox(false);
+                    setReportConfirmed(true);
                   }}
-                  className="flex-1 py-2 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold leading-snug"
+                  className="flex-1 py-2 rounded-xl bg-[#FF4D4F] hover:bg-[#e53e40] text-white text-xs font-bold leading-snug transition-colors"
                 >
                   {t('reportSubmitBtn')}
                 </button>
                 <button
-                  onClick={() => setShowReportBox(false)}
+                  type="button"
+                  onClick={() => {
+                    setShowReportBox(false);
+                    setReportDetails('');
+                  }}
                   className="px-4 py-2 rounded-xl bg-neutral-200 dark:bg-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 leading-snug"
                 >
                   {t('cancel')}
                 </button>
               </div>
+            </div>
+          )}
+
+          {reportConfirmed && !showReportBox && (
+            <div className="mt-4 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 flex items-start gap-2.5 text-emerald-800 dark:text-emerald-200">
+              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <p className="flex-1 text-xs font-bold leading-relaxed">
+                تم استلام بلاغك بنجاح، ستتم مراجعته واتخاذ الإجراء اللازم خلال 24 ساعة
+              </p>
+              <button
+                type="button"
+                onClick={() => setReportConfirmed(false)}
+                className="text-emerald-600/70 hover:text-emerald-800 dark:text-emerald-300/70 shrink-0"
+                aria-label={t('close')}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
@@ -252,14 +311,15 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 tabular-nums flex items-center justify-center gap-1 leading-snug">
                 <Ruler className="w-3 h-3 text-[#FB176C] shrink-0" />
                 <span>
-                  {user.heightCm} {t('profileCmUnit')}
+                  {user.heightRange ||
+                    (user.heightCm > 0 ? `${user.heightCm} ${t('profileCmUnit')}` : t('editNotSet'))}
                 </span>
               </div>
             </div>
             <div>
               <div className="text-[11px] text-neutral-400">{t('profileStatusLabel')}</div>
               <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 mt-0.5 truncate leading-snug">
-                {translateProfileValue(user.relationship, t)}
+                {user.relationship ? translateProfileValue(user.relationship, t) : t('editNotSet')}
               </div>
             </div>
           </div>

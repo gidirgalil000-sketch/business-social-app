@@ -84,7 +84,7 @@ export interface UserProfile {
   rankScore?: number;
   // Extended Edit Info fields
   photos?: string[];
-  interestedIn?: 'ذكر' | 'أنثى' | 'لا أفضلية';
+  interestedIn?: 'ذكر' | 'أنثى' | 'لا أفضلية' | '';
   privacySettings?: {
     showOnline: boolean;
     showDistance: boolean;
@@ -377,7 +377,9 @@ export interface UserReport {
   reportedUserId: string;
   reportedUserName: string;
   reportedUserAvatar?: string;
+  reportedUserPhotos?: string[];
   reason: string;
+  details?: string;
   chatEvidence?: string;
   chatEvidenceCount?: number;
   status: 'new' | 'resolved' | 'dismissed';
@@ -396,6 +398,8 @@ export interface SupportThreadState {
   lastUserMessageAtMs: number;
   lastAdminReplyText?: string;
   lastAdminReplyAtMs?: number;
+  welcomeBonusMessage?: string;
+  welcomeBonusAtMs?: number;
   unreadCount?: number;
   isRead?: boolean;
   userLastReadAtMs?: number;

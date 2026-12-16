@@ -115,7 +115,6 @@ import {
   deleteGroupInFirestore,
   deleteSentBottleInFirestore,
   emptySuperstarStage,
-  ensureFirestoreChatThread,
   fetchDiscoverableUsersOnce,
   fetchPublicGroupsOnce,
   fetchUserProfile,
@@ -146,7 +145,9 @@ import {
   markSupportThreadReadFirestore,
   MAX_BOTTLES_CAUGHT_PER_DAY,
   MAX_BOTTLES_SENT_PER_DAY,
+  NEW_USER_WELCOME_POINTS,
   ONLINE_ACTIVE_WINDOW_MS,
+  WELCOME_SUPPORT_BONUS_MESSAGE,
   ProfileVisitorRecord,
   purchaseVipSubscriptionInFirestore,
   recordBottleCatchAttemptInFirestore,
@@ -492,6 +493,10 @@ export default function App() {
   const [demoVoiceRooms, setDemoVoiceRooms] = useState<VoiceChatRoom[]>([]);
   const [localThreads, setLocalThreads] = useState<ChatThread[]>([OFFICIAL_SUPPORT_BASE_THREAD]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [pendingChatDraft, setPendingChatDraft] = useState<{
+    threadId: string;
+    user: UserProfile;
+  } | null>(null);
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const activeThreadIdRef = useRef(activeThreadId);
@@ -1520,6 +1525,23 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', syncRead);
   }, [isActiveRealChat, activeThreadId, firebaseUid, activeRealMessages, realChatSummaries]);
 
+  // Clear UI-only draft chat once persisted or once user navigates away without sending
+  useEffect(() => {
+    if (!pendingChatDraft) return;
+    const existsInFirestore =
+      authMode === 'firebase' &&
+      realChatSummaries.some((c) => c.chatId === pendingChatDraft.threadId);
+    const existsLocally = localThreads.some((tItem) => tItem.id === pendingChatDraft.threadId);
+    if (
+      existsInFirestore ||
+      existsLocally ||
+      activeTab !== 'chat' ||
+      activeThreadId !== pendingChatDraft.threadId
+    ) {
+      setPendingChatDraft(null);
+    }
+  }, [pendingChatDraft, authMode, realChatSummaries, localThreads, activeTab, activeThreadId]);
+
   // Keep ForYou deck synced strictly with real Firestore users (including live online status)
   useEffect(() => {
     const activeReal = realUsers.filter((u) => !u.isBanned);
@@ -2115,12 +2137,14 @@ export default function App() {
       authMode === 'firebase'
         ? Math.max(
             realSupportThreadState?.lastAdminReplyAtMs || 0,
+            realSupportThreadState?.welcomeBonusAtMs || 0,
             realSupportMessages
               .filter((m) => m.senderRole === 'admin')
               .reduce((maxMs, m) => Math.max(maxMs, m.createdAtMs), 0)
           )
         : Math.max(
             demoSupportThreadState?.lastAdminReplyAtMs || 0,
+            demoSupportThreadState?.welcomeBonusAtMs || 0,
             (demoSupportThreadState?.isRead === false || (demoSupportThreadState?.unreadCount ?? 0) > 0)
               ? demoSupportThreadState?.updatedAtMs || 0
               : 0
@@ -2132,7 +2156,9 @@ export default function App() {
     demoSupportAnnouncements,
     realSupportMessages,
     realSupportThreadState?.lastAdminReplyAtMs,
+    realSupportThreadState?.welcomeBonusAtMs,
     demoSupportThreadState?.lastAdminReplyAtMs,
+    demoSupportThreadState?.welcomeBonusAtMs,
     demoSupportThreadState?.isRead,
     demoSupportThreadState?.unreadCount,
     demoSupportThreadState?.updatedAtMs,
@@ -2278,7 +2304,38 @@ export default function App() {
               message: m,
             }));
 
-    const timelineEntries = [...annEntries, ...ticketEntries].sort(
+    const activeSuppState =
+      authMode === 'firebase' ? realSupportThreadState : demoSupportThreadState;
+
+    const welcomeEntries: Array<{ createdAtMs: number; message: ChatMessage }> =
+      activeSuppState?.welcomeBonusMessage
+        ? [
+            {
+              createdAtMs:
+                activeSuppState.welcomeBonusAtMs || activeSuppState.updatedAtMs || 1,
+              message: {
+                id: 'm-sup-welcome-100p',
+                senderId: OFFICIAL_SUPPORT_USER.id,
+                type: 'text',
+                text: activeSuppState.welcomeBonusMessage,
+                status:
+                  activeSuppState.isRead === true ||
+                  (activeSuppState.userLastReadAtMs || 0) >=
+                    (activeSuppState.welcomeBonusAtMs || 0)
+                    ? 'read'
+                    : 'delivered',
+                timestamp: activeSuppState.welcomeBonusAtMs
+                  ? new Date(activeSuppState.welcomeBonusAtMs).toLocaleTimeString('ar-SA', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : t('chatJustNow'),
+              },
+            },
+          ]
+        : [];
+
+    const timelineEntries = [...welcomeEntries, ...annEntries, ...ticketEntries].sort(
       (a, b) => a.createdAtMs - b.createdAtMs
     );
     const mergedSupportMessages: ChatMessage[] = [
@@ -2298,13 +2355,15 @@ export default function App() {
       realSupportMessages.some(
         (m) => m.senderRole === 'admin' && m.status !== 'read' && persistedSupportSeenMs < m.createdAtMs
       );
-    const activeSuppState =
-      authMode === 'firebase' ? realSupportThreadState : demoSupportThreadState;
     const hasUnreadSupportDoc =
       Boolean(activeSuppState) &&
       (activeSuppState!.isRead === false || (activeSuppState!.unreadCount ?? 0) > 0) &&
       persistedSupportSeenMs <
-        Math.max(activeSuppState!.lastAdminReplyAtMs || 0, activeSuppState!.updatedAtMs);
+        Math.max(
+          activeSuppState!.lastAdminReplyAtMs || 0,
+          activeSuppState!.welcomeBonusAtMs || 0,
+          activeSuppState!.updatedAtMs
+        );
     const hasUnseenSupport =
       activeThreadId !== 'c-support' &&
       (hasUnseenAnnouncement || hasUnreadAdminMsg || hasUnreadSupportDoc);
@@ -2344,8 +2403,30 @@ export default function App() {
       messages: mergedSupportMessages,
     };
 
+    const draftThread: ChatThread | null =
+      pendingChatDraft && activeThreadId === pendingChatDraft.threadId
+        ? {
+            id: pendingChatDraft.threadId,
+            userId: pendingChatDraft.user.id,
+            user: pendingChatDraft.user,
+            unreadCount: 0,
+            lastMessagePreview: '',
+            lastMessageType: 'text',
+            lastTimestamp: t('chatJustNow'),
+            messages: [],
+          }
+        : null;
+
     if (!currentUser || authMode !== 'firebase') {
-      return [supportThread];
+      const nonSupportLocals = localThreads.filter((tItem) => tItem.id !== 'c-support');
+      const hasDraft = Boolean(
+        draftThread && !nonSupportLocals.some((tItem) => tItem.id === draftThread.id)
+      );
+      return sortChatThreadsByPriority([
+        supportThread,
+        ...nonSupportLocals,
+        ...(hasDraft && draftThread ? [draftThread] : []),
+      ]);
     }
 
     const userMap = new Map(users.map((u) => [u.id, u]));
@@ -2373,7 +2454,7 @@ export default function App() {
         userId: c.partnerUid,
         user: partner,
         unreadCount: isUnread ? 1 : 0,
-        lastMessagePreview: c.lastMessagePreview || t('chatNewConversationPreview'),
+        lastMessagePreview: c.lastMessagePreview || '',
         lastMessageType: c.lastMessageType,
         lastSenderId: c.lastSenderId,
         lastMessageStatus: c.lastMessageStatus,
@@ -2384,7 +2465,14 @@ export default function App() {
       };
     });
 
-    return sortChatThreadsByPriority([supportThread, ...firestoreThreads]);
+    const hasDraft = Boolean(
+      draftThread && !firestoreThreads.some((tItem) => tItem.id === draftThread.id)
+    );
+    return sortChatThreadsByPriority([
+      supportThread,
+      ...firestoreThreads,
+      ...(hasDraft && draftThread ? [draftThread] : []),
+    ]);
   }, [
     authMode,
     currentUser,
@@ -2399,6 +2487,7 @@ export default function App() {
     activeThreadId,
     activeRealMessages,
     localThreads,
+    pendingChatDraft,
     t,
   ]);
 
@@ -2474,16 +2563,48 @@ export default function App() {
       typeof options?.initialPointsBalance === 'number'
         ? options.initialPointsBalance
         : isNewAccount
-        ? 0
+        ? NEW_USER_WELCOME_POINTS
         : pointsBalance;
+    const resolvedUser: UserProfile = isNewAccount
+      ? { ...user, pointsBalance: resolvedInitialPoints }
+      : user;
+
     setPendingFirebaseUser(null);
-    setCurrentUser(user);
+    setCurrentUser(resolvedUser);
     setPointsBalance(resolvedInitialPoints);
     setAuthMode(options?.isDemo ? 'demo' : 'firebase');
+
+    if (isNewAccount) {
+      const welcomeNowMs = Date.now();
+      try {
+        localStorage.removeItem('linda_seen_support_ms');
+      } catch {
+        // Ignore storage failure
+      }
+      setSeenChatTimestamps((prev) => ({ ...prev, 'c-support': 0 }));
+      const welcomeSupportState: SupportThreadState = {
+        uid: options?.firebaseUid || resolvedUser.id,
+        status: 'replied',
+        lastUserMessageAtMs: 0,
+        lastAdminReplyText: WELCOME_SUPPORT_BONUS_MESSAGE,
+        lastAdminReplyAtMs: welcomeNowMs,
+        welcomeBonusMessage: WELCOME_SUPPORT_BONUS_MESSAGE,
+        welcomeBonusAtMs: welcomeNowMs,
+        unreadCount: 1,
+        isRead: false,
+        updatedAtMs: welcomeNowMs,
+      };
+      if (options?.isDemo) {
+        setDemoSupportThreadState(welcomeSupportState);
+      } else {
+        setRealSupportThreadState((prev) => prev || welcomeSupportState);
+      }
+    }
+
     if (!options?.isDemo) {
-      const uid = options?.firebaseUid || user.id;
+      const uid = options?.firebaseUid || resolvedUser.id;
       writePersistedSessionUid(uid);
-      writeCachedProfile(uid, user, resolvedInitialPoints);
+      writeCachedProfile(uid, resolvedUser, resolvedInitialPoints);
       activePresenceUidRef.current = uid;
       void setUserPresenceInFirestore(uid, true).catch(() => {});
     }
@@ -2734,35 +2855,35 @@ export default function App() {
 
     if (authMode === 'firebase' && realUserIds.has(user.id)) {
       const chatId = getChatDocId(currentUser.id, user.id);
-      markThreadSeenNow(chatId);
+      const existsInFirestore = realChatSummaries.some((c) => c.chatId === chatId);
+      if (existsInFirestore) {
+        setPendingChatDraft(null);
+        markThreadSeenNow(chatId);
+      } else {
+        setPendingChatDraft({ threadId: chatId, user });
+      }
       setActiveThreadId(chatId);
       setActiveTab('chat');
-      void ensureFirestoreChatThread(currentUser.id, user.id);
       return;
     }
 
-    const existing = localThreads.find((t) => t.userId === user.id);
+    const existing = localThreads.find((tItem) => tItem.userId === user.id);
     if (existing) {
+      setPendingChatDraft(null);
       markThreadSeenNow(existing.id);
       setActiveThreadId(existing.id);
     } else {
-      const newThread: ChatThread = {
-        id: `c-${user.id}-${Date.now()}`,
-        userId: user.id,
-        user,
-        unreadCount: 0,
-        lastMessagePreview: t('chatNewConversationPreview'),
-        lastMessageType: 'text',
-        lastTimestamp: t('chatJustNow'),
-        messages: [],
-      };
-      setLocalThreads((prev) => [newThread, ...prev]);
-      setActiveThreadId(newThread.id);
+      const draftId = `c-${user.id}-${Date.now()}`;
+      setPendingChatDraft({ threadId: draftId, user });
+      setActiveThreadId(draftId);
     }
     setActiveTab('chat');
   };
 
   const handleSelectThread = (threadId: string | null) => {
+    if (!threadId || (pendingChatDraft && pendingChatDraft.threadId !== threadId)) {
+      setPendingChatDraft(null);
+    }
     if (threadId) {
       markThreadSeenNow(threadId);
     }
@@ -2992,28 +3113,48 @@ export default function App() {
         ? t('chatVideoPreview')
         : payload.text || '';
 
-    setLocalThreads((prev) =>
-      prev.map((t) =>
-        t.id === threadId
-          ? {
-              ...t,
-              lastMessagePreview: preview,
-              lastMessageType:
-                payload.type === 'voice'
-                  ? 'voice'
-                  : payload.type === 'image'
-                  ? 'image'
-                  : payload.type === 'video'
-                  ? 'video'
-                  : 'text',
-              lastSenderId: currentUser.id,
-              lastMessageStatus: 'read',
-              lastTimestamp: nowLabel,
-              messages: [...t.messages, newMsg],
-            }
-          : t
-      )
-    );
+    const nextMsgType: ChatThread['lastMessageType'] =
+      payload.type === 'voice'
+        ? 'voice'
+        : payload.type === 'image'
+        ? 'image'
+        : payload.type === 'video'
+        ? 'video'
+        : 'text';
+
+    setLocalThreads((prev) => {
+      if (prev.some((tItem) => tItem.id === threadId)) {
+        return prev.map((tItem) =>
+          tItem.id === threadId
+            ? {
+                ...tItem,
+                lastMessagePreview: preview,
+                lastMessageType: nextMsgType,
+                lastSenderId: currentUser.id,
+                lastMessageStatus: 'read',
+                lastTimestamp: nowLabel,
+                messages: [...tItem.messages, newMsg],
+              }
+            : tItem
+        );
+      }
+      if (!targetThread) return prev;
+      return [
+        {
+          ...targetThread,
+          lastMessagePreview: preview,
+          lastMessageType: nextMsgType,
+          lastSenderId: currentUser.id,
+          lastMessageStatus: 'read',
+          lastTimestamp: nowLabel,
+          messages: [newMsg],
+        },
+        ...prev,
+      ];
+    });
+    if (pendingChatDraft?.threadId === threadId) {
+      setPendingChatDraft(null);
+    }
 
     if (targetThread) {
       setTimeout(() => {
@@ -3798,18 +3939,35 @@ export default function App() {
 
       if (thread) {
         setLocalThreads((prev) =>
-          prev.map((t) =>
-            t.id === thread.id
+          prev.map((tItem) =>
+            tItem.id === thread.id
               ? {
-                  ...t,
+                  ...tItem,
                   lastMessagePreview: `🎁 أرسل ${gift.nameAr}`,
                   lastMessageType: 'gift',
                   lastTimestamp: 'الآن',
-                  messages: [...t.messages, giftMsg],
+                  messages: [...tItem.messages, giftMsg],
                 }
-              : t
+              : tItem
           )
         );
+      } else if (pendingChatDraft?.user.id === targetUser.id) {
+        const draftId = pendingChatDraft.threadId;
+        setLocalThreads((prev) => [
+          {
+            id: draftId,
+            userId: targetUser.id,
+            user: pendingChatDraft.user,
+            unreadCount: 0,
+            lastMessagePreview: `🎁 أرسل ${gift.nameAr}`,
+            lastMessageType: 'gift',
+            lastSenderId: currentUser.id,
+            lastTimestamp: 'الآن',
+            messages: [giftMsg],
+          },
+          ...prev,
+        ]);
+        setPendingChatDraft(null);
       }
     }
 
@@ -4370,22 +4528,51 @@ export default function App() {
     [authMode, currentUser, effectiveCurrentUser?.id, users, threads, adminRealUsers, showToast]
   );
 
-  const handleReportSubmission = (reportedUser: UserProfile, reason: string) => {
+  const handleReportSubmission = (
+    reportedUser: UserProfile,
+    reason: string,
+    details?: string
+  ) => {
     if (!effectiveCurrentUser) return;
-    const matchingThread = threads.find((t) => t.userId === reportedUser.id);
+    const latestReported =
+      users.find((u) => u.id === reportedUser.id) ||
+      adminRealUsers.find((u) => u.id === reportedUser.id);
+    const resolvedReported: UserProfile = latestReported
+      ? {
+          ...reportedUser,
+          avatar: latestReported.avatar || reportedUser.avatar,
+          photos:
+            Array.isArray(latestReported.photos) && latestReported.photos.length > 0
+              ? latestReported.photos
+              : reportedUser.photos,
+        }
+      : reportedUser;
+    const cleanDetails = details?.trim() ? details.trim().slice(0, 500) : undefined;
+    const matchingThread = threads.find((t) => t.userId === resolvedReported.id);
     const localMessages = matchingThread?.messages ?? [];
     if (authMode === 'firebase') {
-      void submitReportInFirestore(effectiveCurrentUser, reportedUser, reason, localMessages);
+      void submitReportInFirestore(
+        effectiveCurrentUser,
+        resolvedReported,
+        reason,
+        localMessages,
+        cleanDetails
+      );
     } else {
-      const evidence = formatChatEvidenceText(effectiveCurrentUser, reportedUser, localMessages);
+      const evidence = formatChatEvidenceText(effectiveCurrentUser, resolvedReported, localMessages);
       const newRep: UserReport = {
         id: `rep-${Date.now()}`,
         reporterId: effectiveCurrentUser.id,
         reporterName: effectiveCurrentUser.name,
-        reportedUserId: reportedUser.id,
-        reportedUserName: reportedUser.name,
-        reportedUserAvatar: reportedUser.avatar,
+        reportedUserId: resolvedReported.id,
+        reportedUserName: resolvedReported.name,
+        reportedUserAvatar: resolvedReported.avatar,
+        reportedUserPhotos:
+          Array.isArray(resolvedReported.photos) && resolvedReported.photos.length > 0
+            ? [...resolvedReported.photos]
+            : undefined,
         reason,
+        details: cleanDetails,
         chatEvidence: evidence.text || undefined,
         chatEvidenceCount: evidence.count,
         status: 'new',
@@ -4395,7 +4582,7 @@ export default function App() {
       };
       setDemoReports((prev) => [newRep, ...prev]);
     }
-    showToast(`تم إرسال البلاغ عن ${reportedUser.name}`);
+    showToast('تم استلام بلاغك بنجاح، ستتم مراجعته واتخاذ الإجراء اللازم خلال 24 ساعة');
   };
 
   const handleBlockUser = async (targetUid: string): Promise<void> => {
@@ -4721,8 +4908,8 @@ export default function App() {
           photoVerified: false,
           socialLinks: [],
           zodiac: 'الميزان',
-          heightCm: 170,
-          relationship: 'صداقة وتعارف',
+          heightCm: 0,
+          relationship: '',
           interests: [],
         };
         return {
@@ -5252,8 +5439,8 @@ export default function App() {
                     photoVerified: false,
                     socialLinks: [],
                     zodiac: 'الميزان',
-                    heightCm: 170,
-                    relationship: 'صداقة وتعارف',
+                    heightCm: 0,
+                    relationship: '',
                     interests: [],
                   },
                   lastMessagePreview: 'تم الاحتفاظ بالزجاجة وبدء المحادثة',
@@ -5831,8 +6018,8 @@ export default function App() {
             }
             setSelectedProfileUser(null);
           }}
-          onReport={(u, reason) => {
-            handleReportSubmission(u, reason);
+          onReport={(u, reason, details) => {
+            handleReportSubmission(u, reason, details);
           }}
           onEditOwnProfile={() => {
             setActiveTab('me');
@@ -6046,6 +6233,47 @@ export default function App() {
                 );
               }
               showToast('تم إغلاق البلاغ');
+            }}
+            onDeleteUserPhotos={async (targetUserId, targetUserName) => {
+              if (authMode === 'firebase') {
+                try {
+                  await adminUpdateUserInFirestore(targetUserId, { clearPhotos: true });
+                } catch (err) {
+                  const techDetail = formatFirebaseErrorSummary(err);
+                  console.error('Admin delete offending photo failed:', {
+                    targetUid: targetUserId,
+                    targetUserName,
+                    techDetail,
+                    error: err,
+                  });
+                  showToast(`تعذّر حذف الصورة المخالفة (${techDetail})`);
+                  return;
+                }
+                if (targetUserId === effectiveCurrentUser.id) {
+                  setCurrentUser((prev) =>
+                    prev
+                      ? { ...prev, avatar: '', photos: [], photoVerified: false }
+                      : prev
+                  );
+                }
+              } else {
+                if (targetUserId === effectiveCurrentUser.id) {
+                  setCurrentUser((prev) =>
+                    prev
+                      ? { ...prev, avatar: '', photos: [], photoVerified: false }
+                      : prev
+                  );
+                } else {
+                  setDemoUsersState((prev) =>
+                    prev.map((x) =>
+                      x.id === targetUserId
+                        ? { ...x, avatar: '', photos: [], photoVerified: false }
+                        : x
+                    )
+                  );
+                }
+              }
+              showToast('تم حذف الصورة المخالفة وإرجاع الحساب للصورة الافتراضية');
             }}
             onReplyToSupportTicket={async (rep, replyText) => {
               const cleanReply = replyText.trim();

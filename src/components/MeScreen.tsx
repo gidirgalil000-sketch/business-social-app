@@ -906,8 +906,8 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     return (
       <EditInfoScreen
         user={currentUser}
-        onSaveAndClose={(updated) => {
-          onUpdateProfile(updated);
+        onSaveAndClose={async (updated) => {
+          await onUpdateProfile(updated);
           setSubScreen(null);
           onCloseEditInfoExternal?.();
         }}
@@ -2026,7 +2026,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
       label: `${pointsBalance}P`,
       icon: <Coins className="w-5 h-5 text-emerald-500" />,
       onClick: () => {
-        setStoreInitialTab('store');
+        setStoreInitialTab('earn');
         setSubScreen('store');
       },
     },

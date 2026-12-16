@@ -347,13 +347,16 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
     isOnline: user.isOnline ?? user.online ?? true,
     isDiscoverable: true,
     zodiac: clampString(user.zodiac, 30, 'الميزان'),
-    heightCm: Math.min(250, Math.max(0, Number(user.heightCm) || 170)),
-    relationship: clampString(user.relationship, 50, 'صداقة وتعارف'),
+    heightCm:
+      Number.isFinite(Number(user.heightCm)) && Number(user.heightCm) > 0
+        ? Math.min(250, Math.max(0, Math.round(Number(user.heightCm))))
+        : 0,
+    relationship: clampString(user.relationship, 50, ''),
     interests: sanitizeStringArray(user.interests, 10),
     photos: sanitizeStringArray(user.photos, 9),
     lastActiveLabel: clampString(user.lastActiveLabel, 40, 'على الإنترنت'),
-    interestedIn: clampString(user.interestedIn, 30, 'لا أفضلية'),
-    statusText: clampString(user.statusText, 80, 'على الإنترنت'),
+    interestedIn: clampString(user.interestedIn, 30, ''),
+    statusText: clampString(user.statusText, 80, ''),
     school: clampString(user.school, 100, ''),
     schoolVerified: Boolean(user.schoolVerified),
     birthDate: clampString(user.birthDate, 20, ''),
@@ -547,18 +550,20 @@ export function mapFirestoreDocToUserProfile(
     emailVerified: Boolean((data.linkedAccounts as { email?: boolean } | undefined)?.email),
     socialLinks: [],
     zodiac: typeof data.zodiac === 'string' ? data.zodiac : 'الميزان',
-    heightCm: typeof data.heightCm === 'number' ? data.heightCm : 170,
-    relationship: typeof data.relationship === 'string' ? data.relationship : 'صداقة وتعارف',
+    heightCm: typeof data.heightCm === 'number' && data.heightCm > 0 ? data.heightCm : 0,
+    relationship: typeof data.relationship === 'string' ? data.relationship : '',
     interests: Array.isArray(data.interests)
       ? data.interests.filter((x): x is string => typeof x === 'string')
       : [],
     photos: photos.length > 0 ? photos : avatar ? [avatar] : [],
     interestedIn:
-      data.interestedIn === 'ذكر' || data.interestedIn === 'أنثى'
+      data.interestedIn === 'ذكر' ||
+      data.interestedIn === 'أنثى' ||
+      data.interestedIn === 'لا أفضلية'
         ? data.interestedIn
-        : 'لا أفضلية',
+        : '',
     privacySettings,
-    statusText: typeof data.statusText === 'string' ? data.statusText : 'على الإنترنت',
+    statusText: typeof data.statusText === 'string' ? data.statusText : '',
     school: typeof data.school === 'string' ? data.school : '',
     schoolVerified: Boolean(data.schoolVerified),
     birthDate: typeof data.birthDate === 'string' ? data.birthDate : undefined,
@@ -663,6 +668,11 @@ export async function fetchUserProfile(
   }
 }
 
+export const NEW_USER_WELCOME_POINTS = 100;
+export const WELCOME_BONUS_TASK_ID = 'welcome-bonus-100p';
+export const WELCOME_SUPPORT_BONUS_MESSAGE =
+  'أهلاً بك في تطبيق بزنس! لقد حصلت على 100 نقطة مجانية كهدية ترحيبية لاستكشاف التطبيق وإرسال الهدايا. يمكنك كسب المزيد مجاناً يومياً عبر عجلة الحظ أو مشاهدة الإعلانات من صفحة مزايا';
+
 export async function createUserProfileInFirestore(
   uid: string,
   email: string,
@@ -694,11 +704,33 @@ export async function createUserProfileInFirestore(
     uid,
     email: clampString(email, 200),
     ownedFrames: ['none'],
-    claimedTaskIds: [],
+    claimedTaskIds: [WELCOME_BONUS_TASK_ID],
     monthlyChatPackActive: false,
     blockedIds: [],
     friendIds: [],
     updatedAt: serverTimestamp(),
+  };
+
+  const sendSupportWelcomeMessage = async () => {
+    await setDoc(
+      doc(db, 'supportThreads', uid),
+      {
+        uid,
+        userName: clampString(user.name, 60, 'عضو'),
+        userAvatar: clampString(user.avatar, 500, ''),
+        status: 'replied',
+        welcomeBonusMessage: WELCOME_SUPPORT_BONUS_MESSAGE,
+        welcomeBonusAt: serverTimestamp(),
+        lastAdminReplyText: WELCOME_SUPPORT_BONUS_MESSAGE,
+        lastAdminReplyAt: serverTimestamp(),
+        unreadCount: 1,
+        isRead: false,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    ).catch((supportErr) => {
+      console.warn('[createUserProfileInFirestore] Support welcome message skipped:', supportErr);
+    });
   };
 
   try {
@@ -715,28 +747,66 @@ export async function createUserProfileInFirestore(
       getDoc(privateRef).catch(() => null),
     ]);
 
+    let finalPointsBalance = NEW_USER_WELCOME_POINTS;
+
     if (!existingUserSnap?.exists() && !existingPrivSnap?.exists()) {
       const batch = writeBatch(db);
       batch.set(userRef, newUserDoc);
       batch.set(privateRef, privateDoc);
       await batch.commit();
+
+      // New user creation rules cap initial pointsBalance at 50; grant the 100P welcome bonus via owner patch
+      await updateDoc(userRef, {
+        pointsBalance: NEW_USER_WELCOME_POINTS,
+        updatedAt: serverTimestamp(),
+      });
+      await sendSupportWelcomeMessage();
     } else {
+      const existingData = existingUserSnap?.exists()
+        ? (existingUserSnap.data() as Record<string, unknown>)
+        : null;
+      const existingPoints =
+        existingData && typeof existingData.pointsBalance === 'number' && !isNaN(existingData.pointsBalance)
+          ? existingData.pointsBalance
+          : 0;
+      const existingClaimed = existingPrivSnap?.exists()
+        ? sanitizeStringArray((existingPrivSnap.data() as Record<string, unknown>).claimedTaskIds, 50)
+        : [];
+      const shouldGrantWelcomeBonus =
+        !existingUserSnap?.exists() ||
+        (!existingClaimed.includes(WELCOME_BONUS_TASK_ID) && existingPoints === 0);
+
       if (existingUserSnap?.exists()) {
-        await updateUserProfileInFirestore(uid, user, 0);
+        finalPointsBalance = shouldGrantWelcomeBonus ? NEW_USER_WELCOME_POINTS : existingPoints;
+        await updateUserProfileInFirestore(uid, user, finalPointsBalance);
       } else {
         await setDoc(userRef, newUserDoc);
+        await updateDoc(userRef, {
+          pointsBalance: NEW_USER_WELCOME_POINTS,
+          updatedAt: serverTimestamp(),
+        });
       }
 
       if (!existingPrivSnap?.exists()) {
         await setDoc(privateRef, privateDoc);
       } else {
-        await updateUserPrivateInFirestore(uid, { email: clampString(email, 200) });
+        await updateUserPrivateInFirestore(uid, {
+          email: clampString(email, 200),
+          ...(shouldGrantWelcomeBonus
+            ? { claimedTaskIds: [...existingClaimed, WELCOME_BONUS_TASK_ID] }
+            : {}),
+        });
+      }
+
+      if (shouldGrantWelcomeBonus) {
+        await sendSupportWelcomeMessage();
       }
     }
 
     return {
       ...user,
       id: uid,
+      pointsBalance: finalPointsBalance,
       inviteCode: resolvedInviteCode,
       invitesCount: 0,
       createdAtMs: Date.now(),
@@ -924,6 +994,12 @@ export async function updateUserProfileInFirestore(
       delete updatePayload.photoVerified;
       if ('hasCustomStoreFrame' in existingData) {
         delete updatePayload.hasCustomStoreFrame;
+      }
+      if (
+        existingData.schoolVerified === updatePayload.schoolVerified ||
+        (!('schoolVerified' in existingData) && updatePayload.schoolVerified === false)
+      ) {
+        delete updatePayload.schoolVerified;
       }
       if (existingData.isCustomLocation === true) {
         if (typeof existingData.latitude === 'number' && typeof existingData.longitude === 'number') {
@@ -2771,31 +2847,6 @@ export function subscribeToChatMessages(
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
-}
-
-export async function ensureFirestoreChatThread(
-  senderUid: string,
-  partnerUid: string
-): Promise<string> {
-  const chatId = getChatDocId(senderUid, partnerUid);
-  const chatRef = doc(db, 'chats', chatId);
-  try {
-    const snap = await getDoc(chatRef);
-    if (!snap.exists()) {
-      await setDoc(chatRef, {
-        participantIds: [senderUid, partnerUid],
-        lastMessagePreview: 'بدأت محادثة جديدة',
-        lastMessageType: 'text',
-        lastSenderId: senderUid,
-        lastMessageStatus: 'sent',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    return chatId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}`);
-  }
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -5228,6 +5279,7 @@ export async function adminUpdateUserInFirestore(
     hasCustomStoreFrame: boolean;
     frame: FrameId;
     photoVerified: boolean;
+    clearPhotos: boolean;
     isBanned: boolean;
     chatBanUntilMs: number | null;
     chatBanReason: string | null;
@@ -5256,6 +5308,11 @@ export async function adminUpdateUserInFirestore(
   }
   if (typeof patch.photoVerified === 'boolean') {
     cleanPatch.photoVerified = patch.photoVerified;
+  }
+  if (patch.clearPhotos) {
+    cleanPatch.avatar = '';
+    cleanPatch.photos = [];
+    cleanPatch.photoVerified = false;
   }
   if (typeof patch.isBanned === 'boolean') {
     cleanPatch.isBanned = patch.isBanned;
@@ -5457,10 +5514,12 @@ export async function submitReportInFirestore(
   reporter: UserProfile,
   reported: UserProfile,
   reason: string,
-  fallbackMessages?: ChatMessage[]
+  fallbackMessages?: ChatMessage[],
+  details?: string
 ): Promise<void> {
   const evidence = await fetchLastChatEvidence(reporter, reported, fallbackMessages);
   const reportRef = doc(collection(db, 'reports'));
+  const cleanDetails = clampString(details?.trim(), 500, '');
   const payload: Record<string, unknown> = {
     reporterId: clampString(reporter.id, 128),
     reporterName: clampString(reporter.name, 60, 'عضو') || 'عضو',
@@ -5470,9 +5529,24 @@ export async function submitReportInFirestore(
     status: 'new',
     createdAt: serverTimestamp(),
   };
+  if (cleanDetails) {
+    payload.details = cleanDetails;
+  }
   const safeAvatar = clampString(reported.avatar, 500, '');
   if (safeAvatar) {
     payload.reportedUserAvatar = safeAvatar;
+  }
+  const safePhotos = Array.isArray(reported.photos)
+    ? Array.from(
+        new Set(
+          reported.photos
+            .map((p) => (typeof p === 'string' ? clampString(p.trim(), 500, '') : ''))
+            .filter((p) => p.length > 0)
+        )
+      ).slice(0, 9)
+    : [];
+  if (safePhotos.length > 0) {
+    payload.reportedUserPhotos = safePhotos;
   }
   if (evidence.count > 0 && evidence.text) {
     payload.chatEvidence = evidence.text;
@@ -5518,7 +5592,14 @@ export function subscribeToReportsForAdmin(
               typeof data.reportedUserAvatar === 'string' && data.reportedUserAvatar
                 ? data.reportedUserAvatar
                 : undefined,
+            reportedUserPhotos: Array.isArray(data.reportedUserPhotos)
+              ? sanitizeStringArray(data.reportedUserPhotos, 9)
+              : undefined,
             reason: String(data.reason || ''),
+            details:
+              typeof data.details === 'string' && data.details.trim()
+                ? data.details.trim()
+                : undefined,
             chatEvidence:
               typeof data.chatEvidence === 'string' && data.chatEvidence
                 ? data.chatEvidence
@@ -5602,6 +5683,12 @@ export function subscribeToMySupportThread(
         data.lastAdminReplyAt instanceof Timestamp
           ? data.lastAdminReplyAt.toMillis()
           : undefined;
+      const welcomeBonusMessage =
+        typeof data.welcomeBonusMessage === 'string' && data.welcomeBonusMessage.trim().length > 0
+          ? data.welcomeBonusMessage
+          : undefined;
+      const welcomeBonusAtMs =
+        data.welcomeBonusAt instanceof Timestamp ? data.welcomeBonusAt.toMillis() : undefined;
       const userLastReadAtMs =
         data.userLastReadAt instanceof Timestamp
           ? data.userLastReadAt.toMillis()
@@ -5621,6 +5708,8 @@ export function subscribeToMySupportThread(
         lastAdminReplyText:
           typeof data.lastAdminReplyText === 'string' ? data.lastAdminReplyText : undefined,
         lastAdminReplyAtMs,
+        welcomeBonusMessage,
+        welcomeBonusAtMs,
         unreadCount,
         isRead,
         userLastReadAtMs,
@@ -7987,8 +8076,8 @@ export async function keepBottleAndStartChatInFirestore(
       photoVerified: false,
       socialLinks: [],
       zodiac: 'الميزان',
-      heightCm: 170,
-      relationship: 'صداقة وتعارف',
+      heightCm: 0,
+      relationship: '',
       interests: [],
     },
     lastMessagePreview: preview,
@@ -8109,8 +8198,8 @@ export function subscribeToBottleChats(
               photoVerified: false,
               socialLinks: [],
               zodiac: 'الميزان',
-              heightCm: 170,
-              relationship: 'صداقة وتعارف',
+              heightCm: 0,
+              relationship: '',
               interests: [],
             },
             lastMessagePreview: clampString(data.lastMessagePreview, 300, ''),
