@@ -50,6 +50,11 @@ interface AdminDashboardScreenProps {
   onBanFromReport: (report: UserReport) => void;
   onDismissReport: (report: UserReport) => void;
   onDeleteUserPhotos: (userId: string, userName: string) => void | Promise<void>;
+  onDeleteSingleUserPhoto: (
+    userId: string,
+    userName: string,
+    photoUrl: string
+  ) => void | Promise<void>;
   onReplyToSupportTicket: (report: UserReport, replyText: string) => void | Promise<void>;
   onSendSupportBroadcast: (message: string, title?: string) => void;
 }
@@ -69,6 +74,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   onBanFromReport,
   onDismissReport,
   onDeleteUserPhotos,
+  onDeleteSingleUserPhoto,
   onReplyToSupportTicket,
   onSendSupportBroadcast,
 }) => {
@@ -83,6 +89,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   const [replySendingId, setReplySendingId] = useState<string | null>(null);
   const [evidenceOpenId, setEvidenceOpenId] = useState<string | null>(null);
   const [deletingPhotoUid, setDeletingPhotoUid] = useState<string | null>(null);
+  const [deletingSingleKey, setDeletingSingleKey] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -123,6 +130,109 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
     const raw = pointsInputs[uid] ?? '100';
     const parsed = parseInt(raw, 10);
     return isNaN(parsed) || parsed <= 0 ? 0 : parsed;
+  };
+
+  const renderUserPhotosModerator = (
+    targetUid: string,
+    targetName: string,
+    primaryAvatar: string,
+    galleryPhotos: string[]
+  ) => {
+    const rawList = Array.from(
+      new Set(
+        [primaryAvatar, ...galleryPhotos]
+          .map((p) => (typeof p === 'string' ? p.trim() : ''))
+          .filter(
+            (p) =>
+              p.length > 0 &&
+              (p.startsWith('http') || p.startsWith('/') || p.startsWith('data:'))
+          )
+      )
+    );
+    const isBusyAll = deletingPhotoUid === targetUid;
+
+    return (
+      <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#141414] border border-neutral-200/70 dark:border-neutral-800 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold text-neutral-700 dark:text-neutral-200 tabular-nums">
+            صور الحساب ({rawList.length})
+          </span>
+          <button
+            type="button"
+            disabled={isBusyAll || rawList.length === 0}
+            onClick={async () => {
+              setDeletingPhotoUid(targetUid);
+              try {
+                await onDeleteUserPhotos(targetUid, targetName);
+              } finally {
+                setDeletingPhotoUid(null);
+              }
+            }}
+            className="px-2.5 py-1 rounded-lg bg-[#FF4D4F] hover:bg-rose-600 disabled:opacity-45 text-white text-[10px] font-extrabold flex items-center gap-1 transition-colors shrink-0"
+          >
+            {isBusyAll ? (
+              <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+            ) : (
+              <Trash2 className="w-3 h-3 shrink-0" />
+            )}
+            <span>حذف جميع الصور</span>
+          </button>
+        </div>
+
+        {rawList.length > 0 ? (
+          <div className="grid grid-cols-4 gap-2">
+            {rawList.map((photoUrl, idx) => {
+              const singleKey = `${targetUid}::${photoUrl}`;
+              const isBusySingle = deletingSingleKey === singleKey;
+              const isPrimary = photoUrl === primaryAvatar.trim();
+              return (
+                <div
+                  key={`${targetUid}-mod-photo-${idx}-${photoUrl.slice(-16)}`}
+                  className="relative aspect-square rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700 bg-neutral-200 dark:bg-neutral-800"
+                >
+                  <img
+                    src={photoUrl}
+                    alt={`${targetName} ${idx + 1}`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  {isPrimary && (
+                    <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[9px] font-bold leading-none">
+                      أساسية
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isBusySingle || isBusyAll}
+                    onClick={async () => {
+                      setDeletingSingleKey(singleKey);
+                      try {
+                        await onDeleteSingleUserPhoto(targetUid, targetName, photoUrl);
+                      } finally {
+                        setDeletingSingleKey(null);
+                      }
+                    }}
+                    aria-label="حذف هذه الصورة"
+                    title="حذف هذه الصورة"
+                    className="absolute top-1 left-1 w-6 h-6 rounded-full bg-[#FF4D4F] hover:bg-rose-600 disabled:opacity-60 text-white shadow-md flex items-center justify-center transition-colors"
+                  >
+                    {isBusySingle ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3 h-3" />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-[11px] text-neutral-400 text-center py-1">
+            لا توجد صور مرفوعة (يستخدم الأيقونة الافتراضية)
+          </p>
+        )}
+      </div>
+    );
   };
 
   const handleBroadcastSubmit = (e: React.FormEvent) => {
@@ -478,26 +588,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                             </div>
                           )}
 
-                          <button
-                            type="button"
-                            disabled={deletingPhotoUid === u.id}
-                            onClick={async () => {
-                              setDeletingPhotoUid(u.id);
-                              try {
-                                await onDeleteUserPhotos(u.id, u.name);
-                              } finally {
-                                setDeletingPhotoUid(null);
-                              }
-                            }}
-                            className="w-full py-2 px-3 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 disabled:opacity-60 text-white text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors"
-                          >
-                            {deletingPhotoUid === u.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                            ) : (
-                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                            )}
-                            <span>حذف الصورة المخالفة</span>
-                          </button>
+                          {renderUserPhotosModerator(u.id, u.name, u.avatar, u.photos || [])}
                         </div>
                       );
                     })()}
@@ -736,8 +827,8 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                                   </span>
                                 </div>
 
-                                <div className="p-2.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/40 flex items-center justify-between gap-2.5 flex-wrap">
-                                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div className="p-2.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/40 space-y-2.5">
+                                  <div className="flex items-center gap-2.5 min-w-0">
                                     <AvatarWithFrame
                                       src={reportedAvatar}
                                       name={rep.reportedUserName}
@@ -746,7 +837,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                                       hasCustomStoreFrame={reportedUser?.hasCustomStoreFrame}
                                       size="md"
                                     />
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 flex-1">
                                       <div className="text-[11px] text-neutral-500 leading-snug">
                                         المُبلَّغ عنه:
                                       </div>
@@ -763,50 +854,15 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                                           </span>
                                         )}
                                       </div>
-                                      {galleryOnly.length > 0 && (
-                                        <div className="mt-1.5 flex items-center gap-1 flex-wrap">
-                                          {galleryOnly.slice(0, 4).map((photoUrl, idx) => (
-                                            <img
-                                              key={`${rep.id}-gal-${idx}`}
-                                              src={photoUrl}
-                                              alt=""
-                                              referrerPolicy="no-referrer"
-                                              className="w-7 h-7 rounded-lg object-cover border border-rose-200 dark:border-rose-800"
-                                            />
-                                          ))}
-                                          {galleryOnly.length > 4 && (
-                                            <span className="text-[10px] font-bold text-neutral-500">
-                                              +{galleryOnly.length - 4}
-                                            </span>
-                                          )}
-                                        </div>
-                                      )}
                                     </div>
                                   </div>
 
-                                  <button
-                                    type="button"
-                                    disabled={deletingPhotoUid === rep.reportedUserId}
-                                    onClick={async () => {
-                                      setDeletingPhotoUid(rep.reportedUserId);
-                                      try {
-                                        await onDeleteUserPhotos(
-                                          rep.reportedUserId,
-                                          rep.reportedUserName
-                                        );
-                                      } finally {
-                                        setDeletingPhotoUid(null);
-                                      }
-                                    }}
-                                    className="px-3 py-2 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 disabled:opacity-60 text-white text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 transition-colors shadow-xs"
-                                  >
-                                    {deletingPhotoUid === rep.reportedUserId ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                                    ) : (
-                                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                    )}
-                                    <span>حذف الصورة المخالفة</span>
-                                  </button>
+                                  {renderUserPhotosModerator(
+                                    rep.reportedUserId,
+                                    rep.reportedUserName,
+                                    reportedAvatar,
+                                    galleryOnly
+                                  )}
                                 </div>
 
                                 <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#121212] text-neutral-700 dark:text-neutral-300 leading-relaxed">

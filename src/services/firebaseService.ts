@@ -113,6 +113,7 @@ export interface PrivateAccountData {
   monthlyChatPackActive: boolean;
   blockedIds: string[];
   friendIds: string[];
+  lastReadSupportAtMs?: number;
 }
 
 export function getFirebaseAuthErrorMessage(err: unknown): string {
@@ -2335,6 +2336,12 @@ export async function updateUserPrivateInFirestore(
   if (Array.isArray(patch.friendIds)) {
     cleanPatch.friendIds = Array.from(new Set(sanitizeStringArray(patch.friendIds, 500)));
   }
+  if (typeof patch.lastReadSupportAtMs === 'number') {
+    cleanPatch.lastReadSupportAt = serverTimestamp();
+    if (Number.isFinite(patch.lastReadSupportAtMs) && patch.lastReadSupportAtMs > 0) {
+      cleanPatch.lastReadSupportAckMs = Math.floor(patch.lastReadSupportAtMs);
+    }
+  }
 
   try {
     const ref = doc(db, 'users', uid, 'private', 'account');
@@ -2400,6 +2407,12 @@ export function subscribeToUserPrivate(
         friendIds: Array.isArray(d.friendIds)
           ? Array.from(new Set(d.friendIds.filter((x): x is string => typeof x === 'string')))
           : [],
+        lastReadSupportAtMs: Math.max(
+          d.lastReadSupportAt instanceof Timestamp ? d.lastReadSupportAt.toMillis() : 0,
+          typeof d.lastReadSupportAckMs === 'number' && Number.isFinite(d.lastReadSupportAckMs)
+            ? d.lastReadSupportAckMs
+            : 0
+        ),
       });
     },
     (error) => handleFirestoreError(error, OperationType.GET, path)
@@ -5390,6 +5403,78 @@ export async function adminUpdateUserInFirestore(
   }
 }
 
+export function computeNextPhotosAfterRemoval(
+  currentAvatar: string,
+  currentPhotos: string[],
+  targetPhotoUrl: string
+): { nextAvatar: string; nextPhotos: string[] } {
+  const cleanTarget = targetPhotoUrl.trim();
+  const cleanAvatar = (currentAvatar || '').trim();
+  const cleanPhotos = Array.isArray(currentPhotos)
+    ? currentPhotos.map((p) => (typeof p === 'string' ? p.trim() : '')).filter((p) => p.length > 0)
+    : [];
+  const nextPhotos = cleanPhotos.filter((p) => p !== cleanTarget);
+  const wasPrimary = cleanAvatar === cleanTarget || cleanAvatar.length === 0;
+  const nextAvatar = wasPrimary ? nextPhotos[0] || '' : cleanAvatar;
+  return { nextAvatar, nextPhotos };
+}
+
+export async function adminRemoveUserPhotoInFirestore(
+  targetUid: string,
+  targetPhotoUrl: string
+): Promise<{ nextAvatar: string; nextPhotos: string[] }> {
+  const cleanUid = typeof targetUid === 'string' ? targetUid.trim() : '';
+  const cleanPhotoUrl = typeof targetPhotoUrl === 'string' ? targetPhotoUrl.trim() : '';
+  if (!cleanUid || !cleanPhotoUrl) {
+    throw new Error('invalid-argument: معرّف المستخدم أو رابط الصورة غير صالح.');
+  }
+  const path = `users/${cleanUid}`;
+  const userRef = doc(db, 'users', cleanUid);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        throw new Error('not-found: مستند المستخدم غير موجود في قاعدة البيانات.');
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const existingAvatar = typeof data.avatar === 'string' ? data.avatar : '';
+      const existingPhotos = Array.isArray(data.photos)
+        ? data.photos.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        : [];
+      const { nextAvatar, nextPhotos } = computeNextPhotosAfterRemoval(
+        existingAvatar,
+        existingPhotos,
+        cleanPhotoUrl
+      );
+      const updatePayload: Record<string, unknown> = {
+        avatar: nextAvatar,
+        photos: nextPhotos,
+        updatedAt: serverTimestamp(),
+      };
+      if (!nextAvatar) {
+        updatePayload.photoVerified = false;
+      }
+      tx.set(userRef, updatePayload, { merge: true });
+      return { nextAvatar, nextPhotos };
+    });
+  } catch (error) {
+    const rawCode =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    console.error('adminRemoveUserPhotoInFirestore failed:', {
+      targetUid: cleanUid,
+      cleanPhotoUrl,
+      code: rawCode || 'unknown',
+      message: rawMessage,
+      error,
+    });
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export interface ChatEvidenceSnapshot {
   text: string;
   count: number;
@@ -5690,9 +5775,12 @@ export function subscribeToMySupportThread(
       const welcomeBonusAtMs =
         data.welcomeBonusAt instanceof Timestamp ? data.welcomeBonusAt.toMillis() : undefined;
       const userLastReadAtMs =
-        data.userLastReadAt instanceof Timestamp
-          ? data.userLastReadAt.toMillis()
-          : undefined;
+        Math.max(
+          data.userLastReadAt instanceof Timestamp ? data.userLastReadAt.toMillis() : 0,
+          typeof data.userLastReadAckMs === 'number' && Number.isFinite(data.userLastReadAckMs)
+            ? data.userLastReadAckMs
+            : 0
+        ) || undefined;
       const unreadCount =
         typeof data.unreadCount === 'number' ? Math.max(0, data.unreadCount) : undefined;
       const isRead = typeof data.isRead === 'boolean' ? data.isRead : undefined;
@@ -5973,19 +6061,79 @@ export async function adminReplyToSupportTicketInFirestore(params: {
   }
 }
 
-export async function markSupportThreadReadFirestore(uid: string): Promise<void> {
+export async function markSupportThreadReadFirestore(
+  uid: string,
+  minReadAtMs?: number
+): Promise<void> {
   if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) return;
+  const ackMs =
+    typeof minReadAtMs === 'number' && Number.isFinite(minReadAtMs) && minReadAtMs > 0
+      ? Math.floor(minReadAtMs)
+      : 0;
+
+  try {
+    const privRef = doc(db, 'users', uid, 'private', 'account');
+    const privSnap = await getDoc(privRef);
+    const existingPrivAckMs = privSnap.exists()
+      ? Math.max(
+          privSnap.data()?.lastReadSupportAt instanceof Timestamp
+            ? privSnap.data()!.lastReadSupportAt.toMillis()
+            : 0,
+          typeof privSnap.data()?.lastReadSupportAckMs === 'number'
+            ? privSnap.data()!.lastReadSupportAckMs
+            : 0
+        )
+      : 0;
+    const nextAckMs = Math.max(existingPrivAckMs, ackMs);
+    await setDoc(
+      privRef,
+      {
+        uid,
+        lastReadSupportAt: serverTimestamp(),
+        ...(nextAckMs > 0 ? { lastReadSupportAckMs: nextAckMs } : {}),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    console.warn('markSupportThreadReadFirestore private account update warning:', error);
+  }
+
   const threadRef = doc(db, 'supportThreads', uid);
   try {
     const snap = await getDoc(threadRef);
-    if (snap.exists()) {
+    if (!snap.exists()) {
+      await setDoc(
+        threadRef,
+        {
+          uid,
+          status: 'idle',
+          unreadCount: 0,
+          isRead: true,
+          userLastReadAt: serverTimestamp(),
+          ...(ackMs > 0 ? { userLastReadAckMs: ackMs } : {}),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } else {
       const data = snap.data() as Record<string, unknown>;
-      const needsThreadUpdate = data.unreadCount !== 0 || data.isRead !== true;
+      const existingReadMs = Math.max(
+        data.userLastReadAt instanceof Timestamp ? data.userLastReadAt.toMillis() : 0,
+        typeof data.userLastReadAckMs === 'number' ? data.userLastReadAckMs : 0
+      );
+      const needsThreadUpdate =
+        data.unreadCount !== 0 ||
+        data.isRead !== true ||
+        !(data.userLastReadAt instanceof Timestamp) ||
+        (ackMs > 0 && existingReadMs < ackMs);
       if (needsThreadUpdate) {
+        const nextThreadAckMs = Math.max(existingReadMs, ackMs);
         await updateDoc(threadRef, {
           unreadCount: 0,
           isRead: true,
           userLastReadAt: serverTimestamp(),
+          ...(nextThreadAckMs > 0 ? { userLastReadAckMs: nextThreadAckMs } : {}),
           updatedAt: serverTimestamp(),
         });
       }
@@ -6031,7 +6179,13 @@ export function subscribeToSupportAnnouncements(
         .map((d) => {
           const data = d.data() as Record<string, unknown>;
           const createdAtMs =
-            data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+            data.createdAt instanceof Timestamp
+              ? data.createdAt.toMillis()
+              : typeof data.createdAt === 'number' && Number.isFinite(data.createdAt)
+              ? data.createdAt
+              : d.metadata.hasPendingWrites
+              ? Date.now()
+              : 0;
           return {
             id: d.id,
             title: typeof data.title === 'string' ? data.title : undefined,

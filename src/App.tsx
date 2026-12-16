@@ -89,6 +89,7 @@ import {
 } from './components/GiftCelebrationOverlay';
 import {
   adminPublishSupportAnnouncement,
+  adminRemoveUserPhotoInFirestore,
   adminReplyToSupportTicketInFirestore,
   adminUpdateReportStatusInFirestore,
   adminUpdateUserInFirestore,
@@ -101,6 +102,7 @@ import {
   claimDailySpinRewardInFirestore,
   cleanupExpiredSuperstarSeatsInFirestore,
   clearChatHistoryFirestore,
+  computeNextPhotosAfterRemoval,
   computeUserGiftStats,
   createCallInviteInFirestore,
   createGroupInFirestore,
@@ -590,7 +592,9 @@ export default function App() {
   const [realReports, setRealReports] = useState<UserReport[]>([]);
   const [realSupportAnnouncements, setRealSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
   const [realSupportThreadState, setRealSupportThreadState] = useState<SupportThreadState | null>(null);
+  const [realLastReadSupportAtMs, setRealLastReadSupportAtMs] = useState<number>(0);
   const [realSupportMessages, setRealSupportMessages] = useState<SupportChatMessage[]>([]);
+  const prevFirebaseUidRef = useRef<string | null>(null);
   const [demoUsersState, setDemoUsersState] = useState<UserProfile[]>([]);
   const [demoReports, setDemoReports] = useState<UserReport[]>([]);
   const [demoSupportAnnouncements, setDemoSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
@@ -1048,6 +1052,16 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (prevFirebaseUidRef.current && prevFirebaseUidRef.current !== firebaseUid) {
+      try {
+        localStorage.removeItem('linda_seen_support_ms');
+      } catch {
+        // Ignore storage failure
+      }
+      setSeenChatTimestamps((prev) => ({ ...prev, 'c-support': 0 }));
+    }
+    prevFirebaseUidRef.current = firebaseUid;
+
     if (!firebaseUid) {
       setRealUsers([]);
       setRealGroups([]);
@@ -1057,6 +1071,7 @@ export default function App() {
       setGiftTxs([]);
       setRealSupportAnnouncements([]);
       setRealSupportThreadState(null);
+      setRealLastReadSupportAtMs(0);
       setRealSupportMessages([]);
       setSuperstarStage(emptySuperstarStage());
       setRealVisitorRecords([]);
@@ -1105,6 +1120,9 @@ export default function App() {
         setClaimedTaskIds(priv.claimedTaskIds);
         setBlockedIds(priv.blockedIds);
         setFriendIds(priv.friendIds);
+        if (typeof priv.lastReadSupportAtMs === 'number' && priv.lastReadSupportAtMs > 0) {
+          setRealLastReadSupportAtMs((prev) => Math.max(prev, priv.lastReadSupportAtMs!));
+        }
       }),
       subscribeToDiscoverableUsers(firebaseUid, setRealUsers),
       subscribeToUserChats(firebaseUid, (items) => {
@@ -2192,6 +2210,7 @@ export default function App() {
       }
 
       if (authModeRef.current === 'firebase') {
+        setRealLastReadSupportAtMs((prev) => Math.max(prev, seenAtMs));
         setRealSupportThreadState((prev) =>
           prev
             ? {
@@ -2209,7 +2228,7 @@ export default function App() {
         );
         const uid = currentUserRef.current?.id;
         if (uid) {
-          void markSupportThreadReadFirestore(uid);
+          void markSupportThreadReadFirestore(uid, latestSupportIncomingMsRef.current);
         }
       } else {
         setDemoSupportThreadState((prev) =>
@@ -2244,8 +2263,18 @@ export default function App() {
       realSupportMessages.some((m) => m.senderRole === 'admin' && m.status !== 'read');
     const needsLocalSeenBump =
       latestSupportIncomingMs > 0 && (seenChatTimestamps['c-support'] || 0) <= latestSupportIncomingMs;
+    const needsFirestoreReadSync =
+      authMode === 'firebase' &&
+      latestSupportIncomingMs > 0 &&
+      Math.max(realLastReadSupportAtMs, realSupportThreadState?.userLastReadAtMs || 0) <
+        latestSupportIncomingMs;
 
-    if (hasUnreadThreadDoc || hasUnreadAdminMessages || needsLocalSeenBump) {
+    if (
+      hasUnreadThreadDoc ||
+      hasUnreadAdminMessages ||
+      needsLocalSeenBump ||
+      needsFirestoreReadSync
+    ) {
       markThreadSeenNow('c-support');
     }
   }, [
@@ -2253,6 +2282,7 @@ export default function App() {
     activeThreadId,
     authMode,
     latestSupportIncomingMs,
+    realLastReadSupportAtMs,
     realSupportThreadState,
     demoSupportThreadState,
     realSupportMessages,
@@ -2346,7 +2376,7 @@ export default function App() {
     const persistedSupportSeenMs = Math.max(
       seenChatTimestamps['c-support'] || 0,
       authMode === 'firebase'
-        ? realSupportThreadState?.userLastReadAtMs || 0
+        ? Math.max(realLastReadSupportAtMs, realSupportThreadState?.userLastReadAtMs || 0)
         : demoSupportThreadState?.userLastReadAtMs || 0
     );
     const hasUnseenAnnouncement = latestAnnMs > 0 && persistedSupportSeenMs < latestAnnMs;
@@ -2481,6 +2511,7 @@ export default function App() {
     realSupportAnnouncements,
     realSupportMessages,
     realSupportThreadState,
+    realLastReadSupportAtMs,
     demoSupportAnnouncements,
     demoSupportThreadState,
     seenChatTimestamps,
@@ -2582,6 +2613,7 @@ export default function App() {
         // Ignore storage failure
       }
       setSeenChatTimestamps((prev) => ({ ...prev, 'c-support': 0 }));
+      setRealLastReadSupportAtMs(0);
       const welcomeSupportState: SupportThreadState = {
         uid: options?.firebaseUid || resolvedUser.id,
         status: 'replied',
@@ -2914,6 +2946,9 @@ export default function App() {
     setLocalThreads((prev) =>
       prev.map((t) => (t.unreadCount > 0 ? { ...t, unreadCount: 0 } : t))
     );
+    if (authModeRef.current === 'firebase') {
+      setRealLastReadSupportAtMs((prev) => Math.max(prev, readAtMs));
+    }
     setRealSupportThreadState((prev) =>
       prev ? { ...prev, unreadCount: 0, isRead: true, userLastReadAtMs: readAtMs } : prev
     );
@@ -2933,7 +2968,7 @@ export default function App() {
       );
       await Promise.allSettled([
         ...unreadChats.map((c) => markChatMessagesReadFirestore(c.chatId, uid)),
-        markSupportThreadReadFirestore(uid),
+        markSupportThreadReadFirestore(uid, latestSupportIncomingMsRef.current),
       ]);
     }
 
@@ -6249,6 +6284,13 @@ export default function App() {
                   showToast(`تعذّر حذف الصورة المخالفة (${techDetail})`);
                   return;
                 }
+                setAdminRealUsers((prev) =>
+                  prev.map((x) =>
+                    x.id === targetUserId
+                      ? { ...x, avatar: '', photos: [], photoVerified: false }
+                      : x
+                  )
+                );
                 if (targetUserId === effectiveCurrentUser.id) {
                   setCurrentUser((prev) =>
                     prev
@@ -6274,6 +6316,84 @@ export default function App() {
                 }
               }
               showToast('تم حذف الصورة المخالفة وإرجاع الحساب للصورة الافتراضية');
+            }}
+            onDeleteSingleUserPhoto={async (targetUserId, targetUserName, photoUrl) => {
+              if (authMode === 'firebase') {
+                let result: { nextAvatar: string; nextPhotos: string[] };
+                try {
+                  result = await adminRemoveUserPhotoInFirestore(targetUserId, photoUrl);
+                } catch (err) {
+                  const techDetail = formatFirebaseErrorSummary(err);
+                  console.error('Admin single photo deletion failed:', {
+                    targetUid: targetUserId,
+                    targetUserName,
+                    photoUrl,
+                    techDetail,
+                    error: err,
+                  });
+                  showToast(`تعذّر حذف الصورة المحددة (${techDetail})`);
+                  return;
+                }
+                setAdminRealUsers((prev) =>
+                  prev.map((x) =>
+                    x.id === targetUserId
+                      ? {
+                          ...x,
+                          avatar: result.nextAvatar,
+                          photos: result.nextPhotos,
+                          photoVerified: result.nextAvatar ? x.photoVerified : false,
+                        }
+                      : x
+                  )
+                );
+                if (targetUserId === effectiveCurrentUser.id) {
+                  setCurrentUser((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          avatar: result.nextAvatar,
+                          photos: result.nextPhotos,
+                          photoVerified: result.nextAvatar ? prev.photoVerified : false,
+                        }
+                      : prev
+                  );
+                }
+              } else {
+                if (targetUserId === effectiveCurrentUser.id) {
+                  setCurrentUser((prev) => {
+                    if (!prev) return prev;
+                    const { nextAvatar, nextPhotos } = computeNextPhotosAfterRemoval(
+                      prev.avatar,
+                      prev.photos || [],
+                      photoUrl
+                    );
+                    return {
+                      ...prev,
+                      avatar: nextAvatar,
+                      photos: nextPhotos,
+                      photoVerified: nextAvatar ? prev.photoVerified : false,
+                    };
+                  });
+                } else {
+                  setDemoUsersState((prev) =>
+                    prev.map((x) => {
+                      if (x.id !== targetUserId) return x;
+                      const { nextAvatar, nextPhotos } = computeNextPhotosAfterRemoval(
+                        x.avatar,
+                        x.photos || [],
+                        photoUrl
+                      );
+                      return {
+                        ...x,
+                        avatar: nextAvatar,
+                        photos: nextPhotos,
+                        photoVerified: nextAvatar ? x.photoVerified : false,
+                      };
+                    })
+                  );
+                }
+              }
+              showToast('تم حذف الصورة المحددة بنجاح');
             }}
             onReplyToSupportTicket={async (rep, replyText) => {
               const cleanReply = replyText.trim();

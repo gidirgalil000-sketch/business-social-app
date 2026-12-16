@@ -11,8 +11,6 @@ import {
   Coins,
   Plus,
   X,
-  Clock,
-  CalendarDays,
   User as UserIcon,
   Flame,
   Loader2,
@@ -85,17 +83,6 @@ const TIER_META: Record<1 | 2 | 3, { baseCost: number; titleKey: TranslationKey;
   },
 };
 
-const INTL_LOCALE_BY_LANG: Record<AppLanguage, string> = {
-  ar: 'ar-EG',
-  en: 'en-US',
-  tr: 'tr-TR',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  hi: 'hi-IN',
-  zh: 'zh-CN',
-  ru: 'ru-RU',
-};
-
 const UNIT_LABELS_BY_LANG: Record<AppLanguage, { d: string; h: string; m: string }> = {
   ar: { d: 'يوم', h: 'ساعة', m: 'دقيقة' },
   en: { d: 'd', h: 'h', m: 'm' },
@@ -135,20 +122,6 @@ function formatRemainingTime(
     return minutes > 0 ? `${hours}${units.h} ${minutes}${units.m}` : `${hours}${units.h}`;
   }
   return `${minutes}${units.m}`;
-}
-
-function formatShortDate(ms: number, language: AppLanguage): string {
-  const locale = INTL_LOCALE_BY_LANG[language] || 'en-US';
-  try {
-    return new Intl.DateTimeFormat(locale, {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(ms));
-  } catch {
-    return new Date(ms).toLocaleDateString();
-  }
 }
 
 export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
@@ -745,240 +718,184 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
       {/* Seat Details Modal */}
       {detailsModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center"
           onClick={() => !isSubmitting && setDetailsModalOpen(false)}
         >
           <div
-            className="w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl"
+            className="w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-white dark:bg-[#1E1E1E] text-neutral-900 dark:text-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-neutral-100 dark:border-neutral-800">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base font-extrabold leading-snug">{t('superstarDetailsTitle')}</h3>
-                  <span className="px-2 py-0.5 rounded-lg bg-[#FB176C]/10 text-[#FB176C] text-[11px] font-extrabold leading-snug">
+            {/* 1. Header: Rank + Current Balance */}
+            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-neutral-100 dark:border-neutral-800">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-base font-black leading-snug">
+                  <span>{t('superstarDetailsTitle')}</span>
+                  <span className="text-neutral-300 dark:text-neutral-600" aria-hidden="true">·</span>
+                  <span className="text-[#FB176C] font-extrabold">
                     {t('superstarSeatRankLabel', { rank: selectedRank })}
                   </span>
                 </div>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums leading-snug">
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 tabular-nums leading-snug">
                   {t('superstarBalanceLabel')}{' '}
-                  <span className="font-extrabold text-[#FB176C]">{pointsBalance}P</span>
+                  <span className="font-black text-neutral-900 dark:text-white">{pointsBalance}P</span>
                 </p>
               </div>
               <button
                 onClick={() => !isSubmitting && setDetailsModalOpen(false)}
                 disabled={isSubmitting}
-                className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center disabled:opacity-50 shrink-0"
+                className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 flex items-center justify-center disabled:opacity-50 shrink-0 transition-colors"
                 aria-label={t('close')}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Selected Seat Occupant or Availability Summary */}
-            <div className="mt-4">
-              {selectedSeat ? (
-                <div className="p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-100 dark:border-neutral-800 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <AvatarWithFrame
-                        src={selectedSeat.avatar}
-                        name={selectedSeat.name}
-                        frame={selectedSeat.frame}
-                        vipTier={selectedSeat.vipTier}
-                        size="md"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-sm font-black truncate">
-                            {selectedSeat.name}
-                          </span>
-                          <CountryFlag
-                            code={selectedSeat.countryCode}
-                            flag={selectedSeat.countryFlag}
-                            size="xs"
-                          />
-                        </div>
-                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 flex items-center gap-1.5 flex-wrap leading-snug">
-                          <span>{t(TIER_META[selectedTier].titleKey)}</span>
-                          {isOccupiedBySelf && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+            {/* 2. Single Clean Seat Status Card */}
+            {selectedSeat ? (
+              <div className="rounded-2xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-800 p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <AvatarWithFrame
+                      src={selectedSeat.avatar}
+                      name={selectedSeat.name}
+                      frame={selectedSeat.frame}
+                      vipTier={selectedSeat.vipTier}
+                      size="md"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-black truncate">
+                          {selectedSeat.name}
+                        </span>
+                        <CountryFlag
+                          code={selectedSeat.countryCode}
+                          flag={selectedSeat.countryFlag}
+                          size="xs"
+                        />
+                      </div>
+                      <div className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 flex items-center gap-1.5 leading-snug">
+                        <span>{t(TIER_META[selectedTier].titleKey)}</span>
+                        {isOccupiedBySelf && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
                               {t('superstarYourSeat')}
                             </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        setDetailsModalOpen(false);
-                        onSelectUserById(selectedSeat.userId);
-                      }}
-                      className="px-3 py-2 rounded-xl bg-[#FB176C]/10 hover:bg-[#FB176C]/20 text-[#FB176C] text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors leading-snug"
-                    >
-                      <UserIcon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{t('superstarViewProfile')}</span>
-                    </button>
-                  </div>
-
-                  {/* Seat Stay & Points Stats */}
-                  <div className="grid grid-cols-3 gap-2 pt-1">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 text-center">
-                      <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-center gap-1 leading-snug">
-                        <Coins className="w-3 h-3 text-amber-500 shrink-0" />
-                        <span>{t('superstarSeatPoints')}</span>
-                      </div>
-                      <div className="text-xs font-black text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
-                        {selectedSeat.cost}P
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 text-center">
-                      <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-center gap-1 leading-snug">
-                        <CalendarDays className="w-3 h-3 text-[#FB176C] shrink-0" />
-                        <span>{t('superstarStayDuration')}</span>
-                      </div>
-                      <div className="text-xs font-black mt-1 leading-snug">
-                        {t('superstarStayDays', { days: SUPERSTAR_STAY_DAYS })}
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-neutral-100 dark:border-neutral-800 text-center">
-                      <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-center gap-1 leading-snug">
-                        <Clock className="w-3 h-3 text-sky-500 shrink-0" />
-                        <span>{t('superstarRemaining')}</span>
-                      </div>
-                      <div className="text-[11px] font-black text-sky-600 dark:text-sky-400 mt-1 tabular-nums leading-snug">
-                        {formatRemainingTime(
-                          selectedSeat.expiresAtMs,
-                          nowMs,
-                          language,
-                          t('superstarEnded'),
-                          t('superstarUnderMin')
+                          </>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center justify-between gap-2 px-1 leading-snug flex-wrap">
-                    <span>{t('superstarStartTime', { date: formatShortDate(selectedSeat.bookedAtMs, language) })}</span>
-                    <span>{t('superstarEndTime', { date: formatShortDate(selectedSeat.expiresAtMs, language) })}</span>
+                  <button
+                    onClick={() => {
+                      setDetailsModalOpen(false);
+                      onSelectUserById(selectedSeat.userId);
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 hover:border-[#FB176C]/40 text-[#FB176C] text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors leading-snug whitespace-nowrap"
+                  >
+                    <UserIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('superstarViewProfile')}</span>
+                  </button>
+                </div>
+
+                <div className="pt-3 border-t border-neutral-200/70 dark:border-neutral-700/60 grid grid-cols-3 gap-2 text-center">
+                  <div>
+                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                      {t('superstarSeatPoints')}
+                    </div>
+                    <div className="text-xs font-black text-amber-600 dark:text-amber-400 mt-0.5 tabular-nums">
+                      {selectedSeat.cost}P
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                      {t('superstarStayDuration')}
+                    </div>
+                    <div className="text-xs font-black mt-0.5 leading-snug">
+                      {t('superstarStayDays', { days: SUPERSTAR_STAY_DAYS })}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                      {t('superstarRemaining')}
+                    </div>
+                    <div className="text-xs font-black text-sky-600 dark:text-sky-400 mt-0.5 tabular-nums leading-snug">
+                      {formatRemainingTime(
+                        selectedSeat.expiresAtMs,
+                        nowMs,
+                        language,
+                        t('superstarEnded'),
+                        t('superstarUnderMin')
+                      )}
+                    </div>
                   </div>
                 </div>
-              ) : (
-                <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/40 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-black text-emerald-800 dark:text-emerald-300 leading-snug">
-                      {t('superstarAvailableSeatTitle', { rank: selectedRank })}
-                    </div>
-                    <div className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5 leading-relaxed">
-                      {t('superstarAvailableSeatDesc', { days: SUPERSTAR_STAY_DAYS })}
-                    </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/40 p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-black text-emerald-900 dark:text-emerald-200 leading-snug">
+                    {t('superstarAvailableSeatTitle', { rank: selectedRank })}
                   </div>
-                  <span className="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-black tabular-nums shrink-0">
-                    {baseTierCost}P
+                  <div className="text-xs text-emerald-700/85 dark:text-emerald-400/85 mt-1 leading-relaxed">
+                    {t('superstarAvailableSeatDesc', { days: SUPERSTAR_STAY_DAYS })}
+                  </div>
+                </div>
+                <div className="text-base font-black text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
+                  {baseTierCost}P
+                </div>
+              </div>
+            )}
+
+            {/* 3. Points Selection Box + Confirm / Top-up CTA */}
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200/80 dark:border-neutral-800 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 text-xs font-extrabold leading-snug">
+                  <span className="flex items-center gap-1.5 text-neutral-800 dark:text-neutral-100 min-w-0">
+                    <Flame className="w-4 h-4 text-[#FB176C] shrink-0" />
+                    <span>
+                      {isOccupiedByOther
+                        ? t('superstarOutbidLabel')
+                        : isOccupiedBySelf
+                        ? t('superstarRenewLabel')
+                        : t('superstarBookLabel')}
+                    </span>
+                  </span>
+                  <span className="text-base font-black text-[#FB176C] tabular-nums shrink-0">
+                    {totalBidCost}P
                   </span>
                 </div>
-              )}
-            </div>
 
-            {/* Tier Switcher */}
-            <div className="mt-4 space-y-2">
-              <div className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 leading-snug">
-                {t('superstarChooseTierLabel')}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {([1, 2, 3] as const).map((tier) => {
-                  const info = TIER_META[tier];
-                  const isSelected = selectedTier === tier;
-                  return (
+                {isOccupiedByOther && selectedSeat && (
+                  <p className="text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                    {t('superstarOutbidNote', { step: SUPERSTAR_OUTBID_STEP, current: selectedSeat.cost })}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-3 gap-2">
+                  {[0, 50, 100].map((boost) => (
                     <button
-                      key={tier}
+                      key={boost}
                       type="button"
-                      onClick={() => {
-                        setSelectedTier(tier);
-                        setSelectedSlotIndex(findPreferredSlotForTier(tier));
-                        setExtraBid(0);
-                      }}
-                      className={`p-2.5 rounded-2xl border-2 text-center transition-all ${
-                        isSelected
-                          ? 'border-[#FB176C] bg-[#FB176C]/8 dark:bg-[#FB176C]/15'
-                          : 'border-neutral-100 dark:border-neutral-800 hover:border-neutral-200 dark:hover:border-neutral-700'
+                      onClick={() => setExtraBid(boost)}
+                      className={`min-h-[44px] px-2 rounded-xl text-xs font-extrabold border transition-all tabular-nums leading-snug whitespace-nowrap ${
+                        extraBid === boost
+                          ? 'bg-gradient-to-r from-[#FB176C] to-[#FB4E36] text-white border-[#FB176C] shadow-xs'
+                          : 'bg-white dark:bg-[#1E1E1E] text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600'
                       }`}
                     >
-                      <div className="flex items-center justify-center gap-1 text-xs font-extrabold leading-snug">
-                        {tier === 1 ? (
-                          <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                        ) : (
-                          <Star className="w-3.5 h-3.5 text-[#FB176C] shrink-0" />
-                        )}
-                        <span>
-                          {tier === 1
-                            ? t('superstarTierTop')
-                            : tier === 2
-                            ? t('superstarTierFeatured')
-                            : t('superstarTierStars')}
-                        </span>
-                      </div>
-                      <div className="text-[11px] font-black text-amber-600 dark:text-amber-400 mt-1 tabular-nums leading-snug">
-                        {t('superstarFromCost', { cost: info.baseCost })}
-                      </div>
+                      {boost === 0 ? t('superstarBaseBid', { cost: minRequiredCost }) : `+${boost}P`}
                     </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Competition & Boost Section */}
-            <div className="mt-4 p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs font-extrabold leading-snug">
-                <span className="flex items-center gap-1.5 text-amber-900 dark:text-amber-200 min-w-0">
-                  <Flame className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span>
-                    {isOccupiedByOther
-                      ? t('superstarOutbidLabel')
-                      : isOccupiedBySelf
-                      ? t('superstarRenewLabel')
-                      : t('superstarBookLabel')}
-                  </span>
-                </span>
-                <span className="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
-                  {totalBidCost}P
-                </span>
+                  ))}
+                </div>
               </div>
 
-              {isOccupiedByOther && selectedSeat && (
-                <p className="text-[11px] leading-relaxed text-amber-900/80 dark:text-amber-200/80">
-                  {t('superstarOutbidNote', { step: SUPERSTAR_OUTBID_STEP, current: selectedSeat.cost })}
-                </p>
-              )}
-
-              {/* Optional extra competitive bid boost */}
-              <div className="flex items-center gap-2 pt-0.5">
-                {[0, 50, 100].map((boost) => (
-                  <button
-                    key={boost}
-                    type="button"
-                    onClick={() => setExtraBid(boost)}
-                    className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-extrabold border transition-all tabular-nums leading-snug ${
-                      extraBid === boost
-                        ? 'bg-gradient-to-r from-[#FB176C] to-[#FB4E36] text-white border-[#FB176C]'
-                        : 'bg-white dark:bg-[#1E1E1E] text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
-                    }`}
-                  >
-                    {boost === 0 ? t('superstarBaseBid', { cost: minRequiredCost }) : `+${boost}P`}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Action CTA */}
-            <div className="mt-4">
               {pointsBalance >= totalBidCost ? (
                 <button
                   onClick={handleConfirmSeatAction}
                   disabled={isSubmitting}
-                  className="w-full py-3.5 px-3 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white font-extrabold text-sm shadow-md transition-all tabular-nums flex items-center justify-center gap-2 leading-snug"
+                  className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] hover:brightness-105 disabled:opacity-60 text-white font-extrabold text-sm shadow-md transition-all tabular-nums flex items-center justify-center gap-2 leading-snug"
                 >
                   {isSubmitting ? (
                     <>
@@ -1008,7 +925,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
                       setDetailsModalOpen(false);
                       onOpenStore();
                     }}
-                    className="w-full py-3.5 px-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm shadow-md transition-colors leading-snug"
+                    className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm shadow-md transition-colors leading-snug"
                   >
                     {t('superstarTopUpBtn')}
                   </button>
