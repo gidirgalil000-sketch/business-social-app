@@ -35,7 +35,6 @@ import {
   runTransaction,
   increment,
   serverTimestamp,
-  deleteField,
   arrayUnion,
   Timestamp,
   Unsubscribe,
@@ -45,7 +44,6 @@ import { resolveApiUrl } from '../utils/apiBase';
 import {
   auth,
   db,
-  ensureAuthPersistence,
   getRememberMePreference,
   setFirebaseAuthPersistenceMode,
   storage,

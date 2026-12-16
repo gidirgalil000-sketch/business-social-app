@@ -33,26 +33,6 @@ import {
 import { buildCallRoomId } from './config/callsConfig';
 import { isCapacitorNative } from './utils/apiBase';
 import { OFFICIAL_SUPPORT_USER, VIRTUAL_GIFTS } from './data/mockData';
-
-const OFFICIAL_SUPPORT_BASE_THREAD: ChatThread = {
-  id: 'c-support',
-  userId: OFFICIAL_SUPPORT_USER.id,
-  user: OFFICIAL_SUPPORT_USER,
-  unreadCount: 0,
-  lastMessagePreview: 'مرحباً بك في تطبيق بزنس (Business)! لا تتردد في إبلاغنا عن أي مشكلة',
-  lastMessageType: 'text',
-  lastTimestamp: '',
-  isPinned: true,
-  messages: [
-    {
-      id: 'm-sup-1',
-      senderId: OFFICIAL_SUPPORT_USER.id,
-      type: 'text',
-      text: 'مرحباً بك في تطبيق بزنس (Business)! لا تتردد في إبلاغنا عن أي مشكلة أو اقتراح لتحسين تجربتك.',
-      timestamp: 'الدعم الرسمي',
-    },
-  ],
-};
 import { OnboardingFlow, PendingFirebaseAuthUser } from './components/OnboardingFlow';
 import appBrandIcon from '../assets/icon-only.png';
 import { NearbyScreen } from './components/NearbyScreen';
@@ -258,6 +238,26 @@ import {
   Clock,
   ShieldAlert,
 } from 'lucide-react';
+
+const OFFICIAL_SUPPORT_BASE_THREAD: ChatThread = {
+  id: 'c-support',
+  userId: OFFICIAL_SUPPORT_USER.id,
+  user: OFFICIAL_SUPPORT_USER,
+  unreadCount: 0,
+  lastMessagePreview: 'مرحباً بك في تطبيق بزنس (Business)! لا تتردد في إبلاغنا عن أي مشكلة',
+  lastMessageType: 'text',
+  lastTimestamp: '',
+  isPinned: true,
+  messages: [
+    {
+      id: 'm-sup-1',
+      senderId: OFFICIAL_SUPPORT_USER.id,
+      type: 'text',
+      text: 'مرحباً بك في تطبيق بزنس (Business)! لا تتردد في إبلاغنا عن أي مشكلة أو اقتراح لتحسين تجربتك.',
+      timestamp: 'الدعم الرسمي',
+    },
+  ],
+};
 
 interface GlobalBackHandlersProps {
   hasPermissionModal: boolean;
