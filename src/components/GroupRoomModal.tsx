@@ -10,6 +10,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { GiftIllustration } from './GiftArt';
 import { VipBadge } from './SharedModals';
 import { compareUsersByVipPriority } from '../utils/vipPriority';
+import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
 import {
   fetchGroupMemberIdsFromFirestore,
   fetchUserProfile,
@@ -17,7 +18,7 @@ import {
   GroupMessagePayload,
   sendGroupMessageFirestore,
   subscribeToGroupMessages,
-  uploadChatImageToStorage,
+  uploadChatImageToCloudinary,
   uploadChatVideoToStorage,
   uploadVoiceMessageAudio,
   VideoUploadCancelledError,
@@ -650,11 +651,11 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
     setUploadingImage(true);
     setShowPlusMenu(false);
     try {
-      const imageUrl = await uploadChatImageToStorage(
+      const imageUrl = await uploadChatImageToCloudinary(
         `group_${group.id}`,
         isFirebaseMode ? currentUser.id : null,
         file,
-        true
+        !isFirebaseMode
       );
       await dispatchMessage({
         type: 'image',
@@ -1418,7 +1419,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
                         aria-label="معاينة الصورة"
                       >
                         <img
-                          src={msg.imageUrl}
+                          src={optimizeCloudinaryImageUrl(msg.imageUrl)}
                           alt="صورة مرسلة"
                           className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                         />
@@ -2421,7 +2422,7 @@ export const GroupRoomModal: React.FC<GroupRoomModalProps> = ({
             <X className="w-5 h-5" />
           </button>
           <img
-            src={lightboxImageUrl}
+            src={optimizeCloudinaryImageUrl(lightboxImageUrl)}
             alt="عرض الصورة"
             className="max-w-full max-h-[85dvh] rounded-2xl object-contain"
             onClick={(e) => e.stopPropagation()}

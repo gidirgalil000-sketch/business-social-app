@@ -2,6 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { FrameId, VipTierId } from '../types/app';
 import { Flame, Gem, Crown, ShieldCheck, UserRound } from 'lucide-react';
 import { isExclusiveVipWingFrame, resolveEffectiveDisplayFrame } from '../utils/vipPriority';
+import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
 
 interface AvatarWithFrameProps {
   src: string;
@@ -763,7 +764,7 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
               </div>
             ) : isImageUrl && !imgError ? (
               <img
-                src={src}
+                src={optimizeCloudinaryImageUrl(src)}
                 alt={name}
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}

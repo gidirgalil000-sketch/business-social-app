@@ -1,7 +1,8 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   FrameId,
   SupportAnnouncement,
+  SystemErrorLog,
   UserProfile,
   UserReport,
   VipTierId,
@@ -9,6 +10,7 @@ import {
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { AgeGenderBadge, VipBadge } from './SharedModals';
+import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
 import { useI18n } from '../i18n';
 import {
   formatRemainingHoursMinutes,
@@ -35,18 +37,20 @@ import {
   ChevronDown,
   ChevronUp,
   Trash2,
+  Bug,
 } from 'lucide-react';
 
 interface AdminDashboardScreenProps {
   users: UserProfile[];
   reports: UserReport[];
   announcements: SupportAnnouncement[];
+  systemErrors: SystemErrorLog[];
   isDemoMode: boolean;
   onBack: () => void;
-  onAdjustUserPoints: (user: UserProfile, delta: number) => void;
-  onSetUserVip: (user: UserProfile, tier: VipTierId) => void;
-  onToggleUserBan: (user: UserProfile) => void;
-  onSetTempChatBan: (user: UserProfile, durationHours: 24 | 72 | 168 | null) => void;
+  onAdjustUserPoints: (user: UserProfile, delta: number) => void | Promise<void>;
+  onSetUserVip: (user: UserProfile, tier: VipTierId) => void | Promise<void>;
+  onToggleUserBan: (user: UserProfile) => void | Promise<void>;
+  onSetTempChatBan: (user: UserProfile, durationHours: 24 | 72 | 168 | null) => void | Promise<void>;
   onBanFromReport: (report: UserReport) => void;
   onDismissReport: (report: UserReport) => void;
   onDeleteUserPhotos: (userId: string, userName: string) => void | Promise<void>;
@@ -57,14 +61,19 @@ interface AdminDashboardScreenProps {
   ) => void | Promise<void>;
   onReplyToSupportTicket: (report: UserReport, replyText: string) => void | Promise<void>;
   onSendSupportBroadcast: (message: string, title?: string) => void;
+  onDeleteSystemError: (errorId: string) => void | Promise<void>;
+  onClearAllSystemErrors: () => void | Promise<void>;
+  onSearchUsersInFirestore?: (queryText: string) => Promise<UserProfile[]>;
+  onFetchSingleUserForAdmin?: (uid: string) => Promise<UserProfile | null>;
 }
 
-type AdminTab = 'users' | 'reports' | 'broadcast';
+type AdminTab = 'users' | 'reports' | 'broadcast' | 'errors';
 
 export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   users,
   reports,
   announcements,
+  systemErrors,
   isDemoMode,
   onBack,
   onAdjustUserPoints,
@@ -77,6 +86,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   onDeleteSingleUserPhoto,
   onReplyToSupportTicket,
   onSendSupportBroadcast,
+  onDeleteSystemError,
+  onClearAllSystemErrors,
+  onSearchUsersInFirestore,
+  onFetchSingleUserForAdmin,
 }) => {
   const { t, dir, isRtl } = useI18n();
   const [activeTab, setActiveTab] = useState<AdminTab>('users');
@@ -90,7 +103,12 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   const [evidenceOpenId, setEvidenceOpenId] = useState<string | null>(null);
   const [deletingPhotoUid, setDeletingPhotoUid] = useState<string | null>(null);
   const [deletingSingleKey, setDeletingSingleKey] = useState<string | null>(null);
+  const [deletingErrorId, setDeletingErrorId] = useState<string | null>(null);
+  const [clearingAllErrors, setClearingAllErrors] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [remoteSearchResults, setRemoteSearchResults] = useState<UserProfile[] | null>(null);
+  const [isSearchingUsers, setIsSearchingUsers] = useState(false);
+  const searchSeqRef = useRef(0);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -98,6 +116,53 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
     }, 15000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      searchSeqRef.current += 1;
+      setRemoteSearchResults(null);
+      setIsSearchingUsers(false);
+      return;
+    }
+
+    if (!onSearchUsersInFirestore) {
+      setRemoteSearchResults(null);
+      setIsSearchingUsers(false);
+      return;
+    }
+
+    const seq = ++searchSeqRef.current;
+    setIsSearchingUsers(true);
+    const timerId = window.setTimeout(async () => {
+      try {
+        const fetched = await onSearchUsersInFirestore(trimmed);
+        if (searchSeqRef.current !== seq) return;
+        setRemoteSearchResults(fetched);
+      } catch {
+        if (searchSeqRef.current !== seq) return;
+        setRemoteSearchResults([]);
+      } finally {
+        if (searchSeqRef.current === seq) {
+          setIsSearchingUsers(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [searchQuery, onSearchUsersInFirestore]);
+
+  const refreshSearchedUserIfPresent = async (targetUid: string) => {
+    if (!onFetchSingleUserForAdmin || !searchQuery.trim()) return;
+    const fresh = await onFetchSingleUserForAdmin(targetUid);
+    if (!fresh) return;
+    setRemoteSearchResults((prev) => {
+      if (!prev) return prev;
+      return prev.map((u) => (u.id === targetUid ? fresh : u));
+    });
+  };
 
   const stats = useMemo(() => {
     const totalUsers = users.length;
@@ -118,13 +183,20 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return users;
-    return users.filter(
+    const localMatches = users.filter(
       (u) =>
         u.name.toLowerCase().includes(q) ||
         u.numericId.toLowerCase().includes(q) ||
         u.id.toLowerCase().includes(q)
     );
-  }, [users, searchQuery]);
+    if (!onSearchUsersInFirestore || remoteSearchResults === null) {
+      return localMatches;
+    }
+    const merged = new Map<string, UserProfile>();
+    remoteSearchResults.forEach((u) => merged.set(u.id, u));
+    localMatches.forEach((u) => merged.set(u.id, u));
+    return Array.from(merged.values());
+  }, [users, searchQuery, onSearchUsersInFirestore, remoteSearchResults]);
 
   const getPointsAmount = (uid: string) => {
     const raw = pointsInputs[uid] ?? '100';
@@ -164,6 +236,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
               setDeletingPhotoUid(targetUid);
               try {
                 await onDeleteUserPhotos(targetUid, targetName);
+                await refreshSearchedUserIfPresent(targetUid);
               } finally {
                 setDeletingPhotoUid(null);
               }
@@ -191,7 +264,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                   className="relative aspect-square rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700 bg-neutral-200 dark:bg-neutral-800"
                 >
                   <img
-                    src={photoUrl}
+                    src={optimizeCloudinaryImageUrl(photoUrl)}
                     alt={`${targetName} ${idx + 1}`}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
@@ -208,6 +281,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                       setDeletingSingleKey(singleKey);
                       try {
                         await onDeleteSingleUserPhoto(targetUid, targetName, photoUrl);
+                        await refreshSearchedUserIfPresent(targetUid);
                       } finally {
                         setDeletingSingleKey(null);
                       }
@@ -323,11 +397,11 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
 
         {/* Section Tabs */}
         <div className="px-4 mb-3">
-          <div className="grid grid-cols-3 p-1 bg-neutral-200/70 dark:bg-[#1E1E1E] rounded-2xl gap-1">
+          <div className="flex items-center p-1 bg-neutral-200/70 dark:bg-[#1E1E1E] rounded-2xl gap-1 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveTab('users')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
+              className={`flex-1 min-w-fit px-2.5 py-2 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-all ${
                 activeTab === 'users'
                   ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
                   : 'text-neutral-600 dark:text-neutral-400'
@@ -338,7 +412,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('reports')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1 ${
+              className={`flex-1 min-w-fit px-2.5 py-2 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'reports'
                   ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
                   : 'text-neutral-600 dark:text-neutral-400'
@@ -360,13 +434,35 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('broadcast')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
+              className={`flex-1 min-w-fit px-2.5 py-2 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-all ${
                 activeTab === 'broadcast'
                   ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
               رسالة Support
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('errors')}
+              className={`flex-1 min-w-fit px-2.5 py-2 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-all flex items-center justify-center gap-1 ${
+                activeTab === 'errors'
+                  ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-400'
+              }`}
+            >
+              <span>أعطال النظام</span>
+              {systemErrors.length > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+                    activeTab === 'errors'
+                      ? 'bg-white text-[#FB176C]'
+                      : 'bg-[#FF4D4F] text-white'
+                  }`}
+                >
+                  {systemErrors.length}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -381,11 +477,25 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="ابحث بالاسم أو رقم الـ ID..."
-                className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
+                className="w-full pr-10 pl-9 py-2.5 rounded-2xl bg-white dark:bg-[#1E1E1E] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-[#FB176C]"
               />
+              {isSearchingUsers && (
+                <Loader2 className="w-4 h-4 text-[#FB176C] animate-spin absolute left-3.5 top-1/2 -translate-y-1/2" />
+              )}
             </div>
 
-            {filteredUsers.length === 0 ? (
+            {!searchQuery.trim() && (
+              <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 px-1">
+                يتم عرض أحدث {users.length} مستخدماً — استخدم البحث للوصول لأي حساب في قاعدة البيانات فوراً.
+              </p>
+            )}
+
+            {isSearchingUsers && filteredUsers.length === 0 ? (
+              <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-8 text-center text-xs text-neutral-500 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-[#FB176C]" />
+                <span>جاري البحث المباشر في قاعدة البيانات...</span>
+              </div>
+            ) : filteredUsers.length === 0 ? (
               <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-8 text-center text-xs text-neutral-500">
                 لا يوجد مستخدمون مطابقون لنتيجة البحث.
               </div>
@@ -474,7 +584,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                       <button
                         type="button"
                         disabled={amount <= 0}
-                        onClick={() => onAdjustUserPoints(u, amount)}
+                        onClick={async () => {
+                          await onAdjustUserPoints(u, amount);
+                          await refreshSearchedUserIfPresent(u.id);
+                        }}
                         className="flex-1 py-1.5 px-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -483,7 +596,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                       <button
                         type="button"
                         disabled={amount <= 0 || balance <= 0}
-                        onClick={() => onAdjustUserPoints(u, -amount)}
+                        onClick={async () => {
+                          await onAdjustUserPoints(u, -amount);
+                          await refreshSearchedUserIfPresent(u.id);
+                        }}
                         className="flex-1 py-1.5 px-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-[11px] font-extrabold flex items-center justify-center gap-1 transition-colors"
                       >
                         <Minus className="w-3.5 h-3.5" />
@@ -499,7 +615,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => onSetUserVip(u, opt.id)}
+                            onClick={async () => {
+                              await onSetUserVip(u, opt.id);
+                              await refreshSearchedUserIfPresent(u.id);
+                            }}
                             className={`py-1.5 rounded-xl text-[10px] font-extrabold border transition-colors ${
                               active
                                 ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] border-[#FB176C] text-white'
@@ -525,7 +644,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                           <div className="grid grid-cols-4 gap-1.5">
                             <button
                               type="button"
-                              onClick={() => onToggleUserBan(u)}
+                              onClick={async () => {
+                                await onToggleUserBan(u);
+                                await refreshSearchedUserIfPresent(u.id);
+                              }}
                               className={`py-2 px-1 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1 transition-colors leading-tight ${
                                 u.isBanned
                                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -547,7 +669,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
 
                             <button
                               type="button"
-                              onClick={() => onSetTempChatBan(u, 24)}
+                              onClick={async () => {
+                                await onSetTempChatBan(u, 24);
+                                await refreshSearchedUserIfPresent(u.id);
+                              }}
                               className="py-2 px-1 rounded-xl bg-amber-50 dark:bg-amber-950/35 hover:bg-amber-500 hover:text-white text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-extrabold flex items-center justify-center transition-colors leading-tight"
                             >
                               حظر 24 ساعة
@@ -555,7 +680,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
 
                             <button
                               type="button"
-                              onClick={() => onSetTempChatBan(u, 72)}
+                              onClick={async () => {
+                                await onSetTempChatBan(u, 72);
+                                await refreshSearchedUserIfPresent(u.id);
+                              }}
                               className="py-2 px-1 rounded-xl bg-orange-50 dark:bg-orange-950/35 hover:bg-orange-500 hover:text-white text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 text-[10px] font-extrabold flex items-center justify-center transition-colors leading-tight"
                             >
                               حظر 3 أيام
@@ -563,7 +691,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
 
                             <button
                               type="button"
-                              onClick={() => onSetTempChatBan(u, 168)}
+                              onClick={async () => {
+                                await onSetTempChatBan(u, 168);
+                                await refreshSearchedUserIfPresent(u.id);
+                              }}
                               className="py-2 px-1 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-600 hover:text-white text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-extrabold flex items-center justify-center transition-colors leading-tight"
                             >
                               حظر 7 أيام
@@ -580,7 +711,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                               </div>
                               <button
                                 type="button"
-                                onClick={() => onSetTempChatBan(u, null)}
+                                onClick={async () => {
+                                  await onSetTempChatBan(u, null);
+                                  await refreshSearchedUserIfPresent(u.id);
+                                }}
                                 className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold shrink-0 transition-colors"
                               >
                                 فك الحظر فوراً
@@ -913,7 +1047,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                                   <div className="flex items-center gap-3 pb-2.5 border-b border-neutral-200/80 dark:border-neutral-800">
                                     {reportedAvatar ? (
                                       <img
-                                        src={reportedAvatar}
+                                        src={optimizeCloudinaryImageUrl(reportedAvatar)}
                                         alt={rep.reportedUserName}
                                         referrerPolicy="no-referrer"
                                         className="w-14 h-14 rounded-2xl object-cover shrink-0 border-2 border-[#FF4D4F]/30 shadow-xs"
@@ -1130,6 +1264,122 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
                   </div>
                 ))}
               </div>
+            )}
+          </div>
+        )}
+
+        {/* 5. System Errors Black-Box Log */}
+        {activeTab === 'errors' && (
+          <div className="px-4 space-y-3">
+            <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] flex items-center justify-center shrink-0">
+                  <Bug className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
+                    أعطال النظام التلقائية
+                  </h2>
+                  <p className="text-[11px] text-neutral-500 tabular-nums">
+                    إجمالي السجلات: {systemErrors.length}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={systemErrors.length === 0 || clearingAllErrors}
+                onClick={async () => {
+                  setClearingAllErrors(true);
+                  try {
+                    await onClearAllSystemErrors();
+                  } finally {
+                    setClearingAllErrors(false);
+                  }
+                }}
+                className="px-3 py-2 rounded-xl bg-[#FF4D4F] hover:bg-rose-600 disabled:opacity-45 text-white text-[11px] font-extrabold flex items-center gap-1.5 transition-colors shrink-0"
+              >
+                {clearingAllErrors ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>مسح الكل</span>
+              </button>
+            </div>
+
+            {systemErrors.length === 0 ? (
+              <div className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-8 text-center border border-neutral-100 dark:border-neutral-800 space-y-2">
+                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+                <p className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
+                  لا توجد أعطال مسجلة حالياً
+                </p>
+                <p className="text-[11px] text-neutral-400">
+                  يتم تسجيل أي خلل تقني أو تعثر في العمليات الأساسية هنا تلقائياً.
+                </p>
+              </div>
+            ) : (
+              [...systemErrors]
+                .sort((a, b) => b.createdAtMs - a.createdAtMs)
+                .map((errItem) => {
+                  const isDeleting = deletingErrorId === errItem.id;
+                  return (
+                    <div
+                      key={errItem.id}
+                      className="bg-white dark:bg-[#1E1E1E] rounded-2xl p-3.5 border border-neutral-100 dark:border-neutral-800 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="text-xs font-extrabold text-neutral-900 dark:text-white break-words">
+                            {errItem.operation}
+                          </div>
+                          <div className="text-[11px] text-neutral-500 flex items-center flex-wrap gap-1.5">
+                            <span>{errItem.userName || 'زائر'}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums text-[10px]">
+                              ID: {errItem.userId || 'غير متوفر'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <span className="text-[10px] text-neutral-400 tabular-nums shrink-0 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>{errItem.timestamp}</span>
+                        </span>
+                      </div>
+
+                      <div
+                        dir="ltr"
+                        className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#141414] border border-neutral-200/70 dark:border-neutral-800 text-[11px] font-mono text-rose-700 dark:text-rose-300 break-words leading-relaxed select-text"
+                      >
+                        {errItem.errorMessage}
+                      </div>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={isDeleting || clearingAllErrors}
+                          onClick={async () => {
+                            setDeletingErrorId(errItem.id);
+                            try {
+                              await onDeleteSystemError(errItem.id);
+                            } finally {
+                              setDeletingErrorId(null);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-neutral-100 hover:bg-rose-50 dark:bg-neutral-800 dark:hover:bg-rose-950/30 text-neutral-700 hover:text-[#FF4D4F] dark:text-neutral-300 text-[11px] font-extrabold flex items-center gap-1.5 transition-colors"
+                        >
+                          {isDeleting ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                          <span>حذف السجل</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
             )}
           </div>
         )}

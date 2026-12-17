@@ -9,7 +9,6 @@ import {
   setPersistence,
 } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const app = initializeApp(firebaseConfig);
@@ -97,7 +96,6 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // CRITICAL: Explicitly connect to the project's Enterprise Named Firestore Database
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const storage = getStorage(app);
 
 export enum OperationType {
   CREATE = 'create',

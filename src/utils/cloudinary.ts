@@ -1,0 +1,42 @@
+const DEFAULT_CLOUDINARY_TRANSFORM = 'f_auto,q_auto,w_500';
+
+/**
+ * Injects Cloudinary automatic delivery optimization parameters (`f_auto,q_auto,w_500`)
+ * when rendering images hosted on Cloudinary, leaving non-Cloudinary URLs and raw stored
+ * values untouched.
+ */
+export function optimizeCloudinaryImageUrl(
+  url?: string | null,
+  transform: string = DEFAULT_CLOUDINARY_TRANSFORM
+): string {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+
+  if (!/^https?:\/\/res\.cloudinary\.com\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const uploadMarker = '/image/upload/';
+  const uploadIdx = trimmed.indexOf(uploadMarker);
+  if (uploadIdx === -1) {
+    return trimmed;
+  }
+
+  const prefix = trimmed.slice(0, uploadIdx + uploadMarker.length);
+  const rest = trimmed.slice(uploadIdx + uploadMarker.length);
+  if (!rest) {
+    return trimmed;
+  }
+
+  const firstSegment = rest.split('/')[0] || '';
+  if (
+    firstSegment.includes('f_auto') &&
+    firstSegment.includes('q_auto') &&
+    /(?:^|,)w_\d+/i.test(firstSegment)
+  ) {
+    return trimmed;
+  }
+
+  return `${prefix}${transform}/${rest}`;
+}

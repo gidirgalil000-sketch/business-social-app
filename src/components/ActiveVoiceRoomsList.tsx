@@ -1,15 +1,19 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { UserProfile, VoiceChatRoom } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n';
-import { MapPin, Users, Mic, Radio, Plus } from 'lucide-react';
+import { MapPin, Users, Mic, Radio, Plus, Loader2 } from 'lucide-react';
 
 interface ActiveVoiceRoomsListProps {
   rooms: VoiceChatRoom[];
   users?: UserProfile[];
   onJoinRoom: (room: VoiceChatRoom) => void;
   onCreateRoom: () => void;
+  hasMoreRooms?: boolean;
+  loadingMoreRooms?: boolean;
+  onLoadMoreRooms?: () => void;
+  scrollRootRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
@@ -17,8 +21,33 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
   users = [],
   onJoinRoom,
   onCreateRoom,
+  hasMoreRooms = false,
+  loadingMoreRooms = false,
+  onLoadMoreRooms,
+  scrollRootRef,
 }) => {
   const { t } = useI18n();
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!hasMoreRooms || loadingMoreRooms || !onLoadMoreRooms) return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMoreRooms();
+        }
+      },
+      {
+        root: scrollRootRef?.current ?? null,
+        rootMargin: '220px 0px',
+        threshold: 0,
+      }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreRooms, loadingMoreRooms, onLoadMoreRooms, scrollRootRef]);
 
   return (
     <section className="mt-6">
@@ -132,6 +161,16 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
               </button>
             </div>
           ))}
+
+          {(hasMoreRooms || loadingMoreRooms) && (
+            <div
+              ref={sentinelRef}
+              aria-hidden="true"
+              className="py-4 flex items-center justify-center min-h-[32px]"
+            >
+              {loadingMoreRooms && <Loader2 className="w-5 h-5 animate-spin text-[#FB176C]" />}
+            </div>
+          )}
         </div>
       )}
     </section>

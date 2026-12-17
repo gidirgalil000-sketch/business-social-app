@@ -110,6 +110,12 @@ interface NearbyScreenProps {
   onDeductAdvancedSearchPoints: (cost: number) => Promise<boolean>;
   activeSubTab?: 'people' | 'groups' | 'vip';
   onSubTabChange?: (tab: 'people' | 'groups' | 'vip') => void;
+  hasMoreUsers?: boolean;
+  loadingMoreUsers?: boolean;
+  onLoadMoreUsers?: () => void;
+  hasMoreGroups?: boolean;
+  loadingMoreGroups?: boolean;
+  onLoadMoreGroups?: () => void;
 }
 
 const EDUCATION_OPTIONS = [
@@ -158,6 +164,12 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
   onDeductAdvancedSearchPoints,
   activeSubTab,
   onSubTabChange,
+  hasMoreUsers = false,
+  loadingMoreUsers = false,
+  onLoadMoreUsers,
+  hasMoreGroups = false,
+  loadingMoreGroups = false,
+  onLoadMoreGroups,
 }) => {
   const { t, isRtl, language } = useI18n();
   const [internalSubTab, setInternalSubTab] = useState<'people' | 'groups' | 'vip'>('people');
@@ -228,6 +240,44 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
     const id = window.setInterval(() => setPresenceNowMs(Date.now()), 30000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Automatic Infinite Scroll sentinels (People & Groups)
+  const usersSentinelRef = useRef<HTMLDivElement | null>(null);
+  const groupsSentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (subTab !== 'people' || !hasMoreUsers || loadingMoreUsers || !onLoadMoreUsers) return;
+    const sentinel = usersSentinelRef.current;
+    const rootEl = scrollContainerRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMoreUsers();
+        }
+      },
+      { root: rootEl, rootMargin: '220px 0px', threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [subTab, hasMoreUsers, loadingMoreUsers, onLoadMoreUsers]);
+
+  useEffect(() => {
+    if (subTab !== 'groups' || !hasMoreGroups || loadingMoreGroups || !onLoadMoreGroups) return;
+    const sentinel = groupsSentinelRef.current;
+    const rootEl = scrollContainerRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMoreGroups();
+        }
+      },
+      { root: rootEl, rootMargin: '220px 0px', threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [subTab, hasMoreGroups, loadingMoreGroups, onLoadMoreGroups]);
 
   useRegisterBackHandler(showSearchModal, () => setShowSearchModal(false), 46);
   useRegisterBackHandler(showCreateGroupModal, () => setShowCreateGroupModal(false), 46);
@@ -958,6 +1008,15 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 </React.Fragment>
               ))
             )}
+            {(hasMoreUsers || loadingMoreUsers) && (
+              <div
+                ref={usersSentinelRef}
+                aria-hidden="true"
+                className="py-4 flex items-center justify-center min-h-[32px]"
+              >
+                {loadingMoreUsers && <Loader2 className="w-5 h-5 animate-spin text-[#FB176C]" />}
+              </div>
+            )}
           </div>
         )}
 
@@ -1074,6 +1133,15 @@ export const NearbyScreen: React.FC<NearbyScreenProps> = ({
                 </div>
                 );
               })
+            )}
+            {(hasMoreGroups || loadingMoreGroups) && (
+              <div
+                ref={groupsSentinelRef}
+                aria-hidden="true"
+                className="py-4 flex items-center justify-center min-h-[32px]"
+              >
+                {loadingMoreGroups && <Loader2 className="w-5 h-5 animate-spin text-[#FB176C]" />}
+              </div>
             )}
           </div>
         )}

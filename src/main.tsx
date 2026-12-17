@@ -5,7 +5,40 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { I18nProvider } from './i18n/index.tsx';
+import { logSystemError } from './services/firebaseService.ts';
 import './index.css';
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (event) => {
+    const msg = String(event?.message || '');
+    if (
+      !msg ||
+      msg === 'Script error.' ||
+      msg.includes('ResizeObserver loop') ||
+      msg.includes('WebSocket')
+    ) {
+      return;
+    }
+    void logSystemError({
+      operation: 'خطأ غير متوقع في التشغيل',
+      error: event.error || msg,
+      source: 'runtime',
+    });
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event?.reason;
+    const msg = reason instanceof Error ? reason.message : String(reason || '');
+    if (!msg || msg.includes('ResizeObserver') || msg.includes('WebSocket')) {
+      return;
+    }
+    void logSystemError({
+      operation: 'عملية غير مكتملة في الخلفية',
+      error: reason,
+      source: 'runtime',
+    });
+  });
+}
 
 if (Capacitor.isNativePlatform()) {
   void CapacitorUpdater.notifyAppReady().catch(() => {});

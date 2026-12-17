@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   ChatMessage,
   ChatThread,
@@ -14,6 +14,7 @@ import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { RealTimeCallModal } from './RealTimeCallModal';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
 import { useI18n } from '../i18n';
 import {
   translateChatSystemText,
@@ -25,7 +26,7 @@ import {
   isOnlineStatusHidden,
   isUserActivelyOnline,
   subscribeToChatDocumentTyping,
-  uploadChatImageToStorage,
+  uploadChatImageToCloudinary,
   uploadChatVideoToStorage,
   uploadVoiceMessageAudio,
   VideoUploadCancelledError,
@@ -187,6 +188,9 @@ interface ChatScreenProps {
   isTempBanned?: boolean;
   onOpenTempBanNotice?: () => void;
   onDismissAllUnread?: () => Promise<void> | void;
+  hasMoreOlderMessages?: boolean;
+  loadingOlderMessages?: boolean;
+  onLoadOlderMessages?: () => void;
 }
 
 export const ChatScreen: React.FC<ChatScreenProps> = ({
@@ -228,6 +232,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   isTempBanned = false,
   onOpenTempBanNotice,
   onDismissAllUnread,
+  hasMoreOlderMessages = false,
+  loadingOlderMessages = false,
+  onLoadOlderMessages,
 }) => {
   const [internalSubTab, setInternalSubTab] = useState<'messages' | 'foryou'>('messages');
   const subTab = activeSubTab ?? internalSubTab;
@@ -330,6 +337,31 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   }, []);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatFeedContainerRef = useRef<HTMLDivElement | null>(null);
+  const chatTopSentinelRef = useRef<HTMLDivElement | null>(null);
+  const chatScrollReadyThreadRef = useRef<string | null>(null);
+  const pendingPrependRestoreRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(
+    null
+  );
+  const lastScrollSnapshotRef = useRef<{ scrollHeight: number; scrollTop: number }>({
+    scrollHeight: 0,
+    scrollTop: 0,
+  });
+  const prevChatScrollStateRef = useRef<{
+    threadId: string | null;
+    firstId: string | null;
+    lastId: string | null;
+    len: number;
+    pendingCount: number;
+    typing: boolean;
+  }>({
+    threadId: null,
+    firstId: null,
+    lastId: null,
+    len: 0,
+    pendingCount: 0,
+    typing: false,
+  });
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingSentRef = useRef<{ threadId: string; active: boolean }>({
     threadId: '',
@@ -500,11 +532,118 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   const pendingVoiceCount = activeThread ? (optimisticVoiceMsgs[activeThread.id]?.length || 0) : 0;
   const pendingVideoCount = activeThread ? (optimisticVideos[activeThread.id]?.length || 0) : 0;
-  useEffect(() => {
-    if (activeThread) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+
+  useLayoutEffect(() => {
+    const container = chatFeedContainerRef.current;
+    if (!activeThread || !container) {
+      chatScrollReadyThreadRef.current = null;
+      pendingPrependRestoreRef.current = null;
+      prevChatScrollStateRef.current = {
+        threadId: null,
+        firstId: null,
+        lastId: null,
+        len: 0,
+        pendingCount: 0,
+        typing: false,
+      };
+      return;
     }
-  }, [activeThread?.messages.length, pendingVoiceCount, pendingVideoCount, activeThreadId, partnerIsTyping]);
+
+    const msgs = activeThread.messages;
+    const len = msgs.length;
+    const firstId = len > 0 ? msgs[0].id : null;
+    const lastId = len > 0 ? msgs[len - 1].id : null;
+    const pendingCount = pendingVoiceCount + pendingVideoCount;
+    const prev = prevChatScrollStateRef.current;
+
+    const isThreadSwitch = prev.threadId !== activeThread.id;
+    const isInitialFill = !isThreadSwitch && prev.len === 0 && len > 0;
+    const isOlderPrepended =
+      !isThreadSwitch &&
+      prev.len > 0 &&
+      len > prev.len &&
+      firstId !== prev.firstId &&
+      lastId === prev.lastId;
+
+    if (isThreadSwitch || isInitialFill) {
+      chatScrollReadyThreadRef.current = null;
+      pendingPrependRestoreRef.current = null;
+      container.scrollTop = container.scrollHeight;
+      lastScrollSnapshotRef.current = {
+        scrollHeight: container.scrollHeight,
+        scrollTop: container.scrollTop,
+      };
+      if (len > 0) {
+        const currentId = activeThread.id;
+        window.requestAnimationFrame(() => {
+          chatScrollReadyThreadRef.current = currentId;
+        });
+      }
+    } else if (isOlderPrepended) {
+      const base = pendingPrependRestoreRef.current || lastScrollSnapshotRef.current;
+      const addedHeight = container.scrollHeight - base.scrollHeight;
+      if (addedHeight > 0) {
+        container.scrollTop = base.scrollTop + addedHeight;
+      }
+      pendingPrependRestoreRef.current = null;
+    } else {
+      const isNewTail =
+        lastId !== prev.lastId ||
+        pendingCount > prev.pendingCount ||
+        (partnerIsTyping && !prev.typing);
+      if (isNewTail) {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    lastScrollSnapshotRef.current = {
+      scrollHeight: container.scrollHeight,
+      scrollTop: container.scrollTop,
+    };
+    prevChatScrollStateRef.current = {
+      threadId: activeThread.id,
+      firstId,
+      lastId,
+      len,
+      pendingCount,
+      typing: partnerIsTyping,
+    };
+  }, [
+    activeThread,
+    activeThread?.messages,
+    activeThread?.messages.length,
+    pendingVoiceCount,
+    pendingVideoCount,
+    activeThreadId,
+    partnerIsTyping,
+  ]);
+
+  useEffect(() => {
+    if (!activeThreadId || !hasMoreOlderMessages || loadingOlderMessages || !onLoadOlderMessages) {
+      return;
+    }
+    const sentinel = chatTopSentinelRef.current;
+    const rootEl = chatFeedContainerRef.current;
+    if (!sentinel || !rootEl) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (
+          chatScrollReadyThreadRef.current === activeThreadId &&
+          rootEl.scrollHeight > rootEl.clientHeight + 20 &&
+          entries.some((e) => e.isIntersecting)
+        ) {
+          pendingPrependRestoreRef.current = {
+            scrollHeight: rootEl.scrollHeight,
+            scrollTop: rootEl.scrollTop,
+          };
+          onLoadOlderMessages();
+        }
+      },
+      { root: rootEl, rootMargin: '80px 0px', threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [activeThreadId, hasMoreOlderMessages, loadingOlderMessages, onLoadOlderMessages]);
 
   useEffect(() => {
     if (!isRecording) return;
@@ -813,7 +952,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     setUploadingImage(true);
     setImageUploadError(null);
     try {
-      const uploadedUrl = await uploadChatImageToStorage(
+      const uploadedUrl = await uploadChatImageToCloudinary(
         targetThread.id,
         currentUser.id || null,
         file,
@@ -1303,12 +1442,46 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
         {/* Messages Feed */}
         <div
+          ref={chatFeedContainerRef}
           className="flex-1 overflow-y-auto px-4 py-4 space-y-3"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            lastScrollSnapshotRef.current = {
+              scrollHeight: el.scrollHeight,
+              scrollTop: el.scrollTop,
+            };
+            if (
+              activeThread &&
+              chatScrollReadyThreadRef.current === activeThread.id &&
+              el.scrollTop <= 60 &&
+              el.scrollHeight > el.clientHeight + 20 &&
+              hasMoreOlderMessages &&
+              !loadingOlderMessages &&
+              onLoadOlderMessages
+            ) {
+              pendingPrependRestoreRef.current = {
+                scrollHeight: el.scrollHeight,
+                scrollTop: el.scrollTop,
+              };
+              onLoadOlderMessages();
+            }
+          }}
           onClick={() => {
             if (actionMenuMsgId) setActionMenuMsgId(null);
             if (showChatMenu) setShowChatMenu(false);
           }}
         >
+          {(hasMoreOlderMessages || loadingOlderMessages) && (
+            <div
+              ref={chatTopSentinelRef}
+              aria-hidden="true"
+              className="py-2 flex items-center justify-center min-h-[24px]"
+            >
+              {loadingOlderMessages && (
+                <Loader2 className="w-4 h-4 animate-spin text-[#FB176C]" />
+              )}
+            </div>
+          )}
           {displayedMessages.map((m) => {
             const isMine = m.senderId === currentUser.id;
             const isSendingVoice = Boolean((m as { isSending?: boolean }).isSending);
@@ -1550,7 +1723,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           </button>
                         )}
                         <img
-                          src={m.imageUrl}
+                          src={optimizeCloudinaryImageUrl(m.imageUrl)}
                           alt={t('chatImageAlt')}
                           referrerPolicy="no-referrer"
                           className="w-full h-44 object-cover"
@@ -2742,7 +2915,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         currentCard.avatar.startsWith('http') ||
                         currentCard.avatar.startsWith('data:')) ? (
                         <img
-                          src={currentCard.avatar}
+                          src={optimizeCloudinaryImageUrl(currentCard.avatar)}
                           alt={currentCard.name}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"

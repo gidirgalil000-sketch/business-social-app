@@ -3,6 +3,7 @@ import { UserProfile } from '../types/app';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { RankCrown } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
+import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
 import {
   ArrowRight,
   Star,
@@ -238,7 +239,7 @@ export const SuperstarScreen: React.FC<SuperstarScreenProps> = ({
     if (isImageUrl) {
       return (
         <img
-          src={seat.avatar}
+          src={optimizeCloudinaryImageUrl(seat.avatar)}
           alt={seat.name}
           referrerPolicy="no-referrer"
           className={`${sizeClass} rounded-full object-cover`}

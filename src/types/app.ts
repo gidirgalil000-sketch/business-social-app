@@ -438,4 +438,14 @@ export interface CallSession {
   createdAtMs: number;
 }
 
+export interface SystemErrorLog {
+  id: string;
+  operation: string;
+  errorMessage: string;
+  userName?: string;
+  userId?: string;
+  source?: 'auth' | 'firestore' | 'cloudinary' | 'ui' | 'network' | 'runtime';
+  timestamp: string;
+  createdAtMs: number;
+}
 

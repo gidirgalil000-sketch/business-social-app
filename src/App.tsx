@@ -24,6 +24,7 @@ import {
   SupportAnnouncement,
   SupportChatMessage,
   SupportThreadState,
+  SystemErrorLog,
   UserProfile,
   UserReport,
   VipTierId,
@@ -81,6 +82,7 @@ import {
   captureReferralFromUrl,
   claimDailySpinRewardInFirestore,
   cleanupExpiredSuperstarSeatsInFirestore,
+  clearAllSystemErrorsInFirestore,
   clearChatHistoryFirestore,
   computeNextPhotosAfterRemoval,
   computeUserGiftStats,
@@ -96,10 +98,16 @@ import {
   deleteFirebaseAccountCompletely,
   deleteGroupInFirestore,
   deleteSentBottleInFirestore,
+  deleteSystemErrorInFirestore,
   emptySuperstarStage,
-  fetchDiscoverableUsersOnce,
-  fetchPublicGroupsOnce,
+  fetchDiscoverableUsersPage,
+  fetchMorePublicGroupsPage,
+  fetchMoreVoiceRoomsPage,
+  fetchOlderChatMessagesPage,
+  fetchPublicGroupsPageWithCursor,
+  fetchSingleUserForAdmin,
   fetchUserProfile,
+  FirestoreDocCursor,
   formatBottleDateTimeArabic,
   formatFirebaseErrorSummary,
   formatVisitTimeArabic,
@@ -137,6 +145,7 @@ import {
   redeemReferralCodeInFirestore,
   ReferralRedeemResult,
   removeBottleChatInFirestore,
+  searchUsersInFirestoreForAdmin,
   sendBottleChatMessageInFirestore,
   sendChatMessageFirestore,
   sendGiftInFirestore,
@@ -144,6 +153,7 @@ import {
   sendVoiceRoomMessageFirestore,
   setChatTypingStatusFirestore,
   setLikeInFirestore,
+  setSystemErrorLoggerUser,
   setUserPresenceInFirestore,
   signOutFirebase,
   formatChatEvidenceText,
@@ -169,6 +179,7 @@ import {
   subscribeToReportsForAdmin,
   subscribeToSuperstarSeats,
   subscribeToSupportAnnouncements,
+  subscribeToSystemErrorsForAdmin,
   subscribeToUserChats,
   subscribeToUserLikes,
   subscribeToUserPrivate,
@@ -446,10 +457,28 @@ export default function App() {
   const locationSyncInFlightRef = useRef(false);
   const lastLocationSyncMsRef = useRef(0);
 
-  // Real-time Firestore state
+  // Real-time Firestore state + cursor-based Infinite Scroll extras
   const [realUsers, setRealUsers] = useState<UserProfile[]>([]);
+  const [extraRealUsers, setExtraRealUsers] = useState<UserProfile[]>([]);
+  const nearbyUsersCursorRef = useRef<FirestoreDocCursor>(null);
+  const nearbyUsersHasPaginatedRef = useRef(false);
+  const [hasMoreNearbyUsers, setHasMoreNearbyUsers] = useState(false);
+  const [loadingMoreNearbyUsers, setLoadingMoreNearbyUsers] = useState(false);
+
   const [realGroups, setRealGroups] = useState<NearbyGroup[]>([]);
+  const [extraRealGroups, setExtraRealGroups] = useState<NearbyGroup[]>([]);
+  const nearbyGroupsCursorRef = useRef<FirestoreDocCursor>(null);
+  const nearbyGroupsHasPaginatedRef = useRef(false);
+  const [hasMoreNearbyGroups, setHasMoreNearbyGroups] = useState(false);
+  const [loadingMoreNearbyGroups, setLoadingMoreNearbyGroups] = useState(false);
+
   const [realVoiceRooms, setRealVoiceRooms] = useState<VoiceChatRoom[]>([]);
+  const [extraRealVoiceRooms, setExtraRealVoiceRooms] = useState<VoiceChatRoom[]>([]);
+  const voiceRoomsCursorRef = useRef<FirestoreDocCursor>(null);
+  const voiceRoomsHasPaginatedRef = useRef(false);
+  const [hasMoreVoiceRooms, setHasMoreVoiceRooms] = useState(false);
+  const [loadingMoreVoiceRooms, setLoadingMoreVoiceRooms] = useState(false);
+
   const [realChatSummaries, setRealChatSummaries] = useState<
     {
       chatId: string;
@@ -470,6 +499,11 @@ export default function App() {
   const realUsersRef = useRef(realUsers);
   realUsersRef.current = realUsers;
   const [activeRealMessages, setActiveRealMessages] = useState<ChatMessage[]>([]);
+  const [olderRealMessages, setOlderRealMessages] = useState<ChatMessage[]>([]);
+  const chatMessagesCursorRef = useRef<FirestoreDocCursor>(null);
+  const chatMessagesHasPaginatedRef = useRef(false);
+  const [hasMoreOlderMessages, setHasMoreOlderMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [nearbyRefreshTick, setNearbyRefreshTick] = useState(0);
   const [seenChatTimestamps, setSeenChatTimestamps] = useState<Record<string, number>>((): Record<string, number> => {
     try {
@@ -590,6 +624,7 @@ export default function App() {
   // Admin & Support Broadcast / Ticket state
   const [adminRealUsers, setAdminRealUsers] = useState<UserProfile[]>([]);
   const [realReports, setRealReports] = useState<UserReport[]>([]);
+  const [realSystemErrors, setRealSystemErrors] = useState<SystemErrorLog[]>([]);
   const [realSupportAnnouncements, setRealSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
   const [realSupportThreadState, setRealSupportThreadState] = useState<SupportThreadState | null>(null);
   const [realLastReadSupportAtMs, setRealLastReadSupportAtMs] = useState<number>(0);
@@ -927,6 +962,11 @@ export default function App() {
 
   // Continuously persist authenticated session metadata & sanitized profile in localStorage
   useEffect(() => {
+    setSystemErrorLoggerUser(
+      currentUser
+        ? { id: currentUser.id, numericId: currentUser.numericId, name: currentUser.name }
+        : null
+    );
     if (authMode !== 'firebase' || !currentUser?.id) return;
     writePersistedSessionUid(currentUser.id);
     writeCachedProfile(currentUser.id, currentUser, pointsBalance);
@@ -1071,6 +1111,34 @@ export default function App() {
       setGiftTxs([]);
       setRealSupportAnnouncements([]);
       setRealSupportThreadState(null);
+      setRealUsers([]);
+      setExtraRealUsers([]);
+      nearbyUsersCursorRef.current = null;
+      nearbyUsersHasPaginatedRef.current = false;
+      setHasMoreNearbyUsers(false);
+      setLoadingMoreNearbyUsers(false);
+
+      setRealGroups([]);
+      setExtraRealGroups([]);
+      nearbyGroupsCursorRef.current = null;
+      nearbyGroupsHasPaginatedRef.current = false;
+      setHasMoreNearbyGroups(false);
+      setLoadingMoreNearbyGroups(false);
+
+      setRealVoiceRooms([]);
+      setExtraRealVoiceRooms([]);
+      voiceRoomsCursorRef.current = null;
+      voiceRoomsHasPaginatedRef.current = false;
+      setHasMoreVoiceRooms(false);
+      setLoadingMoreVoiceRooms(false);
+
+      setActiveRealMessages([]);
+      setOlderRealMessages([]);
+      chatMessagesCursorRef.current = null;
+      chatMessagesHasPaginatedRef.current = false;
+      setHasMoreOlderMessages(false);
+      setLoadingOlderMessages(false);
+
       setRealLastReadSupportAtMs(0);
       setRealSupportMessages([]);
       setSuperstarStage(emptySuperstarStage());
@@ -1124,7 +1192,12 @@ export default function App() {
           setRealLastReadSupportAtMs((prev) => Math.max(prev, priv.lastReadSupportAtMs!));
         }
       }),
-      subscribeToDiscoverableUsers(firebaseUid, setRealUsers),
+      subscribeToDiscoverableUsers(firebaseUid, setRealUsers, (meta) => {
+        if (!nearbyUsersHasPaginatedRef.current) {
+          nearbyUsersCursorRef.current = meta.lastDoc;
+          setHasMoreNearbyUsers(meta.hasMore);
+        }
+      }),
       subscribeToUserChats(firebaseUid, (items) => {
         // Auto-mark newly received 'sent' messages as 'delivered' while app is active
         items.forEach((c) => {
@@ -1216,8 +1289,18 @@ export default function App() {
         prevChatTimestampsRef.current = nextMap;
         setRealChatSummaries(items);
       }),
-      subscribeToPublicGroups(firebaseUid, setRealGroups),
-      subscribeToVoiceRooms(setRealVoiceRooms),
+      subscribeToPublicGroups(firebaseUid, setRealGroups, (meta) => {
+        if (!nearbyGroupsHasPaginatedRef.current) {
+          nearbyGroupsCursorRef.current = meta.lastPublicDoc;
+          setHasMoreNearbyGroups(meta.hasMorePublic);
+        }
+      }),
+      subscribeToVoiceRooms(setRealVoiceRooms, (meta) => {
+        if (!voiceRoomsHasPaginatedRef.current) {
+          voiceRoomsCursorRef.current = meta.lastDoc;
+          setHasMoreVoiceRooms(meta.hasMore);
+        }
+      }),
       subscribeToUserLikes(firebaseUid, setRealLikedIds),
       subscribeToGiftTransactions((items) => {
         setGiftTxs(items);
@@ -1475,12 +1558,14 @@ export default function App() {
     if (!firebaseUid || !isRealAdmin) {
       setAdminRealUsers([]);
       setRealReports([]);
+      setRealSystemErrors([]);
       return;
     }
 
     const unsubs = [
       subscribeToAllUsersForAdmin(setAdminRealUsers),
       subscribeToReportsForAdmin(setRealReports),
+      subscribeToSystemErrorsForAdmin(setRealSystemErrors),
     ];
 
     return () => {
@@ -1507,11 +1592,22 @@ export default function App() {
   );
 
   useEffect(() => {
+    setOlderRealMessages([]);
+    chatMessagesCursorRef.current = null;
+    chatMessagesHasPaginatedRef.current = false;
+    setHasMoreOlderMessages(false);
+    setLoadingOlderMessages(false);
+
     if (!isActiveRealChat || !activeThreadId) {
       setActiveRealMessages([]);
       return;
     }
-    const unsub = subscribeToChatMessages(activeThreadId, setActiveRealMessages);
+    const unsub = subscribeToChatMessages(activeThreadId, setActiveRealMessages, (meta) => {
+      if (!chatMessagesHasPaginatedRef.current) {
+        chatMessagesCursorRef.current = meta.earliestDoc;
+        setHasMoreOlderMessages(meta.hasMoreOlder);
+      }
+    });
     return () => unsub();
   }, [isActiveRealChat, activeThreadId]);
 
@@ -1754,16 +1850,24 @@ export default function App() {
         syncCurrentUserLocation({ interactive: false });
       }
 
-      const [freshUsers, freshGroups] = await Promise.all([
-        fetchDiscoverableUsersOnce(activeUser.id).catch(() => null),
-        fetchPublicGroupsOnce(activeUser.id).catch(() => null),
+      const [freshUsersPage, freshGroupsPage] = await Promise.all([
+        fetchDiscoverableUsersPage(activeUser.id, null).catch(() => null),
+        fetchPublicGroupsPageWithCursor(activeUser.id).catch(() => null),
       ]);
 
-      if (freshUsers) {
-        setRealUsers(freshUsers);
+      if (freshUsersPage) {
+        nearbyUsersHasPaginatedRef.current = false;
+        nearbyUsersCursorRef.current = freshUsersPage.lastDoc;
+        setHasMoreNearbyUsers(freshUsersPage.hasMore);
+        setExtraRealUsers([]);
+        setRealUsers(freshUsersPage.users);
       }
-      if (freshGroups) {
-        setRealGroups(freshGroups);
+      if (freshGroupsPage) {
+        nearbyGroupsHasPaginatedRef.current = false;
+        nearbyGroupsCursorRef.current = freshGroupsPage.lastPublicDoc;
+        setHasMoreNearbyGroups(freshGroupsPage.hasMorePublic);
+        setExtraRealGroups([]);
+        setRealGroups(freshGroupsPage.groups);
       }
     }
 
@@ -2096,11 +2200,156 @@ export default function App() {
 
   const activeGiftTxs = authMode === 'firebase' ? giftTxs : demoGiftTxs;
 
+  const handleLoadMoreNearbyUsers = useCallback(async () => {
+    const activeUid = currentUserRef.current?.id;
+    if (
+      authModeRef.current !== 'firebase' ||
+      !activeUid ||
+      !hasMoreNearbyUsers ||
+      loadingMoreNearbyUsers ||
+      !nearbyUsersCursorRef.current
+    ) {
+      return;
+    }
+    setLoadingMoreNearbyUsers(true);
+    try {
+      const page = await fetchDiscoverableUsersPage(activeUid, nearbyUsersCursorRef.current);
+      nearbyUsersHasPaginatedRef.current = true;
+      nearbyUsersCursorRef.current = page.lastDoc;
+      setHasMoreNearbyUsers(page.hasMore);
+      if (page.users.length > 0) {
+        setExtraRealUsers((prev) => {
+          const map = new Map(prev.map((u) => [u.id, u]));
+          page.users.forEach((u) => map.set(u.id, u));
+          return Array.from(map.values());
+        });
+      }
+    } catch {
+      // Ignore transient pagination error; next scroll trigger retries cleanly
+    } finally {
+      setLoadingMoreNearbyUsers(false);
+    }
+  }, [hasMoreNearbyUsers, loadingMoreNearbyUsers]);
+
+  const handleLoadMoreGroups = useCallback(async () => {
+    const activeUid = currentUserRef.current?.id;
+    if (
+      authModeRef.current !== 'firebase' ||
+      !activeUid ||
+      !hasMoreNearbyGroups ||
+      loadingMoreNearbyGroups ||
+      !nearbyGroupsCursorRef.current
+    ) {
+      return;
+    }
+    setLoadingMoreNearbyGroups(true);
+    try {
+      const page = await fetchMorePublicGroupsPage(activeUid, nearbyGroupsCursorRef.current);
+      nearbyGroupsHasPaginatedRef.current = true;
+      nearbyGroupsCursorRef.current = page.lastDoc;
+      setHasMoreNearbyGroups(page.hasMore);
+      if (page.groups.length > 0) {
+        setExtraRealGroups((prev) => {
+          const map = new Map(prev.map((g) => [g.id, g]));
+          page.groups.forEach((g) => map.set(g.id, g));
+          return Array.from(map.values());
+        });
+      }
+    } catch {
+      // Ignore transient pagination error
+    } finally {
+      setLoadingMoreNearbyGroups(false);
+    }
+  }, [hasMoreNearbyGroups, loadingMoreNearbyGroups]);
+
+  const handleLoadMoreVoiceRooms = useCallback(async () => {
+    if (
+      authModeRef.current !== 'firebase' ||
+      !hasMoreVoiceRooms ||
+      loadingMoreVoiceRooms ||
+      !voiceRoomsCursorRef.current
+    ) {
+      return;
+    }
+    setLoadingMoreVoiceRooms(true);
+    try {
+      const page = await fetchMoreVoiceRoomsPage(voiceRoomsCursorRef.current);
+      voiceRoomsHasPaginatedRef.current = true;
+      voiceRoomsCursorRef.current = page.lastDoc;
+      setHasMoreVoiceRooms(page.hasMore);
+      if (page.rooms.length > 0) {
+        setExtraRealVoiceRooms((prev) => {
+          const map = new Map(prev.map((r) => [r.id, r]));
+          page.rooms.forEach((r) => map.set(r.id, r));
+          return Array.from(map.values());
+        });
+      }
+    } catch {
+      // Ignore transient pagination error
+    } finally {
+      setLoadingMoreVoiceRooms(false);
+    }
+  }, [hasMoreVoiceRooms, loadingMoreVoiceRooms]);
+
+  const handleLoadOlderChatMessages = useCallback(async () => {
+    const targetThreadId = activeThreadIdRef.current;
+    if (
+      authModeRef.current !== 'firebase' ||
+      !targetThreadId ||
+      !hasMoreOlderMessages ||
+      loadingOlderMessages ||
+      !chatMessagesCursorRef.current
+    ) {
+      return;
+    }
+    setLoadingOlderMessages(true);
+    try {
+      const page = await fetchOlderChatMessagesPage(targetThreadId, chatMessagesCursorRef.current);
+      if (activeThreadIdRef.current !== targetThreadId) return;
+      chatMessagesHasPaginatedRef.current = true;
+      chatMessagesCursorRef.current = page.earliestDoc;
+      setHasMoreOlderMessages(page.hasMoreOlder);
+      if (page.messages.length > 0) {
+        setOlderRealMessages((prev) => {
+          const seen = new Set(prev.map((m) => m.id));
+          const uniqueOlder = page.messages.filter((m) => !seen.has(m.id));
+          return [...uniqueOlder, ...prev];
+        });
+      }
+    } catch {
+      // Ignore transient pagination error
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  }, [hasMoreOlderMessages, loadingOlderMessages]);
+
+  const combinedRealUsers = useMemo(() => {
+    if (extraRealUsers.length === 0) return realUsers;
+    const map = new Map<string, UserProfile>();
+    realUsers.forEach((u) => map.set(u.id, u));
+    extraRealUsers.forEach((u) => {
+      if (!map.has(u.id)) map.set(u.id, u);
+    });
+    return Array.from(map.values());
+  }, [realUsers, extraRealUsers]);
+
+  realUsersRef.current = combinedRealUsers;
+
+  const combinedRealVoiceRooms = useMemo(() => {
+    if (extraRealVoiceRooms.length === 0) return realVoiceRooms;
+    const map = new Map<string, VoiceChatRoom>();
+    realVoiceRooms.forEach((r) => map.set(r.id, r));
+    extraRealVoiceRooms.forEach((r) => {
+      if (!map.has(r.id)) map.set(r.id, r);
+    });
+    return Array.from(map.values());
+  }, [realVoiceRooms, extraRealVoiceRooms]);
+
   // 100% Real Firestore registered users only (excluding banned users from public lists)
   // Computes real Haversine distance in km against currentUser coordinates (or last city fallback)
   const users = useMemo(
     () =>
-      realUsers
+      combinedRealUsers
         .filter((u) => !u.isBanned)
         .map((u) => {
           const stats = computeUserGiftStats(activeGiftTxs, u.id);
@@ -2119,7 +2368,7 @@ export default function App() {
         })
         .sort((a, b) => compareUsersByVipPriority(a, b)),
     [
-      realUsers,
+      combinedRealUsers,
       activeGiftTxs,
       currentUser?.latitude,
       currentUser?.longitude,
@@ -2131,13 +2380,22 @@ export default function App() {
     ]
   );
 
-  const realUserIds = useMemo(() => new Set(realUsers.map((u) => u.id)), [realUsers]);
+  const realUserIds = useMemo(
+    () => new Set(combinedRealUsers.map((u) => u.id)),
+    [combinedRealUsers]
+  );
 
   // 100% Real Firestore groups
-  const groups = useMemo(
-    () => (authMode === 'firebase' ? realGroups : localGroups),
-    [authMode, realGroups, localGroups]
-  );
+  const groups = useMemo(() => {
+    if (authMode !== 'firebase') return localGroups;
+    if (extraRealGroups.length === 0) return realGroups;
+    const map = new Map<string, NearbyGroup>();
+    realGroups.forEach((g) => map.set(g.id, g));
+    extraRealGroups.forEach((g) => {
+      if (!map.has(g.id)) map.set(g.id, g);
+    });
+    return Array.from(map.values());
+  }, [authMode, realGroups, extraRealGroups, localGroups]);
 
   const activeGroup = useMemo(
     () => (activeGroupId ? groups.find((g) => g.id === activeGroupId) ?? null : null),
@@ -2289,6 +2547,13 @@ export default function App() {
     seenChatTimestamps,
     markThreadSeenNow,
   ]);
+
+  const combinedActiveRealMessages = useMemo(() => {
+    if (olderRealMessages.length === 0) return activeRealMessages;
+    const liveIds = new Set(activeRealMessages.map((m) => m.id));
+    const filteredOlder = olderRealMessages.filter((m) => !liveIds.has(m.id));
+    return [...filteredOlder, ...activeRealMessages];
+  }, [olderRealMessages, activeRealMessages]);
 
   // Merge Official Support thread + Support broadcast announcements + 1-on-1 Support tickets + Real Firestore chat threads
   const threads = useMemo(() => {
@@ -2491,7 +2756,7 @@ export default function App() {
         lastTimestamp: c.lastTimestamp,
         updatedAtMs: c.updatedAtMs,
         isPartnerTyping: c.isPartnerTyping,
-        messages: c.chatId === activeThreadId ? activeRealMessages : [],
+        messages: c.chatId === activeThreadId ? combinedActiveRealMessages : [],
       };
     });
 
@@ -2516,7 +2781,7 @@ export default function App() {
     demoSupportThreadState,
     seenChatTimestamps,
     activeThreadId,
-    activeRealMessages,
+    combinedActiveRealMessages,
     localThreads,
     pendingChatDraft,
     t,
@@ -3110,12 +3375,16 @@ export default function App() {
         showToast(t('chatBlockedNotice'));
         return;
       }
-      const partner = realUsers.find((u) => u.id === targetThread.userId);
+      const partner = combinedRealUsers.find((u) => u.id === targetThread.userId);
       const initialStatus: MessageStatus = isUserActivelyOnline(partner) ? 'delivered' : 'sent';
-      await sendChatMessageFirestore(currentUser.id, targetThread.userId, {
-        ...payload,
-        initialStatus,
-      });
+      try {
+        await sendChatMessageFirestore(currentUser.id, targetThread.userId, {
+          ...payload,
+          initialStatus,
+        });
+      } catch {
+        showToast('تعذّر إرسال الرسالة بعد عدة محاولات، يرجى التحقق من الشبكة.');
+      }
       return;
     }
 
@@ -3474,7 +3743,7 @@ export default function App() {
     options?: VoiceRoomSeatToggleOptions
   ): Promise<boolean> => {
     if (!effectiveCurrentUser) return false;
-    const activeRoomsList = authMode === 'firebase' ? realVoiceRooms : demoVoiceRooms;
+    const activeRoomsList = authMode === 'firebase' ? combinedRealVoiceRooms : demoVoiceRooms;
     const matchedRoom = activeRoomsList.find((r) => r.id === roomId);
     const matchedSeat = matchedRoom?.seats.find((s) => s.seatIndex === seatIndex);
     const isLeavingOwnSeat = Boolean(
@@ -3866,7 +4135,7 @@ export default function App() {
     const startAcceptedCall = () => {
       void updateCallStatusInFirestore(call.id, 'accepted');
       const matchedProfile =
-        realUsers.find((u) => u.id === call.callerId) ||
+        combinedRealUsers.find((u) => u.id === call.callerId) ||
         adminRealUsers.find((u) => u.id === call.callerId) || {
           ...OFFICIAL_SUPPORT_USER,
           id: call.callerId,
@@ -3920,6 +4189,9 @@ export default function App() {
     }
 
     const isRealReceiver = realUserIds.has(targetUser.id);
+    const hadFrameBeforeGift = Boolean(
+      gift.category === 'frame' && gift.frameId && ownedFrames.includes(gift.frameId)
+    );
     setPointsBalance((p) => Math.max(0, p - gift.cost));
 
     if (gift.category === 'frame' && gift.frameId) {
@@ -3935,7 +4207,23 @@ export default function App() {
         isRealReceiver,
         gift,
         ownedFrames
-      );
+      )
+        .then((ok) => {
+          if (!ok) {
+            setPointsBalance((p) => p + gift.cost);
+            if (gift.category === 'frame' && gift.frameId && !hadFrameBeforeGift) {
+              setOwnedFrames((prev) => prev.filter((f) => f !== gift.frameId));
+            }
+            showToast('تعذّر إتمام إرسال الهدية، يرجى التحقق من رصيدك والمحاولة مرة أخرى.');
+          }
+        })
+        .catch(() => {
+          setPointsBalance((p) => p + gift.cost);
+          if (gift.category === 'frame' && gift.frameId && !hadFrameBeforeGift) {
+            setOwnedFrames((prev) => prev.filter((f) => f !== gift.frameId));
+          }
+          showToast('تعذّر إرسال الهدية بسبب انقطاع الشبكة، تم استرجاع النقاط.');
+        });
     }
 
     // If receiver is not a real Firestore user (or demo mode), update local demo gift record & thread
@@ -4274,7 +4562,7 @@ export default function App() {
       return;
     }
 
-    if (authMode === 'firebase' && currentUser && realGroups.some((g) => g.id === group.id)) {
+    if (authMode === 'firebase' && currentUser && groups.some((g) => g.id === group.id)) {
       if (group.joined) {
         setActiveGroupId(group.id);
         return;
@@ -4706,7 +4994,7 @@ export default function App() {
   // Automatically remove restricted user from any occupied voice room mic seat
   useEffect(() => {
     if (authMode !== 'firebase' || !isTempBanned || !effectiveCurrentUser) return;
-    realVoiceRooms.forEach((room) => {
+    combinedRealVoiceRooms.forEach((room) => {
       const seated = room.seats.some(
         (s) =>
           (s.userId && s.userId === effectiveCurrentUser.id) ||
@@ -4716,7 +5004,7 @@ export default function App() {
         void leaveVoiceRoomSeatsInFirestore(room.id, effectiveCurrentUser);
       }
     });
-  }, [authMode, isTempBanned, effectiveCurrentUser, realVoiceRooms]);
+  }, [authMode, isTempBanned, effectiveCurrentUser, combinedRealVoiceRooms]);
 
   return (
     <BackNavigationProvider
@@ -5184,6 +5472,12 @@ export default function App() {
               onConfirmCustomLocation={handleConfirmCustomMapLocation}
               onResetToRealGps={handleResetToRealGpsLocation}
               onRefreshNearby={handleRefreshNearby}
+              hasMoreUsers={authMode === 'firebase' && hasMoreNearbyUsers}
+              loadingMoreUsers={loadingMoreNearbyUsers}
+              onLoadMoreUsers={handleLoadMoreNearbyUsers}
+              hasMoreGroups={authMode === 'firebase' && hasMoreNearbyGroups}
+              loadingMoreGroups={loadingMoreNearbyGroups}
+              onLoadMoreGroups={handleLoadMoreGroups}
               onSelectUser={handleSelectProfileUser}
               onCreateGroup={handleCreateGroup}
               onJoinGroup={handleJoinGroup}
@@ -5293,6 +5587,9 @@ export default function App() {
                 setTempBanNowMs(Date.now());
                 setTempBanModalOpen(true);
               }}
+              hasMoreOlderMessages={isActiveRealChat && hasMoreOlderMessages}
+              loadingOlderMessages={loadingOlderMessages}
+              onLoadOlderMessages={handleLoadOlderChatMessages}
             />
           )}
 
@@ -5302,7 +5599,10 @@ export default function App() {
               pointsBalance={pointsBalance}
               users={users.filter((u) => !blockedIds.includes(u.id))}
               blockedIds={blockedIds}
-              voiceRooms={authMode === 'firebase' ? realVoiceRooms : demoVoiceRooms}
+              voiceRooms={authMode === 'firebase' ? combinedRealVoiceRooms : demoVoiceRooms}
+              hasMoreVoiceRooms={authMode === 'firebase' && hasMoreVoiceRooms}
+              loadingMoreVoiceRooms={loadingMoreVoiceRooms}
+              onLoadMoreVoiceRooms={handleLoadMoreVoiceRooms}
               superstarStage={superstarStage}
               floatingBottles={authMode === 'firebase' ? realFloatingBottles : demoFloatingBottles}
               mySentBottles={authMode === 'firebase' ? realMySentBottles : demoMySentBottles}
@@ -6070,7 +6370,14 @@ export default function App() {
             announcements={
               authMode === 'firebase' ? realSupportAnnouncements : demoSupportAnnouncements
             }
+            systemErrors={realSystemErrors}
             isDemoMode={authMode === 'demo'}
+            onSearchUsersInFirestore={
+              authMode === 'firebase' ? searchUsersInFirestoreForAdmin : undefined
+            }
+            onFetchSingleUserForAdmin={
+              authMode === 'firebase' ? fetchSingleUserForAdmin : undefined
+            }
             onBack={() => setAdminOpen(false)}
             onAdjustUserPoints={async (user, delta) => {
               const nextBalance = Math.max(0, (user.pointsBalance || 0) + delta);
@@ -6242,9 +6549,8 @@ export default function App() {
             }}
             onBanFromReport={(rep) => {
               if (authMode === 'firebase') {
-                const target = adminRealUsers.find((u) => u.id === rep.reportedUserId);
-                if (target) {
-                  void adminUpdateUserInFirestore(target.id, { isBanned: true });
+                if (rep.reportedUserId && rep.reportedUserId !== 'support-official') {
+                  void adminUpdateUserInFirestore(rep.reportedUserId, { isBanned: true });
                 }
                 void adminUpdateReportStatusInFirestore(rep.id, 'resolved');
               } else {
@@ -6493,6 +6799,17 @@ export default function App() {
                 setDemoSupportAnnouncements((prev) => [...prev, newAnn]);
               }
               showToast('تم إرسال رسالة Support الجماعية إلى جميع المستخدمين!');
+            }}
+            onDeleteSystemError={async (errorId) => {
+              await deleteSystemErrorInFirestore(errorId);
+              setRealSystemErrors((prev) => prev.filter((item) => item.id !== errorId));
+              showToast('تم حذف سجل العطل بنجاح');
+            }}
+            onClearAllSystemErrors={async () => {
+              const ids = realSystemErrors.map((item) => item.id);
+              await clearAllSystemErrorsInFirestore(ids);
+              setRealSystemErrors([]);
+              showToast('تم مسح جميع سجلات الأعطال بنجاح');
             }}
           />
         )}

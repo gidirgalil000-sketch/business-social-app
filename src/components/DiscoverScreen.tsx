@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BottleChatMessage,
   BottleChatThread,
@@ -47,6 +47,9 @@ interface DiscoverScreenProps {
   users: UserProfile[];
   blockedIds: string[];
   voiceRooms: VoiceChatRoom[];
+  hasMoreVoiceRooms?: boolean;
+  loadingMoreVoiceRooms?: boolean;
+  onLoadMoreVoiceRooms?: () => void;
   superstarStage: SuperstarStageState;
   floatingBottles: DriftBottle[];
   mySentBottles: DriftBottle[];
@@ -117,6 +120,9 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
   users,
   blockedIds,
   voiceRooms,
+  hasMoreVoiceRooms = false,
+  loadingMoreVoiceRooms = false,
+  onLoadMoreVoiceRooms,
   superstarStage,
   floatingBottles,
   mySentBottles,
@@ -166,6 +172,7 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     currentUser.vipTier === 'ultimate';
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [voiceRoomsModalOpen, setVoiceRoomsModalOpen] = useState(false);
+  const voiceRoomsScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Active Voice Chat Rooms State (real Firestore or newly created)
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
@@ -461,11 +468,15 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
             </button>
           </header>
 
-          <div className="flex-1 overflow-y-auto px-4 pb-24">
+          <div ref={voiceRoomsScrollRef} className="flex-1 overflow-y-auto px-4 pb-24">
             <ActiveVoiceRoomsList
               rooms={voiceRooms}
               users={[currentUser, ...users]}
               onJoinRoom={handleJoinVoiceRoom}
+              hasMoreRooms={hasMoreVoiceRooms}
+              loadingMoreRooms={loadingMoreVoiceRooms}
+              onLoadMoreRooms={onLoadMoreVoiceRooms}
+              scrollRootRef={voiceRoomsScrollRef}
               onCreateRoom={() => {
                 if (isTempVoiceBanned) {
                   onOpenTempBanNotice?.();

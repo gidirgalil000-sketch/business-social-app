@@ -2,11 +2,12 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { UserProfile } from '../types/app';
 import { COUNTRIES } from '../data/mockData';
 import { getLocalizedCountryName } from '../data/countries';
-import { uploadProfilePhotoToStorage } from '../services/firebaseService';
+import { uploadProfilePhotoToCloudinary } from '../services/firebaseService';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
 import {
   translateGiftName,
   translateLocationLabel,
@@ -358,7 +359,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                   {imgUrl ? (
                     <>
                       <img
-                        src={imgUrl}
+                        src={optimizeCloudinaryImageUrl(imgUrl)}
                         alt={`${idx + 1}`}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
@@ -823,7 +824,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     setUploadingPhoto(true);
                     setPhotoUploadError('');
                     try {
-                      const uploadedUrl = await uploadProfilePhotoToStorage(form.id || null, file);
+                      const uploadedUrl = await uploadProfilePhotoToCloudinary(form.id || null, file);
                       const nextPhotos = [...photos];
                       if (slotIndex < nextPhotos.length) {
                         nextPhotos[slotIndex] = uploadedUrl;
@@ -866,7 +867,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     setUploadingPhoto(true);
                     setPhotoUploadError('');
                     try {
-                      const uploadedUrl = await uploadProfilePhotoToStorage(form.id || null, file);
+                      const uploadedUrl = await uploadProfilePhotoToCloudinary(form.id || null, file);
                       const nextPhotos = [...photos];
                       if (slotIndex < nextPhotos.length) {
                         nextPhotos[slotIndex] = uploadedUrl;
@@ -900,7 +901,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     <div className="flex flex-col items-center gap-2 pb-1">
                       <div className="relative w-28 h-28 rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800">
                         <img
-                          src={photos[editor.index]}
+                          src={optimizeCloudinaryImageUrl(photos[editor.index])}
                           alt=""
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"

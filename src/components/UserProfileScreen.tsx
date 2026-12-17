@@ -7,6 +7,7 @@ import { GiftIllustration } from './GiftArt';
 import { formatSmartLastSeen, isOnlineStatusHidden, isUserActivelyOnline } from '../services/firebaseService';
 import { getLocalizedCountryName } from '../data/countries';
 import { useRegisterBackHandler } from '../utils/backNavigation';
+import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
 import { useI18n } from '../i18n';
 import {
   translateGiftName,
@@ -167,7 +168,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
           <div className="relative w-full h-[300px] bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804] overflow-hidden select-none">
             {currentHeroPhoto ? (
               <img
-                src={currentHeroPhoto}
+                src={optimizeCloudinaryImageUrl(currentHeroPhoto)}
                 alt={user.name}
                 referrerPolicy="no-referrer"
                 onClick={() => setLightboxIndex(safeHeroIndex)}
@@ -554,7 +555,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                       className="relative aspect-square rounded-2xl overflow-hidden bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700 group"
                     >
                       <img
-                        src={photo}
+                        src={optimizeCloudinaryImageUrl(photo)}
                         alt={`${user.name} ${idx + 1}`}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -842,7 +843,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <img
-              src={galleryPhotos[lightboxIndex]}
+              src={optimizeCloudinaryImageUrl(galleryPhotos[lightboxIndex])}
               alt={user.name}
               referrerPolicy="no-referrer"
               className="max-w-full max-h-[75dvh] rounded-2xl object-contain"
@@ -890,7 +891,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                   }`}
                 >
                   <img
-                    src={src}
+                    src={optimizeCloudinaryImageUrl(src)}
                     alt=""
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"

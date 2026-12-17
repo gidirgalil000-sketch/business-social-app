@@ -12,6 +12,7 @@ import { AvatarWithFrame } from './AvatarWithFrame';
 import { GiftIllustration } from './GiftArt';
 import { VipBadge } from './SharedModals';
 import { compareUsersByVipPriority } from '../utils/vipPriority';
+import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
 import { fetchUserProfile, subscribeToVoiceRoomMessages } from '../services/firebaseService';
 import {
   extractAudioTitleFromUrl,
@@ -123,7 +124,7 @@ const SmallChatAvatar: React.FC<{ src?: string | null; name: string }> = ({ src,
   if (isImg) {
     return (
       <img
-        src={cleanSrc}
+        src={optimizeCloudinaryImageUrl(cleanSrc)}
         alt={name}
         onError={() => setFailed(true)}
         className="w-7 h-7 rounded-full object-cover border border-white/10 shrink-0"
