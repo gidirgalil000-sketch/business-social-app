@@ -39,6 +39,7 @@ import {
   increment,
   serverTimestamp,
   arrayUnion,
+  deleteField,
   Timestamp,
   Unsubscribe,
   DocumentData,
@@ -3173,18 +3174,28 @@ export function subscribeToUserChats(
             : [];
           const partnerUid = participantIds.find((id) => id !== currentUid) || '';
           const rawType = String(data.lastMessageType || 'text');
+          const previewOverrides =
+            typeof data.previewOverrides === 'object' && data.previewOverrides !== null
+              ? (data.previewOverrides as Record<string, Record<string, unknown>>)
+              : null;
+          const myOverride = previewOverrides?.[currentUid] || null;
+          const resolvedRawType = myOverride
+            ? String(myOverride.lastMessageType || 'text')
+            : rawType;
           const lastMessageType: 'text' | 'voice' | 'video' | 'gift' | 'image' =
-            rawType === 'voice'
+            resolvedRawType === 'voice'
               ? 'voice'
-              : rawType === 'video'
+              : resolvedRawType === 'video'
               ? 'video'
-              : rawType === 'gift' || rawType === 'ai-song'
+              : resolvedRawType === 'gift' || resolvedRawType === 'ai-song'
               ? 'gift'
-              : rawType === 'image'
+              : resolvedRawType === 'image'
               ? 'image'
               : 'text';
+          const effectiveUpdatedAt =
+            myOverride?.updatedAt instanceof Timestamp ? myOverride.updatedAt : data.updatedAt;
           const updatedAtMs =
-            data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : Date.now();
+            effectiveUpdatedAt instanceof Timestamp ? effectiveUpdatedAt.toMillis() : Date.now();
           const typingField = data.isTyping;
           const isPartnerTyping =
             typeof typingField === 'boolean'
@@ -3195,12 +3206,18 @@ export function subscribeToUserChats(
           return {
             chatId: d.id,
             partnerUid,
-            lastMessagePreview: String(data.lastMessagePreview || ''),
+            lastMessagePreview: String(
+              (myOverride ? myOverride.lastMessagePreview : data.lastMessagePreview) || ''
+            ),
             lastMessageType,
-            lastSenderId: String(data.lastSenderId || ''),
-            lastMessageStatus: parseMessageStatus(data.lastMessageStatus),
+            lastSenderId: String(
+              (myOverride ? myOverride.lastSenderId : data.lastSenderId) || ''
+            ),
+            lastMessageStatus: parseMessageStatus(
+              myOverride ? myOverride.lastMessageStatus : data.lastMessageStatus
+            ),
             isPartnerTyping,
-            lastTimestamp: formatFirestoreTimestamp(data.updatedAt),
+            lastTimestamp: formatFirestoreTimestamp(effectiveUpdatedAt),
             updatedAtMs,
           };
         })
@@ -3263,6 +3280,9 @@ function mapFirestoreChatMessageDoc(d: {
   data: () => Record<string, unknown>;
 }): ChatMessage {
   const data = d.data();
+  const deletedFor = Array.isArray(data.deletedFor)
+    ? data.deletedFor.filter((x): x is string => typeof x === 'string')
+    : undefined;
   return {
     id: d.id,
     senderId: String(data.senderId || ''),
@@ -3281,6 +3301,7 @@ function mapFirestoreChatMessageDoc(d: {
     status: parseMessageStatus(data.status),
     reactions: parseReactions(data.reactions),
     replyTo: parseReplyTo(data.replyTo),
+    deletedFor: deletedFor && deletedFor.length > 0 ? deletedFor : undefined,
   };
 }
 
@@ -3967,6 +3988,7 @@ export async function sendChatMessageFirestore(
           lastSenderId: senderUid,
           lastMessageStatus: msgStatus,
           [`isTyping.${senderUid}`]: false,
+          previewOverrides: deleteField(),
           updatedAt: serverTimestamp(),
         });
       }
@@ -4026,36 +4048,45 @@ export async function toggleMessageReactionFirestore(
 export async function deleteChatMessageFirestore(
   chatId: string,
   messageId: string,
-  options?: { isLatestMessage?: boolean; fallbackUid?: string }
+  uid: string,
+  options?: { isLatestMessage?: boolean }
 ): Promise<void> {
   const path = `chats/${chatId}/messages/${messageId}`;
   try {
-    await deleteDoc(doc(db, 'chats', chatId, 'messages', messageId));
+    await updateDoc(doc(db, 'chats', chatId, 'messages', messageId), {
+      deletedFor: arrayUnion(uid),
+    });
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+    handleFirestoreError(error, OperationType.UPDATE, path);
     return;
   }
 
   if (options?.isLatestMessage === false) return;
 
   try {
-    const latestSnap = await getDocs(
-      query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'desc'), limit(1))
+    const recentSnap = await getDocs(
+      query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'desc'), limit(30))
     );
+    const latestVisibleDoc = recentSnap.docs.find((docSnap) => {
+      if (docSnap.id === messageId) return false;
+      const data = docSnap.data() as Record<string, unknown>;
+      const deletedList = Array.isArray(data.deletedFor) ? data.deletedFor : [];
+      return !deletedList.includes(uid);
+    });
     const chatRef = doc(db, 'chats', chatId);
-    if (latestSnap.empty) {
+    if (!latestVisibleDoc) {
       await updateDoc(chatRef, {
-        lastMessagePreview: '',
-        lastMessageType: 'text',
-        lastSenderId: options?.fallbackUid || '',
-        lastMessageStatus: 'read',
-        updatedAt: serverTimestamp(),
+        [`previewOverrides.${uid}`]: {
+          lastMessagePreview: '',
+          lastMessageType: 'text',
+          lastSenderId: uid,
+          lastMessageStatus: 'read',
+        },
       });
       return;
     }
 
-    const latestDoc = latestSnap.docs[0];
-    const d = latestDoc.data() as Record<string, unknown>;
+    const d = latestVisibleDoc.data() as Record<string, unknown>;
     const msgType = String(d.type || 'text');
     const lastMessageType: 'text' | 'voice' | 'video' | 'gift' | 'image' =
       msgType === 'voice'
@@ -4082,14 +4113,16 @@ export async function deleteChatMessageFirestore(
         : clampString(typeof d.text === 'string' ? d.text : '', 300, '');
 
     await updateDoc(chatRef, {
-      lastMessagePreview,
-      lastMessageType,
-      lastSenderId: String(d.senderId || ''),
-      lastMessageStatus: parseMessageStatus(d.status),
-      updatedAt: d.createdAt || serverTimestamp(),
+      [`previewOverrides.${uid}`]: {
+        lastMessagePreview,
+        lastMessageType,
+        lastSenderId: String(d.senderId || ''),
+        lastMessageStatus: parseMessageStatus(d.status),
+        ...(d.createdAt ? { updatedAt: d.createdAt } : {}),
+      },
     });
   } catch {
-    // Non-fatal chat summary sync failure; message document was already deleted
+    // Non-fatal chat summary sync failure; message was already marked deletedFor uid
   }
 }
 
@@ -4176,6 +4209,7 @@ export async function clearChatHistoryFirestore(
       lastMessageType: 'text',
       lastSenderId: currentUid,
       lastMessageStatus: 'read',
+      previewOverrides: deleteField(),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
@@ -5268,6 +5302,7 @@ export async function sendGiftInFirestore(
               lastMessagePreview: preview,
               lastMessageType: msgType,
               lastSenderId: sender.id,
+              previewOverrides: deleteField(),
               updatedAt: serverTimestamp(),
             });
           }

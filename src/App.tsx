@@ -2583,11 +2583,16 @@ export default function App() {
   ]);
 
   const combinedActiveRealMessages = useMemo(() => {
-    if (olderRealMessages.length === 0) return activeRealMessages;
-    const liveIds = new Set(activeRealMessages.map((m) => m.id));
-    const filteredOlder = olderRealMessages.filter((m) => !liveIds.has(m.id));
-    return [...filteredOlder, ...activeRealMessages];
-  }, [olderRealMessages, activeRealMessages]);
+    const uid = currentUser?.id;
+    const merged = (() => {
+      if (olderRealMessages.length === 0) return activeRealMessages;
+      const liveIds = new Set(activeRealMessages.map((m) => m.id));
+      const filteredOlder = olderRealMessages.filter((m) => !liveIds.has(m.id));
+      return [...filteredOlder, ...activeRealMessages];
+    })();
+    if (!uid) return merged;
+    return merged.filter((m) => !m.deletedFor?.includes(uid));
+  }, [olderRealMessages, activeRealMessages, currentUser?.id]);
 
   // Merge Official Support thread + Support broadcast announcements + 1-on-1 Support tickets + Real Firestore chat threads
   const threads = useMemo(() => {
@@ -3582,9 +3587,13 @@ export default function App() {
   };
 
   const handleDeleteMessage = (threadId: string, messageId: string) => {
+    if (!currentUser) return;
     const targetThread = threads.find((th) => th.id === threadId);
+    const visibleMsgs = targetThread
+      ? targetThread.messages.filter((m) => !m.deletedFor?.includes(currentUser.id))
+      : [];
     const isLatestMessage = Boolean(
-      targetThread && targetThread.messages[targetThread.messages.length - 1]?.id === messageId
+      visibleMsgs.length > 0 && visibleMsgs[visibleMsgs.length - 1]?.id === messageId
     );
     if (
       authMode === 'firebase' &&
@@ -3592,9 +3601,8 @@ export default function App() {
       !localThreads.some((lt) => lt.id === threadId)
     ) {
       setOlderRealMessages((prev) => prev.filter((m) => m.id !== messageId));
-      void deleteChatMessageFirestore(threadId, messageId, {
+      void deleteChatMessageFirestore(threadId, messageId, currentUser.id, {
         isLatestMessage,
-        fallbackUid: currentUser?.id,
       })
         .then(() => {
           showToast(t('chatMessageDeletedToast'));
@@ -3607,12 +3615,23 @@ export default function App() {
     setLocalThreads((prev) =>
       prev.map((tItem) => {
         if (tItem.id !== threadId) return tItem;
-        const remaining = tItem.messages.filter((m) => m.id !== messageId);
-        const wasLast = tItem.messages[tItem.messages.length - 1]?.id === messageId;
+        const prevVisible = tItem.messages.filter((m) => !m.deletedFor?.includes(currentUser.id));
+        const wasLast = prevVisible[prevVisible.length - 1]?.id === messageId;
+        const nextMessages = tItem.messages.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                deletedFor: Array.from(new Set([...(m.deletedFor || []), currentUser.id])),
+              }
+            : m
+        );
         if (!wasLast) {
-          return { ...tItem, messages: remaining };
+          return { ...tItem, messages: nextMessages };
         }
-        const nextLast = remaining[remaining.length - 1];
+        const remainingVisible = nextMessages.filter(
+          (m) => !m.deletedFor?.includes(currentUser.id)
+        );
+        const nextLast = remainingVisible[remainingVisible.length - 1];
         const nextLastPreview = !nextLast
           ? ''
           : nextLast.type === 'voice'
@@ -3634,10 +3653,10 @@ export default function App() {
             : nextLast.type;
         return {
           ...tItem,
-          messages: remaining,
+          messages: nextMessages,
           lastMessagePreview: nextLastPreview,
           lastMessageType: nextLastType,
-          lastSenderId: nextLast ? nextLast.senderId : currentUser?.id,
+          lastSenderId: nextLast ? nextLast.senderId : currentUser.id,
           lastMessageStatus: nextLast?.status || 'read',
           lastTimestamp: nextLast ? nextLast.timestamp : tItem.lastTimestamp,
         };

@@ -1287,7 +1287,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       ...activeThread.messages,
       ...threadOptimisticVoices,
       ...threadOptimisticVideos,
-    ];
+    ].filter((m) => !m.deletedFor?.includes(currentUser.id));
     return (
       <div dir={dir} className="fixed inset-0 z-40 bg-[#FAFAFA] dark:bg-[#121212] flex flex-col max-w-[430px] mx-auto">
         {/* Brand Gradient Chat Top Bar */}
@@ -1628,7 +1628,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           <span>{t('chatCopyTextBtn')}</span>
                         </button>
                       )}
-                      {isMine && !isSendingVoice && onDeleteMessage && !partner.isOfficialSupport && activeThread.id !== 'c-support' && (
+                      {!isSendingVoice && onDeleteMessage && !partner.isOfficialSupport && activeThread.id !== 'c-support' && (
                         <button
                           type="button"
                           onClick={(e) => {

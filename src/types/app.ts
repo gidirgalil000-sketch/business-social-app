@@ -175,6 +175,7 @@ export interface ChatMessage {
   status?: MessageStatus;
   reactions?: Record<string, string[]>;
   replyTo?: MessageReplyTo;
+  deletedFor?: string[];
 }
 
 export interface ChatThread {
