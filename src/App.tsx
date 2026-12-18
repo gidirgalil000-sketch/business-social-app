@@ -3582,12 +3582,20 @@ export default function App() {
   };
 
   const handleDeleteMessage = (threadId: string, messageId: string) => {
+    const targetThread = threads.find((th) => th.id === threadId);
+    const isLatestMessage = Boolean(
+      targetThread && targetThread.messages[targetThread.messages.length - 1]?.id === messageId
+    );
     if (
       authMode === 'firebase' &&
       threadId !== 'c-support' &&
       !localThreads.some((lt) => lt.id === threadId)
     ) {
-      void deleteChatMessageFirestore(threadId, messageId)
+      setOlderRealMessages((prev) => prev.filter((m) => m.id !== messageId));
+      void deleteChatMessageFirestore(threadId, messageId, {
+        isLatestMessage,
+        fallbackUid: currentUser?.id,
+      })
         .then(() => {
           showToast(t('chatMessageDeletedToast'));
         })
@@ -3597,11 +3605,43 @@ export default function App() {
       return;
     }
     setLocalThreads((prev) =>
-      prev.map((tItem) =>
-        tItem.id === threadId
-          ? { ...tItem, messages: tItem.messages.filter((m) => m.id !== messageId) }
-          : tItem
-      )
+      prev.map((tItem) => {
+        if (tItem.id !== threadId) return tItem;
+        const remaining = tItem.messages.filter((m) => m.id !== messageId);
+        const wasLast = tItem.messages[tItem.messages.length - 1]?.id === messageId;
+        if (!wasLast) {
+          return { ...tItem, messages: remaining };
+        }
+        const nextLast = remaining[remaining.length - 1];
+        const nextLastPreview = !nextLast
+          ? ''
+          : nextLast.type === 'voice'
+          ? t('chatVoicePreview')
+          : nextLast.type === 'image'
+          ? t('chatImagePreview')
+          : nextLast.type === 'video'
+          ? t('chatVideoPreview')
+          : nextLast.type === 'gift'
+          ? `🎁 ${nextLast.giftName || t('chatGiftFallback')}`
+          : nextLast.type === 'ai-song'
+          ? `🎵 ${nextLast.songTitle || t('chatAiSongFallback')}`
+          : nextLast.text || '';
+        const nextLastType: ChatThread['lastMessageType'] =
+          !nextLast || nextLast.type === 'system'
+            ? 'text'
+            : nextLast.type === 'ai-song'
+            ? 'gift'
+            : nextLast.type;
+        return {
+          ...tItem,
+          messages: remaining,
+          lastMessagePreview: nextLastPreview,
+          lastMessageType: nextLastType,
+          lastSenderId: nextLast ? nextLast.senderId : currentUser?.id,
+          lastMessageStatus: nextLast?.status || 'read',
+          lastTimestamp: nextLast ? nextLast.timestamp : tItem.lastTimestamp,
+        };
+      })
     );
     showToast(t('chatMessageDeletedToast'));
   };

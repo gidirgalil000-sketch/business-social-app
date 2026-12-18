@@ -339,7 +339,23 @@ export function useWebRTCCall({
           backupWs,
           ...CALLS_CONFIG.serverUrls.filter((u) => u !== primaryWs && u !== backupWs),
         ];
+        try {
+          ZegoExpressEngine.presetLogConfig?.({
+            logLevel: 'disable',
+            remoteLogLevel: 'disable',
+          });
+        } catch {
+          // ignore
+        }
         const zg = new ZegoExpressEngine(tokenRes.appId, serverUrls);
+        try {
+          zg.setLogConfig?.({
+            logLevel: 'disable',
+            remoteLogLevel: 'disable',
+          });
+        } catch {
+          // ignore
+        }
         zgRef.current = zg;
 
         zg.on('roomStreamUpdate', async (_rId, updateType, streamList) => {
@@ -457,8 +473,17 @@ export function useWebRTCCall({
       } catch (err) {
         if (cancelled) return;
         setRoomState('error');
+        const errObj =
+          err && typeof err === 'object' ? (err as { code?: unknown; msg?: unknown; name?: unknown; message?: unknown }) : {};
+        const errText = `${String(errObj.name || '')} ${String(errObj.msg || '')} ${String(errObj.message || '')}`;
+        const isDenied =
+          errObj.code === 1103064 ||
+          errObj.name === 'NotAllowedError' ||
+          /NotAllowedError|not allowed|PermissionDenied/i.test(errText);
         setMediaError(
-          err instanceof Error && err.message
+          isDenied
+            ? 'يرجى السماح بإذن الميكروفون والكاميرا للمتابعة.'
+            : err instanceof Error && err.message
             ? `تعذر الاتصال بغرفة المكالمة: ${err.message}`
             : 'تعذر الاتصال بغرفة المكالمة حالياً.'
         );

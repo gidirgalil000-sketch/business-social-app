@@ -32,6 +32,9 @@ export function useVoiceRoomAudio({
   const zgRef = useRef<ZegoExpressEngine | null>(null);
   const joinedRoomRef = useRef<string | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const rawMicStreamRef = useRef<MediaStream | null>(null);
+  const publishingInFlightRef = useRef<boolean>(false);
+  const micAcquireFailedRef = useRef<boolean>(false);
   const publishedStreamIdRef = useRef<string | null>(null);
   const musicStreamRef = useRef<MediaStream | null>(null);
   const publishedMusicStreamIdRef = useRef<string | null>(null);
@@ -146,6 +149,17 @@ export function useVoiceRoomAudio({
       });
       localStreamRef.current = null;
     }
+    if (rawMicStreamRef.current) {
+      rawMicStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      rawMicStreamRef.current = null;
+    }
+    publishingInFlightRef.current = false;
     if (localUserId) {
       setSpeakingIds((prev) =>
         prev.filter((id) => id !== localUserId && id !== safeLocalUserId)
@@ -187,6 +201,7 @@ export function useVoiceRoomAudio({
       }
     }
     zgRef.current = null;
+    micAcquireFailedRef.current = false;
     setSpeakingIds([]);
     setConnectionState('idle');
     setMicError(null);
@@ -244,9 +259,12 @@ export function useVoiceRoomAudio({
 
   const ensureLocalPublish = useCallback(async () => {
     const zg = zgRef.current;
-    if (!zg || !joinedRoomRef.current || !localUserId) return;
+    if (!zg || !joinedRoomRef.current || !localUserId || !isSeatedRef.current) return;
     if (localStreamRef.current && publishedStreamIdRef.current) {
       localStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = !isMutedRef.current;
+      });
+      rawMicStreamRef.current?.getAudioTracks().forEach((t) => {
         t.enabled = !isMutedRef.current;
       });
       try {
@@ -256,31 +274,97 @@ export function useVoiceRoomAudio({
       }
       return;
     }
+    if (publishingInFlightRef.current || micAcquireFailedRef.current) return;
 
+    publishingInFlightRef.current = true;
     setMicError(null);
+
+    let acquiredMicStream: MediaStream | null = null;
     try {
-      const stream = await zg.createStream({
-        camera: {
-          audio: true,
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ) {
+        micAcquireFailedRef.current = true;
+        setMicError('المتصفح الحالي لا يدعم تشغيل الميكروفون');
+        return;
+      }
+
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        try {
+          const perm = await navigator.permissions.query({
+            name: 'microphone' as PermissionName,
+          });
+          if (perm.state === 'denied') {
+            micAcquireFailedRef.current = true;
+            setMicError('يرجى السماح بإذن الميكروفون للتحدث في الغرفة الصوتية');
+            return;
+          }
+        } catch {
+          // Permissions API query for microphone is optional on some WebViews/Safari
+        }
+      }
+
+      try {
+        acquiredMicStream = await navigator.mediaDevices.getUserMedia({
+          audio: CALLS_CONFIG.mediaConstraints.audio,
           video: false,
-          ANS: true,
-          AGC: true,
-          AEC: true,
+        });
+      } catch (mediaErr) {
+        micAcquireFailedRef.current = true;
+        const errName = mediaErr instanceof Error ? mediaErr.name : '';
+        if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+          setMicError('لم يتم العثور على ميكروفون متصل في الجهاز');
+        } else {
+          setMicError('يرجى السماح بإذن الميكروفون للتحدث في الغرفة الصوتية');
+        }
+        return;
+      }
+
+      if (!isSeatedRef.current || !zgRef.current || !joinedRoomRef.current) {
+        acquiredMicStream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
+        return;
+      }
+
+      acquiredMicStream.getAudioTracks().forEach((t) => {
+        t.enabled = !isMutedRef.current;
+      });
+
+      const stream = await zg.createStream({
+        custom: {
+          source: acquiredMicStream,
+          audioBitrate: 48,
+          channelCount: 1,
         },
       });
 
-      if (!isSeatedRef.current || !zgRef.current) {
+      if (!isSeatedRef.current || !zgRef.current || !joinedRoomRef.current) {
         try {
           zg.destroyStream(stream);
         } catch {
           // ignore
         }
+        acquiredMicStream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
         return;
       }
 
       stream.getAudioTracks().forEach((t) => {
         t.enabled = !isMutedRef.current;
       });
+      rawMicStreamRef.current = acquiredMicStream;
       localStreamRef.current = stream;
 
       const streamId = `vr_${safeLocalUserId}_${Date.now()}`.slice(0, 128);
@@ -296,11 +380,30 @@ export function useVoiceRoomAudio({
       }
       startLocalAudioMeter(stream, localUserId, safeLocalUserId);
     } catch (err) {
-      const msg =
-        err instanceof Error && err.name === 'NotAllowedError'
+      if (acquiredMicStream) {
+        acquiredMicStream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
+      }
+      const errObj =
+        err && typeof err === 'object' ? (err as { name?: unknown; code?: unknown; msg?: unknown }) : {};
+      const errText = `${String(errObj.name || '')} ${String(errObj.msg || '')}`;
+      const isDenied =
+        errObj.code === 1103064 ||
+        errObj.name === 'NotAllowedError' ||
+        /NotAllowedError|not allowed|PermissionDenied/i.test(errText);
+      micAcquireFailedRef.current = true;
+      setMicError(
+        isDenied
           ? 'يرجى السماح بإذن الميكروفون للتحدث في الغرفة الصوتية'
-          : 'تعذر تشغيل الميكروفون على المقعد الصوتي';
-      setMicError(msg);
+          : 'تعذر تشغيل الميكروفون على المقعد الصوتي'
+      );
+    } finally {
+      publishingInFlightRef.current = false;
     }
   }, [localUserId, safeLocalUserId, startLocalAudioMeter]);
 
@@ -338,7 +441,23 @@ export function useVoiceRoomAudio({
           backupWs,
           ...CALLS_CONFIG.serverUrls.filter((u) => u !== primaryWs && u !== backupWs),
         ];
+        try {
+          ZegoExpressEngine.presetLogConfig?.({
+            logLevel: 'disable',
+            remoteLogLevel: 'disable',
+          });
+        } catch {
+          // ignore
+        }
         const zg = new ZegoExpressEngine(tokenRes.appId, serverUrls);
+        try {
+          zg.setLogConfig?.({
+            logLevel: 'disable',
+            remoteLogLevel: 'disable',
+          });
+        } catch {
+          // ignore
+        }
         zgRef.current = zg;
 
         const playRemoteStream = async (streamID: string, publisherUserId?: string) => {
@@ -444,10 +563,6 @@ export function useVoiceRoomAudio({
 
         joinedRoomRef.current = zegoRoomId;
         setConnectionState('connected');
-
-        if (isSeatedRef.current) {
-          await ensureLocalPublish();
-        }
       } catch (err) {
         if (!cancelled) {
           setConnectionState('error');
@@ -468,7 +583,7 @@ export function useVoiceRoomAudio({
       cancelled = true;
       cleanupAll();
     };
-  }, [active, roomId, localUserId, safeLocalUserId, localUserName, cleanupAll, ensureLocalPublish]);
+  }, [active, roomId, localUserId, safeLocalUserId, localUserName, cleanupAll]);
 
   // Publish or unpublish microphone seamlessly when user sits or steps off a seat
   useEffect(() => {
@@ -476,14 +591,25 @@ export function useVoiceRoomAudio({
     if (isSeated) {
       void ensureLocalPublish();
     } else {
+      micAcquireFailedRef.current = false;
+      setMicError(null);
       stopPublishingLocal();
     }
   }, [active, connectionState, isSeated, ensureLocalPublish, stopPublishingLocal]);
 
-  // Mute / unmute microphone track immediately
+  // Mute / unmute microphone track immediately (and allow retry if user explicitly unmutes)
   useEffect(() => {
-    if (!localStreamRef.current) return;
+    if (!localStreamRef.current) {
+      if (!isMuted && active && connectionState === 'connected' && isSeated && micAcquireFailedRef.current) {
+        micAcquireFailedRef.current = false;
+        void ensureLocalPublish();
+      }
+      return;
+    }
     localStreamRef.current.getAudioTracks().forEach((track) => {
+      track.enabled = !isMuted;
+    });
+    rawMicStreamRef.current?.getAudioTracks().forEach((track) => {
       track.enabled = !isMuted;
     });
     if (zgRef.current) {
@@ -498,7 +624,7 @@ export function useVoiceRoomAudio({
         prev.filter((id) => id !== localUserId && id !== safeLocalUserId)
       );
     }
-  }, [isMuted, localUserId, safeLocalUserId]);
+  }, [isMuted, active, connectionState, isSeated, localUserId, safeLocalUserId, ensureLocalPublish]);
 
   const isUserSpeaking = useCallback(
     (userId?: string | null): boolean => {

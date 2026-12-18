@@ -4025,13 +4025,71 @@ export async function toggleMessageReactionFirestore(
 
 export async function deleteChatMessageFirestore(
   chatId: string,
-  messageId: string
+  messageId: string,
+  options?: { isLatestMessage?: boolean; fallbackUid?: string }
 ): Promise<void> {
   const path = `chats/${chatId}/messages/${messageId}`;
   try {
     await deleteDoc(doc(db, 'chats', chatId, 'messages', messageId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+    return;
+  }
+
+  if (options?.isLatestMessage === false) return;
+
+  try {
+    const latestSnap = await getDocs(
+      query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'desc'), limit(1))
+    );
+    const chatRef = doc(db, 'chats', chatId);
+    if (latestSnap.empty) {
+      await updateDoc(chatRef, {
+        lastMessagePreview: '',
+        lastMessageType: 'text',
+        lastSenderId: options?.fallbackUid || '',
+        lastMessageStatus: 'read',
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+    const latestDoc = latestSnap.docs[0];
+    const d = latestDoc.data() as Record<string, unknown>;
+    const msgType = String(d.type || 'text');
+    const lastMessageType: 'text' | 'voice' | 'video' | 'gift' | 'image' =
+      msgType === 'voice'
+        ? 'voice'
+        : msgType === 'video'
+        ? 'video'
+        : msgType === 'image'
+        ? 'image'
+        : msgType === 'gift' || msgType === 'ai-song'
+        ? 'gift'
+        : 'text';
+
+    const lastMessagePreview =
+      msgType === 'voice'
+        ? 'رسالة صوتية'
+        : msgType === 'image'
+        ? '📷 صورة'
+        : msgType === 'video'
+        ? '🎬 فيديو'
+        : msgType === 'gift'
+        ? clampString(`🎁 أرسل ${String(d.giftName || 'هدية')}`, 300)
+        : msgType === 'ai-song'
+        ? clampString(`🎵 ${String(d.songTitle || 'أغنية')}`, 300)
+        : clampString(typeof d.text === 'string' ? d.text : '', 300, '');
+
+    await updateDoc(chatRef, {
+      lastMessagePreview,
+      lastMessageType,
+      lastSenderId: String(d.senderId || ''),
+      lastMessageStatus: parseMessageStatus(d.status),
+      updatedAt: d.createdAt || serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal chat summary sync failure; message document was already deleted
   }
 }
 

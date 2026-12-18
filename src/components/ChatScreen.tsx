@@ -307,6 +307,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const suppressMediaTapRef = useRef<boolean>(false);
+  const suppressMenuCloseClickRef = useRef<boolean>(false);
   const threadLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressThreadClickRef = useRef<boolean>(false);
 
@@ -1484,6 +1485,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             }
           }}
           onClick={() => {
+            if (suppressMenuCloseClickRef.current) {
+              suppressMenuCloseClickRef.current = false;
+              return;
+            }
             if (actionMenuMsgId) setActionMenuMsgId(null);
             if (showChatMenu) setShowChatMenu(false);
           }}
@@ -1515,14 +1520,25 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 longPressTimerRef.current = null;
               }
               longPressOriginRef.current = null;
+              if (suppressMediaTapRef.current || suppressMenuCloseClickRef.current) {
+                window.setTimeout(() => {
+                  suppressMediaTapRef.current = false;
+                  suppressMenuCloseClickRef.current = false;
+                }, 320);
+              }
             };
 
             const startMsgLongPress = (e: React.PointerEvent) => {
-              clearMsgLongPress();
+              if (longPressTimerRef.current) {
+                clearTimeout(longPressTimerRef.current);
+                longPressTimerRef.current = null;
+              }
               suppressMediaTapRef.current = false;
+              suppressMenuCloseClickRef.current = false;
               longPressOriginRef.current = { x: e.clientX, y: e.clientY };
               longPressTimerRef.current = setTimeout(() => {
                 suppressMediaTapRef.current = true;
+                suppressMenuCloseClickRef.current = true;
                 setActionMenuMsgId(m.id);
                 longPressOriginRef.current = null;
               }, 420);
@@ -1561,7 +1577,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 {isMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className={`mb-1.5 z-40 bg-white dark:bg-[#242424] border border-neutral-200 dark:border-neutral-700 rounded-2xl shadow-xl p-2 max-w-[92%] animate-in fade-in zoom-in-95 duration-150 ${
+                    className={`mb-1.5 z-40 bg-white dark:bg-[#242424] border border-neutral-200 dark:border-neutral-700 rounded-2xl shadow-xl p-2 w-max max-w-[95%] animate-in fade-in zoom-in-95 duration-150 ${
                       isMine ? 'self-start' : 'self-end'
                     }`}
                   >
@@ -1587,14 +1603,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                         );
                       })}
                     </div>
-                    <div className="flex items-center gap-1 pt-1.5 flex-wrap">
+                    <div className="flex items-center gap-1.5 pt-1.5 flex-wrap">
                       <button
                         type="button"
                         onClick={() => {
                           setReplyTarget(buildReplyPayload(m, partner.name));
                           setActionMenuMsgId(null);
                         }}
-                        className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1 whitespace-nowrap shrink-0"
                       >
                         <Reply className="w-3.5 h-3.5 text-[#FB176C]" />
                         <span>{t('chatReplyBtn')}</span>
@@ -1606,22 +1622,23 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             handleCopyMessageText(m);
                             setActionMenuMsgId(null);
                           }}
-                          className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1"
+                          className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
                           <Copy className="w-3.5 h-3.5 text-sky-500" />
                           <span>{t('chatCopyTextBtn')}</span>
                         </button>
                       )}
-                      {isMine && !isSendingVoice && onDeleteMessage && activeThread.id !== 'c-support' && (
+                      {isMine && !isSendingVoice && onDeleteMessage && !partner.isOfficialSupport && activeThread.id !== 'c-support' && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             onDeleteMessage(activeThread.id, m.id);
                             setActionMenuMsgId(null);
                           }}
-                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200/80 dark:border-rose-800/60 text-[11px] font-extrabold text-[#FF4D4F] flex items-center gap-1"
+                          className="px-2.5 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/70 border border-red-200 dark:border-red-800/70 text-[11px] font-extrabold text-red-600 dark:text-red-400 flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
-                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <Trash2 className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
                           <span>{t('chatDeleteMsgBtn')}</span>
                         </button>
                       )}
