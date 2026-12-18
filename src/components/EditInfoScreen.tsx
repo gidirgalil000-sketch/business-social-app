@@ -2,12 +2,13 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { UserProfile } from '../types/app';
 import { COUNTRIES } from '../data/mockData';
 import { getLocalizedCountryName } from '../data/countries';
-import { uploadProfilePhotoToCloudinary } from '../services/firebaseService';
+import { uploadProfilePhotoToCloudinary, uploadVoiceIntroToCloudinary } from '../services/firebaseService';
 import { GiftIllustration } from './GiftArt';
 import { CountryFlag } from './CountryFlag';
 import { useI18n } from '../i18n/index.tsx';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { optimizeCloudinaryImageUrl } from '../utils/cloudinary';
+import { getPhotoKey } from '../utils/photoKey';
 import {
   translateGiftName,
   translateLocationLabel,
@@ -19,20 +20,25 @@ import {
   Copy,
   Check,
   ChevronLeft,
+  ChevronRight,
   Gift,
   Mic,
   Square,
   Play,
+  Pause,
   Trash2,
   Search,
   Camera,
   ImagePlus,
   Loader2,
   AlertCircle,
+  Maximize2,
+  Heart,
 } from 'lucide-react';
 
 interface EditInfoScreenProps {
   user: UserProfile;
+  ownPhotoLikeCounts?: Record<string, number>;
   onSaveAndClose: (updated: UserProfile) => Promise<void> | void;
   onPersistPhotos?: (
     updated: UserProfile,
@@ -140,6 +146,7 @@ function computeZodiacAndAge(dobStr: string): { age: number; zodiac: string } {
 
 export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   user,
+  ownPhotoLikeCounts,
   onSaveAndClose,
   onPersistPhotos,
   onToast,
@@ -160,7 +167,8 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
       showAge: true,
     },
     statusText: user.statusText || '',
-    voiceIntroSec: user.voiceIntroSec ?? null,
+    voiceIntroUrl: user.voiceIntroUrl ?? user.linkedAccounts?.voiceIntroUrl ?? null,
+    voiceIntroSec: user.voiceIntroSec ?? user.linkedAccounts?.voiceIntroSec ?? null,
     school: user.school || '',
     schoolVerified: user.schoolVerified || false,
     birthDate: user.birthDate || '',
@@ -194,6 +202,8 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
       x: Boolean(user.linkedAccounts?.x),
       tiktok: Boolean(user.linkedAccounts?.tiktok),
       tiktokHandle: user.linkedAccounts?.tiktokHandle || '',
+      voiceIntroUrl: user.voiceIntroUrl ?? user.linkedAccounts?.voiceIntroUrl ?? null,
+      voiceIntroSec: user.voiceIntroSec ?? user.linkedAccounts?.voiceIntroSec ?? null,
     },
     receivedGifts: user.receivedGifts || [],
   }));
@@ -205,15 +215,93 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
   const [countrySearch, setCountrySearch] = useState('');
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [voiceSecs, setVoiceSecs] = useState(0);
+  const [uploadingVoice, setUploadingVoice] = useState(false);
+  const [isPlayingVoice, setIsPlayingVoice] = useState(false);
+  const [voicePlaybackSec, setVoicePlaybackSec] = useState(0);
+  const [voiceError, setVoiceError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoUploadError, setPhotoUploadError] = useState('');
+  const [previewPhotoIndex, setPreviewPhotoIndex] = useState<number | null>(null);
+  const [previewDragOffsetX, setPreviewDragOffsetX] = useState(0);
+  const previewTouchStartRef = useRef<{ x: number; y: number; horizontalLocked: boolean } | null>(
+    null
+  );
+  const previewLastSwipeEndMsRef = useRef(0);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceCancelRef = useRef(false);
+  const voiceRecordTimerRef = useRef<number | null>(null);
+  const voiceStartMsRef = useRef<number>(0);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
 
+  const stopVoicePlayback = () => {
+    if (voiceAudioRef.current) {
+      try {
+        voiceAudioRef.current.pause();
+        voiceAudioRef.current.currentTime = 0;
+        voiceAudioRef.current.src = '';
+      } catch {
+        // ignore
+      }
+      voiceAudioRef.current = null;
+    }
+    setIsPlayingVoice(false);
+    setVoicePlaybackSec(0);
+  };
+
+  const cleanupVoiceRecordingResources = (cancelUpload = false) => {
+    if (cancelUpload) {
+      voiceCancelRef.current = true;
+    }
+    if (voiceRecordTimerRef.current !== null) {
+      window.clearInterval(voiceRecordTimerRef.current);
+      voiceRecordTimerRef.current = null;
+    }
+    const rec = voiceRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+    voiceRecorderRef.current = null;
+    if (voiceStreamRef.current) {
+      voiceStreamRef.current.getTracks().forEach((tr) => {
+        try {
+          tr.stop();
+        } catch {
+          // ignore
+        }
+      });
+      voiceStreamRef.current = null;
+    }
+    setIsRecordingVoice(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      cleanupVoiceRecordingResources(true);
+      stopVoicePlayback();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (editor?.type !== 'voice') {
+      stopVoicePlayback();
+      cleanupVoiceRecordingResources(true);
+      setVoiceError('');
+    }
+  }, [editor]);
+
+  useRegisterBackHandler(previewPhotoIndex !== null, () => setPreviewPhotoIndex(null), 90);
   useRegisterBackHandler(editor !== null, () => setEditor(null), 58);
 
   const handleSaveAndClose = async () => {
-    if (isSaving || uploadingPhoto) return;
+    if (isSaving || uploadingPhoto || uploadingVoice) return;
     setIsSaving(true);
     try {
       const cleanedForm: UserProfile = {
@@ -234,11 +322,232 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
     }
   };
 
-  useEffect(() => {
+  const handleStartVoiceIntroRecording = async () => {
+    if (isRecordingVoice || uploadingVoice) return;
+    stopVoicePlayback();
+    setVoiceError('');
+    voiceCancelRef.current = false;
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      const msg = 'المتصفح أو الجهاز الحالي لا يدعم تسجيل الصوت مباشرة.';
+      setVoiceError(msg);
+      onToast(msg);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voiceStreamRef.current = stream;
+
+      const mimeCandidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+        'audio/ogg',
+      ];
+      let chosenMime = '';
+      for (const candidate of mimeCandidates) {
+        try {
+          if (MediaRecorder.isTypeSupported(candidate)) {
+            chosenMime = candidate;
+            break;
+          }
+        } catch {
+          // continue
+        }
+      }
+
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+      voiceRecorderRef.current = recorder;
+      voiceChunksRef.current = [];
+      voiceStartMsRef.current = Date.now();
+      setVoiceSecs(0);
+      setIsRecordingVoice(true);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          voiceChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        cleanupVoiceRecordingResources(true);
+        setVoiceError('حدث خطأ أثناء تسجيل الصوت، يرجى المحاولة مجدداً.');
+      };
+
+      recorder.onstop = async () => {
+        const wasCancelled = voiceCancelRef.current;
+        if (voiceRecordTimerRef.current !== null) {
+          window.clearInterval(voiceRecordTimerRef.current);
+          voiceRecordTimerRef.current = null;
+        }
+        if (voiceStreamRef.current) {
+          voiceStreamRef.current.getTracks().forEach((tr) => {
+            try {
+              tr.stop();
+            } catch {
+              // ignore
+            }
+          });
+          voiceStreamRef.current = null;
+        }
+        voiceRecorderRef.current = null;
+        setIsRecordingVoice(false);
+
+        if (wasCancelled) {
+          voiceChunksRef.current = [];
+          return;
+        }
+
+        const elapsedSec = Math.min(
+          15,
+          Math.max(1, Math.round((Date.now() - voiceStartMsRef.current) / 1000))
+        );
+        const blob = new Blob(voiceChunksRef.current, {
+          type: recorder.mimeType || chosenMime || 'audio/webm',
+        });
+        voiceChunksRef.current = [];
+
+        if (blob.size <= 0) {
+          setVoiceError('لم يتم التقاط صوت واضح، يرجى المحاولة مرة أخرى.');
+          return;
+        }
+
+        setUploadingVoice(true);
+        setVoiceError('');
+        try {
+          const uploadedUrl = await uploadVoiceIntroToCloudinary(form.id, blob);
+          setForm((prev) => {
+            const nextForm: UserProfile = {
+              ...prev,
+              voiceIntroUrl: uploadedUrl,
+              voiceIntroSec: elapsedSec,
+              linkedAccounts: {
+                ...(prev.linkedAccounts || {}),
+                voiceIntroUrl: uploadedUrl,
+                voiceIntroSec: elapsedSec,
+              },
+            };
+            if (onPersistPhotos) {
+              void onPersistPhotos(nextForm, { silentToast: true });
+            }
+            return nextForm;
+          });
+          onToast(t('editVoiceSavedToast'));
+        } catch (err) {
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : 'تعذّر رفع التعريف الصوتي، حاول مرة أخرى.';
+          setVoiceError(msg);
+          onToast(msg);
+        } finally {
+          setUploadingVoice(false);
+        }
+      };
+
+      recorder.start(200);
+      voiceRecordTimerRef.current = window.setInterval(() => {
+        const elapsedMs = Date.now() - voiceStartMsRef.current;
+        const sec = Math.min(15, Math.floor(elapsedMs / 1000));
+        setVoiceSecs(sec);
+        if (elapsedMs >= 15000 && recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // ignore
+          }
+        }
+      }, 150);
+    } catch (err) {
+      cleanupVoiceRecordingResources(true);
+      const isDenied =
+        err instanceof Error &&
+        (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+      const msg = isDenied
+        ? 'يرجى السماح بإذن الميكروفون لتسجيل التعريف الصوتي.'
+        : 'تعذّر تشغيل الميكروفون، يرجى التحقق من الجهاز.';
+      setVoiceError(msg);
+      onToast(msg);
+    }
+  };
+
+  const handleStopVoiceIntroRecording = () => {
     if (!isRecordingVoice) return;
-    const t = setInterval(() => setVoiceSecs((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [isRecordingVoice]);
+    if (voiceRecordTimerRef.current !== null) {
+      window.clearInterval(voiceRecordTimerRef.current);
+      voiceRecordTimerRef.current = null;
+    }
+    const rec = voiceRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        cleanupVoiceRecordingResources(true);
+      }
+    } else {
+      setIsRecordingVoice(false);
+    }
+  };
+
+  const handleTogglePlayRecordedVoice = async () => {
+    const src = form.voiceIntroUrl;
+    if (!src) return;
+    if (isPlayingVoice && voiceAudioRef.current) {
+      stopVoicePlayback();
+      return;
+    }
+    stopVoicePlayback();
+    try {
+      const audio = new Audio(src);
+      voiceAudioRef.current = audio;
+      audio.ontimeupdate = () => {
+        setVoicePlaybackSec(Math.floor(audio.currentTime || 0));
+      };
+      audio.onended = () => {
+        setIsPlayingVoice(false);
+        setVoicePlaybackSec(0);
+      };
+      audio.onerror = () => {
+        setIsPlayingVoice(false);
+        setVoicePlaybackSec(0);
+        onToast('تعذّر تشغيل الملف الصوتي حالياً.');
+      };
+      setIsPlayingVoice(true);
+      await audio.play();
+    } catch {
+      stopVoicePlayback();
+      onToast('تعذّر تشغيل الملف الصوتي حالياً.');
+    }
+  };
+
+  const handleDeleteVoiceIntro = () => {
+    stopVoicePlayback();
+    setForm((prev) => {
+      const nextForm: UserProfile = {
+        ...prev,
+        voiceIntroUrl: null,
+        voiceIntroSec: null,
+        linkedAccounts: {
+          ...(prev.linkedAccounts || {}),
+          voiceIntroUrl: null,
+          voiceIntroSec: null,
+        },
+      };
+      if (onPersistPhotos) {
+        void onPersistPhotos(nextForm, { silentToast: true });
+      }
+      return nextForm;
+    });
+    onToast('تم حذف التعريف الصوتي.');
+  };
 
   const photos = form.photos || [];
   const totalReceivedGifts = (form.receivedGifts || []).reduce((acc, g) => acc + g.count, 0);
@@ -364,6 +673,12 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
+                      {(ownPhotoLikeCounts?.[getPhotoKey(imgUrl)] ?? 0) > 0 && (
+                        <span className="absolute top-1.5 start-1.5 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs text-white text-[10px] font-extrabold inline-flex items-center gap-1 tabular-nums">
+                          <Heart className="w-2.5 h-2.5 fill-[#FB176C] text-[#FB176C]" />
+                          <span>{ownPhotoLikeCounts?.[getPhotoKey(imgUrl)] ?? 0}</span>
+                        </span>
+                      )}
                       {idx === 0 && (
                         <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-[#FB176C] to-[#FB4E36] text-white text-[9px] font-extrabold leading-snug">
                           {t('profilePrimaryBadge')}
@@ -452,7 +767,7 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           <FieldRow
             label={t('editFieldVoice')}
             value={
-              form.voiceIntroSec ? (
+              form.voiceIntroUrl && form.voiceIntroSec ? (
                 <span className="text-[#FB176C] font-bold tabular-nums">
                   {t('editFieldVoiceRecorded', {
                     sec: String(form.voiceIntroSec).padStart(2, '0'),
@@ -929,6 +1244,22 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     </div>
                   )}
 
+                  {photos[editor.index] && (
+                    <button
+                      type="button"
+                      disabled={uploadingPhoto}
+                      onClick={() => {
+                        const targetIndex = editor.index;
+                        setEditor(null);
+                        setPreviewPhotoIndex(targetIndex);
+                      }}
+                      className="w-full py-3 px-4 rounded-2xl bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 hover:brightness-110 disabled:opacity-60 text-xs font-extrabold flex items-center justify-center gap-2 transition-all active:scale-[0.98] leading-snug"
+                    >
+                      <Maximize2 className="w-4 h-4 shrink-0" />
+                      <span>{t('editViewFullPhoto')}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     disabled={uploadingPhoto}
@@ -1188,8 +1519,11 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     {t('editFieldVoice')}
                   </h3>
                   <button
+                    type="button"
+                    disabled={uploadingVoice}
                     onClick={() => {
-                      setIsRecordingVoice(false);
+                      stopVoicePlayback();
+                      cleanupVoiceRecordingResources(true);
                       setEditor(null);
                     }}
                     aria-label={t('close')}
@@ -1197,50 +1531,76 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="py-6 flex flex-col items-center text-center">
+                <div className="py-5 flex flex-col items-center text-center">
                   <button
                     type="button"
+                    disabled={uploadingVoice}
                     onClick={() => {
                       if (!isRecordingVoice) {
-                        setVoiceSecs(0);
-                        setIsRecordingVoice(true);
+                        void handleStartVoiceIntroRecording();
                       } else {
-                        setIsRecordingVoice(false);
-                        setForm((f) => ({ ...f, voiceIntroSec: Math.max(3, voiceSecs) }));
-                        onToast(t('editVoiceSavedToast'));
-                        setEditor(null);
+                        handleStopVoiceIntroRecording();
                       }
                     }}
-                    className={`w-20 h-20 rounded-full flex items-center justify-center text-white shadow-lg transition-transform active:scale-95 ${
-                      isRecordingVoice ? 'bg-[#FF4D4F]' : 'bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804]'
+                    className={`w-20 h-20 rounded-full flex items-center justify-center text-white shadow-lg transition-transform active:scale-95 disabled:opacity-60 ${
+                      isRecordingVoice
+                        ? 'bg-[#FF4D4F] animate-pulse'
+                        : 'bg-gradient-to-br from-[#FB176C] via-[#FB4E36] to-[#FEA804]'
                     }`}
                   >
-                    {isRecordingVoice ? (
+                    {uploadingVoice ? (
+                      <Loader2 className="w-7 h-7 animate-spin" />
+                    ) : isRecordingVoice ? (
                       <Square className="w-7 h-7 fill-white" />
                     ) : (
                       <Mic className="w-8 h-8" />
                     )}
                   </button>
+
                   <p className="text-xs font-bold text-neutral-700 dark:text-neutral-200 mt-3 tabular-nums leading-relaxed">
-                    {isRecordingVoice
-                      ? t('editVoiceRecording', { sec: String(voiceSecs).padStart(2, '0') })
-                      : t('editVoicePrompt')}
+                    {uploadingVoice
+                      ? 'جاري رفع التعريف الصوتي...'
+                      : isRecordingVoice
+                      ? `جاري التسجيل... 00:${String(voiceSecs).padStart(2, '0')} / 00:15`
+                      : 'اضغط لبدء تسجيل تعريف صوتي حقيقي (الحد الأقصى 15 ثانية)'}
                   </p>
-                  {form.voiceIntroSec && !isRecordingVoice && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onToast(
-                          t('editVoicePlayingToast', {
-                            sec: String(form.voiceIntroSec).padStart(2, '0'),
-                          })
-                        )
-                      }
-                      className="mt-4 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold text-[#FB176C] flex items-center gap-1.5 leading-snug"
-                    >
-                      <Play className="w-3.5 h-3.5 shrink-0" />
-                      <span>{t('editVoicePlayCurrent')}</span>
-                    </button>
+
+                  {voiceError && (
+                    <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#FF4D4F] px-3">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{voiceError}</span>
+                    </div>
+                  )}
+
+                  {form.voiceIntroUrl && !isRecordingVoice && !uploadingVoice && (
+                    <div className="mt-4 w-full flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleTogglePlayRecordedVoice()}
+                        className="px-4 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 text-xs font-bold text-[#FB176C] flex items-center gap-2 leading-snug tabular-nums transition-colors"
+                      >
+                        {isPlayingVoice ? (
+                          <Pause className="w-3.5 h-3.5 fill-current shrink-0" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                        )}
+                        <span>
+                          {isPlayingVoice
+                            ? `إيقاف (00:${String(voicePlaybackSec).padStart(2, '0')})`
+                            : `${t('editVoicePlayCurrent')} (00:${String(form.voiceIntroSec || 0).padStart(2, '0')})`}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleDeleteVoiceIntro}
+                        className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-[#FF4D4F] hover:bg-rose-100 dark:hover:bg-rose-950/50 flex items-center justify-center transition-colors"
+                        aria-label="حذف التعريف الصوتي"
+                        title="حذف التعريف الصوتي"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   )}
                 </div>
               </>
@@ -1522,6 +1882,181 @@ export const EditInfoScreen: React.FC<EditInfoScreenProps> = ({
           </div>
         </div>
       )}
+
+      {/* Fullscreen Photo Preview Overlay */}
+      {previewPhotoIndex !== null && photos[previewPhotoIndex] && (() => {
+        const safeIndex = Math.min(previewPhotoIndex, photos.length - 1);
+        const currentPhotoUrl = photos[safeIndex];
+        const currentPhotoLikes = ownPhotoLikeCounts?.[getPhotoKey(currentPhotoUrl)] ?? 0;
+
+        const goPrevPhoto = () => {
+          if (photos.length <= 1) return;
+          setPreviewPhotoIndex((safeIndex - 1 + photos.length) % photos.length);
+        };
+
+        const goNextPhoto = () => {
+          if (photos.length <= 1) return;
+          setPreviewPhotoIndex((safeIndex + 1) % photos.length);
+        };
+
+        return (
+          <div
+            dir={dir}
+            className="fixed inset-0 z-[95] bg-black/95 flex flex-col justify-between p-4 select-none"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (Date.now() - previewLastSwipeEndMsRef.current < 350) return;
+              setPreviewPhotoIndex(null);
+            }}
+          >
+            <div
+              className="flex items-center justify-between text-white pt-safe"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="text-xs font-bold tabular-nums">
+                {safeIndex + 1} / {photos.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewPhotoIndex(null)}
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors"
+                aria-label={t('profileClosePhotoAria')}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div
+              className="flex-1 flex items-center justify-center relative my-3 touch-none overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+              onTouchStart={(e) => {
+                if (e.touches.length !== 1) return;
+                previewTouchStartRef.current = {
+                  x: e.touches[0].clientX,
+                  y: e.touches[0].clientY,
+                  horizontalLocked: false,
+                };
+              }}
+              onTouchMove={(e) => {
+                const start = previewTouchStartRef.current;
+                if (!start || e.touches.length !== 1) return;
+                const dx = e.touches[0].clientX - start.x;
+                const dy = e.touches[0].clientY - start.y;
+                if (!start.horizontalLocked) {
+                  if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+                    previewTouchStartRef.current = null;
+                    setPreviewDragOffsetX(0);
+                    return;
+                  }
+                  if (Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) {
+                    start.horizontalLocked = true;
+                  }
+                }
+                if (start.horizontalLocked && photos.length > 1) {
+                  setPreviewDragOffsetX(Math.max(-95, Math.min(95, dx * 0.65)));
+                }
+              }}
+              onTouchEnd={(e) => {
+                const start = previewTouchStartRef.current;
+                if (start && start.horizontalLocked && photos.length > 1) {
+                  const endX = e.changedTouches[0]?.clientX ?? start.x;
+                  const dx = endX - start.x;
+                  if (Math.abs(dx) >= 40) {
+                    previewLastSwipeEndMsRef.current = Date.now();
+                    if (isRtl) {
+                      if (dx > 0) goNextPhoto();
+                      else goPrevPhoto();
+                    } else {
+                      if (dx < 0) goNextPhoto();
+                      else goPrevPhoto();
+                    }
+                  }
+                }
+                previewTouchStartRef.current = null;
+                setPreviewDragOffsetX(0);
+              }}
+              onTouchCancel={() => {
+                previewTouchStartRef.current = null;
+                setPreviewDragOffsetX(0);
+              }}
+            >
+              <img
+                src={optimizeCloudinaryImageUrl(currentPhotoUrl)}
+                alt={`${safeIndex + 1}`}
+                referrerPolicy="no-referrer"
+                draggable={false}
+                style={
+                  previewDragOffsetX !== 0
+                    ? { transform: `translateX(${previewDragOffsetX}px)` }
+                    : undefined
+                }
+                className={`max-w-full max-h-[75dvh] rounded-2xl object-contain ${
+                  previewDragOffsetX === 0 ? 'transition-transform duration-200 ease-out' : ''
+                }`}
+              />
+              {photos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={goPrevPhoto}
+                    className="absolute right-2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+                    aria-label={t('profilePrevPhotoAria')}
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goNextPhoto}
+                    className="absolute left-2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+                    aria-label={t('profileNextPhotoAria')}
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div
+              className="flex flex-col items-center gap-3 pb-safe"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-2 rounded-2xl bg-white/12 backdrop-blur-md border border-white/15 text-white text-xs font-extrabold inline-flex items-center gap-2 tabular-nums">
+                <Heart className="w-4 h-4 fill-[#FB176C] text-[#FB176C] shrink-0" />
+                <span>
+                  {currentPhotoLikes}{' '}
+                  {currentPhotoLikes === 1
+                    ? t('photoLikesSingleUnit')
+                    : t('photoLikesPluralUnit')}
+                </span>
+              </div>
+
+              {photos.length > 1 && (
+                <div className="flex items-center justify-center gap-2 overflow-x-auto max-w-full">
+                  {photos.map((src, idx) => (
+                    <button
+                      key={`${src}-edit-preview-${idx}`}
+                      type="button"
+                      onClick={() => setPreviewPhotoIndex(idx)}
+                      className={`w-12 h-12 rounded-xl overflow-hidden border-2 shrink-0 transition-all ${
+                        idx === safeIndex
+                          ? 'border-[#FB176C] scale-105'
+                          : 'border-transparent opacity-60'
+                      }`}
+                    >
+                      <img
+                        src={optimizeCloudinaryImageUrl(src)}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

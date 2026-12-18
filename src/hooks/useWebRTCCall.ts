@@ -110,6 +110,12 @@ export function useWebRTCCall({
       joinedRoomIdRef.current = null;
     }
 
+    try {
+      zg.destroyEngine?.();
+    } catch {
+      // ignore destroyEngine error
+    }
+
     zgRef.current = null;
     remoteStreamRef.current = null;
     setRemoteStream(null);

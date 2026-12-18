@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { useI18n } from '../i18n';
+import { isAndroidNativeAdMobSupported } from '../services/admobService';
 
 interface RewardedAdModalProps {
   open: boolean;
@@ -97,6 +98,10 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
 
   const triggerClaim = useCallback(async () => {
     clearAutoClaimTimer();
+    if (!isAndroidNativeAdMobSupported()) {
+      setClaimError('الإعلانات بمكافأة متاحة حصرياً عبر تطبيق الأندرويد');
+      return;
+    }
     if (claimTriggeredRef.current || rewardGrantedRef.current) return;
 
     claimTriggeredRef.current = true;
@@ -212,7 +217,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({
     };
   }, [open, secondsLeft, claimError, triggerClaim, clearAutoClaimTimer]);
 
-  if (!open) return null;
+  if (!open || !isAndroidNativeAdMobSupported()) return null;
 
   const elapsed = AD_DURATION_SECONDS - secondsLeft;
   const progressRatio = Math.min(1, Math.max(0, elapsed / AD_DURATION_SECONDS));

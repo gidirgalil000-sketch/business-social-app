@@ -91,6 +91,7 @@ export interface UserProfile {
     showAge: boolean;
   };
   statusText?: string;
+  voiceIntroUrl?: string | null;
   voiceIntroSec?: number | null;
   school?: string;
   schoolVerified?: boolean;
@@ -123,6 +124,8 @@ export interface UserProfile {
     x?: boolean;
     tiktok?: boolean;
     tiktokHandle?: string;
+    voiceIntroUrl?: string | null;
+    voiceIntroSec?: number | null;
   };
   receivedGifts?: { id: string; giftId: string; nameAr: string; fromName: string; count: number }[];
   myClips?: { id: string; title: string; duration: string; views: number }[];

@@ -195,6 +195,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
     connectionState: voiceAudioState,
     micError: voiceAudioMicError,
     isUserSpeaking,
+    startMusicBroadcast,
+    stopMusicBroadcast,
   } = useVoiceRoomAudio({
     active: activeModal === 'chat-room' && Boolean(activeRoom),
     roomId: activeRoom?.id,
@@ -578,6 +580,8 @@ export const DiscoverScreen: React.FC<DiscoverScreenProps> = ({
           voiceAudioState={voiceAudioState}
           voiceAudioMicError={voiceAudioMicError}
           isUserSpeaking={isUserSpeaking}
+          onStartMusicBroadcast={startMusicBroadcast}
+          onStopMusicBroadcast={stopMusicBroadcast}
           onClose={closeVoiceRoom}
           onToggleSeat={onToggleVoiceSeat}
           onToggleSeatLock={onToggleVoiceSeatLock}

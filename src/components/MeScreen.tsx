@@ -98,7 +98,7 @@ interface MeScreenProps {
   onToggleDarkMode: () => void;
   onSelectUserById: (userId: string) => void;
   onLogout: () => void;
-  onDeleteAccount: () => void;
+  onDeleteAccount: () => Promise<void> | void;
   onToast: (msg: string) => void;
   canAccessAdmin?: boolean;
   isDemoMode?: boolean;
@@ -123,6 +123,7 @@ interface MeScreenProps {
   onResetToRealGps?: () => Promise<void> | void;
   blockedUsers?: UserProfile[];
   onUnblockUser?: (userId: string) => void | Promise<void>;
+  ownPhotoLikeCounts?: Record<string, number>;
 }
 
 type MeSubScreen = null | 'superstar' | 'edit' | 'settings' | 'store';
@@ -169,6 +170,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onResetToRealGps,
   blockedUsers = [],
   onUnblockUser,
+  ownPhotoLikeCounts,
 }) => {
   const { t, dir, preference: languagePreference, language, detectedLanguage, setLanguagePreference, isRtl } =
     useI18n();
@@ -185,6 +187,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
   const [savingPrivacy, setSavingPrivacy] = useState(false);
   const [blockedModalOpen, setBlockedModalOpen] = useState(false);
@@ -868,7 +871,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    onPurchaseVip(activeTier.tierId);
+                    onToast('قريباً — بوابة الدفع الإلكتروني قيد التفعيل، ترقبوا الإطلاق قريباً!');
                     closeVipModal();
                   }}
                   className={`w-full py-3.5 px-3 rounded-2xl text-white font-extrabold text-sm shadow-md transition-all tabular-nums leading-snug ${tierTheme.continueBtn}`}
@@ -906,6 +909,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
     return (
       <EditInfoScreen
         user={currentUser}
+        ownPhotoLikeCounts={ownPhotoLikeCounts}
         onSaveAndClose={async (updated) => {
           await onUpdateProfile(updated);
           setSubScreen(null);
@@ -1413,14 +1417,26 @@ export const MeScreen: React.FC<MeScreenProps> = ({
               </p>
               <div className="mt-4 flex gap-2">
                 <button
-                  onClick={onDeleteAccount}
-                  className="flex-1 py-2.5 px-2 rounded-xl bg-[#FF4D4F] text-white text-xs font-bold leading-snug"
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={async () => {
+                    if (deletingAccount) return;
+                    setDeletingAccount(true);
+                    try {
+                      await onDeleteAccount();
+                    } finally {
+                      setDeletingAccount(false);
+                    }
+                  }}
+                  className="flex-1 py-2.5 px-2 rounded-xl bg-[#FF4D4F] disabled:opacity-60 text-white text-xs font-bold leading-snug"
                 >
-                  {t('settingsDeleteConfirmBtn')}
+                  {deletingAccount ? '...' : t('settingsDeleteConfirmBtn')}
                 </button>
                 <button
+                  type="button"
+                  disabled={deletingAccount}
                   onClick={() => setConfirmDelete(false)}
-                  className="flex-1 py-2.5 px-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold leading-snug"
+                  className="flex-1 py-2.5 px-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 disabled:opacity-60 text-xs font-bold leading-snug"
                 >
                   {t('cancel')}
                 </button>

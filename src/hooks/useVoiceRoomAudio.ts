@@ -33,6 +33,8 @@ export function useVoiceRoomAudio({
   const joinedRoomRef = useRef<string | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const publishedStreamIdRef = useRef<string | null>(null);
+  const musicStreamRef = useRef<MediaStream | null>(null);
+  const publishedMusicStreamIdRef = useRef<string | null>(null);
   const remoteAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const streamUserMapRef = useRef<Map<string, string>>(new Map());
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -55,7 +57,68 @@ export function useVoiceRoomAudio({
     }
   }, []);
 
+  const stopMusicBroadcast = useCallback(() => {
+    const zg = zgRef.current;
+    if (zg && publishedMusicStreamIdRef.current) {
+      try {
+        zg.stopPublishingStream(publishedMusicStreamIdRef.current);
+      } catch {
+        // ignore
+      }
+      publishedMusicStreamIdRef.current = null;
+    }
+    if (musicStreamRef.current) {
+      if (zg) {
+        try {
+          zg.destroyStream(musicStreamRef.current);
+        } catch {
+          // ignore
+        }
+      }
+      musicStreamRef.current = null;
+    }
+  }, []);
+
+  const startMusicBroadcast = useCallback(
+    async (sourceStream: MediaStream): Promise<boolean> => {
+      const zg = zgRef.current;
+      if (!zg || !joinedRoomRef.current || !isSeatedRef.current || !localUserId) {
+        return false;
+      }
+      stopMusicBroadcast();
+      try {
+        const zegoMusicStream = await zg.createStream({
+          custom: {
+            source: sourceStream,
+            audioBitrate: 64,
+            channelCount: 2,
+          },
+        });
+
+        if (!isSeatedRef.current || !zgRef.current || !joinedRoomRef.current) {
+          try {
+            zg.destroyStream(zegoMusicStream);
+          } catch {
+            // ignore
+          }
+          return false;
+        }
+
+        const streamId = `vrm_${safeLocalUserId}_${Date.now()}`.slice(0, 128);
+        musicStreamRef.current = zegoMusicStream;
+        publishedMusicStreamIdRef.current = streamId;
+        zg.startPublishingStream(streamId, zegoMusicStream);
+        return true;
+      } catch {
+        stopMusicBroadcast();
+        return false;
+      }
+    },
+    [localUserId, safeLocalUserId, stopMusicBroadcast]
+  );
+
   const stopPublishingLocal = useCallback(() => {
+    stopMusicBroadcast();
     stopAudioMeter();
     const zg = zgRef.current;
     if (zg && publishedStreamIdRef.current) {
@@ -88,7 +151,7 @@ export function useVoiceRoomAudio({
         prev.filter((id) => id !== localUserId && id !== safeLocalUserId)
       );
     }
-  }, [stopAudioMeter, localUserId, safeLocalUserId]);
+  }, [stopMusicBroadcast, stopAudioMeter, localUserId, safeLocalUserId]);
 
   const cleanupAll = useCallback(() => {
     stopPublishingLocal();
@@ -115,6 +178,13 @@ export function useVoiceRoomAudio({
         // ignore
       }
       joinedRoomRef.current = null;
+    }
+    if (zg) {
+      try {
+        zg.destroyEngine?.();
+      } catch {
+        // ignore
+      }
     }
     zgRef.current = null;
     setSpeakingIds([]);
@@ -298,7 +368,12 @@ export function useVoiceRoomAudio({
           if (cancelled) return;
           if (updateType === 'ADD') {
             for (const st of streamList) {
-              if (st.streamID === publishedStreamIdRef.current) continue;
+              if (
+                st.streamID === publishedStreamIdRef.current ||
+                st.streamID === publishedMusicStreamIdRef.current
+              ) {
+                continue;
+              }
               const pubUid = (st as { user?: { userID?: string } }).user?.userID;
               await playRemoteStream(st.streamID, pubUid);
             }
@@ -330,7 +405,11 @@ export function useVoiceRoomAudio({
             if (cancelled || !Array.isArray(soundLevelList)) return;
             const activeRemoteUids: string[] = [];
             soundLevelList.forEach((info) => {
-              if (info.type === 'pull' && Number(info.soundLevel) > 6) {
+              if (
+                info.type === 'pull' &&
+                !String(info.streamID || '').startsWith('vrm_') &&
+                Number(info.soundLevel) > 6
+              ) {
                 const mappedUid = streamUserMapRef.current.get(info.streamID);
                 if (mappedUid) activeRemoteUids.push(mappedUid);
               }
@@ -434,5 +513,7 @@ export function useVoiceRoomAudio({
     connectionState,
     micError,
     isUserSpeaking,
+    startMusicBroadcast,
+    stopMusicBroadcast,
   };
 }

@@ -1,7 +1,7 @@
-const DEFAULT_CLOUDINARY_TRANSFORM = 'f_auto,q_auto,w_500';
+const DEFAULT_CLOUDINARY_TRANSFORM = 'f_auto,q_auto:best,w_1200';
 
 /**
- * Injects Cloudinary automatic delivery optimization parameters (`f_auto,q_auto,w_500`)
+ * Injects Cloudinary automatic HD delivery optimization parameters (`f_auto,q_auto:best,w_1200`)
  * when rendering images hosted on Cloudinary, leaving non-Cloudinary URLs and raw stored
  * values untouched.
  */
@@ -29,7 +29,12 @@ export function optimizeCloudinaryImageUrl(
     return trimmed;
   }
 
-  const firstSegment = rest.split('/')[0] || '';
+  const slashIdx = rest.indexOf('/');
+  const firstSegment = slashIdx === -1 ? '' : rest.slice(0, slashIdx);
+  if (firstSegment === 'f_auto,q_auto,w_500' && slashIdx !== -1) {
+    return `${prefix}${transform}/${rest.slice(slashIdx + 1)}`;
+  }
+
   if (
     firstSegment.includes('f_auto') &&
     firstSegment.includes('q_auto') &&

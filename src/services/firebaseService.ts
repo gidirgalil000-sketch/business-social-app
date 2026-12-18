@@ -22,6 +22,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getCountFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -43,7 +44,12 @@ import {
   DocumentData,
   QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { resolveApiUrl } from '../utils/apiBase';
+import {
+  buildPhotoLikeDocId,
+  buildScopedPhotoKey,
+  getPhotoKey,
+  normalizePhotoUrlForKey,
+} from '../utils/photoKey';
 import {
   auth,
   db,
@@ -701,6 +707,23 @@ function sanitizeUserPayload(uid: string, user: UserProfile, pointsBalance: numb
       x: Boolean(user.linkedAccounts?.x),
       tiktok: Boolean(user.linkedAccounts?.tiktok),
       tiktokHandle: clampString(user.linkedAccounts?.tiktokHandle, 120, ''),
+      ...((): { voiceIntroUrl?: string; voiceIntroSec?: number } => {
+        const rawVoiceUrl =
+          'voiceIntroUrl' in user ? user.voiceIntroUrl : user.linkedAccounts?.voiceIntroUrl;
+        const cleanVoiceUrl =
+          typeof rawVoiceUrl === 'string' && rawVoiceUrl.trim().length > 0
+            ? rawVoiceUrl.trim().slice(0, 500)
+            : '';
+        const rawVoiceSec =
+          'voiceIntroSec' in user ? user.voiceIntroSec : user.linkedAccounts?.voiceIntroSec;
+        const cleanVoiceSec =
+          typeof rawVoiceSec === 'number' && Number.isFinite(rawVoiceSec) && rawVoiceSec > 0
+            ? Math.min(15, Math.max(1, Math.round(rawVoiceSec)))
+            : null;
+        return cleanVoiceUrl && cleanVoiceSec !== null
+          ? { voiceIntroUrl: cleanVoiceUrl, voiceIntroSec: cleanVoiceSec }
+          : {};
+      })(),
     },
   };
 
@@ -872,6 +895,32 @@ export function mapFirestoreDocToUserProfile(
         : '',
     privacySettings,
     statusText: typeof data.statusText === 'string' ? data.statusText : '',
+    voiceIntroUrl: (() => {
+      const linked =
+        typeof data.linkedAccounts === 'object' && data.linkedAccounts !== null
+          ? (data.linkedAccounts as Record<string, unknown>)
+          : null;
+      const raw =
+        typeof data.voiceIntroUrl === 'string'
+          ? data.voiceIntroUrl
+          : typeof linked?.voiceIntroUrl === 'string'
+          ? linked.voiceIntroUrl
+          : '';
+      return raw.trim() || null;
+    })(),
+    voiceIntroSec: (() => {
+      const linked =
+        typeof data.linkedAccounts === 'object' && data.linkedAccounts !== null
+          ? (data.linkedAccounts as Record<string, unknown>)
+          : null;
+      const raw =
+        typeof data.voiceIntroSec === 'number' && Number.isFinite(data.voiceIntroSec)
+          ? data.voiceIntroSec
+          : typeof linked?.voiceIntroSec === 'number' && Number.isFinite(linked.voiceIntroSec)
+          ? linked.voiceIntroSec
+          : null;
+      return raw && raw > 0 ? Math.min(15, Math.max(1, Math.round(raw))) : null;
+    })(),
     school: typeof data.school === 'string' ? data.school : '',
     schoolVerified: Boolean(data.schoolVerified),
     birthDate: typeof data.birthDate === 'string' ? data.birthDate : undefined,
@@ -919,6 +968,21 @@ export function mapFirestoreDocToUserProfile(
               typeof (data.linkedAccounts as Record<string, unknown>).tiktokHandle === 'string'
                 ? String((data.linkedAccounts as Record<string, unknown>).tiktokHandle)
                 : '',
+            voiceIntroUrl:
+              typeof (data.linkedAccounts as Record<string, unknown>).voiceIntroUrl === 'string'
+                ? String((data.linkedAccounts as Record<string, unknown>).voiceIntroUrl).trim() || null
+                : null,
+            voiceIntroSec:
+              typeof (data.linkedAccounts as Record<string, unknown>).voiceIntroSec === 'number' &&
+              Number.isFinite((data.linkedAccounts as Record<string, unknown>).voiceIntroSec)
+                ? Math.min(
+                    15,
+                    Math.max(
+                      1,
+                      Math.round(Number((data.linkedAccounts as Record<string, unknown>).voiceIntroSec))
+                    )
+                  )
+                : null,
           }
         : {
             phone: false,
@@ -931,6 +995,8 @@ export function mapFirestoreDocToUserProfile(
             x: false,
             tiktok: false,
             tiktokHandle: '',
+            voiceIntroUrl: null,
+            voiceIntroSec: null,
           },
     isBanned: Boolean(data.isBanned),
     chatBanUntilMs:
@@ -2205,7 +2271,7 @@ export async function setUserPresenceInFirestore(
 }
 
 const lastActivityTouchByUid = new Map<string, number>();
-const ACTIVITY_TOUCH_THROTTLE_MS = 45 * 1000;
+const ACTIVITY_TOUCH_THROTTLE_MS = 180 * 1000;
 
 export async function touchUserActivityInFirestore(uid: string, force = false): Promise<void> {
   if (!uid || auth.currentUser?.uid !== uid) return;
@@ -2835,7 +2901,7 @@ export async function fetchDiscoverableUsersOnce(currentUid: string): Promise<Us
   }
 }
 
-export const ONLINE_ACTIVE_WINDOW_MS = 2 * 60 * 1000; // 2 minutes active window
+export const ONLINE_ACTIVE_WINDOW_MS = 4 * 60 * 1000; // 4 minutes active window
 
 export function isOnlineStatusHidden(
   user?: {
@@ -3289,25 +3355,137 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-export async function uploadVoiceMessageAudio(
-  _chatId: string,
-  _senderUid: string,
-  blob: Blob
+const CLOUDINARY_IMAGE_UPLOAD_URL = 'https://api.cloudinary.com/v1_1/bnxcexx9/image/upload';
+const CLOUDINARY_AUTO_UPLOAD_URL = 'https://api.cloudinary.com/v1_1/bnxcexx9/auto/upload';
+const CLOUDINARY_UPLOAD_PRESET = 'ml_default';
+
+async function uploadAudioBlobToCloudinary(
+  blob: Blob,
+  fileNamePrefix: string
 ): Promise<string> {
-  const dataUrl = await blobToDataUrl(blob);
-  if (dataUrl.length > 495000) {
-    throw new Error('حجم الرسالة الصوتية كبير جداً');
+  const mime = (blob.type || 'audio/webm').toLowerCase();
+  const ext =
+    mime.includes('mp4') || mime.includes('m4a')
+      ? 'm4a'
+      : mime.includes('ogg')
+      ? 'ogg'
+      : mime.includes('mpeg') || mime.includes('mp3')
+      ? 'mp3'
+      : mime.includes('wav')
+      ? 'wav'
+      : 'webm';
+  const file = new File([blob], `${fileNamePrefix}_${Date.now()}.${ext}`, {
+    type: mime || 'audio/webm',
+  });
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+
+  const resp = await fetch(CLOUDINARY_AUTO_UPLOAD_URL, {
+    method: 'POST',
+    body: formData,
+  });
+
+  let payload: { secure_url?: string; url?: string; error?: { message?: string } } | null = null;
+  try {
+    payload = (await resp.json()) as {
+      secure_url?: string;
+      url?: string;
+      error?: { message?: string };
+    };
+  } catch {
+    payload = null;
   }
-  return dataUrl;
+
+  if (!resp.ok) {
+    throw new Error(
+      payload?.error?.message || `فشل رفع الملف الصوتي إلى Cloudinary (HTTP ${resp.status}).`
+    );
+  }
+
+  const secureUrl =
+    typeof payload?.secure_url === 'string'
+      ? payload.secure_url.trim()
+      : typeof payload?.url === 'string'
+      ? payload.url.trim().replace(/^http:\/\//i, 'https://')
+      : '';
+  if (!secureUrl) {
+    throw new Error('لم يتم استلام رابط الملف الصوتي من السحابة.');
+  }
+  return secureUrl;
 }
 
-const CLOUDINARY_IMAGE_UPLOAD_URL = 'https://api.cloudinary.com/v1_1/bnxcexx9/image/upload';
-const CLOUDINARY_UPLOAD_PRESET = 'ml_default';
+export async function uploadVoiceIntroToCloudinary(
+  uid: string,
+  blob: Blob
+): Promise<string> {
+  if (!blob || blob.size <= 0) {
+    throw new Error('التسجيل الصوتي فارغ، يرجى المحاولة مرة أخرى.');
+  }
+  if (blob.size > 15 * 1024 * 1024) {
+    throw new Error('حجم التسجيل الصوتي كبير جداً.');
+  }
+  if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) {
+    const dataUrl = await blobToDataUrl(blob);
+    if (dataUrl.length > 495000) {
+      throw new Error('حجم التسجيل الصوتي كبير جداً في وضع التجربة.');
+    }
+    return dataUrl;
+  }
+  try {
+    return await withNetworkAutoRetry('رفع التعريف الصوتي', () =>
+      uploadAudioBlobToCloudinary(blob, `voice_intro_${uid}`)
+    );
+  } catch (error) {
+    void logSystemError({
+      operation: 'رفع التعريف الصوتي',
+      error,
+      userId: uid,
+      source: 'cloudinary',
+    });
+    throw error;
+  }
+}
+
+export async function uploadVoiceMessageAudio(
+  chatId: string,
+  senderUid: string,
+  blob: Blob
+): Promise<string> {
+  if (!blob || blob.size <= 0) {
+    throw new Error('الرسالة الصوتية فارغة، يرجى التسجيل مرة أخرى.');
+  }
+  if (blob.size > 15 * 1024 * 1024) {
+    throw new Error('حجم الرسالة الصوتية كبير جداً');
+  }
+  if (!senderUid || !auth.currentUser || auth.currentUser.uid !== senderUid) {
+    const dataUrl = await blobToDataUrl(blob);
+    if (dataUrl.length > 495000) {
+      throw new Error('حجم الرسالة الصوتية كبير جداً');
+    }
+    return dataUrl;
+  }
+  try {
+    const safeChatId = (chatId || 'chat').replace(/[^a-zA-Z0-9_-]/g, '_');
+    return await withNetworkAutoRetry('رفع رسالة صوتية', () =>
+      uploadAudioBlobToCloudinary(blob, `voice_msg_${safeChatId}`)
+    );
+  } catch (error) {
+    void logSystemError({
+      operation: 'رفع رسالة صوتية',
+      error,
+      userId: senderUid,
+      source: 'cloudinary',
+    });
+    throw error;
+  }
+}
 
 async function compressProfileImageFile(
   file: File,
-  maxDimension = 720,
-  quality = 0.8
+  maxDimension = 1600,
+  quality = 0.92
 ): Promise<{ blob: Blob; dataUrl: string }> {
   const isImageMime = typeof file.type === 'string' && file.type.startsWith('image/');
   const isImageExt =
@@ -3340,6 +3518,8 @@ async function compressProfileImageFile(
     if (!ctx) {
       throw new Error('تعذّر معالجة الصورة على هذا المتصفح.');
     }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
     const dataUrl = canvas.toDataURL('image/jpeg', quality);
@@ -3422,7 +3602,7 @@ export async function uploadProfilePhotoToCloudinary(
   file: File
 ): Promise<string> {
   try {
-    const { blob, dataUrl } = await compressProfileImageFile(file, 720, 0.8);
+    const { blob, dataUrl } = await compressProfileImageFile(file, 1600, 0.92);
 
     if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) {
       return dataUrl;
@@ -3447,7 +3627,7 @@ export async function uploadChatImageToCloudinary(
   allowDataUrlFallback = false
 ): Promise<string> {
   try {
-    const { blob, dataUrl } = await compressProfileImageFile(file, 960, 0.82);
+    const { blob, dataUrl } = await compressProfileImageFile(file, 1600, 0.9);
 
     if (!senderUid || !auth.currentUser || auth.currentUser.uid !== senderUid) {
       return dataUrl;
@@ -3486,299 +3666,13 @@ export class VideoUploadCancelledError extends Error {
   }
 }
 
-const MAX_INLINE_VIDEO_DATAURL_CHARS = 495_000;
-
-function pickSupportedVideoRecorderMime(): string {
-  if (typeof MediaRecorder === 'undefined') return '';
-  const candidates = [
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm',
-    'video/mp4',
-  ];
-  for (const mime of candidates) {
-    try {
-      if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(mime)) {
-        return mime;
-      }
-    } catch {
-      // continue
-    }
-  }
-  return '';
-}
-
-async function compressVideoToInlineDataUrl(
+async function uploadVideoToCloudinaryXhr(
   file: File,
+  safeChatId: string,
   options?: ChatVideoUploadOptions
 ): Promise<string> {
-  if (typeof document === 'undefined' || typeof MediaRecorder === 'undefined') {
-    throw new Error('المتصفح الحالي لا يدعم ضغط الفيديو تلقائياً، يرجى اختيار مقطع أصغر حجماً.');
-  }
-
-  const objectUrl = URL.createObjectURL(file);
-  const video = document.createElement('video');
-  video.playsInline = true;
-  video.preload = 'auto';
-  video.src = objectUrl;
-
-  let cancelled = false;
-  let rafId = 0;
-  let recorder: MediaRecorder | null = null;
-  let audioCtx: AudioContext | null = null;
-  let canvasStream: MediaStream | null = null;
-
-  const cleanup = () => {
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
-    try {
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-    } catch {
-      // ignore
-    }
-    if (canvasStream) {
-      canvasStream.getTracks().forEach((t) => {
-        try {
-          t.stop();
-        } catch {
-          // ignore
-        }
-      });
-      canvasStream = null;
-    }
-    if (audioCtx) {
-      try {
-        void audioCtx.close();
-      } catch {
-        // ignore
-      }
-      audioCtx = null;
-    }
-    URL.revokeObjectURL(objectUrl);
-  };
-
-  options?.onTaskCreated?.(() => {
-    cancelled = true;
-    try {
-      if (recorder && recorder.state !== 'inactive') {
-        recorder.stop();
-      }
-    } catch {
-      // ignore
-    }
-    cleanup();
-  });
-
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        reject(new Error('تعذرت قراءة بيانات الفيديو لضغطه، يرجى اختيار ملف MP4 أو WebM أقصر.'));
-      }, 8000);
-
-      video.onloadedmetadata = () => {
-        window.clearTimeout(timer);
-        resolve();
-      };
-      video.onerror = () => {
-        window.clearTimeout(timer);
-        reject(new Error('تعذّر تشغيل ملف الفيديو المختار لضغطه، يرجى اختيار مقطع آخر.'));
-      };
-    });
-
-    if (cancelled) throw new VideoUploadCancelledError();
-
-    const durationSec =
-      Number.isFinite(video.duration) && video.duration > 0.3 ? video.duration : 10;
-    if (durationSec > 25) {
-      throw new Error(
-        'الفيديو أطول من الحد المتاح للحفظ المباشر بدون تخزين سحابي. يرجى اختيار مقطع أقصر (أقل من 20 ثانية).'
-      );
-    }
-
-    const srcW = video.videoWidth || 360;
-    const srcH = video.videoHeight || 640;
-    const maxDim = durationSec > 12 ? 280 : 360;
-    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
-    const targetW = Math.max(2, Math.round((srcW * scale) / 2) * 2);
-    const targetH = Math.max(2, Math.round((srcH * scale) / 2) * 2);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx || typeof canvas.captureStream !== 'function') {
-      throw new Error('المتصفح الحالي لا يدعم معالجة الفيديو، يرجى اختيار مقطع بحجم أقل من 350 كيلوبايت.');
-    }
-
-    canvasStream = canvas.captureStream(18);
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        audioCtx = new AudioCtx();
-        const source = audioCtx.createMediaElementSource(video);
-        const dest = audioCtx.createMediaStreamDestination();
-        source.connect(dest);
-        dest.stream.getAudioTracks().forEach((track) => {
-          canvasStream?.addTrack(track);
-        });
-      }
-    } catch {
-      video.muted = true;
-    }
-
-    const mime = pickSupportedVideoRecorderMime();
-    const targetTotalBytes = 320 * 1024;
-    const videoBps = Math.max(
-      65_000,
-      Math.min(340_000, Math.floor((targetTotalBytes * 8) / durationSec) - 28_000)
-    );
-
-    const recorderOptions: MediaRecorderOptions = mime
-      ? { mimeType: mime, videoBitsPerSecond: videoBps, audioBitsPerSecond: 24_000 }
-      : { videoBitsPerSecond: videoBps };
-
-    recorder = new MediaRecorder(canvasStream, recorderOptions);
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) {
-        chunks.push(ev.data);
-      }
-    };
-
-    const recordedBlob = await new Promise<Blob>((resolve, reject) => {
-      if (!recorder) {
-        reject(new Error('تعذّر بدء ضغط الفيديو.'));
-        return;
-      }
-
-      recorder.onerror = () => {
-        reject(new Error('حدث خطأ أثناء ضغط الفيديو لإرساله.'));
-      };
-
-      recorder.onstop = () => {
-        if (cancelled) {
-          reject(new VideoUploadCancelledError());
-          return;
-        }
-        const finalType = mime ? mime.split(';')[0] : 'video/webm';
-        resolve(new Blob(chunks, { type: finalType }));
-      };
-
-      const drawFrame = () => {
-        if (cancelled) return;
-        if (!video.paused && !video.ended) {
-          ctx.drawImage(video, 0, 0, targetW, targetH);
-          const pct = Math.min(92, Math.max(5, Math.round((video.currentTime / durationSec) * 88) + 4));
-          options?.onProgress?.(pct);
-          rafId = requestAnimationFrame(drawFrame);
-        }
-      };
-
-      video.onended = () => {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-        try {
-          if (recorder && recorder.state !== 'inactive') {
-            recorder.stop();
-          }
-        } catch {
-          // ignore
-        }
-      };
-
-      recorder.start(250);
-      video
-        .play()
-        .then(() => {
-          drawFrame();
-        })
-        .catch(() => {
-          // Retry muted if browser blocked unmuted offscreen playback
-          video.muted = true;
-          video
-            .play()
-            .then(() => {
-              drawFrame();
-            })
-            .catch(() => {
-              try {
-                if (recorder && recorder.state !== 'inactive') {
-                  recorder.stop();
-                }
-              } catch {
-                // ignore
-              }
-              reject(new Error('تعذّر تشغيل الفيديو لضغطه على هذا المتصفح، يرجى اختيار مقطع أصغر حجماً.'));
-            });
-        });
-    });
-
-    if (cancelled) throw new VideoUploadCancelledError();
-    options?.onProgress?.(96);
-
-    const dataUrl = await blobToDataUrl(recordedBlob);
-    if (dataUrl.length > MAX_INLINE_VIDEO_DATAURL_CHARS) {
-      throw new Error(
-        'حجم الفيديو لا يزال أكبر من الحد المتاح للإرسال المباشر. يرجى اختيار مقطع أقصر (أقل من 12 ثانية).'
-      );
-    }
-
-    options?.onProgress?.(100);
-    return dataUrl;
-  } finally {
-    cleanup();
-  }
-}
-
-async function prepareInlineVideoFallback(
-  file: File,
-  options?: ChatVideoUploadOptions
-): Promise<string> {
-  if (file.size <= 360_000) {
-    let cancelled = false;
-    options?.onTaskCreated?.(() => {
-      cancelled = true;
-    });
-    options?.onProgress?.(40);
-    const dataUrl = await blobToDataUrl(file);
-    if (cancelled) throw new VideoUploadCancelledError();
-    if (dataUrl.length <= MAX_INLINE_VIDEO_DATAURL_CHARS) {
-      options?.onProgress?.(100);
-      return dataUrl;
-    }
-  }
-  return await compressVideoToInlineDataUrl(file, options);
-}
-
-async function uploadVideoViaAppServer(
-  file: File,
-  ext: string,
-  mimeType: string,
-  chatId: string,
-  options?: ChatVideoUploadOptions
-): Promise<string> {
-  const fbUser = auth.currentUser;
-  if (!fbUser) {
-    throw new Error('يرجى تسجيل الدخول لحسابك لإرسال الفيديو.');
-  }
-
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new Error('جهازك غير متصل بالإنترنت حالياً. يرجى التحقق من الشبكة والمحاولة مرة أخرى.');
-  }
-
-  let idToken = '';
-  try {
-    idToken = await fbUser.getIdToken(false);
-  } catch {
-    throw new Error('تعذر التحقق من جلسة الحساب، يرجى إعادة تسجيل الدخول والمحاولة مجدداً.');
   }
 
   return await new Promise<string>((resolve, reject) => {
@@ -3823,12 +3717,8 @@ async function uploadVideoViaAppServer(
       }
     });
 
-    xhr.open('POST', resolveApiUrl('/api/media/upload-video'), true);
+    xhr.open('POST', CLOUDINARY_AUTO_UPLOAD_URL, true);
     xhr.timeout = 180000;
-    xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
-    xhr.setRequestHeader('Content-Type', mimeType || 'video/mp4');
-    xhr.setRequestHeader('X-File-Ext', ext);
-    xhr.setRequestHeader('X-Chat-Id', chatId);
 
     xhr.upload.onprogress = (ev) => {
       if (settled) return;
@@ -3866,7 +3756,7 @@ async function uploadVideoViaAppServer(
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         reject(new Error('جهازك غير متصل بالإنترنت، تعذر إرسال الفيديو.'));
       } else {
-        reject(new Error('__APP_SERVER_VIDEO_FALLBACK__'));
+        reject(new Error('تعذر الاتصال بخدمة Cloudinary لرفع الفيديو، يرجى المحاولة مرة أخرى.'));
       }
     };
 
@@ -3876,84 +3766,52 @@ async function uploadVideoViaAppServer(
       clearStallTimer();
 
       let parsed: {
-        ok?: boolean;
+        secure_url?: string;
         url?: string;
-        error?: string;
-        code?: string;
-        canCompressFallback?: boolean;
+        error?: { message?: string };
       } | null = null;
       try {
         parsed = JSON.parse(xhr.responseText || '{}') as {
-          ok?: boolean;
+          secure_url?: string;
           url?: string;
-          error?: string;
-          code?: string;
-          canCompressFallback?: boolean;
+          error?: { message?: string };
         };
       } catch {
         parsed = null;
       }
 
-      if (xhr.status >= 200 && xhr.status < 300 && parsed?.url) {
+      const secureUrl =
+        typeof parsed?.secure_url === 'string'
+          ? parsed.secure_url.trim()
+          : typeof parsed?.url === 'string'
+          ? parsed.url.trim().replace(/^http:\/\//i, 'https://')
+          : '';
+
+      if (xhr.status >= 200 && xhr.status < 300 && secureUrl) {
         options?.onProgress?.(100);
-        const resolvedUrl = parsed.url.startsWith('/') ? resolveApiUrl(parsed.url) : parsed.url;
-        resolve(resolvedUrl);
+        resolve(secureUrl);
         return;
       }
 
-      if (
-        xhr.status === 404 ||
-        xhr.status === 405 ||
-        xhr.status === 501 ||
-        xhr.status === 503 ||
-        (xhr.status === 413 && (parsed?.canCompressFallback || file.size <= MAX_CHAT_VIDEO_BYTES))
-      ) {
-        reject(new Error('__APP_SERVER_VIDEO_FALLBACK__'));
-        return;
-      }
       if (xhr.status === 413) {
-        reject(new Error('حجم الفيديو يتجاوز الحد الأقصى المسموح (50 ميغابايت).'));
-        return;
-      }
-      if (xhr.status === 415) {
-        reject(new Error('صيغة الفيديو غير مدعومة، يرجى اختيار ملف MP4 أو WebM أو MOV.'));
-        return;
-      }
-      if (xhr.status === 401 || xhr.status === 403) {
-        reject(new Error(parsed?.error || 'تعذر التحقق من صلاحية رفع الفيديو، يرجى إعادة تسجيل الدخول.'));
-        return;
-      }
-      if (xhr.status >= 500) {
-        reject(new Error('__APP_SERVER_VIDEO_FALLBACK__'));
+        reject(new Error('حجم الفيديو يتجاوز الحد الأقصى المسموح على السحابة.'));
         return;
       }
       reject(
         new Error(
-          parsed?.error || `تعذر إتمام رفع الفيديو (رمز الاستجابة ${xhr.status}).`
+          parsed?.error?.message || `تعذر إتمام رفع الفيديو إلى السحابة (رمز الاستجابة ${xhr.status}).`
         )
       );
     };
 
-    armStallTimer();
-    xhr.send(file);
-  });
-}
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+    formData.append('context', `chat_id=${safeChatId}`);
 
-async function uploadVideoWithServerOrFallback(
-  file: File,
-  ext: string,
-  mimeType: string,
-  chatId: string,
-  options?: ChatVideoUploadOptions
-): Promise<string> {
-  try {
-    return await uploadVideoViaAppServer(file, ext, mimeType, chatId, options);
-  } catch (err) {
-    if (err instanceof Error && err.message === '__APP_SERVER_VIDEO_FALLBACK__') {
-      return await prepareInlineVideoFallback(file, options);
-    }
-    throw err;
-  }
+    armStallTimer();
+    xhr.send(formData);
+  });
 }
 
 export async function uploadChatVideoToStorage(
@@ -3984,17 +3842,9 @@ export async function uploadChatVideoToStorage(
       cancelled = true;
     });
     options?.onProgress?.(45);
-    if (file.size <= 350000) {
-      const dataUrl = await blobToDataUrl(file);
-      if (cancelled) throw new VideoUploadCancelledError();
-      if (dataUrl.length <= 495000) {
-        options?.onProgress?.(100);
-        return dataUrl;
-      }
-    }
-    if (cancelled) throw new VideoUploadCancelledError();
     try {
       const objUrl = URL.createObjectURL(file);
+      if (cancelled) throw new VideoUploadCancelledError();
       options?.onProgress?.(100);
       return objUrl;
     } catch {
@@ -4009,24 +3859,21 @@ export async function uploadChatVideoToStorage(
     throw new Error('جهازك غير متصل بالإنترنت حالياً. يرجى التحقق من الشبكة والمحاولة مرة أخرى.');
   }
 
-  const extMatch = safeName.match(/\.([a-zA-Z0-9]+)$/);
-  const ext = extMatch
-    ? extMatch[1].toLowerCase()
-    : safeType.includes('webm')
-    ? 'webm'
-    : safeType.includes('quicktime')
-    ? 'mov'
-    : 'mp4';
-
   const safeChatId = (chatId || 'group').replace(/[^a-zA-Z0-9_-]/g, '_');
 
-  return await uploadVideoWithServerOrFallback(
-    file,
-    ext,
-    safeType || 'video/mp4',
-    safeChatId,
-    options
-  );
+  try {
+    return await uploadVideoToCloudinaryXhr(file, safeChatId, options);
+  } catch (error) {
+    if (!(error instanceof VideoUploadCancelledError)) {
+      void logSystemError({
+        operation: 'رفع فيديو في الدردشة',
+        error,
+        userId: senderUid || undefined,
+        source: 'cloudinary',
+      });
+    }
+    throw error;
+  }
 }
 
 export async function sendChatMessageFirestore(
@@ -5007,22 +4854,168 @@ export async function joinGroupInFirestore(
   }
 }
 
+export function subscribeToMyLikesCombined(
+  uid: string,
+  onUpdate: (data: { likedIds: string[]; likedPhotoScopedKeys: string[] }) => void
+): Unsubscribe {
+  const path = 'likes';
+  const q = query(collection(db, 'likes'), where('fromUserId', '==', uid), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const likedIds: string[] = [];
+      const likedPhotoScopedKeys: string[] = [];
+      snap.docs.forEach((d) => {
+        const data = d.data() as {
+          type?: string;
+          toUserId?: string;
+          photoKey?: string;
+          photoUrl?: string;
+        };
+        const toUserId = String(data.toUserId || '').trim();
+        if (!toUserId) return;
+        if (data.type === 'photo') {
+          const photoKey =
+            String(data.photoKey || '').trim() || getPhotoKey(String(data.photoUrl || ''));
+          if (photoKey) {
+            likedPhotoScopedKeys.push(buildScopedPhotoKey(toUserId, photoKey));
+          }
+        } else {
+          likedIds.push(toUserId);
+        }
+      });
+      onUpdate({
+        likedIds: Array.from(new Set(likedIds)),
+        likedPhotoScopedKeys: Array.from(new Set(likedPhotoScopedKeys)),
+      });
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
 export function subscribeToUserLikes(
   uid: string,
   onLikedIds: (likedIds: string[]) => void
 ): Unsubscribe {
   const path = 'likes';
-  const q = query(collection(db, 'likes'), where('fromUserId', '==', uid));
+  const q = query(collection(db, 'likes'), where('fromUserId', '==', uid), limit(500));
   return onSnapshot(
     q,
     (snap) => {
       const ids = snap.docs
-        .map((d) => String((d.data() as { toUserId?: string }).toUserId || ''))
+        .map((d) => {
+          const data = d.data() as { toUserId?: string; type?: string };
+          if (data.type === 'photo') return '';
+          return String(data.toUserId || '');
+        })
         .filter(Boolean);
       onLikedIds(ids);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
+}
+
+export function subscribeToMyPhotoLikes(
+  uid: string,
+  onLikedScopedKeys: (scopedKeys: string[]) => void
+): Unsubscribe {
+  const path = 'likes';
+  const q = query(collection(db, 'likes'), where('fromUserId', '==', uid), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const keys = snap.docs
+        .map((d) => {
+          const data = d.data() as {
+            type?: string;
+            toUserId?: string;
+            photoKey?: string;
+            photoUrl?: string;
+          };
+          if (data.type !== 'photo') return '';
+          const toUserId = String(data.toUserId || '').trim();
+          const photoKey = String(data.photoKey || '').trim() || getPhotoKey(String(data.photoUrl || ''));
+          if (!toUserId || !photoKey) return '';
+          return buildScopedPhotoKey(toUserId, photoKey);
+        })
+        .filter(Boolean);
+      onLikedScopedKeys(Array.from(new Set(keys)));
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export function subscribeToOwnPhotoLikeCounts(
+  ownerUid: string,
+  onCountsByPhotoKey: (counts: Record<string, number>) => void
+): Unsubscribe {
+  const path = 'likes';
+  const q = query(collection(db, 'likes'), where('toUserId', '==', ownerUid), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const uniqueLikersByPhoto: Record<string, Set<string>> = {};
+      snap.docs.forEach((d) => {
+        const data = d.data() as {
+          type?: string;
+          fromUserId?: string;
+          photoKey?: string;
+          photoUrl?: string;
+        };
+        if (data.type !== 'photo') return;
+        const fromUid = String(data.fromUserId || '').trim();
+        const photoKey = String(data.photoKey || '').trim() || getPhotoKey(String(data.photoUrl || ''));
+        if (!fromUid || !photoKey) return;
+        if (!uniqueLikersByPhoto[photoKey]) {
+          uniqueLikersByPhoto[photoKey] = new Set<string>();
+        }
+        uniqueLikersByPhoto[photoKey].add(fromUid);
+      });
+      const counts: Record<string, number> = {};
+      Object.entries(uniqueLikersByPhoto).forEach(([key, set]) => {
+        counts[key] = set.size;
+      });
+      onCountsByPhotoKey(counts);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+export async function setPhotoLikeInFirestore(
+  fromUid: string,
+  toUid: string,
+  photoUrl: string,
+  shouldLike: boolean
+): Promise<void> {
+  if (!fromUid || !toUid || fromUid === toUid || !photoUrl) return;
+  const normalizedUrl = normalizePhotoUrlForKey(photoUrl);
+  const photoKey = getPhotoKey(normalizedUrl);
+  if (!photoKey) return;
+  const likeId = buildPhotoLikeDocId(fromUid, toUid, photoKey);
+  const ref = doc(db, 'likes', likeId);
+  try {
+    if (shouldLike) {
+      await setDoc(ref, {
+        fromUserId: fromUid,
+        toUserId: toUid,
+        photoKey,
+        photoUrl: normalizedUrl.slice(0, 500),
+        type: 'photo',
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) {
+        await deleteDoc(ref);
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      shouldLike ? OperationType.CREATE : OperationType.DELETE,
+      `likes/${likeId}`
+    );
+  }
 }
 
 export async function setLikeInFirestore(
@@ -5111,7 +5104,7 @@ export function subscribeToGiftTransactions(
   onGifts: (gifts: GiftTxRecord[]) => void
 ): Unsubscribe {
   const path = 'gifts';
-  const q = query(collection(db, 'gifts'), where('isPublic', '==', true), limit(400));
+  const q = query(collection(db, 'gifts'), where('isPublic', '==', true), limit(100));
   return onSnapshot(
     q,
     (snap) => {
@@ -5506,14 +5499,76 @@ export async function redeemReferralCodeInFirestore(
   }
 }
 
-export async function deleteFirebaseAccountCompletely(uid: string): Promise<void> {
+export async function fetchTotalUsersCountForAdmin(): Promise<number | null> {
   try {
-    await deleteDoc(doc(db, 'users', uid, 'private', 'account')).catch(() => {});
-    await deleteDoc(doc(db, 'users', uid));
+    const snap = await getCountFromServer(collection(db, 'users'));
+    const count = snap.data().count;
+    return typeof count === 'number' && Number.isFinite(count) ? count : null;
+  } catch (error) {
+    console.warn('fetchTotalUsersCountForAdmin warning:', error);
+    return null;
+  }
+}
+
+export async function deleteFirebaseAccountCompletely(uid: string): Promise<void> {
+  const userRef = doc(db, 'users', uid);
+  const privateRef = doc(db, 'users', uid, 'private', 'account');
+  let backupUserData: DocumentData | null = null;
+  let backupPrivateData: DocumentData | null = null;
+
+  try {
+    const fbUser = auth.currentUser;
+    if (fbUser && fbUser.uid === uid) {
+      const lastSignInStr = fbUser.metadata?.lastSignInTime;
+      const lastSignInMs = lastSignInStr ? Date.parse(lastSignInStr) : NaN;
+      if (Number.isFinite(lastSignInMs) && Date.now() - lastSignInMs > 4 * 60 * 1000) {
+        const reauthErr = new Error(
+          'لحماية حسابك، يرجى تسجيل الخروج ثم إعادة تسجيل الدخول أولاً قبل حذف الحساب'
+        );
+        (reauthErr as Error & { code?: string }).code = 'auth/requires-recent-login';
+        throw reauthErr;
+      }
+    }
+
+    const [userSnap, privateSnap] = await Promise.all([
+      getDoc(userRef).catch(() => null),
+      getDoc(privateRef).catch(() => null),
+    ]);
+    if (userSnap?.exists()) backupUserData = userSnap.data();
+    if (privateSnap?.exists()) backupPrivateData = privateSnap.data();
+
+    await deleteDoc(privateRef).catch(() => {});
+    await deleteDoc(userRef);
+
     if (auth.currentUser && auth.currentUser.uid === uid) {
-      await deleteUser(auth.currentUser);
+      try {
+        await deleteUser(auth.currentUser);
+      } catch (authErr) {
+        if (backupUserData) {
+          const safeRestore: DocumentData = {
+            ...backupUserData,
+            pointsBalance: Math.min(50, Number(backupUserData.pointsBalance || 0)),
+          };
+          await setDoc(userRef, safeRestore).catch(() => {});
+        }
+        if (backupPrivateData) {
+          await setDoc(privateRef, backupPrivateData).catch(() => {});
+        }
+        throw authErr;
+      }
     }
   } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/requires-recent-login') {
+      const reauthErr = new Error(
+        'لحماية حسابك، يرجى تسجيل الخروج ثم إعادة تسجيل الدخول أولاً قبل حذف الحساب'
+      );
+      (reauthErr as Error & { code?: string }).code = 'auth/requires-recent-login';
+      throw reauthErr;
+    }
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
 }
@@ -9044,7 +9099,7 @@ export function subscribeToBottleChatMessages(
   const q = query(
     collection(db, 'bottleChats', chatId, 'messages'),
     orderBy('createdAt', 'asc'),
-    limit(150)
+    limitToLast(150)
   );
   return onSnapshot(
     q,

@@ -106,6 +106,7 @@ import {
   fetchOlderChatMessagesPage,
   fetchPublicGroupsPageWithCursor,
   fetchSingleUserForAdmin,
+  fetchTotalUsersCountForAdmin,
   fetchUserProfile,
   FirestoreDocCursor,
   formatBottleDateTimeArabic,
@@ -139,7 +140,6 @@ import {
   ONLINE_ACTIVE_WINDOW_MS,
   WELCOME_SUPPORT_BONUS_MESSAGE,
   ProfileVisitorRecord,
-  purchaseVipSubscriptionInFirestore,
   recordBottleCatchAttemptInFirestore,
   recordProfileVisitInFirestore,
   redeemReferralCodeInFirestore,
@@ -153,6 +153,7 @@ import {
   sendVoiceRoomMessageFirestore,
   setChatTypingStatusFirestore,
   setLikeInFirestore,
+  setPhotoLikeInFirestore,
   setSystemErrorLoggerUser,
   setUserPresenceInFirestore,
   signOutFirebase,
@@ -171,9 +172,11 @@ import {
   subscribeToFloatingBottles,
   subscribeToGiftTransactions,
   subscribeToIncomingCalls,
+  subscribeToMyLikesCombined,
   subscribeToMySentBottles,
   subscribeToMySupportMessages,
   subscribeToMySupportThread,
+  subscribeToOwnPhotoLikeCounts,
   subscribeToProfileVisitors,
   subscribeToPublicGroups,
   subscribeToReportsForAdmin,
@@ -181,7 +184,6 @@ import {
   subscribeToSupportAnnouncements,
   subscribeToSystemErrorsForAdmin,
   subscribeToUserChats,
-  subscribeToUserLikes,
   subscribeToUserPrivate,
   subscribeToVoiceRooms,
   SUPPORT_REPLY_LOCK_MS,
@@ -210,6 +212,7 @@ import {
   reverseGeocodeCoordinates,
   roundCoordinate,
 } from './utils/geolocation';
+import { buildScopedPhotoKey } from './utils/photoKey';
 import {
   compareUsersByVipPriority,
   getExclusiveVipFrameId,
@@ -514,6 +517,10 @@ export default function App() {
     }
   });
   const [realLikedIds, setRealLikedIds] = useState<string[]>([]);
+  const [realMyLikedPhotoScopedKeys, setRealMyLikedPhotoScopedKeys] = useState<string[]>([]);
+  const [realOwnPhotoLikeCounts, setRealOwnPhotoLikeCounts] = useState<Record<string, number>>({});
+  const [localLikedPhotoScopedKeys, setLocalLikedPhotoScopedKeys] = useState<string[]>([]);
+  const [optimisticPhotoLikes, setOptimisticPhotoLikes] = useState<Record<string, boolean>>({});
   const [giftTxs, setGiftTxs] = useState<GiftTxRecord[]>([]);
   const [demoGiftTxs, setDemoGiftTxs] = useState<GiftTxRecord[]>([]);
   const [realVisitorRecords, setRealVisitorRecords] = useState<ProfileVisitorRecord[]>([]);
@@ -623,6 +630,7 @@ export default function App() {
 
   // Admin & Support Broadcast / Ticket state
   const [adminRealUsers, setAdminRealUsers] = useState<UserProfile[]>([]);
+  const [adminTotalUsersCount, setAdminTotalUsersCount] = useState<number | null>(null);
   const [realReports, setRealReports] = useState<UserReport[]>([]);
   const [realSystemErrors, setRealSystemErrors] = useState<SystemErrorLog[]>([]);
   const [realSupportAnnouncements, setRealSupportAnnouncements] = useState<SupportAnnouncement[]>([]);
@@ -1108,6 +1116,9 @@ export default function App() {
       setRealVoiceRooms([]);
       setRealChatSummaries([]);
       setRealLikedIds([]);
+      setRealMyLikedPhotoScopedKeys([]);
+      setRealOwnPhotoLikeCounts({});
+      setOptimisticPhotoLikes({});
       setGiftTxs([]);
       setRealSupportAnnouncements([]);
       setRealSupportThreadState(null);
@@ -1301,7 +1312,11 @@ export default function App() {
           setHasMoreVoiceRooms(meta.hasMore);
         }
       }),
-      subscribeToUserLikes(firebaseUid, setRealLikedIds),
+      subscribeToMyLikesCombined(firebaseUid, ({ likedIds, likedPhotoScopedKeys }) => {
+        setRealLikedIds(likedIds);
+        setRealMyLikedPhotoScopedKeys(likedPhotoScopedKeys);
+      }),
+      subscribeToOwnPhotoLikeCounts(firebaseUid, setRealOwnPhotoLikeCounts),
       subscribeToGiftTransactions((items) => {
         setGiftTxs(items);
         if (initialGiftLoad) {
@@ -1465,7 +1480,7 @@ export default function App() {
         void setUserPresenceInFirestore(firebaseUid, true, { updateActivity: true });
         return;
       }
-      if (now - lastInteractionTouchAttemptMs >= 45000) {
+      if (now - lastInteractionTouchAttemptMs >= 180000) {
         lastInteractionTouchAttemptMs = now;
         void touchUserActivityInFirestore(firebaseUid);
       }
@@ -1523,11 +1538,11 @@ export default function App() {
         isSessionMarkedActive = true;
         void touchUserActivityInFirestore(firebaseUid);
       } else if (isSessionMarkedActive) {
-        // User left tab open without interacting past the 2-minute window -> mark inactive without pushing lastActive forward
+        // User left tab open without interacting past the 4-minute window -> mark inactive without pushing lastActive forward
         isSessionMarkedActive = false;
         void setUserPresenceInFirestore(firebaseUid, false, { updateActivity: false });
       }
-    }, 45000);
+    }, 180000);
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleFocus);
@@ -1572,6 +1587,25 @@ export default function App() {
       unsubs.forEach((u) => u());
     };
   }, [firebaseUid, isRealAdmin]);
+
+  // Fetch accurate total registered users count via Firestore getCountFromServer for Admin dashboard
+  useEffect(() => {
+    if (!firebaseUid || !isRealAdmin) {
+      setAdminTotalUsersCount(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchTotalUsersCountForAdmin()
+      .then((count) => {
+        if (!cancelled && typeof count === 'number') {
+          setAdminTotalUsersCount(count);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUid, isRealAdmin, adminOpen]);
 
   // Subscribe to profile visitors ONLY for paid VIP / SVIP / ultimate VIP subscribers
   const currentUserVipTier = currentUser?.vipTier ?? 'none';
@@ -2790,6 +2824,22 @@ export default function App() {
   const likedIds = useMemo(
     () => Array.from(new Set([...realLikedIds, ...localLikedIds])),
     [realLikedIds, localLikedIds]
+  );
+
+  const likedPhotoScopedKeys = useMemo(() => {
+    const base =
+      authMode === 'firebase' ? realMyLikedPhotoScopedKeys : localLikedPhotoScopedKeys;
+    const next = new Set(base);
+    Object.entries(optimisticPhotoLikes).forEach(([scopedKey, isLiked]) => {
+      if (isLiked) next.add(scopedKey);
+      else next.delete(scopedKey);
+    });
+    return next;
+  }, [authMode, realMyLikedPhotoScopedKeys, localLikedPhotoScopedKeys, optimisticPhotoLikes]);
+
+  const ownPhotoLikeCounts = useMemo(
+    () => (authMode === 'firebase' ? realOwnPhotoLikeCounts : {}),
+    [authMode, realOwnPhotoLikeCounts]
   );
 
   const leaderboardUsersMap = useMemo(() => {
@@ -4630,29 +4680,8 @@ export default function App() {
     });
   }, [authMode, currentUser]);
 
-  const handlePurchaseVip = (tier: Exclude<VipTierId, 'none'>) => {
-    if (!currentUser) return;
-    const nextFrame: FrameId = getExclusiveVipFrameId(tier);
-    const nextCount = getNextSubscriptionCount(currentUser.vipTier, currentUser.subscriptionCount);
-    const nowMs = Date.now();
-    setCurrentUser({
-      ...currentUser,
-      vipTier: tier,
-      frame: nextFrame,
-      hasCustomStoreFrame: false,
-      subscriptionCount: nextCount,
-      lastSubscribedAtMs: nowMs,
-    });
-    if (authMode === 'firebase') {
-      void purchaseVipSubscriptionInFirestore(currentUser.id, tier, nextFrame)
-        .then(({ subscriptionCount }) => {
-          setCurrentUser((prev) =>
-            prev ? { ...prev, subscriptionCount } : prev
-          );
-        })
-        .catch(() => {});
-    }
-    showToast(`مبارك! تم تفعيل اشتراك ${tier.toUpperCase()} بنجاح (#${nextCount})`);
+  const handlePurchaseVip = (_tier: Exclude<VipTierId, 'none'>) => {
+    showToast('قريباً — بوابة الدفع الإلكتروني قيد التفعيل، ترقبوا الإطلاق قريباً!');
   };
 
   const handleBookSuperstarSeat = async (
@@ -4813,6 +4842,49 @@ export default function App() {
       prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
     );
   };
+
+  const handleTogglePhotoLike = useCallback(
+    async (targetUser: UserProfile, photoUrl: string) => {
+      const actorId = currentUser?.id || effectiveCurrentUser?.id;
+      if (
+        !actorId ||
+        !targetUser?.id ||
+        targetUser.id === actorId ||
+        targetUser.isOfficialSupport ||
+        !photoUrl
+      ) {
+        return;
+      }
+      const scopedKey = buildScopedPhotoKey(targetUser.id, photoUrl);
+      if (!scopedKey) return;
+      const currentlyLiked = likedPhotoScopedKeys.has(scopedKey);
+      const nextLiked = !currentlyLiked;
+
+      if (authMode === 'firebase' && currentUser) {
+        setOptimisticPhotoLikes((prev) => ({ ...prev, [scopedKey]: nextLiked }));
+        try {
+          await setPhotoLikeInFirestore(currentUser.id, targetUser.id, photoUrl, nextLiked);
+        } catch {
+          showToast('تعذّر تحديث الإعجاب بالصورة، يرجى المحاولة مرة أخرى');
+        } finally {
+          setOptimisticPhotoLikes((prev) => {
+            if (!(scopedKey in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[scopedKey];
+            return copy;
+          });
+        }
+        return;
+      }
+
+      setLocalLikedPhotoScopedKeys((prev) =>
+        nextLiked
+          ? Array.from(new Set([...prev, scopedKey]))
+          : prev.filter((k) => k !== scopedKey)
+      );
+    },
+    [authMode, currentUser, effectiveCurrentUser?.id, likedPhotoScopedKeys, showToast]
+  );
 
   const handleToggleFriend = useCallback(
     (target: UserProfile | string) => {
@@ -5950,6 +6022,7 @@ export default function App() {
               superstarStage={superstarStage}
               ownedFrames={ownedFrames}
               claimedTaskIds={claimedTaskIds}
+              ownPhotoLikeCounts={ownPhotoLikeCounts}
               vipCarouselOpenExternal={vipCarouselExternal}
               walletModalOpenExternal={walletModalExternal}
               editInfoOpenExternal={editInfoExternal}
@@ -6058,18 +6131,8 @@ export default function App() {
                 }
                 showToast(`ممتاز! أكملت "${label}" وحصلت على +${points}P`);
               }}
-              onTopUpPoints={(amount) => {
-                const nextBalance = pointsBalance + amount;
-                setPointsBalance(nextBalance);
-                setCurrentUser((prev) =>
-                  prev ? { ...prev, pointsBalance: nextBalance } : prev
-                );
-                if (authMode === 'firebase') {
-                  void updateUserOwnFieldsInFirestore(effectiveCurrentUser.id, {
-                    pointsBalance: nextBalance,
-                  });
-                }
-                showToast(`تم شحن +${amount}P إلى محفظتك بنجاح!`);
+              onTopUpPoints={(_amount) => {
+                showToast('قريباً — بوابة الدفع الإلكتروني قيد التفعيل، ترقبوا الإطلاق قريباً!');
               }}
               onBookSuperstarSeat={handleBookSuperstarSeat}
               onCleanupExpiredSuperstarSeats={(seatIds) => {
@@ -6112,13 +6175,27 @@ export default function App() {
                 setCurrentUser(null);
                 setActiveThreadId(null);
               }}
-              onDeleteAccount={() => {
-                clearRememberedLoginData();
+              onDeleteAccount={async () => {
+                if (!effectiveCurrentUser) return;
                 if (authMode === 'firebase') {
-                  markManualLogout(effectiveCurrentUser.id);
-                  void deleteFirebaseAccountCompletely(effectiveCurrentUser.id).catch(() => {
-                    showToast('يرجى إعادة تسجيل الدخول أولاً قبل حذف الحساب');
-                  });
+                  try {
+                    await deleteFirebaseAccountCompletely(effectiveCurrentUser.id);
+                    clearRememberedLoginData();
+                    markManualLogout(effectiveCurrentUser.id);
+                  } catch (err) {
+                    const code =
+                      typeof err === 'object' && err !== null && 'code' in err
+                        ? String((err as { code?: unknown }).code || '')
+                        : '';
+                    if (code === 'auth/requires-recent-login') {
+                      showToast('لحماية حسابك، يرجى تسجيل الخروج ثم إعادة تسجيل الدخول أولاً قبل حذف الحساب');
+                    } else {
+                      showToast('تعذّر حذف الحساب حالياً، يرجى المحاولة مرة أخرى');
+                    }
+                    return;
+                  }
+                } else {
+                  clearRememberedLoginData();
                 }
                 activePresenceUidRef.current = null;
                 setAdminOpen(false);
@@ -6337,6 +6414,12 @@ export default function App() {
               ? blockedIds.includes(resolvedSelectedProfileUser.id)
               : false
           }
+          likedPhotoScopedKeys={likedPhotoScopedKeys}
+          ownPhotoLikeCounts={
+            resolvedSelectedProfileUser?.id === effectiveCurrentUser.id
+              ? ownPhotoLikeCounts
+              : undefined
+          }
           onClose={() => setSelectedProfileUser(null)}
           onStartChat={handleOpenChatWithUser}
           onOpenGift={(u) => {
@@ -6345,6 +6428,9 @@ export default function App() {
           }}
           onToggleFriend={handleToggleFriend}
           onToggleLike={(uid) => handleToggleLike(uid, 'like')}
+          onTogglePhotoLike={(targetUser, photoUrl) => {
+            void handleTogglePhotoLike(targetUser, photoUrl);
+          }}
           onToggleBlock={(uid) => {
             if (blockedIds.includes(uid)) {
               void handleUnblockUser(uid);
@@ -6366,6 +6452,7 @@ export default function App() {
         {adminOpen && canAccessAdmin && (
           <AdminDashboardScreen
             users={adminUsersList}
+            totalUsersCount={authMode === 'firebase' ? adminTotalUsersCount : adminUsersList.length}
             reports={authMode === 'firebase' ? realReports : demoReports}
             announcements={
               authMode === 'firebase' ? realSupportAnnouncements : demoSupportAnnouncements

@@ -183,12 +183,95 @@ export function extractAudioTitleFromUrl(url: string, fallbackTitle = 'Link Trac
   }
 }
 
+export interface MusicPlayResult {
+  ok: boolean;
+  broadcastStream: MediaStream | null;
+  broadcastSupported: boolean;
+}
+
+const CATEGORY_CHORDS: Record<MusicCategoryId, number[][]> = {
+  dynamic: [
+    [220, 261.63, 329.63, 392],
+    [196, 246.94, 293.66, 392],
+    [174.61, 220, 261.63, 349.23],
+    [164.81, 246.94, 293.66, 329.63],
+  ],
+  happy: [
+    [261.63, 329.63, 392, 493.88],
+    [293.66, 349.23, 440, 523.25],
+    [196, 246.94, 293.66, 392],
+    [261.63, 329.63, 392, 523.25],
+  ],
+  relaxing: [
+    [174.61, 220, 261.63, 329.63],
+    [164.81, 196, 246.94, 329.63],
+    [146.83, 174.61, 220, 293.66],
+    [130.81, 196, 246.94, 329.63],
+  ],
+};
+
 export class VoiceRoomMusicEngine {
   private htmlAudio: HTMLAudioElement | null = null;
+  private audioCtx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private broadcastDest: MediaStreamAudioDestinationNode | null = null;
+  private mediaElementSource: MediaElementAudioSourceNode | null = null;
+  private synthTimer: number | null = null;
+  private synthNodes: AudioNode[] = [];
+  private volumeRatio = 0.7;
   private playGeneration = 0;
+
+  setVolume(percent: number): void {
+    const safePct = Math.min(100, Math.max(0, Math.round(percent)));
+    const ratio = safePct / 100;
+    this.volumeRatio = ratio;
+    if (this.masterGain && this.audioCtx) {
+      try {
+        this.masterGain.gain.setTargetAtTime(ratio, this.audioCtx.currentTime, 0.03);
+      } catch {
+        this.masterGain.gain.value = ratio;
+      }
+    }
+    if (this.htmlAudio && !this.mediaElementSource) {
+      this.htmlAudio.volume = ratio;
+    }
+  }
+
+  getBroadcastStream(): MediaStream | null {
+    return this.broadcastDest?.stream ?? null;
+  }
+
+  private clearSynthLoop(): void {
+    if (this.synthTimer !== null) {
+      window.clearInterval(this.synthTimer);
+      this.synthTimer = null;
+    }
+    this.synthNodes.forEach((node) => {
+      try {
+        if ('stop' in node && typeof (node as OscillatorNode).stop === 'function') {
+          (node as OscillatorNode).stop();
+        }
+        node.disconnect();
+      } catch {
+        // ignore
+      }
+    });
+    this.synthNodes = [];
+  }
 
   stop(): void {
     this.playGeneration += 1;
+    this.clearSynthLoop();
+
+    if (this.mediaElementSource) {
+      try {
+        this.mediaElementSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.mediaElementSource = null;
+    }
+
     if (this.htmlAudio) {
       this.htmlAudio.onended = null;
       this.htmlAudio.onerror = null;
@@ -202,40 +285,265 @@ export class VoiceRoomMusicEngine {
       }
       this.htmlAudio = null;
     }
+
+    if (this.broadcastDest) {
+      try {
+        this.broadcastDest.stream.getTracks().forEach((tr) => {
+          try {
+            tr.stop();
+          } catch {
+            // ignore
+          }
+        });
+        this.broadcastDest.disconnect();
+      } catch {
+        // ignore
+      }
+      this.broadcastDest = null;
+    }
+
+    if (this.masterGain) {
+      try {
+        this.masterGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.masterGain = null;
+    }
+
+    if (this.audioCtx) {
+      this.audioCtx.close().catch(() => {});
+      this.audioCtx = null;
+    }
   }
 
   pause(): boolean {
-    if (!this.htmlAudio) return false;
-    try {
-      this.htmlAudio.pause();
-      return true;
-    } catch {
-      return false;
+    if (this.audioCtx && this.audioCtx.state === 'running') {
+      void this.audioCtx.suspend().catch(() => {});
     }
+    if (this.htmlAudio) {
+      try {
+        this.htmlAudio.pause();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return Boolean(this.audioCtx);
   }
 
   async resume(): Promise<boolean> {
-    if (!this.htmlAudio) return false;
-    try {
-      await this.htmlAudio.play();
-      return true;
-    } catch {
-      return false;
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      try {
+        await this.audioCtx.resume();
+      } catch {
+        // ignore
+      }
     }
+    if (this.htmlAudio) {
+      try {
+        await this.htmlAudio.play();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return Boolean(this.audioCtx && this.synthTimer !== null);
+  }
+
+  private ensureAudioGraph(): {
+    ctx: AudioContext;
+    gain: GainNode;
+    dest: MediaStreamAudioDestinationNode;
+  } | null {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    const ctx = new AudioCtx();
+    const gain = ctx.createGain();
+    gain.gain.value = this.volumeRatio;
+    const dest = ctx.createMediaStreamDestination();
+    gain.connect(ctx.destination);
+    gain.connect(dest);
+
+    this.audioCtx = ctx;
+    this.masterGain = gain;
+    this.broadcastDest = dest;
+    return { ctx, gain, dest };
+  }
+
+  private startMelodicPresetLoop(
+    category: MusicCategoryId,
+    trackId: string | undefined,
+    ctx: AudioContext,
+    masterGain: GainNode
+  ): void {
+    this.clearSynthLoop();
+    const chords = CATEGORY_CHORDS[category] || CATEGORY_CHORDS.dynamic;
+    const tempoMs = category === 'dynamic' ? 520 : category === 'happy' ? 620 : 900;
+    const seedOffset = trackId
+      ? trackId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 4
+      : 0;
+    let step = 0;
+
+    const triggerStep = () => {
+      if (!this.audioCtx || !this.masterGain || this.audioCtx.state === 'closed') return;
+      const now = ctx.currentTime;
+      const chordIdx = (Math.floor(step / 4) + seedOffset) % chords.length;
+      const chord = chords[chordIdx];
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(category === 'relaxing' ? 780 : 1200, now);
+      filter.connect(masterGain);
+
+      if (step % 4 === 0) {
+        chord.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const noteGain = ctx.createGain();
+          osc.type = i === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          const dur = (tempoMs * 3.8) / 1000;
+          noteGain.gain.setValueAtTime(0.0001, now);
+          noteGain.gain.exponentialRampToValueAtTime(i === 0 ? 0.14 : 0.08, now + 0.08);
+          noteGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(noteGain);
+          noteGain.connect(filter);
+          osc.start(now);
+          osc.stop(now + dur + 0.05);
+        });
+      }
+
+      const arpNote = chord[step % chord.length] * (category === 'happy' ? 2 : 1);
+      const pluckOsc = ctx.createOscillator();
+      const pluckGain = ctx.createGain();
+      pluckOsc.type = 'sine';
+      pluckOsc.frequency.setValueAtTime(arpNote, now);
+      const pluckDur = (tempoMs * 0.9) / 1000;
+      pluckGain.gain.setValueAtTime(0.0001, now);
+      pluckGain.gain.exponentialRampToValueAtTime(0.09, now + 0.025);
+      pluckGain.gain.exponentialRampToValueAtTime(0.0001, now + pluckDur);
+      pluckOsc.connect(pluckGain);
+      pluckGain.connect(filter);
+      pluckOsc.start(now);
+      pluckOsc.stop(now + pluckDur + 0.04);
+
+      step += 1;
+    };
+
+    triggerStep();
+    this.synthTimer = window.setInterval(triggerStep, tempoMs);
   }
 
   async playUrl(
     url: string,
-    options?: { volume?: number; loop?: boolean; onError?: () => void }
-  ): Promise<boolean> {
+    options?: {
+      volume?: number;
+      loop?: boolean;
+      sourceType?: 'preset' | 'local' | 'url';
+      presetCategory?: MusicCategoryId;
+      presetTrackId?: string;
+      onError?: () => void;
+    }
+  ): Promise<MusicPlayResult> {
     this.stop();
     const currentGen = this.playGeneration;
 
+    if (typeof options?.volume === 'number' && Number.isFinite(options.volume)) {
+      this.volumeRatio = Math.min(1, Math.max(0, options.volume));
+    }
+
+    const graph = this.ensureAudioGraph();
+    if (graph && graph.ctx.state === 'suspended') {
+      await graph.ctx.resume().catch(() => {});
+    }
+
+    const isSameOriginBlob = url.startsWith('blob:') || url.startsWith('data:');
+
+    if (graph && (isSameOriginBlob || options?.sourceType === 'local' || options?.sourceType === 'url')) {
+      try {
+        const audio = new Audio();
+        audio.preload = 'auto';
+        audio.loop = options?.loop ?? true;
+        audio.volume = 1;
+        if (!isSameOriginBlob) {
+          audio.crossOrigin = 'anonymous';
+        }
+        audio.src = url;
+        audio.onerror = () => {
+          if (this.playGeneration === currentGen && isSameOriginBlob) {
+            options?.onError?.();
+          }
+        };
+
+        const elementSource = graph.ctx.createMediaElementSource(audio);
+        elementSource.connect(graph.gain);
+        this.mediaElementSource = elementSource;
+        this.htmlAudio = audio;
+
+        await audio.play();
+        if (this.playGeneration !== currentGen) {
+          this.stop();
+          return { ok: false, broadcastStream: null, broadcastSupported: false };
+        }
+
+        return {
+          ok: true,
+          broadcastStream: graph.dest.stream,
+          broadcastSupported: true,
+        };
+      } catch {
+        if (this.playGeneration !== currentGen) {
+          return { ok: false, broadcastStream: null, broadcastSupported: false };
+        }
+        if (this.mediaElementSource) {
+          try {
+            this.mediaElementSource.disconnect();
+          } catch {
+            // ignore
+          }
+          this.mediaElementSource = null;
+        }
+        if (this.htmlAudio) {
+          try {
+            this.htmlAudio.pause();
+            this.htmlAudio.removeAttribute('src');
+            this.htmlAudio.load();
+          } catch {
+            // ignore
+          }
+          this.htmlAudio = null;
+        }
+        if (isSameOriginBlob) {
+          this.stop();
+          return { ok: false, broadcastStream: null, broadcastSupported: false };
+        }
+      }
+    }
+
+    // For built-in preset tracks: try CORS if enabled, otherwise start guaranteed broadcast-ready preset synth
+    if (options?.sourceType === 'preset' && graph) {
+      this.startMelodicPresetLoop(
+        options.presetCategory || 'dynamic',
+        options.presetTrackId,
+        graph.ctx,
+        graph.gain
+      );
+      return {
+        ok: true,
+        broadcastStream: graph.dest.stream,
+        broadcastSupported: true,
+      };
+    }
+
+    // Fallback for external custom URLs without CORS headers (local playback only)
     try {
       const audio = new Audio();
       audio.preload = 'auto';
       audio.loop = options?.loop ?? true;
-      audio.volume = options?.volume ?? 0.72;
+      audio.volume = this.volumeRatio;
       audio.src = url;
       audio.onerror = () => {
         if (this.playGeneration === currentGen) {
@@ -247,20 +555,24 @@ export class VoiceRoomMusicEngine {
       await audio.play();
 
       if (this.playGeneration !== currentGen) {
-        try {
-          audio.pause();
-        } catch {
-          // ignore
-        }
-        return false;
+        this.stop();
+        return { ok: false, broadcastStream: null, broadcastSupported: false };
       }
 
-      return true;
+      return {
+        ok: true,
+        broadcastStream: null,
+        broadcastSupported: false,
+      };
     } catch {
       if (this.playGeneration === currentGen) {
         this.stop();
       }
-      return false;
+      return {
+        ok: false,
+        broadcastStream: null,
+        broadcastSupported: false,
+      };
     }
   }
 }

@@ -25,6 +25,19 @@ export function isAdMobNativeSupported(): boolean {
   }
 }
 
+export function isAndroidNativeAdMobSupported(): boolean {
+  try {
+    const platform =
+      typeof Capacitor?.getPlatform === 'function' ? Capacitor.getPlatform() : '';
+    if (platform) {
+      return platform === 'android';
+    }
+    return isCapacitorNative() && /android/i.test(navigator.userAgent || '');
+  } catch {
+    return false;
+  }
+}
+
 export async function ensureAdMobInitialized(): Promise<boolean> {
   if (!isAdMobNativeSupported()) return false;
   if (initializedSuccessfully) return true;

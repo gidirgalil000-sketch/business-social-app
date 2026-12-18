@@ -7,7 +7,7 @@ import { useLocalizedStoreCatalog } from '../utils/storePricing';
 import { TranslationKey, useI18n } from '../i18n/index.tsx';
 import { useRegisterBackHandler } from '../utils/backNavigation';
 import { isExclusiveVipWingFrame, resolveEffectiveDisplayFrame } from '../utils/vipPriority';
-import { isAdMobNativeSupported, showAdMobRewardedVideoAd } from '../services/admobService';
+import { isAndroidNativeAdMobSupported, showAdMobRewardedVideoAd } from '../services/admobService';
 import {
   captureReferralFromUrl,
   DAILY_SPIN_COOLDOWN_MS,
@@ -284,9 +284,8 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
   const handleWatchVideoAdClick = async () => {
     if (rewardedAdOpen || isRewardedAdBusy) return;
 
-    if (!isAdMobNativeSupported()) {
-      setIsRewardedAdBusy(true);
-      setRewardedAdOpen(true);
+    if (!isAndroidNativeAdMobSupported()) {
+      onToast?.('الإعلانات بمكافأة متاحة حصرياً عبر تطبيق الأندرويد');
       return;
     }
 
@@ -403,7 +402,9 @@ export const PointsStoreScreen: React.FC<PointsStoreScreenProps> = ({
               <button
                 key={pack.points}
                 type="button"
-                onClick={() => onTopUpPoints(pack.points)}
+                onClick={() => {
+                  onToast?.('قريباً — بوابة الدفع الإلكتروني قيد التفعيل، ترقبوا الإطلاق قريباً!');
+                }}
                 className={`w-full px-5 py-4 flex items-center justify-between transition-colors ${
                   pack.bestValue
                     ? 'bg-gradient-to-l from-[#FB176C]/10 via-[#FB4E36]/5 to-transparent dark:from-[#FB176C]/18 dark:via-[#FB4E36]/8 ring-1 ring-inset ring-[#FB176C]/30 hover:bg-[#FB176C]/15 active:bg-[#FB176C]/20'

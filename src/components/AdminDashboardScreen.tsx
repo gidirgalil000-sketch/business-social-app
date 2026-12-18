@@ -45,6 +45,7 @@ interface AdminDashboardScreenProps {
   reports: UserReport[];
   announcements: SupportAnnouncement[];
   systemErrors: SystemErrorLog[];
+  totalUsersCount?: number | null;
   isDemoMode: boolean;
   onBack: () => void;
   onAdjustUserPoints: (user: UserProfile, delta: number) => void | Promise<void>;
@@ -74,6 +75,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   reports,
   announcements,
   systemErrors,
+  totalUsersCount,
   isDemoMode,
   onBack,
   onAdjustUserPoints,
@@ -165,12 +167,15 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({
   };
 
   const stats = useMemo(() => {
-    const totalUsers = users.length;
+    const totalUsers =
+      typeof totalUsersCount === 'number' && Number.isFinite(totalUsersCount)
+        ? totalUsersCount
+        : users.length;
     const totalPoints = users.reduce((sum, u) => sum + (u.pointsBalance || 0), 0);
     const vipCount = users.filter((u) => u.vipTier !== 'none').length;
     const newReports = reports.filter((r) => r.status === 'new').length;
     return { totalUsers, totalPoints, vipCount, newReports };
-  }, [users, reports]);
+  }, [users, reports, totalUsersCount]);
 
   const abuseReports = useMemo(
     () =>
