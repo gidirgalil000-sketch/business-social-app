@@ -122,7 +122,7 @@ export const ActiveVoiceRoomsList: React.FC<ActiveVoiceRoomsListProps> = ({
                     );
                   })()}
                   {room.isHot && (
-                    <span className="absolute -top-1.5 -right-1 px-1.5 py-0.5 rounded-full bg-[#FF4D4F] text-white text-[9px] font-black shadow-xs">
+                    <span className="absolute -top-1.5 -right-1.5 z-30 px-1.5 py-0.5 rounded-full bg-[#FF4D4F] text-white text-[9px] font-black border border-white dark:border-[#1E1E1E] shadow-md pointer-events-none">
                       HOT
                     </span>
                   )}

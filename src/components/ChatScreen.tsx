@@ -69,6 +69,8 @@ import {
   Crown,
   Zap,
   UserRound,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { sortChatThreadsByPriority } from '../utils/vipPriority';
 
@@ -276,9 +278,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     >
   >({});
   const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
-  const [lightboxVideoUrl, setLightboxVideoUrl] = useState<string | null>(null);
-  const lightboxVideoUrlRef = useRef<string | null>(null);
-  lightboxVideoUrlRef.current = lightboxVideoUrl;
+  const [lightboxMedia, setLightboxMedia] = useState<{
+    type: 'image' | 'video';
+    url: string;
+  } | null>(null);
+  const [lightboxZoom, setLightboxZoom] = useState(1);
+  const lightboxMediaRef = useRef<{ type: 'image' | 'video'; url: string } | null>(null);
+  lightboxMediaRef.current = lightboxMedia;
   const chatGalleryInputRef = useRef<HTMLInputElement | null>(null);
   const chatCameraInputRef = useRef<HTMLInputElement | null>(null);
   const chatVideoInputRef = useRef<HTMLInputElement | null>(null);
@@ -299,6 +305,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   const msgNodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressMediaTapRef = useRef<boolean>(false);
   const threadLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressThreadClickRef = useRef<boolean>(false);
 
@@ -419,7 +427,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   }, [isComposerLocked, isRecording]);
 
   // Android Back Button handlers in strict priority order
-  useRegisterBackHandler(lightboxVideoUrl !== null, () => setLightboxVideoUrl(null), 73);
+  useRegisterBackHandler(
+    lightboxMedia !== null,
+    () => {
+      setLightboxMedia(null);
+      setLightboxZoom(1);
+    },
+    73
+  );
   useRegisterBackHandler(confirmDialog !== null, () => setConfirmDialog(null), 72);
   useRegisterBackHandler(callState !== null, () => setCallState(null), 71);
   useRegisterBackHandler(
@@ -526,7 +541,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       setImageUploadError(null);
       setVideoUploadError(null);
       setOptimisticVideos({});
-      setLightboxVideoUrl(null);
+      setLightboxMedia(null);
+      setLightboxZoom(1);
     };
   }, [activeThreadId, onTypingChange]);
 
@@ -991,7 +1007,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       ...prev,
       [threadId]: (prev[threadId] || []).filter((item) => item.id !== tempId),
     }));
-    if (localUrl && lightboxVideoUrlRef.current !== localUrl) {
+    if (localUrl && lightboxMediaRef.current?.url !== localUrl) {
       try {
         URL.revokeObjectURL(localUrl);
       } catch {
@@ -1094,8 +1110,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           replyTo: replySnapshot,
         });
 
-        if (lightboxVideoUrlRef.current === localUrl) {
-          setLightboxVideoUrl(uploadedUrl);
+        if (lightboxMediaRef.current?.url === localUrl) {
+          setLightboxMedia({ type: 'video', url: uploadedUrl });
         }
 
         window.setTimeout(() => {
@@ -1104,7 +1120,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             ...prev,
             [threadId]: (prev[threadId] || []).filter((item) => item.id !== tempId),
           }));
-          if (lightboxVideoUrlRef.current !== localUrl) {
+          if (lightboxMediaRef.current?.url !== localUrl) {
             try {
               URL.revokeObjectURL(localUrl);
             } catch {
@@ -1118,8 +1134,9 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           ...prev,
           [threadId]: (prev[threadId] || []).filter((item) => item.id !== tempId),
         }));
-        if (lightboxVideoUrlRef.current === localUrl) {
-          setLightboxVideoUrl(null);
+        if (lightboxMediaRef.current?.url === localUrl) {
+          setLightboxMedia(null);
+          setLightboxZoom(1);
         }
         try {
           URL.revokeObjectURL(localUrl);
@@ -1497,13 +1514,29 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 clearTimeout(longPressTimerRef.current);
                 longPressTimerRef.current = null;
               }
+              longPressOriginRef.current = null;
             };
 
-            const startMsgLongPress = () => {
+            const startMsgLongPress = (e: React.PointerEvent) => {
               clearMsgLongPress();
+              suppressMediaTapRef.current = false;
+              longPressOriginRef.current = { x: e.clientX, y: e.clientY };
               longPressTimerRef.current = setTimeout(() => {
+                suppressMediaTapRef.current = true;
                 setActionMenuMsgId(m.id);
+                longPressOriginRef.current = null;
               }, 420);
+            };
+
+            const handleMsgPointerMove = (e: React.PointerEvent) => {
+              const origin = longPressOriginRef.current;
+              if (!origin) return;
+              if (
+                Math.abs(e.clientX - origin.x) > 12 ||
+                Math.abs(e.clientY - origin.y) > 12
+              ) {
+                clearMsgLongPress();
+              }
             };
 
             return (
@@ -1519,7 +1552,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 onPointerDown={startMsgLongPress}
                 onPointerUp={clearMsgLongPress}
                 onPointerCancel={clearMsgLongPress}
-                onPointerMove={clearMsgLongPress}
+                onPointerMove={handleMsgPointerMove}
                 className={`relative flex flex-col transition-colors duration-500 rounded-2xl ${
                   isMine ? 'items-start' : 'items-end'
                 } ${isHighlighted ? 'bg-[#FB176C]/15 p-1.5 -mx-1.5' : ''}`}
@@ -1579,16 +1612,16 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           <span>{t('chatCopyTextBtn')}</span>
                         </button>
                       )}
-                      {isMine && onDeleteMessage && (
+                      {isMine && !isSendingVoice && onDeleteMessage && activeThread.id !== 'c-support' && (
                         <button
                           type="button"
                           onClick={() => {
                             onDeleteMessage(activeThread.id, m.id);
                             setActionMenuMsgId(null);
                           }}
-                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-[11px] font-bold text-[#FF4D4F] flex items-center gap-1"
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200/80 dark:border-rose-800/60 text-[11px] font-extrabold text-[#FF4D4F] flex items-center gap-1"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
                           <span>{t('chatDeleteMsgBtn')}</span>
                         </button>
                       )}
@@ -1722,12 +1755,30 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                             <div className="truncate opacity-80">{m.replyTo.text}</div>
                           </button>
                         )}
-                        <img
-                          src={optimizeCloudinaryImageUrl(m.imageUrl)}
-                          alt={t('chatImageAlt')}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-44 object-cover"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (suppressMediaTapRef.current) {
+                              suppressMediaTapRef.current = false;
+                              return;
+                            }
+                            setLightboxZoom(1);
+                            setLightboxMedia({
+                              type: 'image',
+                              url: optimizeCloudinaryImageUrl(m.imageUrl!),
+                            });
+                          }}
+                          className="block w-full focus:outline-none cursor-zoom-in group relative"
+                          aria-label={t('chatImageAlt')}
+                        >
+                          <img
+                            src={optimizeCloudinaryImageUrl(m.imageUrl)}
+                            alt={t('chatImageAlt')}
+                            referrerPolicy="no-referrer"
+                            draggable={false}
+                            className="w-full h-44 object-cover group-hover:scale-[1.02] transition-transform duration-200 select-none"
+                          />
+                        </button>
                       </div>
                     ) : m.type === 'video' && m.videoUrl ? (
                       <div className="rounded-2xl overflow-hidden max-w-[210px] border border-neutral-200 dark:border-neutral-700 shadow-xs bg-white dark:bg-[#1E1E1E]">
@@ -1745,6 +1796,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => {
+                              if (suppressMediaTapRef.current) {
+                                suppressMediaTapRef.current = false;
+                                return;
+                              }
                               try {
                                 if (voiceAudioRef.current) {
                                   voiceAudioRef.current.pause();
@@ -1753,7 +1808,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                               } catch {
                                 // ignore
                               }
-                              setLightboxVideoUrl(m.videoUrl || null);
+                              if (m.videoUrl) {
+                                setLightboxZoom(1);
+                                setLightboxMedia({ type: 'video', url: m.videoUrl });
+                              }
                             }}
                             className="relative block w-full h-full group focus:outline-none"
                             aria-label={t('chatPlayFullscreenAria')}
@@ -2372,28 +2430,103 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           </div>
         )}
 
-        {/* Fullscreen Video Lightbox */}
-        {lightboxVideoUrl && (
+        {/* Fullscreen Image & Video Media Viewer with Zoom */}
+        {lightboxMedia && (
           <div
-            className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4"
-            onClick={() => setLightboxVideoUrl(null)}
+            className="fixed inset-0 z-[70] bg-black/95 flex flex-col select-none"
+            onClick={() => {
+              setLightboxMedia(null);
+              setLightboxZoom(1);
+            }}
           >
-            <button
-              type="button"
-              onClick={() => setLightboxVideoUrl(null)}
-              className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"
-              aria-label={t('chatCloseVideoAria')}
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <video
-              src={lightboxVideoUrl}
-              controls
-              autoPlay
-              playsInline
-              className="max-w-full max-h-[82dvh] rounded-2xl bg-black"
+            {/* Top Toolbar with Close + Zoom Controls */}
+            <div
               onClick={(e) => e.stopPropagation()}
-            />
+              className="pt-safe-3 px-4 pb-3 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/50 to-transparent shrink-0 z-20"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setLightboxMedia(null);
+                  setLightboxZoom(1);
+                }}
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-xs transition-colors"
+                aria-label={t('chatCloseVideoAria')}
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="flex items-center gap-1.5 bg-white/12 backdrop-blur-xs rounded-full px-2 py-1 border border-white/15">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxZoom((z) => Math.max(1, Number((z - 0.5).toFixed(2))))
+                  }
+                  disabled={lightboxZoom <= 1}
+                  className="w-8 h-8 rounded-full hover:bg-white/15 disabled:opacity-40 text-white flex items-center justify-center transition-colors"
+                  aria-label="تصغير"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <span className="text-[11px] font-extrabold text-white min-w-[38px] text-center tabular-nums">
+                  {Math.round(lightboxZoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxZoom((z) => Math.min(3, Number((z + 0.5).toFixed(2))))
+                  }
+                  disabled={lightboxZoom >= 3}
+                  className="w-8 h-8 rounded-full hover:bg-white/15 disabled:opacity-40 text-white flex items-center justify-center transition-colors"
+                  aria-label="تكبير"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                {lightboxZoom > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxZoom(1)}
+                    className="w-8 h-8 rounded-full hover:bg-white/15 text-white flex items-center justify-center transition-colors"
+                    aria-label="إعادة ضبط الحجم"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Media Canvas */}
+            <div className="flex-1 overflow-auto flex items-center justify-center p-3">
+              {lightboxMedia.type === 'image' ? (
+                <img
+                  src={lightboxMedia.url}
+                  alt={t('chatImageAlt')}
+                  referrerPolicy="no-referrer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxZoom((z) => (z > 1 ? 1 : 2));
+                  }}
+                  style={{
+                    transform: `scale(${lightboxZoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                  className="max-w-full max-h-[82dvh] object-contain rounded-xl transition-transform duration-200 cursor-zoom-in"
+                />
+              ) : (
+                <video
+                  src={lightboxMedia.url}
+                  controls
+                  autoPlay
+                  playsInline
+                  style={{
+                    transform: `scale(${lightboxZoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                  className="max-w-full max-h-[82dvh] rounded-2xl bg-black transition-transform duration-200"
+                  onClick={(e) => e.stopPropagation()}
+                />
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -2797,7 +2930,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                           isOfficialSupport={thread.user.isOfficialSupport}
                         />
                         {thread.unreadCount > 0 && (
-                          <span className="absolute -top-1 -left-1 min-w-[20px] h-5 px-1 rounded-full bg-[#FF4D4F] text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-white dark:border-[#1E1E1E] tabular-nums">
+                          <span className="absolute -top-1.5 -left-1.5 z-30 min-w-[20px] h-5 px-1.5 rounded-full bg-[#FF4D4F] text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-white dark:border-[#1E1E1E] shadow-md tabular-nums pointer-events-none">
                             {thread.unreadCount}
                           </span>
                         )}

@@ -17,10 +17,7 @@ import { fetchUserProfile, subscribeToVoiceRoomMessages } from '../services/fire
 import {
   extractAudioTitleFromUrl,
   INITIAL_MUSIC_PLAYER_STATE,
-  MUSIC_CATEGORIES,
-  MusicCategoryId,
   MusicPlayerState,
-  PRESET_MUSIC_TRACKS,
   validateDirectAudioUrl,
   VoiceRoomMusicEngine,
 } from '../utils/voiceRoomMusic';
@@ -202,8 +199,6 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
   const [showMusicModal, setShowMusicModal] = useState(false);
   const [musicState, setMusicState] = useState<MusicPlayerState>(INITIAL_MUSIC_PLAYER_STATE);
-  const [draftMusicCategory, setDraftMusicCategory] = useState<MusicCategoryId>('dynamic');
-  const [draftTrackId, setDraftTrackId] = useState<string | null>(PRESET_MUSIC_TRACKS[0].id);
   const [localTracks, setLocalTracks] = useState<
     Array<{ id: string; title: string; url: string; durationLabel?: string }>
   >([]);
@@ -211,9 +206,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   const [draftLocalUrl, setDraftLocalUrl] = useState<string | null>(null);
   const [draftLocalTitle, setDraftLocalTitle] = useState<string>('');
   const [draftCustomUrl, setDraftCustomUrl] = useState<string>('');
-  const [draftSourceType, setDraftSourceType] = useState<'preset' | 'local' | 'url' | null>(
-    'preset'
-  );
+  const [draftSourceType, setDraftSourceType] = useState<'local' | 'url'>('url');
   const [loadingAudio, setLoadingAudio] = useState(false);
   const [musicVolume, setMusicVolume] = useState(70);
 
@@ -813,21 +806,19 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
       onToast(t('vrMusicToastNeedSeatFirst'));
       return;
     }
-    setDraftMusicCategory(musicState.category || 'dynamic');
-    setDraftSourceType(musicState.sourceType || 'preset');
-    setDraftTrackId(
-      musicState.trackId ||
-        PRESET_MUSIC_TRACKS.find((tr) => tr.category === (musicState.category || 'dynamic'))?.id ||
-        PRESET_MUSIC_TRACKS[0].id
-    );
     if (musicState.sourceType === 'local' && musicState.audioUrl) {
+      setDraftSourceType('local');
       setDraftLocalUrl(musicState.audioUrl);
       setDraftLocalTitle(musicState.trackTitle);
       const matchedLocal = localTracks.find((tr) => tr.url === musicState.audioUrl);
       if (matchedLocal) setDraftLocalTrackId(matchedLocal.id);
-    }
-    if (musicState.sourceType === 'url' && musicState.audioUrl) {
+    } else if (musicState.sourceType === 'url' && musicState.audioUrl) {
+      setDraftSourceType('url');
       setDraftCustomUrl(musicState.audioUrl);
+    } else if (draftLocalUrl && !draftCustomUrl.trim()) {
+      setDraftSourceType('local');
+    } else {
+      setDraftSourceType('url');
     }
     setShowMusicModal(true);
   };
@@ -858,7 +849,6 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     setDraftLocalUrl(objUrl);
     setDraftLocalTitle(cleanTitle);
     setDraftSourceType('local');
-    setDraftTrackId(null);
     onToast(t('vrMusicToastAddedLocal', { title: cleanTitle }));
 
     // Probe audio duration asynchronously without blocking UI
@@ -901,45 +891,6 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
     setLoadingAudio(true);
     try {
-      if (draftSourceType === 'url') {
-        const validUrl = validateDirectAudioUrl(draftCustomUrl);
-        if (!validUrl) {
-          onToast(t('vrMusicToastInvalidUrl'));
-          return;
-        }
-        const res = await musicEngineRef.current.playUrl(validUrl, {
-          volume: musicVolume / 100,
-          sourceType: 'url',
-          onError: onPlaybackError,
-        });
-        if (!res.ok) {
-          onToast(t('vrMusicToastUrlFailed'));
-          return;
-        }
-        if (res.broadcastStream) {
-          await onStartMusicBroadcast?.(res.broadcastStream);
-        } else {
-          onStopMusicBroadcast?.();
-        }
-        const title = extractAudioTitleFromUrl(validUrl, t('vrMusicLinkFallback'));
-        setMusicState({
-          hasTrack: true,
-          isPlaying: true,
-          sourceType: 'url',
-          category: draftMusicCategory,
-          trackId: null,
-          trackTitle: title,
-          audioUrl: validUrl,
-        });
-        setShowMusicModal(false);
-        onToast(
-          res.broadcastSupported
-            ? t('vrMusicToastNowPlaying', { title })
-            : `${t('vrMusicToastNowPlaying', { title })} (تشغيل محلي فقط)`
-        );
-        return;
-      }
-
       if (draftSourceType === 'local' && draftLocalUrl) {
         const res = await musicEngineRef.current.playUrl(draftLocalUrl, {
           volume: musicVolume / 100,
@@ -958,7 +909,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
           hasTrack: true,
           isPlaying: true,
           sourceType: 'local',
-          category: draftMusicCategory,
+          category: 'dynamic',
           trackId: null,
           trackTitle: finalLocalTitle,
           audioUrl: draftLocalUrl,
@@ -968,37 +919,41 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
         return;
       }
 
-      const chosenTrack =
-        PRESET_MUSIC_TRACKS.find((tr) => tr.id === draftTrackId) ||
-        PRESET_MUSIC_TRACKS.find((tr) => tr.category === draftMusicCategory) ||
-        PRESET_MUSIC_TRACKS[0];
-
-      const res = await musicEngineRef.current.playUrl(chosenTrack.audioUrl, {
+      const validUrl = validateDirectAudioUrl(draftCustomUrl);
+      if (!validUrl) {
+        onToast(t('vrMusicToastInvalidUrl'));
+        return;
+      }
+      const res = await musicEngineRef.current.playUrl(validUrl, {
         volume: musicVolume / 100,
-        sourceType: 'preset',
-        presetCategory: chosenTrack.category,
-        presetTrackId: chosenTrack.id,
+        sourceType: 'url',
         onError: onPlaybackError,
       });
       if (!res.ok) {
-        onToast(t('vrMusicToastTrackError'));
+        onToast(t('vrMusicToastUrlFailed'));
         return;
       }
       if (res.broadcastStream) {
         await onStartMusicBroadcast?.(res.broadcastStream);
+      } else {
+        onStopMusicBroadcast?.();
       }
-      const localizedTitle = t(chosenTrack.titleKey);
+      const title = extractAudioTitleFromUrl(validUrl, t('vrMusicLinkFallback'));
       setMusicState({
         hasTrack: true,
         isPlaying: true,
-        sourceType: 'preset',
-        category: chosenTrack.category,
-        trackId: chosenTrack.id,
-        trackTitle: localizedTitle,
-        audioUrl: chosenTrack.audioUrl,
+        sourceType: 'url',
+        category: 'dynamic',
+        trackId: null,
+        trackTitle: title,
+        audioUrl: validUrl,
       });
       setShowMusicModal(false);
-      onToast(t('vrMusicToastNowPlaying', { title: localizedTitle }));
+      onToast(
+        res.broadcastSupported
+          ? t('vrMusicToastNowPlaying', { title })
+          : `${t('vrMusicToastNowPlaying', { title })} (تشغيل محلي فقط)`
+      );
     } finally {
       setLoadingAudio(false);
     }
@@ -1025,9 +980,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
     if (!resumed && musicState.audioUrl) {
       const replayRes = await musicEngineRef.current.playUrl(musicState.audioUrl, {
         volume: musicVolume / 100,
-        sourceType: musicState.sourceType || 'preset',
-        presetCategory: musicState.category,
-        presetTrackId: musicState.trackId || undefined,
+        sourceType: musicState.sourceType === 'local' ? 'local' : 'url',
       });
       resumed = replayRes.ok;
       activeStream = replayRes.broadcastStream;
@@ -1044,11 +997,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
 
   const handleCloseMusicClick = () => {
     stopAndCleanupMusic();
-    setDraftSourceType('preset');
-    setDraftTrackId(
-      PRESET_MUSIC_TRACKS.find((tr) => tr.category === draftMusicCategory)?.id ||
-        PRESET_MUSIC_TRACKS[0].id
-    );
+    setDraftSourceType('url');
+    setDraftLocalTrackId(null);
     setDraftLocalUrl(null);
     setDraftLocalTitle('');
     setDraftCustomUrl('');
@@ -1071,14 +1021,7 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
   };
 
   const giftItems = VIRTUAL_GIFTS.filter((g) => g.category === 'gift');
-  const categoryTracks = PRESET_MUSIC_TRACKS.filter((tr) => tr.category === draftMusicCategory);
-  const activePresetTrack =
-    musicState.sourceType === 'preset' && musicState.trackId
-      ? PRESET_MUSIC_TRACKS.find((tr) => tr.id === musicState.trackId)
-      : undefined;
-  const displayedMusicTitle = activePresetTrack
-    ? t(activePresetTrack.titleKey)
-    : musicState.trackTitle;
+  const displayedMusicTitle = musicState.trackTitle;
 
   return (
     <div dir={dir} className="fixed inset-0 z-50 bg-[#0F1117] text-white flex flex-col max-w-[430px] mx-auto">
@@ -2095,74 +2038,8 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               </button>
             </div>
 
-            {/* 3 Tabs */}
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/30 mt-3">
-              {MUSIC_CATEGORIES.map((cat) => {
-                const active = draftMusicCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => {
-                      setDraftMusicCategory(cat.id);
-                      const firstInCat = PRESET_MUSIC_TRACKS.find((tr) => tr.category === cat.id);
-                      if (firstInCat) {
-                        setDraftSourceType('preset');
-                        setDraftTrackId(firstInCat.id);
-                      }
-                    }}
-                    className={`py-2 px-1 rounded-xl text-xs font-extrabold transition-colors leading-snug ${
-                      active
-                        ? 'bg-gradient-to-r from-[#FB176C] via-[#FB4E36] to-[#FD7B13] text-white shadow-xs'
-                        : 'text-neutral-300 hover:bg-white/5'
-                    }`}
-                  >
-                    {t(cat.labelKey)}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Track List + Direct Song Link + Local File */}
-            <div className="flex-1 overflow-y-auto py-3 space-y-2.5">
-              {categoryTracks.map((track) => {
-                const selected = draftSourceType === 'preset' && draftTrackId === track.id;
-                return (
-                  <button
-                    key={track.id}
-                    type="button"
-                    onClick={() => {
-                      setDraftSourceType('preset');
-                      setDraftTrackId(track.id);
-                    }}
-                    className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-start transition-all ${
-                      selected
-                        ? 'bg-[#FB176C]/20 border-[#FB176C] text-white'
-                        : 'bg-white/5 border-white/10 text-neutral-200 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-extrabold truncate">{t(track.titleKey)}</div>
-                      <div className="text-[10px] text-neutral-400 mt-0.5 truncate">
-                        {t(track.subtitleKey)}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[10px] font-bold text-neutral-400 tabular-nums">
-                        {track.durationLabel}
-                      </span>
-                      <div
-                        className={`w-6 h-6 rounded-full flex items-center justify-center ${
-                          selected ? 'bg-gradient-to-r from-[#FB176C] to-[#FD7B13] text-white' : 'bg-white/10 text-neutral-400'
-                        }`}
-                      >
-                        {selected ? <Check className="w-3.5 h-3.5" /> : <Music className="w-3 h-3" />}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-
+            {/* Direct Song Link + Local Phone Music Only */}
+            <div className="flex-1 overflow-y-auto py-3 space-y-3">
               {/* Direct Song Link Option */}
               <div
                 onClick={() => setDraftSourceType('url')}
@@ -2215,75 +2092,94 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
                 </p>
               </div>
 
-              {/* Local Phone Playlist Tracks */}
-              {localTracks.length > 0 && (
-                <div className="space-y-1.5 pt-1">
-                  <div ref={localPlaylistEndRef} className="text-[10px] font-extrabold text-emerald-300 px-1">
-                    {t('vrMusicPhoneSelected', { count: localTracks.length })}
+              {/* Local Phone Music Option */}
+              <div
+                className={`p-3 rounded-2xl border transition-all space-y-2.5 ${
+                  draftSourceType === 'local'
+                    ? 'bg-emerald-500/12 border-emerald-400/70'
+                    : 'bg-white/5 border-white/10'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-white">
+                    <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>الموسيقى المتواجدة على الهاتف</span>
                   </div>
-                  {localTracks.map((item) => {
-                    const selected =
-                      draftSourceType === 'local' &&
-                      (draftLocalTrackId === item.id || draftLocalUrl === item.url);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setDraftSourceType('local');
-                          setDraftLocalTrackId(item.id);
-                          setDraftLocalUrl(item.url);
-                          setDraftLocalTitle(item.title);
-                          setDraftTrackId(null);
-                        }}
-                        className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 text-start transition-all ${
-                          selected
-                            ? 'bg-emerald-500/20 border-emerald-400 text-white'
-                            : 'bg-white/5 border-white/10 text-neutral-200 hover:bg-white/10'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-extrabold truncate">{item.title}</div>
-                          <div className="text-[10px] text-emerald-300/90 mt-0.5">
-                            {t('vrMusicLocalSubtitle')}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {item.durationLabel && (
-                            <span className="text-[10px] font-bold text-neutral-400 tabular-nums">
-                              {item.durationLabel}
-                            </span>
-                          )}
-                          <div
-                            className={`w-6 h-6 rounded-full flex items-center justify-center ${
-                              selected
-                                ? 'bg-emerald-400 text-neutral-950'
-                                : 'bg-white/10 text-neutral-400'
-                            }`}
-                          >
-                            {selected ? (
-                              <Check className="w-3.5 h-3.5" />
-                            ) : (
-                              <Music className="w-3 h-3" />
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                  {draftSourceType === 'local' && draftLocalUrl && (
+                    <span className="w-5 h-5 rounded-full bg-emerald-400 text-neutral-950 flex items-center justify-center shrink-0">
+                      <Check className="w-3 h-3" />
+                    </span>
+                  )}
                 </div>
-              )}
 
-              <label className="w-full py-2.5 px-3 rounded-2xl bg-white/8 hover:bg-white/15 border border-dashed border-white/25 text-xs font-extrabold text-neutral-100 flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.99] transition-all">
-                <input
-                  type="file"
-                  accept="audio/*"
-                  className="sr-only"
-                  onChange={handlePickLocalAudioFile}
-                />
-                <FolderOpen className="w-4 h-4 text-amber-300" />
-                <span>{t('vrMusicPickFromPhone')}</span>
-              </label>
+                {localTracks.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div ref={localPlaylistEndRef} className="text-[10px] font-extrabold text-emerald-300 px-1">
+                      {t('vrMusicPhoneSelected', { count: localTracks.length })}
+                    </div>
+                    {localTracks.map((item) => {
+                      const selected =
+                        draftSourceType === 'local' &&
+                        (draftLocalTrackId === item.id || draftLocalUrl === item.url);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setDraftSourceType('local');
+                            setDraftLocalTrackId(item.id);
+                            setDraftLocalUrl(item.url);
+                            setDraftLocalTitle(item.title);
+                          }}
+                          className={`w-full p-2.5 rounded-xl border flex items-center justify-between gap-2 text-start transition-all ${
+                            selected
+                              ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                              : 'bg-black/25 border-white/10 text-neutral-200 hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-extrabold truncate">{item.title}</div>
+                            <div className="text-[10px] text-emerald-300/90 mt-0.5">
+                              {t('vrMusicLocalSubtitle')}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {item.durationLabel && (
+                              <span className="text-[10px] font-bold text-neutral-400 tabular-nums">
+                                {item.durationLabel}
+                              </span>
+                            )}
+                            <div
+                              className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                                selected
+                                  ? 'bg-emerald-400 text-neutral-950'
+                                  : 'bg-white/10 text-neutral-400'
+                              }`}
+                            >
+                              {selected ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Music className="w-3 h-3" />
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <label className="w-full py-2.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 border border-dashed border-white/25 text-xs font-extrabold text-neutral-100 flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.99] transition-all">
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    className="sr-only"
+                    onChange={handlePickLocalAudioFile}
+                  />
+                  <FolderOpen className="w-4 h-4 text-amber-300" />
+                  <span>{t('vrMusicPickFromPhone')}</span>
+                </label>
+              </div>
             </div>
 
             {/* Volume Slider inside Music Modal */}
@@ -2308,8 +2204,11 @@ export const VoiceRoomModal: React.FC<VoiceRoomModalProps> = ({
               </span>
             </div>
 
-            {/* Footer Controls */}
-            <div className="pt-2 flex items-center gap-2">
+            {/* Footer Controls raised cleanly above Android bottom navigation bar */}
+            <div
+              className="pt-2.5 pb-16 flex items-center gap-2 shrink-0"
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 48px)' }}
+            >
               <button
                 type="button"
                 onClick={handleCloseMusicClick}

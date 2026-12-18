@@ -3582,9 +3582,18 @@ export default function App() {
   };
 
   const handleDeleteMessage = (threadId: string, messageId: string) => {
-    if (authMode === 'firebase' && realChatSummaries.some((c) => c.chatId === threadId)) {
-      void deleteChatMessageFirestore(threadId, messageId);
-      showToast(t('chatMessageDeletedToast'));
+    if (
+      authMode === 'firebase' &&
+      threadId !== 'c-support' &&
+      !localThreads.some((lt) => lt.id === threadId)
+    ) {
+      void deleteChatMessageFirestore(threadId, messageId)
+        .then(() => {
+          showToast(t('chatMessageDeletedToast'));
+        })
+        .catch(() => {
+          showToast('تعذّر حذف الرسالة، يرجى المحاولة مرة أخرى');
+        });
       return;
     }
     setLocalThreads((prev) =>
