@@ -20,7 +20,7 @@ import { useRegisterBackHandler } from '../utils/backNavigation';
 // ضع رابط متجر Google Play هنا لاحقاً ليتحول زر التحميل تلقائياً إلى «متوفر على Google Play»
 export const GOOGLE_PLAY_URL = '';
 export const APK_DOWNLOAD_URL =
-  'https://github.com/gidirgalil000-cell/business-social-app/releases/latest/download/app-debug.apk';
+  'https://github.com/gidirgalil000-sketch/business-social-app/releases/latest/download/app-debug.apk';
 
 const LANDING_DISMISSED_KEY = 'business_landing_dismissed';
 
