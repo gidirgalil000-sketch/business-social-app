@@ -39,6 +39,7 @@ jobs:
         run: npm run build
 
       - name: Upload live update bundle to Capgo
+        continue-on-error: true
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
         run: |
