@@ -35,6 +35,11 @@ import { buildCallRoomId } from './config/callsConfig';
 import { isCapacitorNative } from './utils/apiBase';
 import { OFFICIAL_SUPPORT_USER, VIRTUAL_GIFTS } from './data/mockData';
 import { OnboardingFlow, PendingFirebaseAuthUser } from './components/OnboardingFlow';
+import {
+  SmartLandingPage,
+  shouldShowSmartLandingPage,
+  dismissSmartLandingPage,
+} from './components/SmartLandingPage';
 import appBrandIcon from '../assets/icon-only.png';
 import { NearbyScreen } from './components/NearbyScreen';
 import { ChatScreen } from './components/ChatScreen';
@@ -422,7 +427,20 @@ export default function App() {
 
   const [pendingFirebaseUser, setPendingFirebaseUser] =
     useState<PendingFirebaseAuthUser | null>(null);
+  const [showLandingPage, setShowLandingPage] = useState<boolean>(() =>
+    shouldShowSmartLandingPage()
+  );
+  const handleContinueInBrowser = useCallback(() => {
+    dismissSmartLandingPage();
+    setShowLandingPage(false);
+  }, []);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  useEffect(() => {
+    if (currentUser && showLandingPage) {
+      dismissSmartLandingPage();
+      setShowLandingPage(false);
+    }
+  }, [currentUser, showLandingPage]);
   const [activeTab, setActiveTab] = useState<MainTab>('nearby');
   const [nearbySubTab, setNearbySubTab] = useState<'people' | 'groups' | 'vip'>('people');
   const [chatSubTab, setChatSubTab] = useState<'messages' | 'foryou'>('messages');
@@ -5205,6 +5223,9 @@ export default function App() {
   }
 
   if (!effectiveCurrentUser) {
+    if (showLandingPage && !pendingFirebaseUser) {
+      return <SmartLandingPage onContinueInBrowser={handleContinueInBrowser} />;
+    }
     return (
       <div className="min-h-dvh w-full bg-neutral-100 dark:bg-[#0A0A0A] flex justify-center">
         <div className="w-full max-w-[430px] min-h-dvh shadow-2xl overflow-hidden bg-white dark:bg-[#121212]">
